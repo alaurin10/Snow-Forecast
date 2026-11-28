@@ -18,6 +18,16 @@ Notable changes to Snow Watch. The format follows
 - "Favorites" in American spelling.
 
 ### Added
+- **A calibrated consensus, and each model's record from day one** (milestone 5, using
+  calibration). With `calibration: score` (the default) each run also stores a consensus
+  that scales every model by how high or low it has run at the location's snow station
+  and gives the closer models more say (`cons_cal`); the scorecard scores it next to the
+  others, and `calibration: apply` makes it the app's totals once it has proven closer.
+  The Confidence tab's track record shows each model's past winters at the station from
+  the day a location is calibrated ("from past seasons, short-range model data"), folded
+  away once live scores build up. `snowwatch calibrate --report` trains on the earlier
+  seasons and tests on the last. Spots can borrow a nearby calibrated location's factors
+  (`spots.calibration`, off by default).
 - **Each model's record at every snow station** (milestone 5, calibration). With a
   self-hosted Open-Meteo server, `snowwatch calibrate` and a weekly worker job gather
   each location's snow-station history since November 2021 (SNOTEL, and BC's daily

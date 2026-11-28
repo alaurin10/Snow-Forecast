@@ -137,6 +137,78 @@ const scores: VerificationOut = {
 };
 
 describe('track record', () => {
+	const history = [
+		{
+			model: 'gfs_seamless',
+			n_days: 933,
+			n_wet: 684,
+			n_run: 20,
+			bias: 0.53,
+			mae_mm: 7.6,
+			hit_rate: 0.49,
+			factor: 1.6,
+			weight: 0.99,
+			first_day: '2021-11-01',
+			last_day: '2026-11-26'
+		},
+		{
+			model: 'gfs_global',
+			n_days: 780,
+			n_wet: 593,
+			n_run: 20,
+			bias: 0.98,
+			mae_mm: 6.8,
+			hit_rate: 0.74,
+			factor: 1.02,
+			weight: 1.02,
+			first_day: '2021-11-01',
+			last_day: '2026-11-26'
+		}
+	];
+	it('shows past winters from day one, until the scorecard is ready', () => {
+		const data = {
+			...scores,
+			ready: false,
+			n_days: 2,
+			needs_days: 5,
+			history,
+			calibration: 'score' as const
+		};
+		const { container, getByText } = render(TrackRecord, { data, units: 'metric' });
+		expect(getByText('Past winters')).toBeTruthy();
+		const text = container.textContent?.replace(/\s+/g, ' ') ?? '';
+		expect(text).toMatch(/From past seasons, short-range model data/);
+		expect(text).toMatch(/since Nov 1 2021/);
+		const row = getByText('GFS, first 2 days').closest('tr')!;
+		expect([...row.querySelectorAll('td')].map((td) => td.textContent?.trim())).toEqual([
+			'47% low',
+			'7.6',
+			'49%',
+			'×0.99',
+			'684'
+		]);
+		expect(getByText('GFS, from day 3').closest('tr')?.textContent).toMatch(/about right/);
+		expect(text).toMatch(/is scored next to the app's own/);
+	});
+	it('folds past winters away once live scores are ready', () => {
+		const { container } = render(TrackRecord, {
+			data: { ...scores, history, calibration: 'apply' as const },
+			units: 'metric'
+		});
+		const details = container.querySelector('details.how');
+		expect(details?.querySelector('summary')?.textContent).toBe(
+			'Past winters (short-range model data)'
+		);
+		expect(details?.textContent).toMatch(/The app's snow totals use a consensus corrected/);
+		expect(container.textContent).not.toMatch(/^Past winters$/m);
+	});
+	it('says nothing of past winters before calibration', () => {
+		const { container } = render(TrackRecord, {
+			data: { ...scores, ready: false },
+			units: 'metric'
+		});
+		expect(container.textContent).not.toMatch(/Past winters/);
+	});
 	it('sums up the app’s own forecast and names the closest source', () => {
 		const { container, getByText } = render(TrackRecord, { data: scores, units: 'metric' });
 		expect(container.querySelector('.lede')?.textContent).toBe(

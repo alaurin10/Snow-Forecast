@@ -432,6 +432,10 @@ def cmd_calibrate(args: argparse.Namespace, settings: Settings) -> int:
         if not locs:
             print(f"no active location {', '.join(args.location)}", file=sys.stderr)
             return 1
+    if args.report:
+        for loc in locs:
+            print(calibrate.format_report(calibrate.report(conn, loc, cfg)))
+        return 0
     fetch = not args.no_fetch
     if fetch and not settings.local_open_meteo:
         print(
@@ -599,6 +603,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--no-fetch", action="store_true", help="work out skill from the stored history only"
     )
     s.add_argument("--no-runs", action="store_true", help="skip the day-ahead model runs")
+    s.add_argument(
+        "--report",
+        action="store_true",
+        help="from the stored history: train on earlier seasons, test on the last one",
+    )
     s.set_defaults(func=cmd_calibrate)
 
     s = sub.add_parser("check-sources", help="probe every upstream source and report")

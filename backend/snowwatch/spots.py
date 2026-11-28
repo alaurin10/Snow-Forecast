@@ -36,6 +36,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from snowwatch import modelwatch
 from snowwatch.analysis.build import build_snapshot
 from snowwatch.api.ratelimit import RateLimiter
+from snowwatch.calibrate import spot_calibration
 from snowwatch.config import ForecastConfig
 from snowwatch.doc import Snapshot, SpotInfo, SpotNearest, SpotPeak
 from snowwatch.geo import bbox, bearing_deg, compass, contains, destination, edge_km, haversine_km
@@ -649,6 +650,9 @@ def build_spot(
     ens = finish_ensembles(plan, got, fetcher, cfg, ctx.conn, now=now)
     responses.update(ens.responses)
     inputs = inputs_from_responses(loc, responses, cfg, warnings=errors)
+    if cfg.calibration == "apply" and cfg.spots.calibration and ctx.conn is not None:
+        # The nearest calibrated location's model factors, if its station is close.
+        inputs.calibration = spot_calibration(ctx.conn, ctx.locations, lat, lon, elevs[0])
     snap, _ = build_snapshot(loc, inputs, cfg, now)
     snap.spot = SpotInfo(
         lat=lat,
