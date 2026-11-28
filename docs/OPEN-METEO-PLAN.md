@@ -38,8 +38,9 @@ certain" mark, 16 days in the day by day, Calendar, Confidence tab, Compare and 
 Overview column); PR 3, the map's data (GFS from day 10 to 16 for the precipitation
 loop, snow totals, temperature and clouds); PR 4, the map's UI (the timeline to 16 days
 with its day-10 mark, playing to day 10, days 11–16 loaded when reached, totals to 14
-days and the end). Left for later: the snow by elevation past day 10. The map job's time
-with GFS and a look on a phone are the owner's checks on the mini PC.
+days and the end); and afterwards the snow by elevation past day 10 from GFS's freezing
+level. The map job's time with GFS and a look on a phone are the owner's checks on the
+mini PC.
 Milestone 5 is planned. Each milestone's PRs tick its checklist here and update this line.
 
 Research findings and an implementation plan for handoff. Every measurement below was
@@ -1599,8 +1600,9 @@ probabilities, not amounts.
   the NBM tests do).
 - [x] Docs: SOURCES (GFS 0.25°, its fields and sizes), ARCHITECTURE, MAP-PLAN (what the
   map shows past 10 days), THIRD_PARTY_NOTICES (NOAA GFS, public domain).
-- [ ] Later: snow by elevation past day 10 (`bins.py`), with GFS's 0 °C height (`HGT:0C
-  isotherm`, in every file) less the snow-level offset as the snow level.
+- [x] Later: snow by elevation past day 10 (`bins.py`), with GFS's 0 °C height (`HGT:0C
+  isotherm`, in every file) less the snow-level offset as the snow level (built after
+  PR 4; below).
 
 ### What PR 3 (the map's data) built and found (28 Nov 2026)
 
@@ -1675,8 +1677,9 @@ probabilities, not amounts.
   Once fetched they stay: days 11–16 cost little (below), so nothing is dropped.
 - **Snow total slider:** marks at 14 days and the end ("16d", "Next 16 days"). On a
   narrow slider every other mark is unnamed (its tick stays, and the mark it's on is
-  named), here and on the temperature's slider. The 14-day and to-the-end totals are
-  plain totals: zoomed in, the map shows them without the terrain adjustment.
+  named), here and on the temperature's slider. The 14-day and to-the-end totals were
+  plain totals at first (zoomed in, no terrain adjustment); their snow by elevation came
+  next (below).
 - **Measured** (`e2e/perf.spec.ts`, phone profile, headless Chromium with the GPU in
   software; peaks over the whole run, two runs each, with a new step scrubbing into days
   11–16):
@@ -1696,6 +1699,29 @@ probabilities, not amounts.
   reached, playing stopping at the mark, and the totals to 14 days and the end
   (`e2e/sixteen.spec.ts`); `radar.spec.ts` takes its slider to the end once so every
   frame is fetched.
+
+### Snow by elevation past day 10 (28 Nov 2026, after PR 4)
+
+PR 3 left the totals past 10 days plain. Now their snow by elevation is the 10-day grid
+(both countries joined, where Canada's chain and NBM stop) carried on with GFS's 6-hour
+blocks (`terrain_totals.far_bins`), band by band with the same `bins.add_period`:
+
+- water: `APCP`; the ratio from GFS's 2 m temperature at the block's end (the
+  forecast's `slr_bands`, raised on high ground as for the other models);
+- snow level: GFS's 0 °C isotherm, the mean at the block's two ends, less the
+  forecast's `snow_level_offset_m` (305 m), as the location pages take a model's
+  freezing level. GFS gives its height above sea level, and 0 where the whole column is
+  below freezing (probed: 0 at the median of points below -10 °C at 2 m), which reads
+  as a snow level at sea level;
+- where a block has no snow level, the cell's own snow (`APCP` × `CSNOW` × ratio), as
+  elsewhere.
+
+The 14-day and to-the-end totals get terrain-adjusted tiles, and the daily steps past
+10 days carry their bands (the steps' drawing version went to 2, so steps drawn by PR 3
+are redrawn once). Measured over the default box with a real run: 34 s for the 24
+blocks, 21.6 MB more to fetch per run (the 0 °C heights), peak 550 MB in a process doing
+only that; it runs after the 10-day walks have finished. In snowy cells the top band
+came to a median 1.07 × the plain total, as for the nearer windows.
 
 ### Tests and verification
 - Backend: a fixture-built snapshot reaches 16 days. Its days 11–16 rest on the

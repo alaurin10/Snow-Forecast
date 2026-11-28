@@ -124,7 +124,8 @@ TOTAL_HOURS = totals.WINDOWS
 # Part of every grid by elevation's name: change it when how they're built changes.
 BINS_DRAWING = 1
 # Part of the snow total's steps' key (totaldata.py): change it when how they're drawn does.
-STEPS_DRAWING = 1
+# 2: the steps past 10 days carry snow by elevation (milestone 4B).
+STEPS_DRAWING = 2
 TILES_URL = "/api/snowtiles/{id}/{{z}}/{{x}}/{{y}}.png"
 SN_TOTAL_LAYER = HRDPS.accum  # water equivalent (mm) since the run began
 
@@ -281,6 +282,7 @@ class Renderer:
         nbm_cycles: tuple[int, ...] = (0, 12),
         slr_bands: list[SlrBand] | None = None,
         probe_step: int = PROBE_STEP,
+        snow_level_offset_m: float = 305.0,
     ) -> None:
         self.dir = out_dir
         # Every how many pixels a frame's probe keeps (point.py reads any step): the wide
@@ -290,6 +292,9 @@ class Renderer:
         self.now = now
         self.nbm_cycles = nbm_cycles
         self.slr_bands = slr_bands or []
+        # The snow level below a model's freezing level (the forecast's
+        # `snow_level_offset_m`): GFS's past 10 days, for the snow by elevation.
+        self.snow_level_offset_m = snow_level_offset_m
         # Working files the browser never sees: model grid maps, cached downloads (GRIB
         # messages and GeoMet grids), and the snow totals as numbers.
         work = work_dir or out_dir / ".work"
@@ -1244,8 +1249,8 @@ class Renderer:
         wins = totals.window_ends(t0, last)
         step_ends = [e for _, e in totals.window_ends(t0, last, totaldata.STEP_WINDOWS)]
         # Past 10 days (milestone 4B): the total to `last` plus GFS's snow from there, for
-        # the 14-day and to-the-end windows and the daily steps to 16 days. Plain totals
-        # only: the snow by elevation stops at `last`.
+        # the 14-day and to-the-end windows and the daily steps to 16 days; their snow by
+        # elevation likewise (terrain_totals.far_bins).
         far = self._gfs(region)
         far_last = min(far.end(), t0 + totals.FAR_WINDOWS[-1] * HOUR) if far else 0
         far_ends: set[int] = set()
@@ -1271,9 +1276,7 @@ class Renderer:
         for w, end in wins:
             key = f"tb|{w}|{t0}|{end}|{runs_key}|{region.key}"
             had = self._prev_totals.get(key)
-            # A total past `last` has no snow by elevation to wait for.
-            plain_ok = end in far_ends
-            if had and (self.dir / had.file).exists() and (plain_ok or self._bins_ok(had)):
+            if had and (self.dir / had.file).exists() and self._bins_ok(had):
                 out.append(had)
             else:
                 todo.append((w, end, key))
@@ -1358,8 +1361,8 @@ class Renderer:
                 self._snow_bins(
                     region,
                     t0,
-                    [t for t in made if t.end not in far_ends],
-                    sorted(e for e in areas if e not in far_ends),
+                    made,
+                    sorted(areas),
                     chain,
                     us,
                     levels,
@@ -1367,6 +1370,7 @@ class Renderer:
                     domain,
                     us_weight,
                     step_file,
+                    far=(far, last) if far is not None and far_ends else None,
                 )
             except Exception:
                 log.exception("snow totals by elevation failed; the plain totals stand")
@@ -1407,12 +1411,22 @@ class Renderer:
         domain: dict[str, np.ndarray] | None,
         us_weight: np.ndarray | float,
         on_step: Callable[[int, np.ndarray], None] | None = None,
+        far: tuple[Gfs, int] | None = None,
     ) -> None:
         """The windows' snow by elevation: the US walk first (each window's grid parked
         on disk), then Canada's, joining each window as it is reached. Sets each total's
-        `tiles` once its grid is written; hands each of `step_ends` to `on_step`."""
+        `tiles` once its grid is written; hands each of `step_ends` to `on_step`.
+
+        With `far` (GFS and `last`, where Canada's chain and NBM stop): the ends past
+        `last` are the joined grid at `last` carried on with GFS (terrain_totals.far_bins)."""
         by_end = {t.end: t for t in made}
-        ends = sorted(set(by_end) | set(step_ends))
+        all_ends = sorted(set(by_end) | set(step_ends))
+        last = far[1] if far is not None else None
+        far_ends = [e for e in all_ends if last is not None and e > last]
+        ends = [e for e in all_ends if last is None or e <= last]
+        if far_ends and last is not None and last not in ends:
+            ends.append(last)  # the grid GFS carries on from
+            ends.sort()
         parts = self.totals_dir / ".parts"
         parts.mkdir(parents=True, exist_ok=True)
         south_parts: dict[int, Path] = {}
@@ -1426,6 +1440,10 @@ class Renderer:
         w_us = bins.half(us_weight) if isinstance(us_weight, np.ndarray) else 0.0
         meta = {"bounds": region.bounds, "width": region.width, "height": region.height}
 
+        base_path = parts / "far-base.npy"
+        with contextlib.suppress(OSError):
+            base_path.unlink()  # never one left from a run that stopped part way
+
         def finish(end: int, acc: np.ndarray | None) -> None:
             south: np.ndarray | None = None
             if end in south_parts:
@@ -1434,6 +1452,11 @@ class Renderer:
             if acc is None and south is None:
                 return
             grid = bins.join(acc, south, w_us if south is not None else 0.0)
+            if end == last and far_ends:
+                bins.save(base_path, grid)
+            publish(end, grid)
+
+        def publish(end: int, grid: np.ndarray) -> None:
             if on_step is not None and end in step_ends:
                 on_step(end, grid)
             t = by_end.get(end)
@@ -1470,6 +1493,19 @@ class Renderer:
         for p in south_parts.values():
             with contextlib.suppress(OSError):
                 p.unlink()
+        base = bins.load(base_path) if far is not None and far_ends else None
+        if far is not None and base is not None:
+            terrain_totals.far_bins(
+                far[0],
+                far[1],
+                base,
+                far_ends,
+                self.slr_bands,
+                self.snow_level_offset_m,
+                lambda end, acc: publish(end, acc.astype(np.float16)),
+            )
+        with contextlib.suppress(OSError):
+            base_path.unlink()
 
     def _prune_bins(self, keep: set[str]) -> None:
         """Drop grids by elevation (and the tiles drawn from them) that the index no

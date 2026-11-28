@@ -269,17 +269,13 @@ def main(out: Path) -> None:
     bh, bw = bins.shape_for(region)
     by, bx = np.mgrid[0:bh, 0:bw].astype(np.float32)
     rise = np.clip((bins.ELEVS - 500) / 1500, 0, 1) * 1.5
-    # Past 10 days (milestone 4B) the steps are plain totals, without snow by elevation.
+    # And on past 10 days (milestone 4B), daily to 16 days.
     far_steps = [h - 4 for h in totaldata.FAR_STEPS]
     for hours in [*totaldata.STEP_WINDOWS, *far_steps]:
         reach = 150 + hours * 3.0
         cm = (hours / 2) * np.exp(-((xs - 700) ** 2 + (ys - 900) ** 2) / (2 * reach**2))
-        grid = None
-        if hours <= 240:
-            cell = (hours / 2) * np.exp(
-                -((bx * 2 - 700) ** 2 + (by * 2 - 900) ** 2) / (2 * reach**2)
-            )
-            grid = cell[..., None] * rise[None, None, :]
+        cell = (hours / 2) * np.exp(-((bx * 2 - 700) ** 2 + (by * 2 - 900) ** 2) / (2 * reach**2))
+        grid = cell[..., None] * rise[None, None, :]
         data = totaldata.encode(totaldata.area_plane(cm.astype(np.float32)), grid)
         name = f"s{hours}-{hashlib.sha1(data).hexdigest()[:12]}.{totaldata.EXT}"
         (out / name).write_bytes(data)

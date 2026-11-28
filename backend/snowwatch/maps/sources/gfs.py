@@ -10,6 +10,12 @@ them, `TCDC` (entire atmosphere) averaged over them, and `TMP` at 2 m and `HGT` 
 × the 6-hour `CSNOW` (the share of the six hours with snow). The surface height (`HGT`
 at the ground) moves the 2 m temperature to sea level like Canada's models.
 
+The 0 °C isotherm's height is metres above sea level, and 0 where the whole column is
+below freezing (probed 28 Nov 2026: 0 at the median of points colder than -10 °C at 2 m,
+~420 m below their ground). Less the forecast's `snow_level_offset_m`, as the location
+pages take a model's freezing level, it is the snow level for the snow by elevation past
+10 days (terrain_totals.far_bins).
+
 A whole file is ~540 MB, so only single messages are fetched by byte range (grib.py):
 `APCP` 0.37 MB, `CSNOW` 0.03 MB, `TMP` 0.87 MB, `TCDC` 0.89 MB, `HGT` 0.9 MB each, cached
 on disk like NBM's. GFS is a 25 km model, so its values are put on the region's grid by
@@ -211,6 +217,26 @@ class Gfs:
             if self._ground is None:
                 (self._ground,) = self._fields(LAST_H, [rf":HGT:surface:{LAST_H} hour fcst:"])
             return self._ground
+
+    def freezing_m(self, t: int) -> np.ndarray | None:
+        """The 0 °C isotherm's height (m above sea level; 0 where it's below freezing all
+        the way up) at t."""
+        fhour = self.lead(t)
+        if not 0 <= fhour <= LAST_H:
+            return None
+        (v,) = self._fields(fhour, [rf":HGT:0C isotherm:{fhour} hour fcst:"])
+        return None if v is None else np.clip(np.nan_to_num(v, nan=0.0), 0.0, 9000.0)
+
+    def snow_level_m(self, start: int, end: int, offset_m: float) -> np.ndarray | None:
+        """The snow level (m) over the block from start to end: the mean of the freezing
+        level at its two ends (either, if one is missing) less `offset_m`, never below sea
+        level. None if neither end has it."""
+        got = [v for v in (self.freezing_m(start), self.freezing_m(end)) if v is not None]
+        if not got:
+            return None
+        mean = sum(got) / len(got)
+        out: np.ndarray = np.maximum(mean - offset_m, 0.0).astype(np.float32)
+        return out
 
     def cloud_pct(self, t: int) -> np.ndarray | None:
         """Total cloud cover (%) averaged over the 6 hours to t."""

@@ -440,6 +440,7 @@ class Worker:
                     nbm_cycles=tuple(self.cfg.map.nbm_cycles),
                     slr_bands=self.cfg.slr_bands,
                     probe_step=probe_step,
+                    snow_level_offset_m=self.cfg.snow_level_offset_m,
                 )
                 job = {
                     "radar": r.radar,
