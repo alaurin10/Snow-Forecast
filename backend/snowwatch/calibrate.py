@@ -129,14 +129,18 @@ def snotel_rows(
     return [(d.date, d.swe_mm, d.precip_mm, d.depth_cm) for d in s.daily]
 
 
-def bc_rows(texts: Iterable[str], station: str) -> list[tuple[str, float | None, None, None]]:
-    """(date, snow water at 16:00 UTC, -, -) from BC's archive and current CSVs."""
+def bc_rows(
+    texts: Iterable[str], station: str, since: str = f"{FIRST_SEASON}-10-31"
+) -> list[tuple[str, float | None, None, None]]:
+    """(date, snow water at 16:00 UTC, -, -) from BC's archive and current CSVs, from
+    `since` (the archive goes back to the 1960s; the models' history to 2021)."""
     sid = bc_asws.station_id(station)
     by: dict[str, float] = {}
     for text in texts:
         series = bc_asws.parse_wide_csv(text, keep=[sid]).get(sid, [])
         for d, v in bc_asws.daily_readings(series).items():
-            by.setdefault(d, v)
+            if d >= since:
+                by.setdefault(d, v)
     return [(d, v, None, None) for d, v in sorted(by.items())]
 
 

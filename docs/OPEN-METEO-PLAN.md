@@ -1817,6 +1817,58 @@ one request per model and season (1 Nov – 30 Apr):
   rate, sample size. Stored in a new `model_skill` table (migration).
 - [x] Weights from inverse MAE, pulled toward equal weights while the sample is small.
 
+### What PR 1 (calibration) built and found (28 Nov 2026)
+
+Run against the pinned server in a cloud sandbox for the six seed locations:
+- **Time and size:** the first pass took 18 minutes for all six (cold server): ~260
+  requests per station, 55 of them the seasons (9 models × 5–6 winters; ICON is asked
+  as both names, which the server answers from one read) and ~200 day-ahead runs (Nov
+  1–26). A second pass took seconds per station (21–49 requests: the current season's
+  last days and new runs). The tables hold ~6,000 model days per station.
+- **The models' amounts run low at these stations**, most of all their short range
+  (whole-winter bias, forecast ÷ observed water on wet days):
+
+  | Station | HRRR (`gfs_seamless`) | GFS global | ECMWF | GEM (HRDPS first) | GEM global | ICON | NBM |
+  |---|---|---|---|---|---|---|---|
+  | Crystal (642) | 0.53 | 0.98 | 0.63 | 0.67 | 0.56 | 0.75 | 0.71 |
+  | Snoqualmie (672) | 0.51 | 0.77 | 0.51 | 0.69 | 0.85 | 0.80 | 0.72 |
+  | Rainy Pass (711) | 0.71 | 1.02 | 0.90 | 1.00 | 0.54 | 1.17 | 1.05 |
+  | Callaghan (BC) | 0.69 | 1.03 | 0.80 | 1.13 | 0.72 | 1.04 | – |
+  | Mt Revelstoke (BC) | 0.35 | 0.60 | 0.58 | 0.68 | 0.52 | 0.73 | – |
+  | Floe Lake (BC) | 0.28 | 0.60 | 0.47 | 0.67 | 0.47 | 0.51 | – |
+
+  That matches milestone 3c's finding that the models' precipitation itself runs low at
+  Crystal and Snoqualmie. HRRR is the lowest (it's also `gfs_seamless`'s first 48 h in
+  the US and southern BC); GFS's global run is closest to unbiased in the Cascades. Many
+  factors reach the 1.6 clamp. The BC stations' observed water is the pillow's gain on
+  snow days, so wind loading onto the pillow may add to it.
+- **Taking the bias out doesn't always cut the average miss**: on wet days a model that
+  times a storm a day late misses twice, and scaling it up makes both misses bigger
+  (e.g. Crystal's GEM 5.9 → 6.7 mm). The held-out report (PR 2) is the test that
+  counts: the median of the models, calibrated against not.
+- **BC needed two fixes:** the archive goes back to the 1960s (only 2021 on is kept),
+  and scoring only days *each* model called snow left GFS three days at Callaghan
+  (GFS and ECMWF have no snowfall in some winters' history); days are now picked by the
+  models' median snow share, which gives every model the same 60–230 days.
+- **00z/12z-only runs:** GEM global has no 06z or 18z run (400), so a day's run falls
+  back to the one 6 h earlier.
+
+Choices made while building, beyond the checklist:
+- A third table, `model_history`, keeps each model's days so a finished season is
+  fetched once (an empty one is remembered too) and only the new days are asked for
+  each week; everything is keyed by station, so locations sharing one share it.
+- The observed water is the larger of the gauge's catch and the pillow's gain; the
+  metrics use precipitation (the amount), since snowfall is missing in some winters'
+  history and the phase is the wet-bulb split's job.
+- Factors are pulled toward 1 (and a part of the winter toward the whole) with half
+  weight at 20 wet days; weights come from the error after the bias is taken out,
+  relative to the station's average wet day, scaled to a mean of 1 and pulled toward 1
+  the same way.
+- The day's run is the last 6-hourly one at least 12 h before the station's day starts
+  (lead ~14–38 h, the scorecard's), at most 400 a pass.
+- Calibration needs the server; without `OPEN_METEO_URL` the worker skips it and the CLI
+  says so (`--no-fetch` works out skill from what's stored).
+
 ### Use it
 - [ ] `analysis/consensus.py`: a weighted median, with each model's snow water scaled by
   its bias factor (clamped 0.6–1.6), gives a new source `cons_cal`, stored in

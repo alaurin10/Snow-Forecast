@@ -94,6 +94,7 @@ def test_observed_uses_the_larger_of_catch_and_gain(conn: sqlite3.Connection) ->
 def test_bc_rows_from_the_archive_and_current_csv() -> None:
     archive = (
         "DATE(UTC),3A20P Callaghan Creek,1A01P Yellowhead Lake\n"
+        "1987-01-01 16:00,250,10\n"
         "2025-01-01 16:00,300,10\n"
         "2025-01-02 16:00,320,10\n"
     )
