@@ -197,6 +197,8 @@
 			</span>
 			<span class="ltot">{DAYS} days, {c.snowUnit}</span>
 			{#if wide}<span class="l5">Next 5 days</span><span class="l5 l16">Days 11–16</span>{/if}
+			<!-- The rows' star column, so the day letters sit over their bars. -->
+			{#if many}<span class="lstar"></span>{/if}
 		</div>
 		{#if many}
 			<div class="lfilter">
@@ -281,7 +283,7 @@
 								class="star"
 								class:on={favourites.has(r.id)}
 								aria-pressed={favourites.has(r.id)}
-								aria-label="Favourite: {r.name}"
+								aria-label="Favorite: {r.name}"
 								onclick={() => favourites.toggle(r.id)}>{favourites.has(r.id) ? '★' : '☆'}</button
 							>
 						{/if}
@@ -729,6 +731,11 @@
 	.list li.starred .lrow {
 		flex: 1;
 		min-width: 0;
+	}
+	/* Over the rows' star (32 px, outside the row's gap). */
+	.lstar {
+		flex: 0 0 32px;
+		margin-left: -14px;
 	}
 	.star {
 		flex: none;

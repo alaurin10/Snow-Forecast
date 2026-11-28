@@ -41,8 +41,8 @@ describe('location groups', () => {
 			['Oregon', ['hood']]
 		]);
 		const g = groupRows(rows, new Set(['hood', 'baker']), of);
-		expect(g[0]).toEqual({ label: 'Favourites', rows: [rows[2], rows[3]] });
-		expect(g.map((x) => x.label)).toEqual(['Favourites', 'Washington', 'British Columbia']);
+		expect(g[0]).toEqual({ label: 'Favorites', rows: [rows[2], rows[3]] });
+		expect(g.map((x) => x.label)).toEqual(['Favorites', 'Washington', 'British Columbia']);
 	});
 
 	it('filters by name or region', () => {

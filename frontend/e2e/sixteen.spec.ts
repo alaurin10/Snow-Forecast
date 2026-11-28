@@ -17,11 +17,12 @@ for (const scheme of ['light', 'dark'] as const) {
 			isMobile ? '15d' : '15 days'
 		);
 		await ranges.getByRole('button', { name: '15 days' }).click();
-		// Two marks, 5 and 10 days out: the second adds a tick and label, not a veil.
+		// Two zones, 5 and 10 days out, each its own word; the second a deeper veil.
 		const marks = page.locator('.fc .conf');
 		await expect(marks).toHaveCount(2);
-		await expect(page.locator('.fc .conf2')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-		await expect(page.locator('.fc .conf span').first()).toHaveText('Less certain →');
+		await expect(page.locator('.fc .conf2')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+		await expect(page.locator('.fc .conf:not(.conf2) span')).toHaveText('Less certain');
+		await expect(page.locator('.fc .conf2 span')).toHaveText('Rough trend');
 		// Nothing pushes the page sideways.
 		const sideways = await page.evaluate(
 			() => document.documentElement.scrollWidth - document.documentElement.clientWidth
@@ -61,16 +62,24 @@ test('the Calendar shows 16 days; a phone scrolls them sideways', async ({ page,
 	await page.goto('/calendar');
 	await expect(page.locator('main')).not.toContainText('Loading…', { timeout: 10_000 });
 	if (isMobile) {
-		const rows = page.locator('.mrows');
-		await expect(rows).toHaveClass(/wide/);
+		const card = page.locator('.mgrid');
+		await expect(card).toHaveClass(/wide/);
 		await expect(page.locator('.mdgrid > span')).toHaveCount(16);
-		// The rows scroll in their card, the page doesn't; the dates follow the rows.
+		// The card scrolls, the page doesn't; the dates scroll with the cells (one scroller).
 		const sideways = await page.evaluate(
 			() => document.documentElement.scrollWidth - document.documentElement.clientWidth
 		);
 		expect(sideways).toBeLessThanOrEqual(1);
-		await rows.evaluate((el) => (el.scrollLeft = 100));
-		await expect(page.locator('.mdgrid')).toHaveCSS('transform', /matrix\(1, 0, 0, 1, -100/);
+		await card.evaluate((el) => (el.scrollLeft = 100));
+		// Each date sits over its column of cells.
+		const date = (await page.locator('.mdgrid > span').nth(6).boundingBox())!;
+		const cell = (await page
+			.locator('.mcells')
+			.first()
+			.locator(':scope > *')
+			.nth(6)
+			.boundingBox())!;
+		expect(Math.abs(date.x + date.width / 2 - (cell.x + cell.width / 2))).toBeLessThanOrEqual(1);
 		// Names stay in view.
 		const name = page.locator('.mrows .mname a').first();
 		const box = (await name.boundingBox())!;

@@ -4,7 +4,7 @@
 <script lang="ts">
 	import type { HourlyOut, PeriodOut } from '../types.gen';
 	import { bucket, EDGES_CM } from '../calendar';
-	import { ICON_WORD, periodWeather, wxIcon } from '../periodwx';
+	import { ICON_WORD, iceWord, periodWeather, wxIcon } from '../periodwx';
 	import { compass } from '../conditions';
 	import { monthDay, weekday } from '../time';
 	import { converters, elevation, snowNum, speed, type UnitSystem } from '../units';
@@ -37,6 +37,7 @@
 			dir: wx.wdir,
 			b: bucket(cm),
 			rainy,
+			ice: iceWord(p),
 			cell: Number(snowNum(cm, units)) > 0 ? snowNum(cm, units) : rainy ? 'rain' : '–',
 			note:
 				cm >= EDGES_CM[0] && p.slr
@@ -79,6 +80,8 @@
 				hi: hi.length ? Math.round(c.temp(Math.max(...hi)) ?? 0) : null,
 				lo: lo.length ? Math.round(c.temp(Math.min(...lo)) ?? 0) : null,
 				wind: `${compass(windy.dir)} ${speed(windy.p.wind_max_kmh, units)}`,
+				// Freezing rain outranks sleet when the halves differ.
+				ice: halves.find((x) => x.p.frz === 'freezing_rain')?.ice ?? halves.find((x) => x.ice)?.ice,
 				start: first.p.start
 			};
 		});
@@ -101,7 +104,10 @@
 				<WxIcon icon={d.icon} size={24} label={ICON_WORD[d.icon]} />
 				<span class="grow temps">
 					<span class="num">{d.hi ?? '–'}° <span class="faint">/ {d.lo ?? '–'}°</span></span>
-					<small>{d.wind}</small>
+					<small
+						>{#if d.ice}<b class="ice">{d.ice}</b> ·
+						{/if}{d.wind}</small
+					>
 				</span>
 				{#each [d.day, d.night] as h, i (i)}
 					{#if h}
@@ -134,6 +140,9 @@
 								<small>{h.rainy ? `${c.waterUnit} of rain` : `${c.snowUnit} of snow`}</small></span
 							>
 							<span class="hnote">{h.note}</span>
+							{#if h.ice}<span class="hnote ice"
+									>{h.ice} likely{h.p.frz_h ? ` · ${h.p.frz_h} h` : ''}</span
+								>{/if}
 							<span class="stats">
 								<span
 									><small>{h.night ? 'Low' : 'High'}</small>{Math.round(
@@ -283,6 +292,11 @@
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
+	}
+	/* Freezing rain and sleet: the ice colour, as on weather maps. */
+	.ice {
+		color: var(--ice-ink);
+		font-weight: 600;
 	}
 	.stats {
 		display: grid;

@@ -6,6 +6,17 @@ Notable changes to Snow Watch. The format follows
 
 ## [Unreleased]
 
+### Changed
+- **16-day UI polish.** The chart's two identical "Less certain →" marks are now two
+  zones with their own words: "Less certain" from 5 days out and a deeper "Rough trend"
+  veil from 10 days out. The chart's Ice / Sleet tags are gone (they collided and were
+  unclear); freezing rain and sleet now show in the day by day (a pink "Freezing rain"
+  or "Sleet" on the day, and in its half-day cards) and in the chart's hover readout.
+- The Overview's day letters line up with the bars again when the list has stars.
+- The phone Calendar's dates scroll with the cells in one card, so they stay lined up
+  and move at the same speed.
+- "Favorites" in American spelling.
+
 ### Added
 - **The map to 16 days** (milestone 4B, the map's UI). The radar & forecast loop runs to
   16 days with a "Less certain" mark 10 days out (a tick, with its words where the

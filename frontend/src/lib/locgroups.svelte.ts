@@ -70,7 +70,7 @@ export function groupRows<T>(
 ): Group<T>[] {
 	const out: Group<T>[] = [];
 	const fav = rows.filter((t) => favs.has(of(t).id));
-	if (fav.length) out.push({ label: 'Favourites', rows: fav });
+	if (fav.length) out.push({ label: 'Favorites', rows: fav });
 	// A plain list of groups (not a Map: this module also holds runes state).
 	const by: Group<T>[] = [];
 	for (const t of rows) {
