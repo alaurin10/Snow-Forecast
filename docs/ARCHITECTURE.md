@@ -299,6 +299,19 @@ older than `STALE_AFTER_H` (12 h).
   backtested against SNOTEL by `backend/scripts/backtest_split.py`; the models' own split
   is still scored as `cons_model`), model snow cover for rain on snow, wet snow, fog in the ski-day rating,
   humid refreezes and showery periods.
+- **Calibration** (milestone 5, `calibration` in `config/forecast.yaml`): from each
+  location's model skill (below), each model's amounts in a period are scaled by its bias
+  factor at the station (its own record for the first 48 h, its global model's after:
+  `consensus.history_key`; the part of the winter's when it has one) and the median is
+  weighted by its weight (`consensus.weighted_median`; the blend weighs 1). Each model's
+  own totals (the model bars) are untouched, and the ensemble mean, which takes over past
+  ~day 9, isn't calibrated. `score` (the default) stores this as `cons_cal` in
+  `forecast_daily`, in the headline's depth with its own water, for the scorecard;
+  `apply` makes it the headline at every band (`Snapshot.calibration` says so) while
+  `cons`, `cons_slr` and the others keep scoring the uncalibrated consensus. Spots use
+  the nearest calibrated location's factors only with `spots.calibration`, within 15 km
+  and 300 m of its station. `snowwatch calibrate --report` trains on the earlier seasons
+  and tests on the last.
 - **Backcountry** (no safety judgement, with two bounded exceptions below): avalanche
   danger exactly as published and hidden once expired (each listed problem's aspects
   and elevations redrawn as a small rose), ridge-height wind, a snow-loading rose,

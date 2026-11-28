@@ -78,6 +78,15 @@ physics:
   frz_prob_pct: 50             # NBM's freezing-rain / ice-pellet chance that counts
   flag_max_c: 0.5              # a model's own flag counts only with the band this cold
 
+# Learning from history (milestone 5, `snowwatch calibrate`, with a self-hosted server):
+# each model's bias factor (how much its amounts ran high or low at the location's snow
+# station over past winters, 0.6–1.6) and weight (how close it tended to be) make a
+# calibrated consensus: each model's amounts scaled by its factor, the median weighted.
+# "score": it's scored as cons_cal next to the others, the app's totals unchanged;
+# "apply": the app's totals use it (switch once the scorecard shows cons_cal closer over
+# 30 or more snow days); "off".
+calibration: score
+
 # The scorecard: a depth sensor sees new snow after it has settled for up to a day,
 # denser than the fresh snow the headline ratio describes. The consensus is also scored
 # as settled snow at this ratio (cm of snow per cm of water).
@@ -229,3 +238,6 @@ spots:
   ensemble_cache_h: 6     # a point's ensembles, per 0.25° cell and 100 m of elevation
   cache_minutes: 60       # a built spot, until the models update
   cache_entries: 300
+  # With calibration: apply, use the nearest calibrated location's model factors when
+  # its snow station is within 15 km and 300 m of the spot.
+  calibration: false

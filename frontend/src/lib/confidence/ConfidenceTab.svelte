@@ -9,7 +9,7 @@
 	import type { LoadState } from '../load';
 	import { confidenceNote, dayReads, trendRead, windowRead, type WindowRead } from '../confidence';
 	import { MODEL_NAMES, modelColor, modelRunsLine } from '../models';
-	import { elevation, snow, snowNum, converters, type UnitSystem } from '../units';
+	import { distance, elevation, snow, snowNum, converters, type UnitSystem } from '../units';
 	import ModelAgreement from '../charts/ModelAgreement.svelte';
 	import ModelDays from '../charts/ModelDays.svelte';
 	import TrendChart from '../charts/TrendChart.svelte';
@@ -80,6 +80,17 @@
 				? 'across the models'
 				: '';
 	const runsLine = $derived(modelRunsLine(snap.model_runs, snap.models));
+	// The consensus calibrated from a snow station's past winters (milestone 5).
+	const calibrationText = $derived.by(() => {
+		const k = snap.calibration;
+		if (!k) return null;
+		const station = k.station_name ?? 'a snow station';
+		const where =
+			k.location_name && k.km !== null && k.km !== undefined
+				? ` (${k.location_name}’s station, ${distance(k.km, units)} away)`
+				: '';
+		return `The app’s forecast is calibrated: each model is scaled by how high or low it ran at ${station}${where} over past winters, and the closer ones have more say. The dots are the models as they came.`;
+	});
 </script>
 
 <div class="stackcol">
@@ -121,6 +132,9 @@
 			At {band.label} ({elevation(band.elev_m, units)}). The band is where 80% of ensemble members
 			land, the tick is the app’s forecast, each dot a model that reaches the whole window.
 		</p>
+		{#if calibrationText}
+			<p class="faint small foot">{calibrationText}</p>
+		{/if}
 	</section>
 
 	<section class="card" aria-labelledby="models-h">

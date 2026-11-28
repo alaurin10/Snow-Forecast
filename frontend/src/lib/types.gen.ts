@@ -1136,6 +1136,7 @@ export interface Snapshot {
 	backcountry?: BackcountryOut | null;
 	bands: BandOut[];
 	basis_switch: string | null;
+	calibration?: CalibrationOut | null;
 	clouds?: CloudsOut | null;
 	daily: DailyRow[];
 	days?: DayOut[];
@@ -1449,6 +1450,22 @@ export interface WindowOut {
 	snow_cm_slr: number | null;
 }
 /**
+ * The consensus is calibrated (milestone 5, `calibration: apply`): each model's
+ * amounts scaled by its bias at a snow station over past winters, the median
+ * weighted by how close each tended to be. For a spot, the nearest calibrated
+ * location's station (`location_id`, `km`).
+ *
+ * This interface was referenced by `ApiTypes`'s JSON-Schema
+ * via the `definition` "CalibrationOut".
+ */
+export interface CalibrationOut {
+	km?: number | null;
+	location_id?: string | null;
+	location_name?: string | null;
+	station?: string | null;
+	station_name?: string | null;
+}
+/**
  * This interface was referenced by `ApiTypes`'s JSON-Schema
  * via the `definition` "DailyRow".
  */
@@ -1743,7 +1760,9 @@ export interface TrendRun {
  */
 export interface VerificationOut {
 	band_elev_m: number;
+	calibration?: 'off' | 'score' | 'apply';
 	headline?: string;
+	history?: HistoryRow[];
 	location_id: string;
 	n_days: number;
 	n_water_days?: number;
@@ -1761,10 +1780,32 @@ export interface VerificationOut {
 	water_rows?: WaterRow[];
 }
 /**
+ * A model's record at the station over past winters (milestone 5, `calibrate.py`):
+ * the start of each model run (short range) and, lately, day-ahead runs, against the
+ * station's daily water. Shown until live scores build up.
+ *
+ * This interface was referenced by `ApiTypes`'s JSON-Schema
+ * via the `definition` "HistoryRow".
+ */
+export interface HistoryRow {
+	bias: number | null;
+	factor: number;
+	first_day: string | null;
+	hit_rate: number | null;
+	last_day: string | null;
+	mae_mm: number | null;
+	model: string;
+	n_days: number;
+	n_run: number;
+	n_wet: number;
+	weight: number;
+}
+/**
  * This interface was referenced by `ApiTypes`'s JSON-Schema
  * via the `definition` "VerificationPair".
  */
 export interface VerificationPair {
+	cons_cal_cm?: number | null;
 	cons_cm: number | null;
 	cons_col_cm?: number | null;
 	cons_model_cm?: number | null;
