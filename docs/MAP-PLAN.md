@@ -1582,7 +1582,9 @@ softness is honest rather than smoothed over.
   had snow (`CSNOW`).
 - **Snow totals:** windows of 14 days and "to the end" (~15.8 days), and the numbers for
   the map every 24 h from 264 h to 384 h: the 10-day total plus GFS's snow from there.
-  Plain totals only: the snow by elevation stops at 10 days.
+  Their snow by elevation likewise: the 10-day grid carried on with GFS's blocks, its
+  snow level the 0 °C isotherm less the forecast's 305 m offset
+  (`terrain_totals.far_bins`; 34 s and 21.6 MB more per run).
 - **Temperature and forecast clouds:** every 6 h to 384 h (GFS's 2 m temperature taken to
   sea level from its own ground and back to the real one; its 6-hour average cloud
   cover).
@@ -1607,8 +1609,8 @@ softness is honest rather than smoothed over.
   one just after the mark comes with the rest, so the slider blends across it). Once
   fetched they stay.
 - **Snow total slider:** marks at 14 days and the end. On a narrow slider every other
-  mark goes unnamed (its tick stays). Past 10 days the totals are plain: zoomed in, no
-  terrain adjustment.
+  mark goes unnamed (its tick stays). Past 10 days the totals are terrain-adjusted like
+  the rest (from GFS's freezing level).
 - **Measured** (`e2e/perf.spec.ts`, phone profile, GPU in software, two runs each, with a
   new step scrubbing into days 11–16):
 

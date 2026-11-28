@@ -20,6 +20,11 @@ GeoMet's codes for "snow reaches the ground" are filled as the Snow level layer 
 
 Each walk hands its running total to `emit` at every window end; render.py joins the two
 sides across the border and writes them.
+
+Past 10 days (milestone 4B), where Canada's chain and NBM have stopped, `far_bins` carries
+the joined grid on with GFS in both countries: each 6-hour block's `APCP`, the ratio from
+GFS's 2 m temperature at its end, and the snow level from GFS's 0 °C isotherm (the mean
+at the block's two ends) less the forecast's `snow_level_offset_m`.
 """
 
 from __future__ import annotations
@@ -45,6 +50,8 @@ from snowwatch.maps.geomet import (
 )
 from snowwatch.maps.layers import CODE_FILL_CELLS, fill_codes
 from snowwatch.maps.region import Region
+from snowwatch.maps.sources.gfs import STEP_H as GFS_STEP_H
+from snowwatch.maps.sources.gfs import Gfs
 from snowwatch.maps.sources.nbm import BLOCK_H, HOURLY_TO_H, LAST_H, Nbm
 from snowwatch.maps.sources.rdps_gdps import Run
 from snowwatch.maps.totals import SYNOPTIC_S, TEMP_RANGE, ratio_grid
@@ -373,4 +380,51 @@ def south_bins(
             h += step
         emit(end, acc)
         lead = stop
+    return added
+
+
+def far_bins(
+    gfs: Gfs,
+    start: int,
+    base: np.ndarray,
+    ends: list[int],
+    bands: Sequence[SlrBand],
+    offset_m: float,
+    emit: Emit,
+) -> bool:
+    """The snow by elevation from t0 to each end past `start`, as `base` (the grid from t0
+    to `start`, both countries joined) plus GFS's 6-hour blocks from `start` on (see the
+    module docstring); each handed to `emit`. False if GFS added nothing (its first block
+    missing). Stops at the first block GFS hasn't."""
+    todo = sorted(e for e in ends if e > start)
+    if not todo:
+        return False
+    lift = bins.Lift(bands)
+    shape = bins.shape_for(gfs.region)
+    acc = np.array(base, np.float32)
+    t = start
+    added = False
+    for end in todo:
+        while t < end:
+            nxt = t + GFS_STEP_H * HOUR
+            got = gfs.precip(nxt)
+            if got is None:
+                log.info("snow by elevation: GFS stops at %d", t)
+                return added
+            water, share, _ = got
+            ratio = bins.model_ratio(
+                bins.half(
+                    np.broadcast_to(
+                        np.asarray(ratio_grid(gfs.temp_c(nxt), bands), np.float32), water.shape
+                    )
+                ),
+                shape,
+            )
+            level = gfs.snow_level_m(t, nxt, offset_m)
+            w = bins.half(water)
+            own = w * bins.half(share) * ratio / 10
+            bins.add_period(acc, w, None if level is None else bins.half(level), ratio, own, lift)
+            added = True
+            t = nxt
+        emit(end, acc)
     return added

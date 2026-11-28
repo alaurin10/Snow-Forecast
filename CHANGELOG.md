@@ -7,6 +7,10 @@ Notable changes to Snow Watch. The format follows
 ## [Unreleased]
 
 ### Added
+- **Terrain-adjusted snow totals past 10 days** (milestone 4B). Zoomed in, the 14-day and
+  to-the-end totals and the snow total's slider past day 10 now give each spot the snow
+  at its own elevation, like the nearer windows, using GFS's freezing level for the snow
+  level.
 - **The map to 16 days** (milestone 4B, the map's UI). The radar & forecast loop runs to
   16 days with a "Less certain" mark 10 days out (a tick, with its words where the
   slider has room), plays to that mark unless you're already past it, and fetches days
