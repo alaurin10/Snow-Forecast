@@ -25,7 +25,7 @@ browser ─► reverse proxy or tunnel (HTTPS) ─► api :8000 (FastAPI: the ap
 | Piece | What it does |
 |---|---|
 | `api` | `uvicorn --factory snowwatch.api.app:production_app`. Serves the built SvelteKit app and `/api`. Never calls weather services itself, except the Manage page's auto-detect, the map tile cache (which also fetches the Mapterhorn elevation tiles it paints terrain-adjusted snow totals on) and, with a self-hosted Open-Meteo server, forecasts for a tapped point (spots, below) |
-| `worker` | `snowwatch worker`. Forecast runs: with a self-hosted Open-Meteo server, each location a few minutes after a model it uses has a new run (at most every 40 min, at least every 3 h; `modelwatch.py` reads each model's `meta.json` every 5 min), otherwise eight a day (every 3 hours). Avalanche checks, the job queue (every 15 s), the map's pictures (radar and nowcast every 6 min, forecast frames to 10 days every 30 min, snow totals to 10 days hourly, with the same by elevation for the terrain-adjusted map), `config/webcams.yaml` where it changed (at start and every 5 min), ski runs from OpenStreetMap (weekly), lookups (weekly), a nightly backup and retention, a weekly VACUUM. Touches a heartbeat file every 30 s |
+| `worker` | `snowwatch worker`. Forecast runs: with a self-hosted Open-Meteo server, each location a few minutes after a model it uses has a new run (at most every 40 min, at least every 3 h; `modelwatch.py` reads each model's `meta.json` every 5 min), otherwise eight a day (every 3 hours). Avalanche checks, the job queue (every 15 s), the map's pictures (radar and nowcast every 6 min, forecast frames to 10 days every 30 min, snow totals to 10 days hourly, with the same by elevation for the terrain-adjusted map), `config/webcams.yaml` where it changed (at start and every 5 min), ski runs from OpenStreetMap (weekly), lookups (weekly), a nightly backup and retention, a weekly VACUUM, and with a self-hosted Open-Meteo server weekly calibration (each model's past bias and skill at every location's snow station, `calibrate.py`; a new location within the hour). Touches a heartbeat file every 30 s |
 | `openmeteo` | Optional (compose profile `openmeteo`, used when `OPEN_METEO_URL` is set): Open-Meteo's own server, image pinned by digest and run unmodified. It reads the public Open-Meteo data on AWS as asked and caches it in the `openmeteo-data` volume. It answers every forecast and elevation request from `worker` and `api` (Manage's auto-detect, spots); ensembles stay on the public API unless the downloader below fills its volume. No published port |
 | `openmeteo-ensembles` | Optional (compose profile `ensembles`): the same image running `docker/ensembles.sh`, which every 10 minutes downloads each new GEFS, ECMWF ENS and GEPS run (snowfall only, 16 days) from NOAA on AWS, ECMWF and Environment Canada into the `openmeteo-data` volume, where the server serves it at `/v1/ensemble` with no restart. One system at a time, 2 CPUs, a 2 h limit per download; it deletes what the server doesn't need after each run and skips runs below 5 GB free. It writes `ensembles/status.json` (each system's last run, time, size, last error) and `ensembles/disk.log` (a line a day). `worker` and `api` mount the volume read-only at `/openmeteo`; `snowwatch openmeteo status` reads it. The app uses what it downloads only with `OPEN_METEO_ENSEMBLES` (below) |
 | `./data` | `snowwatch.db`, `raw/` (6 h of upstream responses, for `snowwatch rebuild`), `backups/`, `precip/`, `maps/` (model grid maps, cached NOAA GRIB messages and GeoMet grids, snow totals as numbers and by elevation, the terrain-adjusted snow tiles drawn so far), `tiles/`, `osm/`, `avalanche/zones.geojson` (every forecast zone in the map's box, rewritten with each avalanche check), `sat/` (the satellite index, the passes already judged and their grids, cached pass pictures, and each drawn view's tiles) |
@@ -64,7 +64,8 @@ backend/snowwatch/
   Canada's field reports) nwac_obs.py (NWAC's observations page, read in headless
   Chromium) overlays.py (the owner's ATES files)
   precip.py (re-exports maps/) tiles.py osm.py (runs, huts, glaciers, routes …)
-  lookups.py push.py verify.py
+  lookups.py push.py verify.py calibrate.py (each model's history and skill at a
+  location's snow station)
 frontend/src/
   routes/     overview, location/[id], spot (a point's forecast), map, compare, calendar,
               more, status, about, admin
@@ -374,11 +375,39 @@ and recorded by name. Nightly (`store/retention.py`):
 | `forecast_daily` | everything for 14 days, then the forecasts up to 2 days ahead (what the scorecard uses), for 400 days |
 | `runs`, `jobs`, `flag_log` | 90 days (runs still referenced are kept) |
 | `obs_daily` | 400 days |
+| `obs_history`, `model_history`, `model_skill` | for good (calibration's past winters, by station; rewritten as they're brought up to date) |
 | Avalanche forecasts | 30 days |
 | Raw responses | 24 h |
 | `spot_ensembles` | 6 h (`spots.ensemble_cache_h`), dropped as new ones are written |
 | Map tiles | 45 days unused, and at most `TILES_MAX_MB` |
 | Backups | 14 nightly copies |
+
+## Learning from history (calibration)
+
+`snowwatch calibrate` and the worker's weekly job (`calibrate.py`, docs/OPEN-METEO-PLAN.md
+milestone 5) need the self-hosted server, whose archive answers past seasons. For each
+location with a snow station:
+
+1. The station's daily readings since November 2021: SNOTEL's snow water, season
+   precipitation and depth (one AWDB request), or BC's daily snow-pillow archive
+   (`SW_DailyArchive.csv` and `SW.csv`, fetched once per pass) → `obs_history`.
+2. Each model's precipitation and snow water over each of the station's days, at its
+   own spot and elevation → `model_history`: a season per request from the server's
+   history (the start of each run, stitched; a finished season once, the current one
+   from its last days), and day-ahead forecasts from the runs the public data keeps for
+   ~3 months (`run=`, lead 14–38 h; preferred where both exist). The seamless models
+   are also asked as their global models (`gfs_global`, `gem_global`, `icon_global`),
+   since their history is their short-range part.
+3. Per model and part of the winter (all, Nov–Dec, Jan–Feb, Mar–Apr): wet-day bias,
+   mean absolute error before and after the bias, hit rate on big days, the bias factor
+   (pulled toward 1 while the sample is small, clamped 0.6–1.6) and a weight from the
+   inverse error (pulled toward equal) → `model_skill`.
+
+The observed water for a day is the larger of the gauge's catch and the pillow's gain;
+BC stations have no gauge, so only days a model calls snow count there. Locations
+without skill yet are calibrated one at a time every 30 minutes, so a new location
+shows its record within the hour. The history is short range, so it shows consistent
+bias in amounts, not day-5 skill; the live scorecard stays the judge.
 
 ## Security model
 

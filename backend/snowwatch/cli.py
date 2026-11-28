@@ -419,6 +419,39 @@ def cmd_show(args: argparse.Namespace, settings: Settings) -> int:
     return 0
 
 
+def cmd_calibrate(args: argparse.Namespace, settings: Settings) -> int:
+    """Each location's model history and skill at its snow station (milestone 5)."""
+    from snowwatch import calibrate
+
+    conn = connect(settings.database)
+    migrate(conn)
+    cfg = get_forecast_config()
+    locs = service.list_locations(conn)
+    if args.location:
+        locs = [loc for loc in locs if loc.id in args.location]
+        if not locs:
+            print(f"no active location {', '.join(args.location)}", file=sys.stderr)
+            return 1
+    fetch = not args.no_fetch
+    if fetch and not settings.local_open_meteo:
+        print(
+            "model history comes from a self-hosted Open-Meteo server: set OPEN_METEO_URL "
+            "(or use --no-fetch to work out skill from what's stored)",
+            file=sys.stderr,
+        )
+        return 2
+    failed = 0
+    with _fetcher(settings) as fetcher:
+        bc = calibrate.BcCache(fetcher)
+        for loc in locs:
+            res = calibrate.calibrate_location(
+                conn, fetcher, loc, cfg, bc=bc, fetch=fetch, runs=not args.no_runs
+            )
+            print(calibrate.format_skill(res))
+            failed += bool(res.errors) and not res.skills
+    return 1 if failed else 0
+
+
 def cmd_lookups(args: argparse.Namespace, settings: Settings) -> int:
     from snowwatch.lookups import refresh
 
@@ -556,6 +589,17 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--only", nargs="*", help="location ids")
     s.add_argument("--spacing", type=float, default=20.0, help="seconds between locations")
     s.set_defaults(func=cmd_capture)
+
+    s = sub.add_parser(
+        "calibrate",
+        help="each model's past bias and skill at every location's snow station",
+    )
+    s.add_argument("--location", nargs="*", help="location ids (default: every active one)")
+    s.add_argument(
+        "--no-fetch", action="store_true", help="work out skill from the stored history only"
+    )
+    s.add_argument("--no-runs", action="store_true", help="skip the day-ahead model runs")
+    s.set_defaults(func=cmd_calibrate)
 
     s = sub.add_parser("check-sources", help="probe every upstream source and report")
     s.add_argument("--seed", default=str(DEFAULT_SEED))

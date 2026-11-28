@@ -13,7 +13,8 @@
 - ensemble_shadow: comparisons older than HISTORY_DAYS.
 
 Snapshots (newest 24 per location), avalanche forecasts, the raw cache and map
-tiles have their own pruning.
+tiles have their own pruning. Calibration's history (`obs_history`, `model_history`,
+`model_skill`; milestone 5) is kept for good: past winters are its point.
 """
 
 from __future__ import annotations

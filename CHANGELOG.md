@@ -7,6 +7,15 @@ Notable changes to Snow Watch. The format follows
 ## [Unreleased]
 
 ### Added
+- **Each model's record at every snow station** (milestone 5, calibration). With a
+  self-hosted Open-Meteo server, `snowwatch calibrate` and a weekly worker job gather
+  each location's snow-station history since November 2021 (SNOTEL, and BC's daily
+  snow-pillow archive) and every model's past forecasts there: the server's history a
+  season at a time, and true day-ahead forecasts from the model runs the public data
+  keeps for ~3 months. From those, per model and part of the winter: how much its
+  amounts run high or low, how close it tends to be, and a bias factor and weight for
+  the consensus to use next. A new location gets its record within the hour. Nothing
+  the app shows changes yet.
 - **Terrain-adjusted snow totals past 10 days** (milestone 4B). Zoomed in, the 14-day and
   to-the-end totals and the snow total's slider past day 10 now give each spot the snow
   at its own elevation, like the nearer windows, using GFS's freezing level for the snow
