@@ -303,6 +303,25 @@ docker run --rm -v snowwatch_openmeteo-data:/d alpine sh -c 'rm -rf /d/ncep_gefs
 
 The downloader uses the same pinned image as the server; bump both together.
 
+### Each model's record at your stations (with the server)
+
+With `OPEN_METEO_URL` set, the worker learns how each model has done at every
+location's snow station (milestone 5): weekly (Sunday, an hour after the VACUUM), and
+for a new location within the hour. The first pass reads five winters of history per
+station from the server (a cold season takes up to a minute per model, then it's
+cached) and up to 400 day-ahead runs, so it can take an hour or two for many
+locations; later weeks only add the new days. To run it now, or to see the table:
+
+```bash
+docker compose run --rm worker snowwatch calibrate
+```
+```bash
+docker compose run --rm worker snowwatch calibrate --location crystal --no-fetch
+```
+
+The history stays in the database (`obs_history`, `model_history`, `model_skill`; a few
+MB at 50 locations).
+
 ## Everyday tasks
 
 **Manage locations:** Settings → Manage locations, then sign in with the owner

@@ -41,7 +41,12 @@ with its day-10 mark, playing to day 10, days 11–16 loaded when reached, total
 days and the end); and afterwards the snow by elevation past day 10 from GFS's freezing
 level. The map job's time with GFS and a look on a phone are the owner's checks on the
 mini PC.
-Milestone 5 is planned. Each milestone's PRs tick its checklist here and update this line.
+**Milestone 5 started** (28 Nov 2026): the spike (past seasons per model; `run=` gives
+true day-ahead forecasts for ~3 months where `*_previous_day1` doesn't) and PR 1,
+calibration (`snowwatch calibrate`, weekly and for new locations: each station's
+history, each model's past forecasts there, and its bias, errors, factor and weight in
+`model_skill`). PR 2, using it (`cons_cal`, the report, the Confidence tab), is next.
+Each milestone's PRs tick its checklist here and update this line.
 
 Research findings and an implementation plan for handoff. Every measurement below was
 taken on 26–27 Nov 2026 from a cloud sandbox running the real Open-Meteo server against
@@ -1748,26 +1753,121 @@ models at each location, and give new locations a scorecard on day one. **A spik
 two PRs.**
 
 ### Spike
-- [ ] Confirm the local server answers `start_date`/`end_date` requests for past seasons,
+- [x] Confirm the local server answers `start_date`/`end_date` requests for past seasons,
   per model (2021–2026).
-- [ ] Check whether `*_previous_day1` variables work self-hosted (true 1-day-ahead
+- [x] Check whether `*_previous_day1` variables work self-hosted (true 1-day-ahead
   forecasts for the last ~3 months, from the per-run data the bucket keeps 3 months). If
   they do, prefer them for the metrics.
-- [ ] Write what was found into this section.
+- [x] Write what was found into this section.
+
+### What the spike found (28 Nov 2026)
+
+Against the pinned server in a cloud sandbox ([Appendix A](#appendix-a-running-the-server-in-a-cloud-sandbox),
+empty cache), at Crystal's SNOTEL (46.935, −121.475, 1,646 m), `hourly=snowfall,precipitation`,
+one request per model and season (1 Nov – 30 Apr):
+
+| Model asked | 2021–22 | 2022–23 | 2023–24 | 2024–25 | 2025–26 |
+|---|---|---|---|---|---|
+| `gfs_seamless` (US: HRRR's history) | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `gfs_global` (GFS 0.11°) | ✓ | 16 % | ✓, no snowfall | ✓ (snowfall 81 %) | ✓ |
+| `ecmwf_ifs025` | – | – | from Feb 2024, no snowfall | ✓, no snowfall | ✓ (snowfall 89 %) |
+| `gem_seamless` / `gem_global` / HRDPS | – | – | ✓ | ✓ | ✓ |
+| `icon_seamless` (= `icon_global` here) | – | – | ✓ | ✓ | ✓ |
+| `ncep_nbm_conus` | – | – | – | ✓ | ✓ |
+
+- **Past seasons work** for every model as far back as its history goes (a missing
+  stretch comes back as nulls, not an error). A cold season took 7–52 s per model
+  (`gem_regional` slowest), a warm one milliseconds. So every model has at least two
+  seasons (2024–26), GFS and HRRR five.
+- **A seamless model's history is its short-range part.** At Crystal `gfs_seamless`
+  returned exactly HRRR's numbers (Dec 2025: HRRR 263 mm, GFS 716 mm) and
+  `gem_seamless` HRDPS's. The history is the start of each run stitched, and in the US
+  the start of GFS-seamless is HRRR. So a seamless model's history speaks for its first
+  48 hours; its longer range is learnt from its global model (`gfs_global`,
+  `gem_global`, `icon_global`).
+- **Snowfall is missing where precipitation isn't** (GFS 2023–24, ECMWF to 2025), so the
+  metrics use precipitation, the amount; the phase is the wet-bulb split's job
+  (milestone 3c).
+- **`*_previous_day1` doesn't work self-hosted:** accepted, but every value null for
+  every model. The bucket's `data/` folders have no previous-day files.
+- **But `run=` does.** The bucket keeps each run separately under `data_run/<folder>/
+  YYYY/MM/DD/HHMMZ/` from late August 2026 (~3 months), and the server serves one run
+  with `&run=2026-11-20T00:00`: the whole forecast (GFS 384 h, ECMWF 360, NBM 264, GEM
+  240, ICON 180, HRRR 48), and a seamless model stitched as the app sees it
+  (`gfs_seamless` = HRRR for its first 48 h). A run before late August answers 400. So
+  true day-ahead forecasts are there for the last ~3 months, one request per model and
+  run (0.3–1.7 s warm, ~7 s cold). They're preferred for the metrics where they exist,
+  and stored, so the record of them grows past the 3 months.
+- **BC's history:** the River Forecast Centre publishes `SW_DailyArchive.csv` (5.6 MB):
+  every station's snow water once a day at 16:00 UTC since 1967, to the end of the last
+  water year; `SW.csv` has the current one. There's no precipitation gauge in it, so BC
+  stations are scored on snow-water gains on days the model calls snow.
 
 ### Calibration
-- [ ] New `backend/snowwatch/calibrate.py`, CLI `snowwatch calibrate [--location] [--report]`,
-  and a weekly worker job.
-- [ ] Station history: SNOTEL daily (precipitation increment, snow water, depth;
+- [x] New `backend/snowwatch/calibrate.py`, CLI `snowwatch calibrate [--location] [--report]`
+  (`--report` with PR 2, below), and a weekly worker job.
+- [x] Station history: SNOTEL daily (precipitation increment, snow water, depth;
   `sources/snotel.py`) and BC snow-pillow history (`sources/bc_asws.py`), Nov–Apr of each
   available season. Stored in a new `obs_history` table that the 400-day pruning in
   `store/retention.py` leaves alone.
-- [ ] Each model's daily precipitation and snow water at the station's own spot and
+- [x] Each model's daily precipitation and snow water at the station's own spot and
   elevation (as `station_request` does), from the local archive: one small request per
   model per season.
-- [ ] Metrics per (location, model, month band): wet-day multiplicative bias, MAE, hit
+- [x] Metrics per (location, model, month band): wet-day multiplicative bias, MAE, hit
   rate, sample size. Stored in a new `model_skill` table (migration).
-- [ ] Weights from inverse MAE, pulled toward equal weights while the sample is small.
+- [x] Weights from inverse MAE, pulled toward equal weights while the sample is small.
+
+### What PR 1 (calibration) built and found (28 Nov 2026)
+
+Run against the pinned server in a cloud sandbox for the six seed locations:
+- **Time and size:** the first pass took 18 minutes for all six (cold server): ~260
+  requests per station, 55 of them the seasons (9 models × 5–6 winters; ICON is asked
+  as both names, which the server answers from one read) and ~200 day-ahead runs (Nov
+  1–26). A second pass took seconds per station (21–49 requests: the current season's
+  last days and new runs). The tables hold ~6,000 model days per station.
+- **The models' amounts run low at these stations**, most of all their short range
+  (whole-winter bias, forecast ÷ observed water on wet days):
+
+  | Station | HRRR (`gfs_seamless`) | GFS global | ECMWF | GEM (HRDPS first) | GEM global | ICON | NBM |
+  |---|---|---|---|---|---|---|---|
+  | Crystal (642) | 0.53 | 0.98 | 0.63 | 0.67 | 0.56 | 0.75 | 0.71 |
+  | Snoqualmie (672) | 0.51 | 0.77 | 0.51 | 0.69 | 0.85 | 0.80 | 0.72 |
+  | Rainy Pass (711) | 0.71 | 1.02 | 0.90 | 1.00 | 0.54 | 1.17 | 1.05 |
+  | Callaghan (BC) | 0.69 | 1.03 | 0.80 | 1.13 | 0.72 | 1.04 | – |
+  | Mt Revelstoke (BC) | 0.35 | 0.60 | 0.58 | 0.68 | 0.52 | 0.73 | – |
+  | Floe Lake (BC) | 0.28 | 0.60 | 0.47 | 0.67 | 0.47 | 0.51 | – |
+
+  That matches milestone 3c's finding that the models' precipitation itself runs low at
+  Crystal and Snoqualmie. HRRR is the lowest (it's also `gfs_seamless`'s first 48 h in
+  the US and southern BC); GFS's global run is closest to unbiased in the Cascades. Many
+  factors reach the 1.6 clamp. The BC stations' observed water is the pillow's gain on
+  snow days, so wind loading onto the pillow may add to it.
+- **Taking the bias out doesn't always cut the average miss**: on wet days a model that
+  times a storm a day late misses twice, and scaling it up makes both misses bigger
+  (e.g. Crystal's GEM 5.9 → 6.7 mm). The held-out report (PR 2) is the test that
+  counts: the median of the models, calibrated against not.
+- **BC needed two fixes:** the archive goes back to the 1960s (only 2021 on is kept),
+  and scoring only days *each* model called snow left GFS three days at Callaghan
+  (GFS and ECMWF have no snowfall in some winters' history); days are now picked by the
+  models' median snow share, which gives every model the same 60–230 days.
+- **00z/12z-only runs:** GEM global has no 06z or 18z run (400), so a day's run falls
+  back to the one 6 h earlier.
+
+Choices made while building, beyond the checklist:
+- A third table, `model_history`, keeps each model's days so a finished season is
+  fetched once (an empty one is remembered too) and only the new days are asked for
+  each week; everything is keyed by station, so locations sharing one share it.
+- The observed water is the larger of the gauge's catch and the pillow's gain; the
+  metrics use precipitation (the amount), since snowfall is missing in some winters'
+  history and the phase is the wet-bulb split's job.
+- Factors are pulled toward 1 (and a part of the winter toward the whole) with half
+  weight at 20 wet days; weights come from the error after the bias is taken out,
+  relative to the station's average wet day, scaled to a mean of 1 and pulled toward 1
+  the same way.
+- The day's run is the last 6-hourly one at least 12 h before the station's day starts
+  (lead ~14–38 h, the scorecard's), at most 400 a pass.
+- Calibration needs the server; without `OPEN_METEO_URL` the worker skips it and the CLI
+  says so (`--no-fetch` works out skill from what's stored).
 
 ### Use it
 - [ ] `analysis/consensus.py`: a weighted median, with each model's snow water scaled by
@@ -1800,7 +1900,7 @@ new location shows historical skill immediately.
 | 3 | `analysis/snowlevel.py`, new fixtures folder | `sources/openmeteo.py`, `analysis/slr.py`, `freezing.py`, `ridge.py`, `backcountry.py`, `flags.py`, `build.py`, `verify.py`, `push.py`, `doc.py`, `config/forecast.yaml`, BandTable, PeriodSheet, DaySheet, ForecastChart, backcountry and observed components, SOURCES |
 | 4 | `modelwatch.py`, `budget.py` | `scheduler.py`, `pipeline.py`, `store/retention.py`, `store/repo.py`, `http.py`, `sources/openmeteo.py`, `analysis/build.py`, `config/forecast.yaml`, `push.py`, Manage (catalog add, budget), Overview, Calendar, Confidence tab, status page |
 | 4B | `maps/sources/gfs.py` | `sources/openmeteo.py`, `analysis/build.py`, `doc.py`, `api/models.py`, `config/forecast.yaml`, `maps/render.py`, `maps/totaldata.py`, `maps/totals.py`, `maps/layers.py`, ForecastChart, `charts/forecast.ts`, DayList, PeriodGrid, Calendar, Confidence tab, Compare, Overview, share, `map/Timeline.svelte`, `precip/layer.ts`, LayersSheet, SOURCES, MAP-PLAN |
-| 5 | `calibrate.py`, migrations for `obs_history` and `model_skill` | `analysis/consensus.py`, `verify.py`, `store/retention.py`, `sources/snotel.py`, `sources/bc_asws.py`, `scheduler.py`, `cli.py`, Confidence tab |
+| 5 | `calibrate.py`, `store/migrations/014_calibration.sql` (`obs_history`, `model_history`, `model_skill`), `tests/test_calibrate.py` | `analysis/consensus.py`, `verify.py`, `store/retention.py`, `sources/snotel.py`, `sources/bc_asws.py`, `scheduler.py`, `cli.py`, Confidence tab |
 
 (Backend paths are under `backend/snowwatch/`, frontend paths under `frontend/src/lib/`
 unless written in full.)

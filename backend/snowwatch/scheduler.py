@@ -65,6 +65,8 @@ class Worker:
             name: threading.Lock() for name in ("radar", "forecast", "totals", "layers", "wide")
         }
         self.sat_lock = threading.Lock()
+        self.calib_lock = threading.Lock()
+        self._calib_tried: set[str] = set()  # new locations tried since the worker started
         self._nwac_warned = False
         self._ping = ping
         self._webcams_notes: tuple[tuple[str, ...], tuple[tuple[str, str], ...]] = ((), ())
@@ -631,6 +633,54 @@ class Worker:
         finally:
             self.sat_lock.release()
 
+    def calibrate(self, only_new: bool = False) -> None:
+        """Each location's model history and skill at its snow station (milestone 5):
+        weekly for everyone (the new week's days), and every 30 minutes for locations
+        that have none yet, so a new location shows its record within the hour. Needs
+        the self-hosted server (its history); never holds the run lock (the database
+        writes are short). Failures are only logged."""
+        from snowwatch import calibrate
+
+        if not self.settings.local_open_meteo or not self.calib_lock.acquire(blocking=False):
+            return
+        try:
+            conn = connect(self.settings.database)
+            locs = list_locations(conn)
+            if only_new:
+                # One at a time, each once per worker start (a station with no history
+                # would otherwise be asked again every 30 minutes).
+                locs = [
+                    loc
+                    for loc in calibrate.needs_calibration(conn, locs)
+                    if loc.id not in self._calib_tried
+                ][:1]
+                self._calib_tried.update(loc.id for loc in locs)
+            if not locs:
+                return
+            started = time.monotonic()
+            with fetcher_for(self.settings) as fetcher:
+                bc = calibrate.BcCache(fetcher)
+                for loc in locs:
+                    res = calibrate.calibrate_location(conn, fetcher, loc, self.cfg, bc=bc)
+                    log.info(
+                        "calibrate %s: %d models, %d archive and %d run days fetched, "
+                        "%d requests%s",
+                        loc.id,
+                        len({s.model for s in res.skills if s.n_days}),
+                        res.archive_days,
+                        res.run_days,
+                        res.requests,
+                        f", errors: {'; '.join(res.errors[:3])}" if res.errors else "",
+                    )
+            log.info("calibrated %d locations in %.0f s", len(locs), time.monotonic() - started)
+        except Exception:
+            log.exception("calibration failed")
+        finally:
+            self.calib_lock.release()
+
+    def calibrate_new(self) -> None:
+        self.calibrate(only_new=True)
+
     def weekly(self) -> None:
         with self.lock:
             vacuum(connect(self.settings.database))
@@ -791,6 +841,22 @@ def build_scheduler(worker: Worker) -> BlockingScheduler:
         worker.weekly,
         CronTrigger(day_of_week=cfg.vacuum_weekday, hour=h, minute=(m + 30) % 60, timezone=UTC),
         id="weekly",
+        **opts,
+    )
+    # Calibration (milestone 5): weekly, an hour after the vacuum; new locations sooner.
+    sched.add_job(
+        worker.calibrate,
+        CronTrigger(
+            day_of_week=cfg.vacuum_weekday, hour=(h + 1) % 24, minute=(m + 30) % 60, timezone=UTC
+        ),
+        id="calibrate",
+        **opts,
+    )
+    sched.add_job(
+        worker.calibrate_new,
+        IntervalTrigger(minutes=30),
+        id="calibrate_new",
+        next_run_time=datetime.now(UTC) + timedelta(minutes=15),
         **opts,
     )
     sched.add_listener(trim_memory, EVENT_JOB_EXECUTED | EVENT_JOB_ERROR)

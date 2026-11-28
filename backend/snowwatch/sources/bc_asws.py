@@ -184,3 +184,24 @@ def parse_station(
         daily=rows[-45:],
         network=NETWORK,
     )
+
+
+# Calibration history (docs/OPEN-METEO-PLAN.md, milestone 5): every station's snow water
+# once a day at 16:00 UTC (08:00 Pacific standard time) since the 1960s, to the end of
+# the last water year (30 Sep); the current water year comes from SW.csv.
+DAILY_ARCHIVE = "SW_DailyArchive"
+ARCHIVE_HOUR_UTC = 16
+
+
+def daily_archive_request() -> Request:
+    return Request("bc_asws_sw_archive", SOURCE, f"{DATA}/{DAILY_ARCHIVE}.csv")
+
+
+def daily_readings(series: Series, hour_utc: int = ARCHIVE_HOUR_UTC) -> dict[str, float]:
+    """{date: the first reading at or within 3 h after `hour_utc` that day}."""
+    out: dict[str, float] = {}
+    for ts, v in series:
+        t = datetime.fromisoformat(ts)
+        if hour_utc <= t.hour < hour_utc + 3 and t.date().isoformat() not in out:
+            out[t.date().isoformat()] = v
+    return out
