@@ -72,3 +72,10 @@ export const ICON_WORD: Record<WxIcon, string> = {
 	mix: 'Rain and snow',
 	thunder: 'Thunderstorms'
 };
+
+/** Freezing rain or sleet in a period, in words ("Freezing rain", "Sleet"), or null. */
+export function iceWord(p: { frz?: string | null } | null | undefined): string | null {
+	if (p?.frz === 'freezing_rain') return 'Freezing rain';
+	if (p?.frz === 'sleet') return 'Sleet';
+	return null;
+}

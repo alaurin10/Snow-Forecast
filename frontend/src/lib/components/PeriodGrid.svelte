@@ -8,7 +8,7 @@
 	import { hscroll } from '../hscroll';
 	import type { DayOut, HourlyOut, PeriodOut } from '../types.gen';
 	import { bucket, EDGES_CM } from '../calendar';
-	import { ICON_WORD, periodWeather, wxIcon } from '../periodwx';
+	import { ICON_WORD, iceWord, periodWeather, wxIcon } from '../periodwx';
 	import { compass } from '../conditions';
 	import { monthDay, weekday } from '../time';
 	import { converters, roundTo, snowNum, type UnitSystem } from '../units';
@@ -65,6 +65,9 @@
 				name: lead.label === 'Today' || lead.label === 'Tonight' ? 'Today' : weekday(date),
 				md: monthDay(date),
 				rating,
+				ice: iceWord(
+					[day, night].find((p) => p?.frz === 'freezing_rain') ?? [day, night].find((p) => p?.frz)
+				),
 				icon: wxIcon(lead, wx.wcode),
 				hi: day?.tmax_c ?? null,
 				lo: night?.tmin_c ?? day?.tmin_c ?? null,
@@ -140,6 +143,7 @@
 						>{r.md}{#if r.rating}&ensp;<b class={RATE_CLASS[r.rating] ?? 'poor'}>{r.rating}</b
 							>{/if}</small
 					>
+					{#if r.ice}<small class="ice">{r.ice}</small>{/if}
 				</span>
 				<span role="cell" class="sky">
 					<WxIcon icon={r.icon} label={ICON_WORD[r.icon]} />
@@ -229,6 +233,12 @@
 	.day small {
 		font-size: 0.78rem;
 		color: var(--text-2);
+	}
+	/* Freezing rain and sleet: the ice colour, as on weather maps. */
+	.day small.ice {
+		display: block;
+		color: var(--ice-ink);
+		font-weight: 600;
 	}
 	.day b {
 		font-weight: 600;

@@ -171,21 +171,6 @@
 					}))
 			: []
 	);
-	// Freezing rain and sleet: a small ice mark over each step that has some (the snow view).
-	const hasFrz = $derived(steps.some((st) => st.frz));
-	const frzMarks = $derived(
-		metric === 'precip'
-			? steps
-					.map((st, k) => ({ st, k }))
-					.filter(({ st }) => st.frz)
-					.map(({ st, k }) => ({
-						left: `${(((k * W + W / 2) / 1000) * 100).toFixed(2)}%`,
-						label: st.frz === 'freezing_rain' ? 'Ice' : 'Sleet',
-						title:
-							st.frz === 'freezing_rain' ? 'Freezing rain likely' : 'Sleet (ice pellets) likely'
-					}))
-			: []
-	);
 	const hasWetbulb = $derived(steps.some((st) => st.wetbulb !== null));
 	// Snow ratio zones (the backend's bands: 8, 11, 14 and 17 to 1).
 	const ZONES = [
@@ -591,21 +576,22 @@
 			labelLeft: `${p.x.toFixed(1)}px`
 		}));
 	});
-	// Days 6 and on are less certain, and days 11 and on (milestone 4B) less certain
-	// still: a veil from 5 days out, and one more tick and label 10 days out, drawn alike
-	// otherwise (the snapshot's `less_certain_from`: 120 and 240 hours from its first hour).
-	const LABEL_PX = 100; // room a "Less certain →" label needs
+	// Days 6 and on are less certain, and days 11 and on (milestone 4B) only a rough
+	// trend: a light veil from 5 days out and a deeper one from 10 days out, each with a
+	// short tick and its own word (the snapshot's `less_certain_from`: 120 and 240 hours
+	// from its first hour). A word shows only where its zone has room for it.
+	const LABEL_PX = 84; // room a zone's word needs
 	const conf = $derived.by(() => {
 		const p = pos(120);
-		return p > 0 && p < 1 ? { left: `${(p * 100).toFixed(2)}%`, roomy: p < 0.85 } : null;
+		if (!(p > 0 && p < 1)) return null;
+		// Up to the next zone, or the edge.
+		const end = Math.min(1, Math.max(p, pos(240)));
+		return { left: `${(p * 100).toFixed(2)}%`, roomy: (end - p) * plotW > LABEL_PX };
 	});
 	const conf2 = $derived.by(() => {
 		const p = pos(240);
 		if (!(p > 0 && p < 1)) return null;
-		const first = pos(120);
-		// Its label only where it fits before the edge and clear of the first one's.
-		const clear = first <= 0 || first >= 1 || (p - first) * plotW > LABEL_PX;
-		return { left: `${(p * 100).toFixed(2)}%`, roomy: (1 - p) * plotW > LABEL_PX && clear };
+		return { left: `${(p * 100).toFixed(2)}%`, roomy: (1 - p) * plotW > LABEL_PX };
 	});
 
 	const clock = (hr: number) =>
@@ -684,6 +670,7 @@
 				value: snowIn(s) > 0.04 ? snowTxt(s) : rainy(s) ? rainTxt(s) : `0 ${c.snowUnit}`,
 				sub: [
 					s.kind === 'mix' && rainy(s) ? `+${rainTxt(s)}` : null,
+					s.frz === 'freezing_rain' ? 'freezing rain' : s.frz === 'sleet' ? 'sleet' : null,
 					s.pop === null ? null : `${Math.round(s.pop)}% chance`,
 					cum
 				]
@@ -1139,9 +1126,6 @@
 				<path d={paths.line2} class="line2 m-{metric}" />
 				<path d={paths.line} class="line m-{metric}" />
 			</svg>
-			{#each frzMarks as m (m.left)}<span class="frzlbl" style:left={m.left} title={m.title}
-					>{m.label}</span
-				>{/each}
 			{#each rainMarks as m (m.left)}<span class="rainlbl" style:left={m.left} style:top={m.top}
 					>{m.label}</span
 				>{/each}
@@ -1153,12 +1137,12 @@
 			{/if}
 			{#if conf}
 				<div class="conf" style:left={conf.left}>
-					{#if conf.roomy}<span>Less certain →</span>{/if}
+					{#if conf.roomy}<span>Less certain</span>{/if}
 				</div>
 			{/if}
 			{#if conf2}
 				<div class="conf conf2" style:left={conf2.left}>
-					{#if conf2.roomy}<span>Less certain →</span>{/if}
+					{#if conf2.roomy}<span>Rough trend</span>{/if}
 				</div>
 			{/if}
 			{#each refs as r (r.key)}
@@ -1293,8 +1277,6 @@
 				water)</span
 			>
 			<span><i class="sw line-sw"></i>Total snow (right axis)</span>
-			{#if hasFrz}<span><i class="sw frz-sw"></i>Ice / Sleet: freezing rain or ice pellets</span
-				>{/if}
 		{:else if metric === 'slr'}
 			<span><i class="sw z-dry-sw"></i>Dry powder</span>
 			<span><i class="sw z-light-sw"></i>Light</span>
@@ -1943,22 +1925,6 @@
 	.b-rain {
 		fill: var(--rain);
 	}
-	.frzlbl {
-		position: absolute;
-		top: 2px;
-		transform: translateX(-50%);
-		font-size: 0.62rem;
-		font-weight: 700;
-		padding: 0 3px;
-		border-radius: 3px;
-		color: #fff;
-		background: var(--ice);
-		pointer-events: auto;
-		white-space: nowrap;
-	}
-	.frz-sw {
-		background: var(--ice);
-	}
 	.line2.m-temp {
 		stroke-dasharray: 2 4;
 	}
@@ -2144,9 +2110,10 @@
 		background: color-mix(in srgb, var(--surface) 45%, transparent);
 		pointer-events: none;
 	}
-	/* The second mark (10 days out) adds no veil of its own: the first one carries on. */
+	/* From 10 days out a second veil stacks on the first: deeper, as the forecast is
+	   only a rough trend there. */
 	.conf2 {
-		background: none;
+		background: color-mix(in srgb, var(--surface) 35%, transparent);
 	}
 	/* A short tick marks where "less certain" starts, instead of a full-height line. */
 	.conf::before {

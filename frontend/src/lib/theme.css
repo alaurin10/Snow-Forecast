@@ -70,6 +70,7 @@
 	--mix: #9b6be0;
 	--rain: #26965f;
 	--ice: #d6336c; /* freezing rain and sleet (pink, as on weather maps) */
+	--ice-ink: #b02457; /* the same, as text */
 	--temp: #e5484d;
 	--level: #c2479f;
 	--wind: #14a3a3;
@@ -136,6 +137,7 @@
 	--warn-bg: #3a2030;
 	--warn-border: #6a3346;
 	--warn-ink: #f8c3cd;
+	--ice-ink: #f783ac;
 	--glass: rgba(26, 36, 60, 0.46);
 	--glass-border: rgba(255, 255, 255, 0.2);
 	--glass-shadow: 0 14px 36px rgba(4, 8, 20, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.22);
