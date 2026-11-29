@@ -181,6 +181,11 @@ class Settings(BaseSettings):
         return self.data_dir / "stations" / "stations.json"
 
     @property
+    def past_dir(self) -> Path:
+        """Hourly analyses of observations for the past days (see snowwatch/pastgrids.py)."""
+        return self.data_dir / "past"
+
+    @property
     def overlays_dir(self) -> Path:
         """ATES ratings the owner supplies, as KMZ, KML or GeoJSON (see snowwatch/overlays.py)."""
         return self.data_dir / "overlays"

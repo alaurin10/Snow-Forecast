@@ -531,6 +531,27 @@ class Worker:
         except Exception:
             log.exception("snow stations failed")
 
+    def past_grids(self) -> None:
+        """MRMS's hourly precipitation for the past days behind the chart (pastgrids.py):
+        the last 72 hours over the map's box. Failures are only logged."""
+        from snowwatch import pastgrids
+
+        headers = {"User-Agent": self.settings.user_agent}
+        try:
+            with httpx.Client(headers=headers, follow_redirects=True, timeout=60) as client:
+
+                def get(url: str) -> bytes | None:
+                    try:
+                        r = client.get(url)
+                    except httpx.HTTPError:
+                        return None
+                    return r.content if r.status_code == 200 else None
+
+                n = pastgrids.refresh(self.settings.past_dir, self._map_box(), get)
+            log.info("past grids: %d new MRMS hours", n)
+        except Exception:
+            log.exception("past grids failed")
+
     def observations(self) -> None:
         """Avalanche Canada's field reports in the map's box. Failures are only logged."""
         from snowwatch import observations
@@ -810,6 +831,7 @@ def build_scheduler(worker: Worker) -> BlockingScheduler:
     # NWAC's page starts a few minutes in, after the map's first (heaviest) builds.
     for job, minutes, name, delay in (
         (worker.snow_stations, mc.stations_minutes, "snow_stations", 0),
+        (worker.past_grids, 60, "past_grids", 3),
         (worker.observations, mc.obs_minutes, "observations", 0),
         (worker.nwac_observations, mc.nwac_obs_minutes, "nwac_observations", 8),
     ):
