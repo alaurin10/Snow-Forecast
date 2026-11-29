@@ -15,7 +15,7 @@ from snowwatch.http import Fetcher, FetchError
 from snowwatch.models import Location
 from snowwatch.sources import avalanche_ca, avalanche_us, nws, snotel
 from snowwatch.sources.base import Request, fetch
-from snowwatch.sources.openmeteo import location_requests, station_request
+from snowwatch.sources.openmeteo import location_requests, station_past_request, station_request
 
 Position = tuple[float, float, float]  # lat, lon, elevation (m)
 
@@ -34,6 +34,7 @@ def location_capture_requests(
     reqs = list(location_requests(loc, cfg, rich=rich))
     if station is not None:
         reqs.append(station_request(*station, cfg.models_for(loc.country)))
+        reqs.append(station_past_request(*station))
     if loc.country == "US":
         reqs += [nws.alerts_request(mid.lat, mid.lon), nws.points_request(mid.lat, mid.lon)]
     if loc.snotel:

@@ -59,6 +59,9 @@ def model_past(
     tz: ZoneInfo,
     cfg: ForecastConfig,
     cm_per_mm: Hourly,
+    *,
+    temps: Hourly | None = None,
+    sources: PastSources | None = None,
 ) -> tuple[HourlyOut, PastSources]:
     """The band's past hours from the model alone.
 
@@ -69,7 +72,7 @@ def model_past(
     `wind_hi`, `pop`) are null.
     """
     phys = cfg.physics
-    t2 = blend.get("temperature_2m")
+    t2 = temps if temps is not None else blend.get("temperature_2m")
     rh = blend.get("relative_humidity_2m")
     wb_given = blend.get("wet_bulb_temperature_2m")
 
@@ -130,8 +133,9 @@ def model_past(
         snow_level_how=["fl" if level(h) is not None else None for h in hours],
         frz=[],
     )
-    model = [MODEL] * len(hours)
-    sources = PastSources(water=model, temp=list(model), wind=list(model), cloud=list(model))
+    if sources is None:
+        model = [MODEL] * len(hours)
+        sources = PastSources(water=model, temp=list(model), wind=list(model), cloud=list(model))
     return hourly, sources
 
 
@@ -147,8 +151,12 @@ Readings = dict[int, float]
 EDGE_H = 1
 MIN_COVERAGE = 0.8  # share of a period's hours that must have a reading
 MAX_WATER_MM_H = 25.0  # more than this an hour is a broken sensor, not weather
-DISAGREE = 2.0  # gauge and pillow this far apart (both counted) mean neither is trusted
-DISAGREE_MIN_MM = 5.0
+# Gauge and pillow this far apart mean a broken sensor, and neither is trusted. Closer
+# than that they differ for good reasons: rain runs through the snowpack past the
+# pillow (Morse Lake, 26 Nov 2026: gauge 36 mm, pillow 18 mm), and gauges catch too
+# little snow in wind.
+DISAGREE = 3.0
+DISAGREE_MIN_MM = 10.0
 
 
 def reading_at(series: Readings, t: int, edge_h: int = EDGE_H) -> float | None:
@@ -248,6 +256,10 @@ MEASURED_WEIGHT = 0.5  # a value is "measured nearby" when the station carries t
 DEPTH_MATCH_M = 300.0  # the band's new snow follows the station's depth gain this close
 DEPTH_GAIN_CM = 2.0
 TAIL_MIN_H = 3  # a last, unfinished half needs this many hours of readings
+# How far back the ratio and the temperature difference are taken, ending with each
+# half: the model's error is mostly steady over a storm, and one half alone is noisy.
+RATIO_WINDOW_H = 12
+TEMP_WINDOW_H = 12
 
 
 @dataclass
@@ -352,14 +364,15 @@ def correct(
             continue
         label = MEASURED if w >= MEASURED_WEIGHT else MODEL
         # Temperature first: the split into snow and rain follows it.
+        ts0 = min(s, e - TEMP_WINDOW_H * 3600)
         obs_t = [
             (v, m)
-            for h in range(s, e, 3600)
+            for h in range(ts0, e, 3600)
             if (v := st.temp.get(h)) is not None
             and -45 <= v <= 35
             and (m := st.model_temp.get(h)) is not None
         ]
-        if len(obs_t) >= MIN_COVERAGE * ((e - s) // 3600):
+        if len(obs_t) >= MIN_COVERAGE * ((e - ts0) // 3600):
             bias = sum(v - m for v, m in obs_t) / len(obs_t)
             bias = max(-BIAS_MAX_C, min(BIAS_MAX_C, bias)) * w
             for h in span:
@@ -378,11 +391,13 @@ def correct(
         water = {h: (sw.get(h) or 0.0) + (lq.get(h) or 0.0) for h in span}
         if max(obs, base) < RATIO_WET_MM:
             new = water  # dry, and the station agrees
-        elif base < MISSED_MODEL_MM and obs >= MISSED_MM:
+        elif base < MISSED_MODEL_MM:
+            if obs < MISSED_MM:
+                continue  # a little where the model had nothing: no ratio to take
             share = _rises(st, s, e)
             new = {h: water[h] + obs * w * share.get(h, 0.0) for h in span}
         else:
-            k = max(RATIO_MIN, min(RATIO_MAX, obs / base))
+            k = _ratio(st, s, e, obs, base)
             new = {h: v * (1 + w * (k - 1)) for h, v in water.items()}
         for h in span:
             frac = _snow_share(sw.get(h), lq.get(h), tt.get(h), rh.get(h), phys)
@@ -392,6 +407,18 @@ def correct(
     if abs(band_elev_m - st.elev_m) <= DEPTH_MATCH_M:
         _match_depth(hours, sw, factors, st, tz, last)
     return Corrected(sw, lq, tt, factors, water_src, temp_src)
+
+
+def _ratio(st: StationPast, s: int, e: int, obs: float, base: float) -> float:
+    """Measured ÷ modelled at the station over the window ending with the half (the
+    half's own when the window can't be read), capped."""
+    ws = min(s, e - RATIO_WINDOW_H * 3600)
+    if ws < s:
+        obs_w = station_water(st.prec, st.swe, ws, e)
+        base_w = _sum(st.model_water, ws, e)
+        if obs_w is not None and base_w is not None and base_w >= RATIO_WET_MM:
+            obs, base = obs_w, base_w
+    return max(RATIO_MIN, min(RATIO_MAX, obs / base))
 
 
 def _snow_share(

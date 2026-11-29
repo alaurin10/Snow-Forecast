@@ -202,11 +202,19 @@ def test_a_broken_gauge_is_not_believed() -> None:
 def test_gauge_and_pillow_far_apart_are_not_believed() -> None:
     _, swe, prec = morse()
     s, e = ts("2026-11-25T18:00-08:00"), ts("2026-11-26T18:00-08:00")
-    flat = dict.fromkeys(swe, 100.0)  # the pillow saw nothing
+    flat = dict.fromkeys(swe, 100.0)  # the pillow saw nothing: more than 3 times apart
     soaked = dict(prec)
     assert station_water(soaked, flat, s, e) is None
     # On its own, either one counts.
     assert station_water(soaked, {}, s, e) is not None
+
+
+def test_rain_past_the_pillow_still_counts() -> None:
+    # 26 Nov 2026, 06–18 at Morse Lake: the gauge caught twice what the pillow gained.
+    _, swe, prec = morse()
+    s, e = ts("2026-11-26T06:00-08:00"), ts("2026-11-26T18:00-08:00")
+    got = station_water(prec, swe, s, e)
+    assert got is not None and got > 30
 
 
 def test_temperatures_out_of_range_are_dropped() -> None:
@@ -308,6 +316,13 @@ def test_the_ratio_is_capped() -> None:
 def test_a_storm_the_model_missed_is_added() -> None:
     got = run(station(10.0, 0.0), mm_per_h=0.0)
     assert abs(water(got) - 10.0) < 0.5
+
+
+def test_a_little_where_the_model_had_nothing_changes_nothing() -> None:
+    # Found by the backtest: 2.5 mm caught, none modelled, is no ratio and no storm.
+    got = run(station(2.5, 0.0), mm_per_h=0.0)
+    assert water(got) == 0.0
+    assert {got.water_src[h] for h in NIGHT_HOURS} == {MODEL}
 
 
 def test_a_station_far_above_changes_nothing() -> None:

@@ -19,7 +19,14 @@ from snowwatch.analysis.consensus import PeriodConsensus, period_consensus
 from snowwatch.analysis.flags import compute_flags
 from snowwatch.analysis.freezing import LEVELS, freezing_level_m
 from snowwatch.analysis.hourly import consensus_line, scale_to_total, shape_value, support_counts
-from snowwatch.analysis.past import model_past, past_hours, past_start
+from snowwatch.analysis.past import (
+    MODEL,
+    StationPast,
+    correct,
+    model_past,
+    past_hours,
+    past_start,
+)
 from snowwatch.analysis.periods import Period, build_periods
 from snowwatch.analysis.ridge import ridge_wind
 from snowwatch.analysis.series import (
@@ -115,6 +122,11 @@ class ForecastInputs:
     snotel: Snotel | None = None
     warnings: list[str] = field(default_factory=list)
     station: PointData | None = None  # each model at the snow station (scorecard only)
+    # The past days (docs/PAST-DAY-PLAN.md): the snow station's hourly readings, keyed by
+    # Unix time ("depth" cm, "swe" mm, "prec" mm running total, "temp" °C), and the
+    # blend's past at the station's spot and height.
+    station_hours: dict[str, dict[int, float]] | None = None
+    station_past: PointData | None = None
 
 
 @dataclass(frozen=True)
@@ -565,6 +577,7 @@ def build_snapshot(
     # band, as the forecast's is.
     past_from = past_start(now_h, tz)
     past_fl = inputs.blend[0].get("freezing_level_height")
+    past_station = _station_past(inputs, cfg)
     bands_out = [
         _band_out(
             loc,
@@ -586,6 +599,7 @@ def build_snapshot(
             own_pools.get(i),
             past_from,
             past_fl,
+            past_station,
         )
         for i in range(3)
     ]
@@ -647,9 +661,7 @@ def build_snapshot(
         ensembles={s: len(m) for s, m in systems.items()},
         basis_switch=_iso(switch.hours[0], tz) if switch else None,
         less_certain_from=[_iso(now_h + h * 3600, tz) for h in LESS_CERTAIN_H],
-        past_info=PastInfo(start=_iso(past_from, tz))
-        if any(b.past is not None for b in bands_out)
-        else None,
+        past_info=_past_info(_iso(past_from, tz), bands_out, past_station),
         bands=bands_out,
         daily=daily,
         sun=_sun(inputs.blend[1], tz),
@@ -1434,6 +1446,7 @@ def _band_out(
     own_pool: Sequence[Hourly] | None = None,
     past_from: int | None = None,
     past_fl: Hourly | None = None,
+    past_station: StationPast | None = None,
 ) -> BandOut:
     """own_members, own_pool: this band's own ensemble (period totals, pooled members),
     when every system was asked at every band; else mid's are scaled to it. past_from,
@@ -1586,7 +1599,9 @@ def _band_out(
         next5_cm=windows["next5"].snow_cm,
         d6_10_cm=windows["d6_10"].snow_cm,
     )
-    past, past_src = _past_out(blend, past_from, now_h, past_fl or {}, tz, cfg, depth)
+    past, past_src = _past_out(
+        blend, past_from, now_h, past_fl or {}, tz, cfg, depth, band.elev_m, past_station
+    )
     return BandOut(
         band=band.band,
         label=band.label,
@@ -1608,9 +1623,12 @@ def _past_out(
     tz: ZoneInfo,
     cfg: ForecastConfig,
     depth: Depth,
+    elev_m: float | None = None,
+    station: StationPast | None = None,
 ) -> tuple[HourlyOut | None, PastSources | None]:
     """The band's past days (docs/PAST-DAY-PLAN.md): the model's estimate, split into
-    snow and rain as the forecast splits it (by the wet-bulb where there is one)."""
+    snow and rain as the forecast splits it (by the wet-bulb where there is one), then
+    corrected with the snow station where there is one."""
     if past_from is None:
         return None, None
     hours = past_hours(blend, past_from, now_h)
@@ -1624,8 +1642,71 @@ def _past_out(
     else:
         snow_water, liquid = got
     t2 = blend.get("temperature_2m")
-    factors: Hourly = {h: depth.hour_factor(t2.get(h)) for h in hours}
-    return model_past(blend, hours, snow_water, liquid, fl, tz, cfg, factors)
+    if station is None or elev_m is None:
+        factors: Hourly = {h: depth.hour_factor(t2.get(h)) for h in hours}
+        return model_past(blend, hours, snow_water, liquid, fl, tz, cfg, factors)
+    fixed = correct(
+        hours,
+        snow_water,
+        liquid,
+        t2,
+        blend.get("relative_humidity_2m"),
+        elev_m,
+        station,
+        tz,
+        cfg.physics,
+        depth.hour_factor,
+    )
+    model = [MODEL] * len(hours)
+    sources = PastSources(
+        water=[fixed.water_src.get(h, MODEL) for h in hours],
+        temp=[fixed.temp_src.get(h, MODEL) for h in hours],
+        wind=model,
+        cloud=list(model),
+    )
+    return model_past(
+        blend,
+        hours,
+        fixed.snow_water,
+        fixed.liquid,
+        fl,
+        tz,
+        cfg,
+        fixed.cm_per_mm,
+        temps=fixed.temp,
+        sources=sources,
+    )
+
+
+def _station_past(inputs: ForecastInputs, cfg: ForecastConfig) -> StationPast | None:
+    """The snow station's hours and the blend's past at its spot, when there are both."""
+    hrs, point, sn = inputs.station_hours, inputs.station_past, inputs.snotel
+    if not cfg.past_station or not hrs or point is None or sn is None or sn.elev_m is None:
+        return None
+    if not (hrs.get("prec") or hrs.get("swe")):
+        return None
+    k = cfg.snowfall_cm_per_mm
+    got = _wb_split(point.hourly, k, cfg.physics)
+    if got is None:
+        snow_water = _swe(point.get("snowfall"), k)
+        liquid = _add(point.get("rain"), point.get("showers"))
+    else:
+        snow_water, liquid = got
+
+    def known(series: Hourly) -> dict[int, float]:
+        return {h: v for h, v in series.items() if v is not None}
+
+    return StationPast(
+        elev_m=sn.elev_m,
+        depth=hrs.get("depth", {}),
+        swe=hrs.get("swe", {}),
+        prec=hrs.get("prec", {}),
+        temp=hrs.get("temp", {}),
+        model_water=known(_add(snow_water, liquid)),
+        model_snow_water=known(snow_water),
+        model_temp=known(point.get("temperature_2m")),
+        name=sn.name,
+    )
 
 
 def _sum2(a: float | None, b: float | None) -> float | None:
@@ -1873,3 +1954,20 @@ def _sun(blend_mid: PointData, tz: ZoneInfo) -> list[SunDay]:
             )
         )
     return out
+
+
+def _past_info(
+    start: str, bands: Sequence[BandOut], station: StationPast | None
+) -> PastInfo | None:
+    """What the past days are made from, for the About card: the station only if it
+    corrected something."""
+    if all(b.past is None for b in bands):
+        return None
+    used = station is not None and any(
+        "stn" in (b.past_src.water + b.past_src.temp) for b in bands if b.past_src
+    )
+    return PastInfo(
+        start=start,
+        station=station.name if used and station else None,
+        station_elev_m=station.elev_m if used and station else None,
+    )

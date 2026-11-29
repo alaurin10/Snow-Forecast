@@ -197,6 +197,10 @@ class ForecastConfig(BaseModel):
     # one that turns forecast snow water into settled snow, as a depth sensor sees it.
     verify_swe_ratio: float = 10
     verify_settled_ratio: float = Field(8, gt=0)
+    # The past days behind the chart (docs/PAST-DAY-PLAN.md): correct the model's past
+    # with the location's snow station. On only where scripts/backtest_past.py showed
+    # it beats the model alone.
+    past_station: bool = False
 
     @field_validator("slr_bands")
     @classmethod

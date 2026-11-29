@@ -38,6 +38,7 @@ from snowwatch.sources.openmeteo import (
     clouds_request,
     ensemble_request,
     multimodel_request,
+    station_past_request,
     station_request,
     upper_air_request,
 )
@@ -298,6 +299,11 @@ def _fetch_location(
             data = _try(fetcher, req, key("station"), errors)
             if data is not None:
                 out["station"] = data
+            # The model's past at the station, for correcting the past days.
+            req = station_past_request(lat, lon, elev_ft * 0.3048)
+            data = _try(fetcher, req, key("station_past"), errors)
+            if data is not None:
+                out["station_past"] = data
     return got
 
 

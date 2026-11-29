@@ -39,6 +39,7 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from snowwatch.analysis import past
 from snowwatch.analysis.build import Depth, _past_out
 from snowwatch.analysis.past import (
     Readings,
@@ -257,6 +258,9 @@ def total(series: Readings, start: int, end: int) -> float | None:
     return None if any(v is None for v in got) else sum(v or 0.0 for v in got)
 
 
+STORM_MM = 10.0  # a half the station caught this much in: a storm
+
+
 @dataclass
 class Score:
     water: list[tuple[float, float]] = field(default_factory=list)  # (source, station)
@@ -306,6 +310,12 @@ def temp_text(errs: list[float]) -> str:
     return f"{statistics.fmean(errs):+6.1f} {statistics.fmean(abs(e) for e in errs):6.1f}"
 
 
+def storms(sc: Score) -> str:
+    """Water on the halves the station caught at least STORM_MM in: there AWDB's 0.1 in
+    (2.5 mm) steps don't decide the score."""
+    return describe([p for p in sc.water if p[1] >= STORM_MM], NEAR_MM)
+
+
 HEAD = (
     f"{'':28} {'water: n':>8} {'bias':>7} {'MAE mm':>7} {'close':>6}"
     f" {'snow: n':>8} {'bias':>7} {'MAE cm':>7} {'close':>6}  {'temp bias':>9} {'MAE °C':>6}"
@@ -330,8 +340,21 @@ def main() -> None:
     p.add_argument("--server", help="a self-hosted Open-Meteo server instead of the archive")
     p.add_argument("--cache", type=Path, default=Path("/tmp/backtest-past"))
     p.add_argument("--out", type=Path, help="also write the tables here")
+    p.add_argument("--ratio-window", type=int, help="hours the station ratio is taken over")
+    p.add_argument("--temp-window", type=int, help="hours the temperature difference is taken over")
+    p.add_argument("--neighbour-km", type=float, help="how close a correcting station must be")
+    p.add_argument("--no-depth-match", action="store_true", help="never follow the depth gain")
     args = p.parse_args()
     args.cache.mkdir(parents=True, exist_ok=True)
+    global NEIGHBOUR_KM
+    if args.ratio_window:
+        past.RATIO_WINDOW_H = args.ratio_window
+    if args.temp_window:
+        past.TEMP_WINDOW_H = args.temp_window
+    if args.neighbour_km:
+        NEIGHBOUR_KM = args.neighbour_km
+    if args.no_depth_match:
+        past.DEPTH_MATCH_M = -1.0
     cfg = load_forecast_config(REPO_ROOT / "config" / "forecast.yaml")
     tz = ZoneInfo(args.tz)
     model_url = f"{(args.server or ARCHIVE).rstrip('/')}/v1/forecast"
@@ -411,13 +434,19 @@ def main() -> None:
     end = int(datetime.combine(args.end, datetime.min.time(), tzinfo=tz).timestamp())
     lines = [
         f"Past days against {len(stations)} snow stations, {args.begin} to {args.end}"
-        f" (halves cut in {args.tz}).",
+        f" (halves cut in {args.tz}). Ratio over {past.RATIO_WINDOW_H} h, temperature over"
+        f" {past.TEMP_WINDOW_H} h, neighbours within {NEIGHBOUR_KM:g} km.",
         "water: halves with ≥ 2 mm either side; snow: depth gain on cold halves;"
         " close: within 25 % or 2 mm / 2 cm.",
         "",
         HEAD,
     ]
     per_station: dict[str, list[str]] = {name: [] for name in sources}
+    storm_lines = [
+        "",
+        f"Storm halves (station ≥ {STORM_MM:g} mm):",
+        f"{'':28} {'water: n':>8} {'bias':>7} {'MAE mm':>7} {'close':>6}",
+    ]
     for name, src in sources.items():
         overall = Score()
         for st in stations:
@@ -425,6 +454,8 @@ def main() -> None:
             overall.add(sc)
             per_station[name].append(row(f"{st.name} ({st.elev_m:.0f} m)", sc))
         lines.append(row(f"{name}: all stations", overall))
+        storm_lines.append(f"{name[:28]:28} {storms(overall):>31}")
+    lines += storm_lines
     for name, rows in per_station.items():
         lines += ["", f"{name}, by station:", HEAD, *rows]
     text = "\n".join(lines)
