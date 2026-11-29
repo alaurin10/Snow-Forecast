@@ -182,3 +182,48 @@ export function niceAxis(
 	for (let v = a; v <= b + step / 1e6; v += step) ticks.push(Math.round(v * 1e6) / 1e6);
 	return { min: a, max: b, ticks };
 }
+
+/**
+ * The past days (docs/PAST-DAY-PLAN.md) and the forecast as one hourly series, past
+ * first, so the chart reads both alike. A field one side lacks (an empty list, as the
+ * past's wet-bulb can be) is filled with nulls to keep every list aligned.
+ */
+export function joinHourly(past: HourlyOut, hourly: HourlyOut): HourlyOut {
+	const a = past.t.length;
+	const b = hourly.t.length;
+	const out: Record<string, unknown[]> = {};
+	const keys = new Set([...Object.keys(past), ...Object.keys(hourly)]);
+	for (const k of keys) {
+		const x = (past as unknown as Record<string, unknown[] | undefined>)[k] ?? [];
+		const y = (hourly as unknown as Record<string, unknown[] | undefined>)[k] ?? [];
+		if (!x.length && !y.length) {
+			out[k] = [];
+			continue;
+		}
+		out[k] = [
+			...(x.length === a ? x : Array(a).fill(null)),
+			...(y.length === b ? y : Array(b).fill(null))
+		];
+	}
+	return out as unknown as HourlyOut;
+}
+
+/** Where a past value came from, best first (the snapshot's `past_src` codes). */
+export type PastSource = 'stn' | 'obs' | 'mdl';
+const SOURCE_ORDER: PastSource[] = ['stn', 'obs', 'mdl'];
+
+/** The least certain source among some hours: what a step mixing them may claim. */
+export function lowestSource(codes: (string | null | undefined)[]): PastSource | null {
+	let worst = -1;
+	for (const c of codes) {
+		const k = SOURCE_ORDER.indexOf(c as PastSource);
+		if (k > worst) worst = k;
+	}
+	return worst < 0 ? null : SOURCE_ORDER[worst];
+}
+
+export const SOURCE_WORDS: Record<PastSource, string> = {
+	stn: 'measured nearby',
+	obs: 'observed (radar and stations)',
+	mdl: 'model estimate'
+};

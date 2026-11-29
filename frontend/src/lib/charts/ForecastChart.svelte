@@ -19,7 +19,10 @@
 	import {
 		availableRanges,
 		buildSteps,
+		joinHourly,
+		lowestSource,
 		niceAxis,
+		SOURCE_WORDS,
 		STEP,
 		type Metric,
 		type Range,
@@ -94,27 +97,66 @@
 	const c = $derived(converters(units));
 	const ranges = $derived(availableRanges(band.hourly.t.length));
 	const R = $derived<Range>(ranges.includes(range) ? range : (ranges[ranges.length - 1] ?? 1));
+	// The past days (docs/PAST-DAY-PLAN.md) go in front of the forecast as one series, so
+	// the timeline can go back to them; "now" is then an index into it (H0). The chart still
+	// opens at now, and a popup never shows them.
+	const past = $derived(
+		!embedded && prefs.showPast === 'on' && band.past?.t.length ? band.past : null
+	);
+	const H0 = $derived(past ? past.t.length : 0);
+	const hourly = $derived(past ? joinHourly(past, band.hourly) : band.hourly);
 	// Every step to the end of the data; the chart shows a window of them. It starts now
 	// and moves with the timeline under the chart.
-	const allSteps = $derived(buildSteps(band.hourly, R, true));
+	const allSteps = $derived(buildSteps(hourly, R, true));
+	/** The first step at or after now: where the chart opens. */
+	const nowStep = $derived.by(() => {
+		const k = allSteps.findIndex((st) => st.i0 >= H0);
+		return k < 0 ? 0 : k;
+	});
 	const nWin = $derived(Math.min((R * 24) / STEP[R], allSteps.length));
 	const maxOff = $derived(Math.max(0, allSteps.length - nWin));
 	const off = $derived.by(() => {
 		const t = startMs ?? (start ? Date.parse(start) : null);
-		if (t === null) return 0;
+		if (t === null) return Math.min(maxOff, nowStep);
 		const k = allSteps.findIndex((st) => Date.parse(st.t) >= t);
 		return k < 0 ? maxOff : Math.min(maxOff, k);
 	});
+	/** The window reaches back before now: its totals count from its own first step. */
+	const intoPast = $derived(off < nowStep);
+	// The running total "from now" leaves out the snow before now.
+	const preNow = $derived(nowStep > 0 ? (allSteps[nowStep - 1]?.cum ?? 0) : 0);
 	const steps = $derived.by(() => {
 		const win = allSteps.slice(off, off + nWin);
 		// A popup's running total starts at its own first step, and so does the chart's when
-		// snow totals are set to start at the first day shown (Settings).
-		const fromStart = embedded || prefs.snowTotal === 'window';
-		const base = fromStart && win.length ? win[0].cum - win[0].snow : 0;
+		// snow totals are set to start at the first day shown (Settings), or when it shows
+		// the past.
+		const fromStart = embedded || prefs.snowTotal === 'window' || intoPast;
+		const base = fromStart && win.length ? win[0].cum - win[0].snow : preNow;
 		return base ? win.map((st) => ({ ...st, cum: st.cum - base })) : win;
 	});
-	// A window that moves keeps one scale, so bars don't change height as you pan.
-	const axSteps = $derived(embedded ? steps : allSteps);
+	// A window that moves keeps one scale, so bars don't change height as you pan: the
+	// forecast's, widened only by past steps in view (so the chart opens as it always has).
+	const axSteps = $derived(
+		embedded ? steps : [...allSteps.slice(nowStep), ...steps.filter((st) => st.i0 < H0)]
+	);
+	/** Where a past step's values came from, for its readout (null for the forecast). */
+	const sourceOf = (st: Step, m: Metric): string | null => {
+		const src = band.past_src;
+		if (!past || !src || st.i0 >= H0) return null;
+		const group =
+			m === 'precip' || m === 'slr'
+				? src.water
+				: m === 'temp'
+					? src.temp
+					: m === 'wind'
+						? src.wind
+						: m === 'cloud'
+							? src.cloud
+							: null;
+		const idx = Array.from({ length: st.hours }, (_, j) => st.i0 + j).filter((i) => i < H0);
+		const code = group ? lowestSource(idx.map((i) => group[i])) : 'mdl';
+		return code ? `Past, ${SOURCE_WORDS[code]}` : 'Past';
+	};
 	const N = $derived(Math.max(1, steps.length));
 	const W = $derived(1000 / N);
 	const H = 300;
@@ -192,9 +234,9 @@
 				c.snow(
 					embedded
 						? (steps[steps.length - 1]?.cum ?? 0)
-						: prefs.snowTotal === 'window'
+						: prefs.snowTotal === 'window' || intoPast
 							? maxWindowTotal(allSteps, nWin)
-							: (allSteps[allSteps.length - 1]?.cum ?? 0)
+							: (allSteps[allSteps.length - 1]?.cum ?? 0) - preNow
 				) ?? 1
 			),
 			4
@@ -430,7 +472,7 @@
 	const dayEdges = $derived.by(() => {
 		const out: number[] = [];
 		for (let i = i0 + 1; i < i0 + span; i++)
-			if (band.hourly.t[i] && hourOf(band.hourly.t[i]) === 0) out.push(pos(i));
+			if (hourly.t[i] && hourOf(hourly.t[i]) === 0) out.push(pos(i));
 		return out;
 	});
 	const midnights = $derived(dayEdges.map((f) => `M${(f * 1000).toFixed(1)} 0V${H}`).join(''));
@@ -582,23 +624,30 @@
 	// from its first hour). A word shows only where its zone has room for it.
 	const LABEL_PX = 84; // room a zone's word needs
 	const conf = $derived.by(() => {
-		const p = pos(120);
+		const p = pos(H0 + 120);
 		if (!(p > 0 && p < 1)) return null;
 		// Up to the next zone, or the edge.
-		const end = Math.min(1, Math.max(p, pos(240)));
+		const end = Math.min(1, Math.max(p, pos(H0 + 240)));
 		return { left: `${(p * 100).toFixed(2)}%`, roomy: (end - p) * plotW > LABEL_PX };
 	});
 	const conf2 = $derived.by(() => {
-		const p = pos(240);
+		const p = pos(H0 + 240);
 		if (!(p > 0 && p < 1)) return null;
 		return { left: `${(p * 100).toFixed(2)}%`, roomy: (1 - p) * plotW > LABEL_PX };
+	});
+	// The past: a light veil up to now, with its tick and word, as the zones above.
+	const pastZone = $derived.by(() => {
+		if (!past) return null;
+		const p = Math.min(1, pos(H0));
+		if (!(p > 0)) return null;
+		return { width: `${(p * 100).toFixed(2)}%`, roomy: p * plotW > LABEL_PX * 0.6 };
 	});
 
 	const clock = (hr: number) =>
 		hr === 0 ? '12 AM' : hr < 12 ? `${hr} AM` : hr === 12 ? 'Noon' : `${hr - 12} PM`;
 	const xlabels = $derived.by(() => {
 		const out: { left: string; name: string; sub: string; strong: boolean; minor?: boolean }[] = [];
-		const t = band.hourly.t;
+		const t = hourly.t;
 		const at = (i: number) => `${(pos(i) * 100).toFixed(2)}%`;
 		let noons = 0;
 		for (let i = i0; i < i0 + span && i < t.length; i++) {
@@ -634,7 +683,7 @@
 		const d = `${weekday(dateOf(st.t))} ${monthDay(dateOf(st.t))}`;
 		if (st.hours === 1) return `${d} · ${hourLabel(st.t)}`;
 		if (st.hours === 12) return `${d} · ${st.night ? 'night, 6 PM–6 AM' : 'day, 6 AM–6 PM'}`;
-		const end = band.hourly.t[st.i0 + st.hours];
+		const end = hourly.t[st.i0 + st.hours];
 		return `${d} · ${hourLabel(st.t)}–${end ? hourLabel(end) : ''}`;
 	};
 	const zone = (m: number | null) => {
@@ -650,7 +699,16 @@
 	const rainTxt = (st: Step) => `${rainIn(st).toFixed(c.waterDigits)} ${c.waterUnit} rain`;
 
 	const pc = (v: number | null) => (v === null ? '–' : `${Math.round(v)}%`);
+	// A past step's readout says where its values came from, first (phones show only that).
 	const cards = $derived.by(() => {
+		if (!s) return [];
+		const st = s;
+		return readout().map((k) => {
+			const src = sourceOf(st, k.id);
+			return src ? { ...k, sub: `${src} · ${k.sub}` } : k;
+		});
+	});
+	const readout = () => {
 		if (!s) return [];
 		const cum = `${(c.snow(s.cum) ?? 0).toFixed(c.snowDigits)} ${c.snowUnit} snow so far`;
 		const t = c.temp(s.temp);
@@ -745,7 +803,7 @@
 							: `${slrWord(s.slr)}${s.snow > 0.05 ? '' : ' (if it snows)'}`
 			}
 		];
-	});
+	};
 
 	const hoverY = $derived.by(() => {
 		if (!s) return '0%';
@@ -778,18 +836,22 @@
 		if (!showTimeline && !fullscreen) untrack(() => (startMs = null));
 	});
 
-	// --- The timeline: one column per forecast day, the chart's window marked ---
+	// --- The timeline: one column per day, the chart's window marked ---
+	// With the past days, their columns come first, in the same format; today's column then
+	// starts at midnight (its morning is past), and the window still opens at now.
+	const today = $derived(dateOf(band.hourly.t[0] ?? ''));
 	const days = $derived.by(() => {
-		const t = band.hourly.t;
-		const dates = [...new Set(band.periods.map((p) => p.date))].filter((d) =>
-			t.some((x) => dateOf(x) === d)
+		const t = hourly.t;
+		const fc = [...new Set(band.periods.map((p) => p.date))].filter((d) =>
+			band.hourly.t.some((x) => dateOf(x) === d)
 		);
+		const dates = [...new Set([...(past ? past.t.map(dateOf) : []), ...fc])];
 		const max = Math.max(2.54, ...dates.map((d) => daySnow(d)));
-		return dates.map((d, k) => {
+		return dates.map((d) => {
 			const snowCm = daySnow(d);
-			const rainMm = band.periods
-				.filter((p) => p.date === d)
-				.reduce((a, p) => a + (p.rain_mm ?? 0), 0);
+			const rainMm =
+				band.periods.filter((p) => p.date === d).reduce((a, p) => a + (p.rain_mm ?? 0), 0) +
+				pastSum(d, 'rain_mm');
 			const kind =
 				snowCm >= 0.25
 					? snowCm >= HEAVY_CM
@@ -800,37 +862,55 @@
 					: rainMm >= 1
 						? 'rain'
 						: 'none';
-			// Where the day's window would start: now for today, midnight after that.
-			const i = k === 0 ? 0 : t.findIndex((x) => dateOf(x) === d && hourOf(x) === 0);
+			const first = t.findIndex((x) => dateOf(x) === d);
+			const midnight = t.findIndex((x) => dateOf(x) === d && hourOf(x) === 0);
+			const isToday = d === today;
 			return {
 				date: d,
-				name: k === 0 ? 'Today' : weekday(d),
-				short: k === 0 ? 'Tod' : weekday(d).slice(0, 2),
+				name: isToday ? 'Today' : weekday(d),
+				short: isToday ? 'Tod' : weekday(d).slice(0, 2),
 				amount: snowCm >= 0.25 ? (c.snow(snowCm) ?? 0).toFixed(c.snowDigits) : '',
 				kind,
 				h: kind === 'none' ? 0 : kind === 'rain' ? 12 : Math.max(12, (snowCm / max) * 100),
-				startMs: k === 0 || i < 0 ? null : Date.parse(t[i])
+				// Where the day's window starts: now for today, midnight for the rest.
+				// (A day without a midnight, the first past day cut short, from its first hour.)
+				startMs: isToday ? null : Date.parse(t[midnight >= 0 ? midnight : Math.max(0, first)]),
+				// Where its column starts on the timeline: its first hour.
+				colStart: first < 0 ? 0 : Date.parse(t[first])
 			};
 		});
 	});
+	function pastSum(date: string, key: 'snow_cm' | 'rain_mm') {
+		if (!past) return 0;
+		let sum = 0;
+		past.t.forEach((x, i) => {
+			if (dateOf(x) === date) sum += past[key][i] ?? 0;
+		});
+		return sum;
+	}
 	function daySnow(date: string) {
-		return band.periods.filter((p) => p.date === date).reduce((a, p) => a + (p.snow_cm ?? 0), 0);
+		return (
+			band.periods.filter((p) => p.date === date).reduce((a, p) => a + (p.snow_cm ?? 0), 0) +
+			pastSum(date, 'snow_cm')
+		);
 	}
 	const dayIndex = (iso: string) => {
 		const k = days.findIndex((d) => d.date === dateOf(iso));
 		return k < 0 ? 0 : k;
 	};
-	/** A time as a position along the timeline, in days (today's column starts now). */
+	const todayIndex = $derived(
+		Math.max(
+			0,
+			days.findIndex((d) => d.date === today)
+		)
+	);
+	/** A time as a position along the timeline, in days (each column from its first hour). */
 	function dayPos(ms: number): number {
-		const t = band.hourly.t;
-		if (!t.length || !days.length) return 0;
-		const first = Date.parse(t[0]);
-		const firstEnd = days[1]?.startMs ?? first + 24 * 3600e3;
-		if (ms <= first) return 0;
-		if (ms < firstEnd) return (ms - first) / (firstEnd - first);
-		for (let k = 1; k < days.length; k++) {
-			const s0 = days[k].startMs ?? 0;
-			const s1 = days[k + 1]?.startMs ?? s0 + 24 * 3600e3;
+		if (!days.length) return 0;
+		if (ms <= days[0].colStart) return 0;
+		for (let k = 0; k < days.length; k++) {
+			const s0 = days[k].colStart;
+			const s1 = days[k + 1]?.colStart ?? s0 + 24 * 3600e3;
 			if (ms < s1) return k + (ms - s0) / (s1 - s0);
 		}
 		return days.length;
@@ -842,8 +922,10 @@
 		const b = Date.parse(last.t) + last.hours * 3600e3;
 		const n = days.length;
 		// Steps of 6 or 12 h start on the next clean boundary, a little after now, and the
-		// data can end mid-step: at either end the window still meets the edge.
-		const from = off === 0 ? 0 : dayPos(a);
+		// data can end mid-step: at either end the window still meets the edge (now, or the
+		// first past hour).
+		const from =
+			off === nowStep ? dayPos(Date.parse(band.hourly.t[0] ?? '')) : off === 0 ? 0 : dayPos(a);
 		const to = off >= maxOff ? n : dayPos(b);
 		return {
 			left: `${((from / n) * 100).toFixed(2)}%`,
@@ -930,7 +1012,7 @@
 		if (!timeline) return;
 		if (e.key === 'ArrowRight' && timeline.canNext) showDay(timeline.startDay + 1);
 		else if (e.key === 'ArrowLeft' && timeline.canPrev) showDay(timeline.startDay - 1);
-		else if (e.key === 'Home') showDay(0);
+		else if (e.key === 'Home') showDay(todayIndex);
 		else return;
 		e.preventDefault();
 	}
@@ -956,14 +1038,14 @@
 	// The big reading above the plot.
 	const reading = $derived(cards.find((k) => k.id === metric));
 	const totalTxt = $derived(
-		`${(c.snow((prefs.snowTotal === 'window' ? steps : allSteps).at(-1)?.cum ?? 0) ?? 0).toFixed(c.snowDigits)} ${c.snowUnit}`
+		`${(c.snow(prefs.snowTotal === 'window' || intoPast ? (steps.at(-1)?.cum ?? 0) : (allSteps.at(-1)?.cum ?? 0) - preNow) ?? 0).toFixed(c.snowDigits)} ${c.snowUnit}`
 	);
 	const cumTxt = $derived(s ? (c.snow(s.cum) ?? 0).toFixed(c.snowDigits) : '0');
 
 	function onkey(e: KeyboardEvent) {
 		if (e.key === 'ArrowRight') setHover(Math.min(N - 1, hv + 1));
 		else if (e.key === 'ArrowLeft') setHover(Math.max(0, hv - 1));
-		else if (e.key === 'Enter' && s) onpick?.(s.t);
+		else if (e.key === 'Enter' && s && s.i0 >= H0) onpick?.(s.t);
 		else return;
 		e.preventDefault();
 	}
@@ -1096,7 +1178,7 @@
 			onpointermove={(e) => setHover(stepAt(e))}
 			onpointerdown={(e) => setHover(stepAt(e))}
 			onpointerleave={() => onhoverdate?.(null)}
-			onclick={() => !phone && s && onpick?.(s.t)}
+			onclick={() => !phone && s && s.i0 >= H0 && onpick?.(s.t)}
 			onkeydown={onkey}
 			use:scrubLock
 		>
@@ -1134,6 +1216,11 @@
 						class="zonename {z.cls}"
 						style:top={toPct((y(z.hi) + y(z.lo)) / 2)}>{z.name}</span
 					>{/each}
+			{/if}
+			{#if pastZone}
+				<div class="pastveil" style:width={pastZone.width}>
+					{#if pastZone.roomy}<span>Past</span>{/if}
+				</div>
 			{/if}
 			{#if conf}
 				<div class="conf" style:left={conf.left}>
@@ -2115,6 +2202,32 @@
 	.conf2 {
 		background: color-mix(in srgb, var(--surface) 35%, transparent);
 	}
+	/* The past days: a light veil up to now, its tick at now and its word, as the zones. */
+	.pastveil {
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		left: 0;
+		background: color-mix(in srgb, var(--surface) 45%, transparent);
+		pointer-events: none;
+	}
+	.pastveil::after {
+		content: '';
+		position: absolute;
+		top: 0;
+		right: 0;
+		height: 22px;
+		border-right: 1px solid var(--text-3);
+	}
+	.pastveil span {
+		position: absolute;
+		top: 6px;
+		right: 8px;
+		font-size: 0.7rem;
+		font-weight: 600;
+		color: var(--text-2);
+		white-space: nowrap;
+	}
 	/* A short tick marks where "less certain" starts, instead of a full-height line. */
 	.conf::before {
 		content: '';
@@ -2333,8 +2446,9 @@
 		gap: 3px;
 		padding-bottom: 5px;
 	}
+	/* Sixteen days fit at 0.68rem; with the two past days in front, a little smaller. */
 	.fc.phone .tlday small {
-		font-size: 0.68rem;
+		font-size: clamp(0.56rem, calc(11rem / var(--n, 16)), 0.68rem);
 	}
 	/* The lower panel's scale is left out on phones, but its columns keep their width so
 	   the panel spans exactly the plot's width and both cursors line up. */

@@ -8,7 +8,7 @@ import gzip
 import json
 import math
 import sqlite3
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -772,3 +772,94 @@ def test_spot_named_from_the_label_tiles_and_never_held_up_by_them(
         snap = build_spot(f, config(), ctx, 47.0, -121.0, captured_at())
         took = clock.monotonic() - t0
     assert took < 2.5 and snap.location.name == "47.000° N, 121.000° W"
+
+
+# --- the past days: a point borrows its nearest snow station ------------------------------
+
+
+def map_station(id: str, lat: float, lon: float, elev_m: float, network: str = "snotel"):
+    from snowwatch.stations import MapStation
+
+    return MapStation(
+        id=id,
+        name=f"Station {id.split(':')[0]}",
+        network=network,  # type: ignore[arg-type]
+        lat=lat,
+        lon=lon,
+        elev_m=elev_m,
+        obs_time=None,
+        depth_cm=None,
+        change24_cm=None,
+        daily=[],
+    )
+
+
+def test_a_point_takes_the_nearest_snotel_station_close_enough() -> None:
+    from snowwatch.spots import past_station
+
+    near = map_station("1:WA:SNTL", 47.05, -121.0, 2000)  # 5.6 km, 100 m below
+    nearer_bc = map_station("2A:BC:ASWS", 47.01, -121.0, 2100, "bc")  # BC: read by the worker
+    high = map_station("3:WA:SNTL", 47.02, -121.0, 2700)  # 600 m above
+    far = map_station("4:WA:SNTL", 47.2, -121.0, 2100)  # 22 km
+    got = past_station([far, high, nearer_bc, near], 47.0, -121.0, 2100)
+    assert got is not None and got.id == "1:WA:SNTL"
+    assert past_station([far, high, nearer_bc], 47.0, -121.0, 2100) is None
+
+
+def awdb_storm(start: datetime, days: int = 5) -> list[dict[str, Any]]:
+    """AWDB's hourly answer (local standard time) for a station that caught 25 mm of snow
+    overnight before `start` + 2 days, 06:00: gauge and pillow up 1 in, depth up 10 in, cold."""
+    from datetime import timezone
+
+    pst = timezone(timedelta(hours=-8))
+    t0 = start.astimezone(pst).replace(hour=0, minute=0, second=0, microsecond=0)
+    t0 -= timedelta(days=days - 1)
+    storm_a = t0 + timedelta(days=days - 2, hours=-6)  # 18:00 the evening before last
+    storm_b = storm_a + timedelta(hours=12)
+    values: dict[str, list[dict[str, Any]]] = {k: [] for k in ("PREC", "WTEQ", "SNWD", "TOBS")}
+    for k in range(days * 24):
+        t = t0 + timedelta(hours=k)
+        f = min(1.0, max(0.0, (t - storm_a) / (storm_b - storm_a)))
+        stamp = t.strftime("%Y-%m-%d %H:%M")
+        values["PREC"].append({"date": stamp, "value": 20.0 + f})
+        values["WTEQ"].append({"date": stamp, "value": 5.0 + f})
+        values["SNWD"].append({"date": stamp, "value": 30 + round(10 * f)})
+        values["TOBS"].append({"date": stamp, "value": 25.0})
+    return [
+        {
+            "stationTriplet": "1:WA:SNTL",
+            "data": [
+                {"stationElement": {"elementCode": k}, "values": v} for k, v in values.items()
+            ],
+        }
+    ]
+
+
+def test_a_point_corrects_its_past_with_the_nearest_station(settings: Settings) -> None:
+    crystal = FIXTURES / "crystal"
+    station_past: list[str] = []
+    inner = spot_transport()
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        params = dict(req.url.params)
+        if params.get("past_days") == "3" and params.get("forecast_days") == "1":
+            # The model at the station: Crystal's mid band, as the server would give it.
+            station_past.append(params["latitude"])
+            return httpx.Response(200, json=load_fixture(crystal / "blend.json.gz")[1])
+        return inner.handle_request(req)
+
+    with fetcher_for(spot_settings(settings), transport=httpx.MockTransport(handler), tries=1) as f:
+        ctx = SpotContext(
+            borders=load_borders(BORDERS),
+            locations=list(seed().values()),
+            peaks=[],
+            stations=[map_station("1:WA:SNTL", 47.05, -121.0, 2000)],
+            station_hours=lambda triplet: awdb_storm(captured_at()),
+        )
+        snap = build_spot(f, config(), ctx, 47.0, -121.0, captured_at())
+    assert station_past == ["47.05"]
+    assert snap.past_info is not None and snap.past_info.station == "Station 1"
+    mid = snap.bands[1]
+    assert mid.past_src is not None and "stn" in mid.past_src.water
+    # It corrects the past only: the point still has no snow station of its own.
+    assert snap.snotel is None

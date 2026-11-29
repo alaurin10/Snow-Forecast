@@ -18,6 +18,14 @@ Notable changes to Snow Watch. The format follows
 - "Favorites" in American spelling.
 
 ### Added
+- **The past two days on the forecast chart** (docs/PAST-DAY-PLAN.md). The chart still
+  opens at now; the timeline now starts two days back, so ‹ or a tap takes it to what
+  fell, as bars, temperature, wind and cloud in the forecast's own style, behind a light
+  "Past" veil. Where the location has a snow station, the weather models' past is
+  corrected with it: the water by how far the models were off at the station, and snow or
+  rain (and how light the snow was) from its snowpack, not its thermometer, which ices up
+  in storms. A past step's readout says where it came from ("measured nearby" or "model
+  estimate"), and the About card names the station. Settings → Past days hides them.
 - **Each model's record at every snow station** (milestone 5, calibration). With a
   self-hosted Open-Meteo server, `snowwatch calibrate` and a weekly worker job gather
   each location's snow-station history since November 2021 (SNOTEL, and BC's daily

@@ -49,6 +49,7 @@ from snowwatch.analysis.past import (
     StationPast,
     correct,
     halves,
+    replace_water,
     station_new_snow,
     station_water,
 )
@@ -97,6 +98,7 @@ class Station:
     swe: Readings = field(default_factory=dict)  # mm
     prec: Readings = field(default_factory=dict)  # mm, the gauge's running total
     temp: Readings = field(default_factory=dict)  # °C
+    nohrsc: Readings = field(default_factory=dict)  # cm in the 24 h ending at each time
 
 
 @dataclass
@@ -175,8 +177,22 @@ def neighbour(st: Station, others: list[Station]) -> Station | None:
     return min(near, key=lambda x: x[0])[1] if near else None
 
 
+def restrict(h: Hours, keep: set[int]) -> Hours:
+    """Only the hours another source covers, so sources are scored on the same halves."""
+    return Hours(
+        {k: v for k, v in h.water.items() if k in keep},
+        {k: v for k, v in h.snow.items() if k in keep},
+        {k: v for k, v in h.temp.items() if k in keep},
+        {k: v for k, v in h.snow_water.items() if k in keep},
+    )
+
+
 def corrected_source(
-    blobs: dict[str, Any], cfg: ForecastConfig, stations: list[Station], only_pairs: bool
+    blobs: dict[str, Any],
+    cfg: ForecastConfig,
+    stations: list[Station],
+    only_pairs: bool,
+    mrms: dict[str, Readings] | None = None,
 ) -> Source:
     """Leave-one-out: the model's past at a station, corrected with its nearest
     neighbour (never itself). With `only_pairs` and no neighbour, nothing (so the model
@@ -202,10 +218,21 @@ def corrected_source(
         lq = dict(zip(keys, past.rain_mm, strict=True))
         tt = dict(zip(keys, past.temp_c, strict=True))
         factors = {h: depth.hour_factor(tt.get(h)) for h in keys}
+        if mrms is not None:
+            sw, lq = replace_water(sw, lq, tt, mrms.get(st.triplet, {}))
         if nb is not None:
             npoint = parse_point(blobs[nb.triplet])
             _, npast = model_hours(npoint)
             nkeys = [int(datetime.fromisoformat(t).timestamp()) for t in npast.t]
+            if mrms is not None:
+                nsw, nlq = replace_water(
+                    dict(zip(nkeys, npast.swe_mm, strict=True)),
+                    dict(zip(nkeys, npast.rain_mm, strict=True)),
+                    dict(zip(nkeys, npast.temp_c, strict=True)),
+                    mrms.get(nb.triplet, {}),
+                )
+                npast.swe_mm = [nsw.get(h) for h in nkeys]
+                npast.rain_mm = [nlq.get(h) for h in nkeys]
             sp = StationPast(
                 elev_m=nb.elev_m,
                 depth=nb.depth,
@@ -245,6 +272,108 @@ def corrected_source(
                 out.snow_water[h] = a
             if (c := tt.get(h)) is not None:
                 out.temp[h] = c
+        return restrict(out, set(mrms.get(st.triplet, {}))) if mrms is not None else out
+
+    return run
+
+
+MRMS_URL = (
+    "https://noaa-mrms-pds.s3.amazonaws.com/CONUS/MultiSensor_QPE_01H_Pass2_00.00/"
+    "{d:%Y%m%d}/MRMS_MultiSensor_QPE_01H_Pass2_00.00_{d:%Y%m%d-%H}0000.grib2.gz"
+)
+
+
+def storm_days(stations: list[Station], tz: ZoneInfo, begin: date, end: date, n: int) -> list[date]:
+    """The `n` local days (06-06) with the most water across the stations."""
+    scored = []
+    d = begin
+    while d < end:
+        s0 = int(datetime.combine(d, datetime.min.time(), tzinfo=tz).timestamp()) + 6 * 3600
+        got = [station_water(st.prec, st.swe, s0, s0 + 86400, st.depth, st.temp) for st in stations]
+        vals = [v for v in got if v is not None]
+        if vals:
+            scored.append((sum(vals) / len(vals), d))
+        d += timedelta(days=1)
+    return sorted(d for _, d in sorted(scored, reverse=True)[:n])
+
+
+def mrms_at(
+    cache: Path, days: list[date], tz: ZoneInfo, stations: list[Station]
+) -> dict[str, Readings]:
+    """MRMS's hourly gauge-corrected radar (Pass 2) at each station, mm in the hour ending
+    at each time, over each storm day's two halves. Each file is decoded once and only
+    the station cells kept (cache/mrms/<stamp>.json)."""
+    import gzip
+    from concurrent.futures import ThreadPoolExecutor
+
+    import gribberish  # type: ignore[import-untyped]
+    import httpx
+    import numpy as np
+
+    folder = cache / "mrms"
+    folder.mkdir(exist_ok=True)
+    cells = {
+        st.triplet: (round((54.995 - st.lat) / 0.01), round((st.lon + 129.995) / 0.01))
+        for st in stations
+    }
+    client = httpx.Client(timeout=120)
+    utc = ZoneInfo("UTC")
+
+    def one(t: datetime) -> tuple[int, dict[str, float]]:
+        path = folder / f"{t:%Y%m%d-%H}.json"
+        if path.exists():
+            return int(t.timestamp()), json.loads(path.read_text())
+        out: dict[str, float] = {}
+        for _ in range(3):
+            try:
+                r = client.get(MRMS_URL.format(d=t))
+                if r.status_code != 200:
+                    break
+                msg = gribberish.parse_grib_message(gzip.decompress(r.content), 0)
+                vals = np.asarray(msg.data(), dtype=np.float32).reshape(msg.metadata.grid_shape)
+                for trip, (row, col) in cells.items():
+                    v = float(vals[row, col])
+                    if v >= 0:
+                        out[trip] = v
+                break
+            except (httpx.HTTPError, OSError, ValueError):
+                continue
+        path.write_text(json.dumps(out))
+        return int(t.timestamp()), out
+
+    hours = set()
+    for d in days:
+        s0 = datetime.combine(d, datetime.min.time(), tzinfo=tz) + timedelta(hours=7)
+        for k in range(24):
+            hours.add((s0 + timedelta(hours=k)).astimezone(utc))
+    data: dict[str, Readings] = {st.triplet: {} for st in stations}
+    with ThreadPoolExecutor(6) as pool:
+        for ts, vals in pool.map(one, sorted(hours)):
+            for trip, v in vals.items():
+                data[trip][ts] = v
+    return data
+
+
+def mrms_only(model: Source, mrms: dict[str, Readings], stations: list[Station]) -> Source:
+    """The model's past with its water replaced by MRMS at the station (paired stations)."""
+
+    def run(st: Station) -> Hours:
+        if neighbour(st, stations) is None:
+            return Hours()
+        h = model(st)
+        sw, lq = replace_water(
+            {k: v for k, v in h.snow_water.items()},
+            {k: (h.water.get(k) or 0.0) - (h.snow_water.get(k) or 0.0) for k in h.water},
+            h.temp,
+            mrms.get(st.triplet, {}),
+        )
+        out = Hours(temp=dict(h.temp))
+        for k in set(sw) | set(lq):
+            a, b = sw.get(k) or 0.0, lq.get(k) or 0.0
+            out.water[k] = a + b
+            out.snow_water[k] = a
+            old = h.snow_water.get(k) or 0.0
+            out.snow[k] = a * ((h.snow.get(k) or 0.0) / old if old > 0 else 1.0)
         return out
 
     return run
@@ -271,11 +400,13 @@ STORM_MM = 10.0  # a half the station caught this much in: a storm
 @dataclass
 class Score:
     phase: list[bool] = field(default_factory=list)  # snow or rain called right
+    nohrsc: list[tuple[float, float]] = field(default_factory=list)  # (source, NOHRSC) cm, 24 h
     water: list[tuple[float, float]] = field(default_factory=list)  # (source, station)
     snow: list[tuple[float, float]] = field(default_factory=list)
     temp: list[float] = field(default_factory=list)  # source − station, hourly
 
     def add(self, other: Score) -> None:
+        self.nohrsc += other.nohrsc
         self.phase += other.phase
         self.water += other.water
         self.snow += other.snow
@@ -303,7 +434,52 @@ def score(st: Station, got: Hours, tz: ZoneInfo, begin: int, end: int) -> Score:
     for h, v in got.temp.items():
         if begin <= h < end and (o := st.temp.get(h)) is not None and -45 <= o <= 35:
             out.temp.append(v - o)
+    # New snow against NOHRSC's 24 h snowfall analysis (observers' snow boards, stations
+    # and radar): the check depth gain can't be, as a snowpack settles.
+    for e, analysed in st.nohrsc.items():
+        if begin <= e - 86400 and e <= end:
+            src = total(got.snow, e - 86400, e)
+            if src is not None and max(src, analysed) >= SNOW_CM:
+                out.nohrsc.append((src, analysed))
     return out
+
+
+NOHRSC_BASE = "https://www.nohrsc.noaa.gov/snowfall_v2/data"
+
+
+def nohrsc_days(cache: Path, begin: date, end: date, stations: list[Station]) -> None:
+    """NOHRSC's 24 h snowfall ending 12 UTC each day, at each station (cm)."""
+    import httpx
+
+    from snowwatch.maps.geomet import read_grid
+
+    client = httpx.Client(timeout=120, headers={"User-Agent": "snowwatch-backtest"})
+    folder = cache / "nohrsc"
+    folder.mkdir(exist_ok=True)
+    d = begin + timedelta(days=1)
+    while d <= end:
+        name = f"sfav2_CONUS_24h_{d:%Y%m%d}12.tif"
+        path = folder / name
+        if not path.exists():
+            body = b""
+            for _ in range(3):
+                try:
+                    r = client.get(f"{NOHRSC_BASE}/{d:%Y%m}/{name}")
+                    body = r.content if r.status_code == 200 else b""
+                    break
+                except httpx.HTTPError:
+                    continue
+            path.write_bytes(body or b"")
+        grid = read_grid(path.read_bytes()) if path.stat().st_size else None
+        if grid is not None:
+            e = int(datetime(d.year, d.month, d.day, 12, tzinfo=ZoneInfo("UTC")).timestamp())
+            rows, cols = grid.data.shape
+            for st in stations:
+                r = int((grid.lat0 - st.lat) / abs(grid.dlat))
+                c = int((st.lon - grid.lon0) / grid.dlon)
+                if 0 <= r < rows and 0 <= c < cols and (v := float(grid.data[r, c])) > -1:
+                    st.nohrsc[e] = v * 2.54
+        d += timedelta(days=1)
 
 
 def describe(pairs: list[tuple[float, float]], near: float) -> str:
@@ -322,6 +498,16 @@ def temp_text(errs: list[float]) -> str:
     if not errs:
         return f"{'':>6} {'':>6}"
     return f"{statistics.fmean(errs):+6.1f} {statistics.fmean(abs(e) for e in errs):6.1f}"
+
+
+def depth_vs_nohrsc(st: Station) -> list[tuple[float, float]]:
+    """The station's own depth gain against NOHRSC, the same 24 h windows."""
+    out = []
+    for e, analysed in st.nohrsc.items():
+        g = station_new_snow(st.depth, e - 86400, e)
+        if g is not None and max(g, analysed) >= SNOW_CM:
+            out.append((g, analysed))
+    return out
 
 
 def phase_text(sc: Score) -> str:
@@ -364,6 +550,8 @@ def main() -> None:
     p.add_argument("--ratio-window", type=int, help="hours the station ratio is taken over")
     p.add_argument("--neighbour-km", type=float, help="how close a correcting station must be")
     p.add_argument("--no-light", action="store_true", help="no light-snow floor above the station")
+    p.add_argument("--nohrsc", action="store_true", help="also score new snow against NOHRSC")
+    p.add_argument("--mrms", type=int, metavar="DAYS", help="also score MRMS on the stormiest days")
     args = p.parse_args()
     args.cache.mkdir(parents=True, exist_ok=True)
     global NEIGHBOUR_KM
@@ -443,11 +631,32 @@ def main() -> None:
             )
 
     model = model_source(blobs, cfg)
+    if args.nohrsc:
+        nohrsc_days(args.cache, args.begin, args.end, stations)
+    mrms = None
+    if args.mrms:
+        days = storm_days(stations, tz, args.begin, args.end, args.mrms)
+        print("storm days:", ", ".join(d.isoformat() for d in days))
+        mrms = mrms_at(args.cache, days, tz, stations)
     sources: dict[str, Source] = {
         "model": model,
         "model, paired stations": model_where_paired(model, stations),
         "+ neighbour station": corrected_source(blobs, cfg, stations, only_pairs=True),
     }
+    if mrms is not None:
+        m = mrms
+
+        def on_storms(src: Source) -> Source:
+            return lambda st: restrict(src(st), set(m.get(st.triplet, {})))
+
+        sources |= {
+            "model, storm days (paired)": on_storms(model_where_paired(model, stations)),
+            "model + neighbour, storm days": on_storms(
+                corrected_source(blobs, cfg, stations, only_pairs=True)
+            ),
+            "MRMS, storm days (paired)": on_storms(mrms_only(model, m, stations)),
+            "MRMS + neighbour station": corrected_source(blobs, cfg, stations, True, m),
+        }
     begin = int(datetime.combine(args.begin, datetime.min.time(), tzinfo=tz).timestamp())
     end = int(datetime.combine(args.end, datetime.min.time(), tzinfo=tz).timestamp())
     lines = [
@@ -461,6 +670,7 @@ def main() -> None:
         HEAD,
     ]
     per_station: dict[str, list[str]] = {name: [] for name in sources}
+    nohrsc_lines: list[str] = []
     storm_lines = [
         "",
         f"Storm halves (station ≥ {STORM_MM:g} mm):",
@@ -474,7 +684,17 @@ def main() -> None:
             per_station[name].append(row(f"{st.name} ({st.elev_m:.0f} m)", sc))
         lines.append(row(f"{name}: all stations", overall))
         storm_lines.append(f"{name[:28]:28} {storms(overall):>31}   {phase_text(overall)}")
+        nohrsc_lines.append(f"{name[:28]:28} {describe(overall.nohrsc, NEAR_CM):>31}")
     lines += storm_lines
+    if args.nohrsc:
+        lines += [
+            "",
+            "New snow over 24 h (12-12 UTC) against NOHRSC's snowfall analysis, cm:",
+            f"{'':28} {'snow: n':>8} {'bias':>7} {'MAE cm':>7} {'close':>6}",
+            *nohrsc_lines,
+            f"{'station depth gain':28} "
+            f"{describe([p for st in stations for p in depth_vs_nohrsc(st)], NEAR_CM):>31}",
+        ]
     for name, rows in per_station.items():
         lines += ["", f"{name}, by station:", HEAD, *rows]
     text = "\n".join(lines)

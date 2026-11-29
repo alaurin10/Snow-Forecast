@@ -10,7 +10,7 @@ Open-Meteo's blend stitches its earlier runs into the past hours it returns with
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
@@ -377,6 +377,22 @@ def _rises(st: StationPast, start: int, end: int) -> dict[int, float]:
     return {h: v / tot for h, v in steps.items()} if tot > 0 else {}
 
 
+def replace_water(
+    snow_water: Hourly, liquid: Hourly, temp: Hourly, water: Mapping[int, float]
+) -> tuple[Hourly, Hourly]:
+    """The hours' water replaced by an analysis's (MRMS), split as the model split it, or
+    by the temperature where the model had none."""
+    sw, lq = dict(snow_water), dict(liquid)
+    for h, m in water.items():
+        if h not in sw and h not in lq:
+            continue
+        a, b = sw.get(h) or 0.0, lq.get(h) or 0.0
+        t = temp.get(h)
+        frac = a / (a + b) if a + b > 0 else (1.0 if t is not None and t <= 0.5 else 0.0)
+        sw[h], lq[h] = m * frac, m * (1 - frac)
+    return sw, lq
+
+
 def correct(
     hours: Sequence[int],
     snow_water: Hourly,
@@ -388,6 +404,7 @@ def correct(
     tz: ZoneInfo,
     phys: PhysicsConfig,
     hour_factor: Callable[[float | None], float],
+    ratio_window_h: int | None = None,
 ) -> Corrected:
     """The band's past corrected with the station (see the notes above). An hour the
     station can't speak for (a gappy half, a broken gauge, too far in height) keeps the
@@ -445,7 +462,7 @@ def correct(
             share = _rises(st, s, e)
             new = {h: water[h] + obs * w * share.get(h, 0.0) for h in span}
         else:
-            k = _ratio(st, s, e, obs, base)
+            k = _ratio(st, s, e, obs, base, ratio_window_h)
             new = {h: v * (1 + w * (k - 1)) for h, v in water.items()}
         for h in span:
             tot = (sw.get(h) or 0.0) + (lq.get(h) or 0.0)
@@ -512,10 +529,12 @@ def _light(st: StationPast, s: int, e: int) -> float | None:
     return min(1.7, gained / obs)
 
 
-def _ratio(st: StationPast, s: int, e: int, obs: float, base: float) -> float:
+def _ratio(
+    st: StationPast, s: int, e: int, obs: float, base: float, window_h: int | None = None
+) -> float:
     """Measured ÷ modelled at the station over the window ending with the half (the
     half's own when the window can't be read), capped."""
-    ws = min(s, e - RATIO_WINDOW_H * 3600)
+    ws = min(s, e - (RATIO_WINDOW_H if window_h is None else window_h) * 3600)
     if ws < s:
         obs_w = water_at(st, ws, e)
         base_w = _sum(st.model_water, ws, e)

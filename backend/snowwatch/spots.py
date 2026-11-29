@@ -28,13 +28,15 @@ from collections import OrderedDict
 from collections.abc import Callable, Iterable
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
+from zoneinfo import ZoneInfo
 
 from snowwatch import modelwatch
-from snowwatch.analysis.build import build_snapshot
+from snowwatch.analysis.build import ForecastInputs, build_snapshot
+from snowwatch.analysis.series import parse_point
 from snowwatch.api.ratelimit import RateLimiter
 from snowwatch.config import ForecastConfig
 from snowwatch.doc import Snapshot, SpotInfo, SpotNearest, SpotPeak
@@ -44,7 +46,7 @@ from snowwatch.inputs import inputs_from_responses
 from snowwatch.locations.resolve import MID_SHARE
 from snowwatch.models import Band, BandName, Location
 from snowwatch.peaks import Peak, peaks_near
-from snowwatch.sources import nws
+from snowwatch.sources import nws, snotel
 from snowwatch.sources.base import Request, fetch
 from snowwatch.sources.openmeteo import (
     blend_request,
@@ -53,8 +55,10 @@ from snowwatch.sources.openmeteo import (
     ensemble_request,
     merge_models,
     multimodel_request,
+    station_past_request,
     upper_air_request,
 )
+from snowwatch.stations import MapStation
 from snowwatch.store import repo
 from snowwatch.store.db import connect
 
@@ -79,6 +83,7 @@ ENS_CELL_DEG = 0.25  # spot ensembles are fetched per cell of this size…
 ENS_STEP_M = 100.0  # …and step of elevation
 ALERTS_CELL_DEG = 0.1  # NWS alerts are kept per cell of this size…
 ALERTS_TTL_S = 600.0  # …for this long
+STATION_TTL_S = 3600.0  # a snow station's hours, for points' past days, kept this long
 # With the model watcher's stamps, a spot is kept until its country's models update, and
 # at most this long.
 MAX_SPOT_AGE_S = 3 * 3600.0
@@ -505,6 +510,47 @@ class SpotContext:
     # Named peaks round a point from the label tiles (snowwatch/peaks.py): every peak,
     # where `peaks` only has those round saved locations.
     tile_peaks: Callable[[float, float], list[Peak]] | None = None
+    # The past days (docs/PAST-DAY-PLAN.md): every snow station on the map, and a cached
+    # fetch of one SNOTEL station's last days of hourly readings (by triplet).
+    stations: list[MapStation] = field(default_factory=list)
+    station_hours: Callable[[str], Any] | None = None
+    past_dir: Path | None = None  # the worker's MRMS hours (pastgrids.py)
+
+
+PAST_STATION_KM = 15.0  # a station that may correct a point's past: this close …
+PAST_STATION_M = 500.0  # … and this near the point's mid band in height
+
+
+def past_station(
+    stations: Iterable[MapStation], lat: float, lon: float, elev_m: float
+) -> MapStation | None:
+    """The nearest SNOTEL station close enough, in distance and height, to correct a
+    point's past days. (BC's pillows are read by the worker, not here.)"""
+    near = [
+        (d, s)
+        for s in stations
+        if s.network == "snotel"
+        and s.elev_m is not None
+        and abs(s.elev_m - elev_m) <= PAST_STATION_M
+        and (d := haversine_km(lat, lon, s.lat, s.lon)) <= PAST_STATION_KM
+    ]
+    return min(near, key=lambda x: x[0])[1] if near else None
+
+
+def _station_inputs(inputs: ForecastInputs, st: MapStation, hourly: Any, past: Any) -> None:
+    """Hand a point's nearest station to the build, for its past days only."""
+    tz = ZoneInfo(inputs.blend[1].tz)
+    january = tz.utcoffset(datetime(2026, 1, 15))
+    offset = january.total_seconds() / 3600 if january is not None else -8.0
+    got = snotel.hourly_readings(hourly, offset)
+    inputs.station_hours = {
+        "depth": got["SNWD"],
+        "swe": got["WTEQ"],
+        "prec": got["PREC"],
+        "temp": got["TOBS"],
+    }
+    inputs.station_past = parse_point(past)
+    inputs.station_ref = (st.name, float(st.elev_m or 0.0))
 
 
 def build_spot(
@@ -594,6 +640,20 @@ def build_spot(
         name, peak = spot_name(lat, lon, all_peaks, near)
         loc = spot_location(lat, lon, bands, country, name)
         models = cfg.models_for(country)
+        # The past days: the nearest usable snow station's hours and the model's there.
+        stn = (
+            past_station(ctx.stations, lat, lon, loc.bands[1].elev_m) if cfg.past_station else None
+        )
+        stn_f: dict[str, Future[Any]] = {}
+        if stn is not None and stn.elev_m is not None and ctx.station_hours is not None:
+            hours_of = ctx.station_hours
+            stn_f["hours"] = pool.submit(timed("station hours", lambda: hours_of(stn.id)))
+            stn_f["past"] = pool.submit(
+                timed(
+                    "station past",
+                    optional(station_past_request(stn.lat, stn.lon, stn.elev_m)),
+                )
+            )
         blend_f = pool.submit(
             timed(
                 "blend", lambda: fetch(fetcher, blend_request(loc, rich=rich), allow_fallback=False)
@@ -646,9 +706,27 @@ def build_spot(
             if data is not None:
                 responses[name] = data
         got = {s: data for s, f in ens_f.items() if (data := f.result()) is not None}
+        stn_got: dict[str, Any] = {}
+        for key, f in stn_f.items():
+            try:
+                stn_got[key] = f.result()
+            except Exception as e:  # the past stays the model's
+                errors.append(f"station {key}: {e}")
     ens = finish_ensembles(plan, got, fetcher, cfg, ctx.conn, now=now)
     responses.update(ens.responses)
     inputs = inputs_from_responses(loc, responses, cfg, warnings=errors)
+    if stn is not None and stn_got.get("hours") and stn_got.get("past"):
+        _station_inputs(inputs, stn, stn_got["hours"], stn_got["past"])
+        if country == "US" and ctx.past_dir is not None and ctx.past_dir.exists():
+            from snowwatch import pastgrids
+
+            now_h = int(now.timestamp()) // 3600 * 3600
+            points: dict[str, tuple[float, float]] = {b.band: (b.lat, b.lon) for b in loc.bands}
+            points["station"] = (stn.lat, stn.lon)
+            got_mrms = pastgrids.read_points(
+                ctx.past_dir, points, range(now_h - 72 * 3600, now_h + 1, 3600)
+            )
+            inputs.past_obs = got_mrms if any(got_mrms.values()) else None
     snap, _ = build_snapshot(loc, inputs, cfg, now)
     snap.spot = SpotInfo(
         lat=lat,
@@ -868,6 +946,7 @@ def make_service(
     """The API's SpotService: builds with a fresh fetcher each time (the self-hosted server,
     no public fallback for forecasts), records public use under the spots' ledger row, and
     keeps NWS alerts per 0.1° cell for 10 minutes."""
+    from snowwatch import stations
     from snowwatch.locations import service as locations
     from snowwatch.tiles import TileCache
 
@@ -886,6 +965,21 @@ def make_service(
     get_tile = label_tile
 
     alerts_lock = threading.Lock()
+    # Snow stations for points' past days: the worker's file (re-read when it changes),
+    # and each SNOTEL station's last days of hours, kept an hour and shared.
+    stations_seen: dict[str, Any] = {"mtime": None, "list": []}
+    station_cache: dict[str, tuple[float, Any]] = {}
+    station_lock = threading.Lock()
+
+    def map_stations() -> list[MapStation]:
+        try:
+            mtime = settings.stations_path.stat().st_mtime
+        except OSError:
+            return []
+        if stations_seen["mtime"] != mtime:
+            got = stations.read(settings.stations_path)
+            stations_seen.update(mtime=mtime, list=got.stations if got else [])
+        return list(stations_seen["list"])
 
     def build(lat: float, lon: float) -> Snapshot:
         if not settings.local_open_meteo:
@@ -918,6 +1012,21 @@ def make_service(
                         del alerts_cache[k]
                 return data
 
+            def station_hours(triplet: str) -> Any:
+                t = time.monotonic()
+                with station_lock:
+                    hit = station_cache.get(triplet)
+                    if hit is not None and t - hit[0] < STATION_TTL_S:
+                        return hit[1]
+                today = now.date()
+                req = snotel.hourly_request(triplet, today - timedelta(days=4), today)
+                data = fetch(fetcher, req, optional=True)
+                with station_lock:
+                    station_cache[triplet] = (t, data)
+                    for k in [k for k, v in station_cache.items() if t - v[0] >= STATION_TTL_S]:
+                        del station_cache[k]
+                return data
+
             ctx = SpotContext(
                 borders=load_borders(settings.config_dir / "borders.geojson"),
                 locations=locs,
@@ -926,6 +1035,9 @@ def make_service(
                 spot_used=spot_used,
                 alerts=alerts,
                 tile_peaks=lambda a, b: peaks_near(get_tile, a, b),
+                stations=map_stations(),
+                station_hours=station_hours,
+                past_dir=settings.past_dir,
             )
             times: dict[str, float] = {}
             t0 = time.monotonic()

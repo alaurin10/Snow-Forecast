@@ -271,6 +271,54 @@ the past had snow or rain where the held-out station's snowpack showed which.
   the 28th are dry. That matches the owner's day there; the first version had the base
   as rain and invented 4 cm of rain-warmed "snow" overnight from gauge drift.
 
+**New snow against NOHRSC** (29 Nov 2026; `--nohrsc`, 24 h ending 12 UTC, 120 days):
+
+| | Days | Bias | Typical error | Close |
+|---|---|---|---|---|
+| model (stations paired within 8 km) | 718 | +12 % | 5.6 cm | 37 % |
+| corrected with the neighbour | 881 | +66 % | 7.8 cm | 25 % |
+| the station's own depth gain | 1,861 | −18 % | 5.7 cm | 19 % |
+
+And snow per mm of the station's measured water, by the model's temperature while wet:
+NOHRSC gives 0.7 cm/mm from −10 to −2 °C and 0.5 from −2 to 0 °C (5–7:1); depth gain gave
+0.4–0.5. The app's ratio bands give 1.1–1.7 (11–17:1).
+
+- Both measures point the same way: against *measured* water, Washington's snow came out
+  5–7:1 last winter, not 11–17:1. The model alone looks right against NOHRSC because its
+  water is about 30 % short and its ratios too fluffy, and the two cancel; correcting the
+  water alone breaks that.
+- Neither is a clean truth. Depth gain reads low on a settling snowpack (−18 % against
+  NOHRSC here). NOHRSC fills sparse mountain observations from a model's snowfall, so it
+  carries some of the model's dryness.
+- So water and snow-or-rain are verified, and how deep the snow lies is not. It isn't
+  changed here, because the same ratios make the forecast's snow too: calibrating them is
+  a decision for the forecast as a whole (the scorecard compares `slr` with the settled
+  8:1), put to the owner.
+
+**Milestone 3: MRMS** (29 Nov 2026; `--mrms 20 --ratio-window 12`: the 20 stormiest days
+of last winter, 480 hourly files, stations paired within 8 km, the same 443 storm halves
+for every row):
+
+| | Water bias | Typical error | Close | Snow or rain right |
+|---|---|---|---|---|
+| model | −14 % | 10.2 mm | 37 % | 86 % |
+| model + neighbour station | −2 % | 9.4 mm | 48 % | 88 % |
+| MRMS alone | −21 % | 10.9 mm | 42 % | 87 % |
+| **MRMS + neighbour station** | −3 % | **8.1 mm** | **52 %** | 88 % |
+
+- **Shipped where there's a station**: MRMS's hours at the bands, scaled by the station
+  (ratio over the half, as scored), split into snow and rain as before
+  (`snowwatch/pastgrids.py`; the worker keeps 72 h over the map's box, a few tens of MB).
+  The radar places the showers; the station sets the amount.
+- **Not shipped alone**: without a station it's drier than the model on average, so map
+  points and locations without a station keep the model. MRMS corrects its radar with
+  gauges, some of which may be these SNOTEL stations, so its scores may flatter it a little.
+- **URMA not shipped (yet)**: it takes in the same SNOTEL thermometers that ice up in
+  storms (at Morse Lake on 27 Nov 2026 it read the iced sensor's +1 °C), and the only fair
+  check, snow or rain against held-out snowpacks, needs about 6 GB of its files for one
+  winter. Until that's done, temperatures in the past stay the model's (moved only by the
+  snowpack's evidence).
+
 ## What changes on screen
 
 Only the forecast chart, Settings, and the About card. The day by day, the outlook, the
@@ -361,12 +409,15 @@ belongs in its own change.
 1. ✅ **The backtest harness and the model's past** (B1, the script): the model's past in
    the snapshot with its source marked, no UI change, and the baseline numbers recorded
    under "Results".
-2. **Stations** (B2, B5, B6 for stations): ✅ saved locations' own stations, scored by the
-   backtest and switched on. Still to do: map points borrowing the nearest usable
-   station.
-3. **US analyses** (B3): MRMS and URMA/RTMA, ratio-scaled by stations, scored.
+2. ✅ **Stations** (B2, B5, B6 for stations): saved locations' own stations, scored by the
+   backtest and switched on; map points borrow the nearest SNOTEL station within 15 km
+   and 500 m of their mid band (`spots.past_station`; its hours cached an hour per
+   station). BC's pillows are read by the worker, not the API, so Canadian points wait
+   for CaPA (milestone 4).
+3. **US analyses** (B3): ✅ MRMS, scaled by a station, scored and shipped; URMA/RTMA not
+   yet (see "Results").
 4. **Canada** (B4): CaPA, scored.
-5. **The chart scrolls back** (F1–F4), showing every source that passed. It can move
+5. ✅ **The chart scrolls back** (F1–F4), showing every source that passed. It can move
    earlier, with whatever has passed so far, since the chart doesn't care which source
    a value came from.
 6. **The running check** (B7) on the Status page.

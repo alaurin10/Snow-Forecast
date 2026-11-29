@@ -493,6 +493,26 @@ def run_location(
     return _build_store(conn, loc, cfg, run_id, now, responses, warnings, model_runs)
 
 
+def _past_obs(
+    loc: Location, station: Mapping[str, Any] | None, now: datetime
+) -> dict[str, dict[int, float]] | None:
+    """MRMS at a US location's bands and its snow station, from the worker's files
+    (docs/PAST-DAY-PLAN.md, milestone 3); None without them."""
+    from snowwatch import pastgrids
+    from snowwatch.settings import get_settings
+
+    if loc.country != "US" or not station or station.get("latitude") is None:
+        return None
+    folder = get_settings().past_dir
+    if not folder.exists():
+        return None
+    now_h = int(now.timestamp()) // 3600 * 3600
+    points: dict[str, tuple[float, float]] = {b.band: (b.lat, b.lon) for b in loc.bands}
+    points["station"] = (float(station["latitude"]), float(station["longitude"]))
+    got = pastgrids.read_points(folder, points, range(now_h - 72 * 3600, now_h + 1, 3600))
+    return got if any(got.values()) else None
+
+
 def _build_store(
     conn: sqlite3.Connection,
     loc: Location,
@@ -510,6 +530,7 @@ def _build_store(
         if loc.snotel and (meta := repo.station_meta(conn, loc.snotel)):
             stations[loc.snotel] = meta
         inputs = inputs_from_responses(loc, responses, cfg, stations=stations, warnings=warnings)
+        inputs.past_obs = _past_obs(loc, stations.get(loc.snotel or ""), now)
         snap, records = build_snapshot(loc, inputs, cfg, now, run_id=run_id)
         if model_runs:
             snap.model_runs = runs_for(cfg.models_for(loc.country), model_runs)

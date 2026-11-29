@@ -150,6 +150,9 @@ class Prefs {
 	motion = $state<Motion>(load('sw.motion', ['full', 'subtle', 'off'] as const, 'full'));
 	/** The day-scrubbing strip under the forecast chart. */
 	showTimeline = $state<'on' | 'off'>(load('sw.showTimeline', ['on', 'off'] as const, 'on'));
+	/** The two past days before now on the forecast chart, scrolled back to on the timeline
+	 *  (docs/PAST-DAY-PLAN.md). The chart opens at now either way. */
+	showPast = $state<'on' | 'off'>(load('sw.showPast', ['on', 'off'] as const, 'on'));
 	/** Snow totals on the forecast and Compare charts: a running total from now (lines keep
 	 *  their place as the window moves) or from the first day the chart shows. */
 	snowTotal = $state<'run' | 'window'>(load('sw.snowTotal', ['run', 'window'] as const, 'run'));
@@ -223,6 +226,11 @@ class Prefs {
 	setShowTimeline(on: boolean) {
 		this.showTimeline = on ? 'on' : 'off';
 		save('sw.showTimeline', this.showTimeline);
+	}
+
+	setShowPast(on: boolean) {
+		this.showPast = on ? 'on' : 'off';
+		save('sw.showPast', this.showPast);
 	}
 
 	setSnowTotal(t: 'run' | 'window') {
