@@ -4,7 +4,8 @@ Status: **built** (29 Nov 2026): every milestone, each source shipped only where
 backtest showed it beat the one below (see "Results"): the model's past, corrected with
 a snow station (saved locations' own, map points' nearest), with MRMS as the base in the
 US; CaPA and URMA scored or weighed and not used; the chart goes back two days; a daily
-check on the Status page. Open: the snow ratio (see "New snow against NOHRSC").
+check on the Status page. The snow ratio stays as it is (the owner's call; see "New snow
+against NOHRSC").
 
 ## Context
 
@@ -296,6 +297,10 @@ NOHRSC gives 0.7 cm/mm from −10 to −2 °C and 0.5 from −2 to 0 °C (5–7:
   changed here, because the same ratios make the forecast's snow too: calibrating them is
   a decision for the forecast as a whole (the scorecard compares `slr` with the settled
   8:1), put to the owner.
+- **Decided (29 Nov 2026): the ratios stay as they are.** The owner, who skis these
+  mountains, finds the app's snow totals accurate enough and not twice too deep; both
+  measures above have known faults, so they don't outweigh that. The NOHRSC comparison
+  stays in the backtest (`--nohrsc`) to look at again if totals ever seem off.
 
 **Milestone 3: MRMS** (29 Nov 2026; `--mrms 20 --ratio-window 12`: the 20 stormiest days
 of last winter, 480 hourly files, stations paired within 8 km, the same 443 storm halves

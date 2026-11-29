@@ -863,3 +863,32 @@ def test_a_point_corrects_its_past_with_the_nearest_station(settings: Settings) 
     assert mid.past_src is not None and "stn" in mid.past_src.water
     # It corrects the past only: the point still has no snow station of its own.
     assert snap.snotel is None
+
+
+def test_a_slow_station_never_makes_a_point_late(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import time as clock
+
+    from snowwatch import spots as spots_mod
+
+    monkeypatch.setattr(spots_mod, "STATION_WAIT_S", 0.2)
+
+    def slow(triplet: str) -> Any:
+        clock.sleep(2.0)
+        return awdb_storm(captured_at())
+
+    with fetcher_for(spot_settings(settings), transport=spot_transport(), tries=1) as f:
+        ctx = SpotContext(
+            borders=load_borders(BORDERS),
+            locations=list(seed().values()),
+            peaks=[],
+            stations=[map_station("1:WA:SNTL", 47.05, -121.0, 2000)],
+            station_hours=slow,
+        )
+        t0 = clock.monotonic()
+        snap = build_spot(f, config(), ctx, 47.0, -121.0, captured_at())
+        took = clock.monotonic() - t0
+    assert took < 1.5
+    assert snap.past_info is not None and snap.past_info.station is None
+    assert any("no answer within" in w for w in snap.warnings)
