@@ -9,6 +9,9 @@ from snowwatch.analysis.past import (
     MEASURED,
     MODEL,
     OBSERVED,
+    StationPast,
+    correct,
+    fade,
     halves,
     lowest_source,
     mean_temp,
@@ -222,3 +225,141 @@ def test_halves_follow_the_local_clock() -> None:
     # The night the clocks went back is 13 hours long.
     night = halves(ts("2026-10-31T18:00-07:00"), ts("2026-11-01T06:00-08:00"), PACIFIC)
     assert len(night) == 1 and (night[0][1] - night[0][0]) == 13 * 3600
+
+
+# ---- Correcting with a station ----------------------------------------------------------
+NIGHT = (ts("2026-11-25T18:00-08:00"), ts("2026-11-26T06:00-08:00"))
+NIGHT_HOURS = list(range(NIGHT[0] + 3600, NIGHT[1] + 1, 3600))  # the 12 hours it ends
+
+
+def station(
+    caught_mm: float = 30.0,
+    model_mm: float = 15.0,
+    *,
+    elev_m: float = 1646,
+    gauge: bool = True,
+    warm_by: float = 0.0,
+    gain_cm: float = 0.0,
+    model_snow: bool = True,
+) -> StationPast:
+    """A station over that night: the gauge and pillow rising evenly by `caught_mm`, the
+    model at its spot giving `model_mm`, and the station `warm_by` warmer than the model."""
+    hours = range(NIGHT[0] - 2 * 3600, NIGHT[1] + 2 * 3600 + 1, 3600)
+    frac = {h: min(1.0, max(0.0, (h - NIGHT[0]) / (NIGHT[1] - NIGHT[0]))) for h in hours}
+    total = {h: 100 + caught_mm * f for h, f in frac.items()}
+    depth = {h: 40 + gain_cm * f for h, f in frac.items()}
+    per_h = model_mm / 12
+    return StationPast(
+        elev_m=elev_m,
+        depth=depth,
+        swe=dict(total),
+        prec=dict(total) if gauge else {},
+        temp={h: -1.0 + warm_by for h in hours},
+        model_water={h: per_h for h in hours},
+        model_snow_water={h: per_h if model_snow else 0.0 for h in hours},
+        model_temp={h: -1.0 for h in hours},
+        name="Test",
+    )
+
+
+def band(mm_per_h: float = 2.0, temp_c: float = -3.0) -> tuple[dict, dict, dict, dict]:
+    sw = {h: mm_per_h for h in NIGHT_HOURS}
+    lq = {h: 0.0 for h in NIGHT_HOURS}
+    tt = {h: temp_c for h in NIGHT_HOURS}
+    rh = {h: 95.0 for h in NIGHT_HOURS}
+    return sw, lq, tt, rh
+
+
+def run(st: StationPast, band_elev: float = 1800, **kw: float):
+    sw, lq, tt, rh = band(**kw)
+    return correct(
+        NIGHT_HOURS, sw, lq, tt, rh, band_elev, st, PACIFIC, cfg().physics, lambda t: 1.0
+    )
+
+
+def cfg():
+    from tests.helpers import config
+
+    return config()
+
+
+def water(got) -> float:
+    return sum((got.snow_water[h] or 0) + (got.liquid[h] or 0) for h in NIGHT_HOURS)
+
+
+def test_fade_with_height() -> None:
+    assert fade(150) == 1.0 and fade(-300) == 1.0
+    assert fade(600) == 0.5
+    assert fade(900) == 0.0 and fade(-1500) == 0.0
+
+
+def test_the_band_takes_the_ratio_not_the_amount() -> None:
+    # The model had half what the station caught: the band's 24 mm becomes 48 mm.
+    got = run(station(30.0, 15.0))
+    assert abs(water(got) - 48.0) < 0.5
+    assert {got.water_src[h] for h in NIGHT_HOURS} == {MEASURED}
+
+
+def test_the_ratio_is_capped() -> None:
+    got = run(station(60.0, 6.0))  # ten times: capped at twice
+    assert abs(water(got) - 48.0) < 0.5
+
+
+def test_a_storm_the_model_missed_is_added() -> None:
+    got = run(station(10.0, 0.0), mm_per_h=0.0)
+    assert abs(water(got) - 10.0) < 0.5
+
+
+def test_a_station_far_above_changes_nothing() -> None:
+    got = run(station(30.0, 15.0, elev_m=2900))  # 1,100 m above the band
+    assert abs(water(got) - 24.0) < 0.01
+    assert {got.water_src[h] for h in NIGHT_HOURS} == {MODEL}
+
+
+def test_a_station_halfway_counts_halfway() -> None:
+    got = run(station(30.0, 15.0, elev_m=2400))  # 600 m above: half weight, k = 2 → 1.5
+    assert abs(water(got) - 36.0) < 0.5
+    assert {got.water_src[h] for h in NIGHT_HOURS} == {MEASURED}
+
+
+def test_a_gappy_station_changes_nothing() -> None:
+    st = station(30.0, 15.0)
+    for h in range(NIGHT[0], NIGHT[0] + 5 * 3600, 3600):
+        st.prec.pop(h)
+        st.swe.pop(h)
+        st.temp.pop(h)
+    got = run(st)
+    assert abs(water(got) - 24.0) < 0.01
+    assert {got.water_src[h] for h in NIGHT_HOURS} == {MODEL}
+
+
+def test_a_pillow_alone_does_not_count_rain() -> None:
+    got = run(station(30.0, 15.0, gauge=False, model_snow=False))
+    assert abs(water(got) - 24.0) < 0.01
+    got = run(station(30.0, 15.0, gauge=False))
+    assert abs(water(got) - 48.0) < 0.5
+
+
+def test_the_temperature_follows_the_station_and_so_does_the_snow() -> None:
+    # The station ran 3 °C warmer than the model: the band warms from -3 to 0 °C …
+    got = run(station(15.0, 15.0, warm_by=3.0))
+    assert {round(got.temp[h], 1) for h in NIGHT_HOURS} == {0.0}
+    assert {got.temp_src[h] for h in NIGHT_HOURS} == {MEASURED}
+    # … and +6 °C is held to +3: the station isn't the band.
+    got = run(station(15.0, 15.0, warm_by=6.0))
+    assert {round(got.temp[h], 1) for h in NIGHT_HOURS} == {0.0}
+    # Warmed past the rain line, the same water falls as rain.
+    got = run(station(15.0, 15.0, warm_by=3.0), temp_c=1.0)
+    assert sum(got.snow_water[h] for h in NIGHT_HOURS) < 0.01
+    assert sum(got.liquid[h] for h in NIGHT_HOURS) > 20
+
+
+def test_new_snow_follows_the_station_depth_gain() -> None:
+    # Morse Lake on 26 Nov: dense, wet snow. The band (154 m up) has the station's
+    # water (the ratio is 1), so its new snow is the station's depth gain: 13 cm.
+    got = run(station(24.0, 24.0, gain_cm=13.0))
+    snow = sum(got.snow_water[h] * got.cm_per_mm[h] for h in NIGHT_HOURS)
+    assert abs(snow - 13.0) < 0.2
+    # A band 500 m away makes its own depth from its temperature.
+    got = run(station(24.0, 24.0, gain_cm=13.0, elev_m=2300))
+    assert {got.cm_per_mm[h] for h in NIGHT_HOURS} == {1.0}

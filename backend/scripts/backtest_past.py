@@ -42,12 +42,15 @@ from zoneinfo import ZoneInfo
 from snowwatch.analysis.build import Depth, _past_out
 from snowwatch.analysis.past import (
     Readings,
+    StationPast,
+    correct,
     halves,
     station_new_snow,
     station_water,
 )
 from snowwatch.analysis.series import parse_point
 from snowwatch.config import ForecastConfig, load_forecast_config
+from snowwatch.geo import haversine_km
 from snowwatch.http import Fetcher
 from snowwatch.settings import REPO_ROOT
 from snowwatch.sources import snotel
@@ -146,6 +149,104 @@ def model_source(blobs: dict[str, Any], cfg: ForecastConfig) -> Source:
             if (c := past.temp_c[k]) is not None:
                 out.temp[h] = c
         return out
+
+    return run
+
+
+NEIGHBOUR_KM = 15.0  # a station that may correct another's past: this close …
+NEIGHBOUR_M = 500.0  # … and this near in height (the plan's numbers for map points)
+
+
+def neighbour(st: Station, others: list[Station]) -> Station | None:
+    """The nearest other station close enough to correct this one's past."""
+    near = [
+        (haversine_km(st.lat, st.lon, o.lat, o.lon), o)
+        for o in others
+        if o.triplet != st.triplet and abs(o.elev_m - st.elev_m) <= NEIGHBOUR_M
+    ]
+    near = [(d, o) for d, o in near if d <= NEIGHBOUR_KM]
+    return min(near, key=lambda x: x[0])[1] if near else None
+
+
+def corrected_source(
+    blobs: dict[str, Any], cfg: ForecastConfig, stations: list[Station], only_pairs: bool
+) -> Source:
+    """Leave-one-out: the model's past at a station, corrected with its nearest
+    neighbour (never itself). With `only_pairs` and no neighbour, nothing (so the model
+    can be scored on the same stations); otherwise the model alone where there's none."""
+    depth = Depth.of(cfg)
+    utc = ZoneInfo("UTC")
+
+    def model_hours(point: Any) -> tuple[list[int], Any]:
+        hours = sorted(point.get("temperature_2m"))
+        past, _ = _past_out(point, hours[0], hours[-1] + 3600, {}, utc, cfg, depth)
+        return hours, past
+
+    def run(st: Station) -> Hours:
+        nb = neighbour(st, stations)
+        if nb is None and only_pairs:
+            return Hours()
+        point = parse_point(blobs[st.triplet])
+        _, past = model_hours(point)
+        if past is None:
+            return Hours()
+        keys = [int(datetime.fromisoformat(t).timestamp()) for t in past.t]
+        sw = dict(zip(keys, past.swe_mm, strict=True))
+        lq = dict(zip(keys, past.rain_mm, strict=True))
+        tt = dict(zip(keys, past.temp_c, strict=True))
+        factors = {h: depth.hour_factor(tt.get(h)) for h in keys}
+        if nb is not None:
+            npoint = parse_point(blobs[nb.triplet])
+            _, npast = model_hours(npoint)
+            nkeys = [int(datetime.fromisoformat(t).timestamp()) for t in npast.t]
+            sp = StationPast(
+                elev_m=nb.elev_m,
+                depth=nb.depth,
+                swe=nb.swe,
+                prec=nb.prec,
+                temp=nb.temp,
+                model_water={
+                    h: (a or 0.0) + (b or 0.0)
+                    for h, a, b in zip(nkeys, npast.swe_mm, npast.rain_mm, strict=True)
+                },
+                model_snow_water=dict(zip(nkeys, npast.swe_mm, strict=True)),
+                model_temp={
+                    h: v for h, v in zip(nkeys, npast.temp_c, strict=True) if v is not None
+                },
+                name=nb.name,
+            )
+            got = correct(
+                keys,
+                sw,
+                lq,
+                tt,
+                point.get("relative_humidity_2m"),
+                st.elev_m,
+                sp,
+                utc,
+                cfg.physics,
+                depth.hour_factor,
+            )
+            sw, lq, tt, factors = got.snow_water, got.liquid, got.temp, got.cm_per_mm
+        out = Hours()
+        for h in keys:
+            a, b = sw.get(h), lq.get(h)
+            if a is not None or b is not None:
+                out.water[h] = (a or 0.0) + (b or 0.0)
+            if a is not None:
+                out.snow[h] = a * (factors.get(h) or 0.0)
+            if (c := tt.get(h)) is not None:
+                out.temp[h] = c
+        return out
+
+    return run
+
+
+def model_where_paired(model: Source, stations: list[Station]) -> Source:
+    """The model alone, at the stations that have a neighbour: the fair comparison."""
+
+    def run(st: Station) -> Hours:
+        return model(st) if neighbour(st, stations) else Hours()
 
     return run
 
@@ -300,7 +401,12 @@ def main() -> None:
                 lambda params=params: f.get_json(model_url, params, source="backtest"),
             )
 
-    sources: dict[str, Source] = {"model": model_source(blobs, cfg)}
+    model = model_source(blobs, cfg)
+    sources: dict[str, Source] = {
+        "model": model,
+        "model, paired stations": model_where_paired(model, stations),
+        "+ neighbour station": corrected_source(blobs, cfg, stations, only_pairs=True),
+    }
     begin = int(datetime.combine(args.begin, datetime.min.time(), tzinfo=tz).timestamp())
     end = int(datetime.combine(args.end, datetime.min.time(), tzinfo=tz).timestamp())
     lines = [

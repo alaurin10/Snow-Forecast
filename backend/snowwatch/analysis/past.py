@@ -10,13 +10,14 @@ Open-Meteo's blend stitches its earlier runs into the past hours it returns with
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from snowwatch.analysis.series import Hourly, PointData, local, r
 from snowwatch.analysis.slr import hourly_slr, ptype
-from snowwatch.analysis.snowlevel import wet_bulb_c
+from snowwatch.analysis.snowlevel import PhysicsConfig, snow_fraction, wet_bulb_c
 from snowwatch.config import ForecastConfig
 from snowwatch.doc import HourlyOut, PastSources
 
@@ -227,3 +228,206 @@ def halves(
                 out.append((si, ei))
         d += timedelta(days=1)
     return out
+
+
+# ---- Correcting the past with a snow station (milestone 2) ---------------------------
+# The station never replaces the band's values: the band is at its own spot and height.
+# Over each day or night half, the station is compared with the *same model at the
+# station's spot*, and how far the model was off there carries over to the band: a
+# ratio for water, a difference for temperature, both fading with the band's height
+# above or below the station. Numbers set by scripts/backtest_past.py.
+
+FADE_FULL_M = 300.0  # full weight within this height of the station …
+FADE_NONE_M = 900.0  # … none beyond this
+RATIO_MIN, RATIO_MAX = 0.5, 2.0
+RATIO_WET_MM = 2.0  # the ratio needs this much on one side or the other
+MISSED_MM = 3.0  # the station caught this much …
+MISSED_MODEL_MM = 0.5  # … where the model had less than this: the model missed it
+BIAS_MAX_C = 3.0
+MEASURED_WEIGHT = 0.5  # a value is "measured nearby" when the station carries this much
+DEPTH_MATCH_M = 300.0  # the band's new snow follows the station's depth gain this close
+DEPTH_GAIN_CM = 2.0
+TAIL_MIN_H = 3  # a last, unfinished half needs this many hours of readings
+
+
+@dataclass
+class StationPast:
+    """A snow station's hours and the model's at its spot, keyed by Unix time. Water
+    values are keyed by the hour they end (Open-Meteo's precipitation is the hour
+    before its time stamp; a gauge's reading at a time is the total up to it)."""
+
+    elev_m: float
+    depth: Readings
+    swe: Readings
+    prec: Readings  # empty without a gauge (BC's pillows)
+    temp: Readings
+    model_water: Readings
+    model_snow_water: Readings
+    model_temp: Readings
+    name: str | None = None
+
+
+@dataclass
+class Corrected:
+    """A band's past after the station: the precipitation split, temperature, depth
+    factor and each hour's source."""
+
+    snow_water: Hourly
+    liquid: Hourly
+    temp: Hourly
+    cm_per_mm: Hourly
+    water_src: dict[int, str]
+    temp_src: dict[int, str]
+
+
+def fade(dz_m: float) -> float:
+    """How much a station `dz_m` above or below the band counts (0–1)."""
+    dz = abs(dz_m)
+    if dz <= FADE_FULL_M:
+        return 1.0
+    if dz >= FADE_NONE_M:
+        return 0.0
+    return (FADE_NONE_M - dz) / (FADE_NONE_M - FADE_FULL_M)
+
+
+def _sum(series: Readings | Hourly, start: int, end: int) -> float | None:
+    got = [series.get(h) for h in range(start + 3600, end + 1, 3600)]
+    return None if any(v is None for v in got) else sum(v or 0.0 for v in got)
+
+
+def chunks(hours: Sequence[int], last_reading: int | None, tz: ZoneInfo) -> list[tuple[int, int]]:
+    """The day and night halves the past hours fall in (whole ones, even where they
+    begin before the past), and the half still running up to the station's last reading."""
+    if not hours:
+        return []
+    first, last = hours[0], hours[-1]
+    out = [
+        (s, e) for s, e in halves(first - 24 * 3600, last + 24 * 3600, tz) if e > first and s < last
+    ]
+    done = [(s, e) for s, e in out if last_reading is None or e <= last_reading]
+    if last_reading is not None:
+        running = [(s, e) for s, e in out if s < last_reading < e]
+        if running and (last_reading - running[0][0]) // 3600 >= TAIL_MIN_H:
+            done.append((running[0][0], last_reading))
+    return done
+
+
+def _rises(st: StationPast, start: int, end: int) -> dict[int, float]:
+    """Each hour's share of what the gauge (or pillow) gained over a half."""
+    series = st.prec or st.swe
+    steps = {
+        h: max(0.0, b - a)
+        for h in range(start + 3600, end + 1, 3600)
+        if (a := series.get(h - 3600)) is not None and (b := series.get(h)) is not None
+    }
+    tot = sum(steps.values())
+    return {h: v / tot for h, v in steps.items()} if tot > 0 else {}
+
+
+def correct(
+    hours: Sequence[int],
+    snow_water: Hourly,
+    liquid: Hourly,
+    temp: Hourly,
+    rh: Hourly,
+    band_elev_m: float,
+    st: StationPast,
+    tz: ZoneInfo,
+    phys: PhysicsConfig,
+    hour_factor: Callable[[float | None], float],
+) -> Corrected:
+    """The band's past corrected with the station (see the notes above). An hour the
+    station can't speak for (a gappy half, a broken gauge, too far in height) keeps the
+    model's value and says so."""
+    w = fade(band_elev_m - st.elev_m)
+    sw, lq, tt = dict(snow_water), dict(liquid), dict(temp)
+    water_src = {h: MODEL for h in hours}
+    temp_src = dict(water_src)
+    readings = [h for h in (*st.prec, *st.swe) if h <= hours[-1] + 3600] if hours else []
+    last = max(readings) if readings else None
+    inside = set(hours)
+    for s, e in chunks(hours, last, tz) if w > 0 else []:
+        span = [h for h in range(s + 3600, e + 1, 3600) if h in inside]
+        if not span:
+            continue
+        label = MEASURED if w >= MEASURED_WEIGHT else MODEL
+        # Temperature first: the split into snow and rain follows it.
+        obs_t = [
+            (v, m)
+            for h in range(s, e, 3600)
+            if (v := st.temp.get(h)) is not None
+            and -45 <= v <= 35
+            and (m := st.model_temp.get(h)) is not None
+        ]
+        if len(obs_t) >= MIN_COVERAGE * ((e - s) // 3600):
+            bias = sum(v - m for v, m in obs_t) / len(obs_t)
+            bias = max(-BIAS_MAX_C, min(BIAS_MAX_C, bias)) * w
+            for h in span:
+                if tt.get(h) is not None:
+                    tt[h] = tt[h] + bias  # type: ignore[operator]
+                    temp_src[h] = label
+        obs = station_water(st.prec, st.swe, s, e)
+        base = _sum(st.model_water, s, e)
+        if obs is None or base is None:
+            continue
+        if not st.prec:
+            # A pillow alone: rain soaks in or runs off, so only snowy halves count.
+            snowy = _sum(st.model_snow_water, s, e) or 0.0
+            if base > 0 and snowy / base < 0.5:
+                continue
+        water = {h: (sw.get(h) or 0.0) + (lq.get(h) or 0.0) for h in span}
+        if max(obs, base) < RATIO_WET_MM:
+            new = water  # dry, and the station agrees
+        elif base < MISSED_MODEL_MM and obs >= MISSED_MM:
+            share = _rises(st, s, e)
+            new = {h: water[h] + obs * w * share.get(h, 0.0) for h in span}
+        else:
+            k = max(RATIO_MIN, min(RATIO_MAX, obs / base))
+            new = {h: v * (1 + w * (k - 1)) for h, v in water.items()}
+        for h in span:
+            frac = _snow_share(sw.get(h), lq.get(h), tt.get(h), rh.get(h), phys)
+            sw[h], lq[h] = new[h] * frac, new[h] * (1 - frac)
+            water_src[h] = label
+    factors: Hourly = {h: hour_factor(tt.get(h)) for h in hours}
+    if abs(band_elev_m - st.elev_m) <= DEPTH_MATCH_M:
+        _match_depth(hours, sw, factors, st, tz, last)
+    return Corrected(sw, lq, tt, factors, water_src, temp_src)
+
+
+def _snow_share(
+    sw: float | None, lq: float | None, t: float | None, rh: float | None, phys: PhysicsConfig
+) -> float:
+    """The share falling as snow: by the wet-bulb where there is one, else as before."""
+    got = snow_fraction(wet_bulb_c(t, rh), phys)
+    if got is not None:
+        return got
+    tot = (sw or 0.0) + (lq or 0.0)
+    return (sw or 0.0) / tot if tot > 0 else (1.0 if (t is not None and t <= 0) else 0.0)
+
+
+def _match_depth(
+    hours: Sequence[int],
+    sw: Hourly,
+    factors: Hourly,
+    st: StationPast,
+    tz: ZoneInfo,
+    last: int | None,
+) -> None:
+    """Where the station is about the band's height, the snow on the ground is what you
+    ski: each half's new snow follows the station's depth gain, scaled by the band's
+    snow water against the station's, by changing the hours' depth factors."""
+    inside = set(hours)
+    for s, e in chunks(hours, last, tz):
+        gain_cm = station_new_snow(st.depth, s, e)
+        obs = station_water(st.prec, st.swe, s, e)
+        span = [h for h in range(s + 3600, e + 1, 3600) if h in inside]
+        if gain_cm is None or gain_cm < DEPTH_GAIN_CM or not obs or not span:
+            continue
+        band_sw = sum(sw.get(h) or 0.0 for h in span)
+        made = sum((sw.get(h) or 0.0) * (factors.get(h) or 0.0) for h in span)
+        if band_sw <= 0 or made <= 0:
+            continue
+        want = gain_cm * min(RATIO_MAX, band_sw / obs)
+        scale = want / made
+        for h in span:
+            factors[h] = (factors.get(h) or 0.0) * scale
