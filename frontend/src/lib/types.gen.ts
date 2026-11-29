@@ -1152,6 +1152,7 @@ export interface Snapshot {
 	};
 	models: string[];
 	now: string;
+	past_info?: PastInfo | null;
 	ridge?: RidgeOut | null;
 	run_id: number | null;
 	snotel?: Snotel | null;
@@ -1324,6 +1325,8 @@ export interface BandOut {
 	elev_m: number;
 	hourly: HourlyOut;
 	label: string;
+	past?: HourlyOut | null;
+	past_src?: PastSources | null;
 	periods: PeriodOut[];
 	stats: ElevationOut;
 	windows: {
@@ -1364,6 +1367,20 @@ export interface HourlyOut {
 	wetbulb_c?: (number | null)[];
 	wind_hi: (number | null)[];
 	wind_kmh: (number | null)[];
+}
+/**
+ * Where each past hour's values came from, aligned with `BandOut.past.t`: "stn"
+ * (measured nearby), "obs" (an analysis of observations) or "mdl" (the model's
+ * estimate). One list per group of values (docs/PAST-DAY-PLAN.md).
+ *
+ * This interface was referenced by `ApiTypes`'s JSON-Schema
+ * via the `definition` "PastSources".
+ */
+export interface PastSources {
+	cloud: (string | null)[];
+	temp: (string | null)[];
+	water: (string | null)[];
+	wind: (string | null)[];
 }
 /**
  * This interface was referenced by `ApiTypes`'s JSON-Schema
@@ -1496,6 +1513,18 @@ export interface LocationMeta {
 	region: string;
 	tz: string;
 	webcams?: Webcam[];
+}
+/**
+ * What the past days behind the chart are made from, for the About card.
+ *
+ * This interface was referenced by `ApiTypes`'s JSON-Schema
+ * via the `definition` "PastInfo".
+ */
+export interface PastInfo {
+	sources?: string[];
+	start: string;
+	station?: string | null;
+	station_elev_m?: number | null;
 }
 /**
  * Free-air wind at summit height, aligned with each band's `hourly.t`.

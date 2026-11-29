@@ -19,6 +19,7 @@ from snowwatch.analysis.consensus import PeriodConsensus, period_consensus
 from snowwatch.analysis.flags import compute_flags
 from snowwatch.analysis.freezing import LEVELS, freezing_level_m
 from snowwatch.analysis.hourly import consensus_line, scale_to_total, shape_value, support_counts
+from snowwatch.analysis.past import model_past, past_hours, past_start
 from snowwatch.analysis.periods import Period, build_periods
 from snowwatch.analysis.ridge import ridge_wind
 from snowwatch.analysis.series import (
@@ -74,6 +75,8 @@ from snowwatch.doc import (
     OutlookDay,
     OutlookLevels,
     OutlookSteps,
+    PastInfo,
+    PastSources,
     PeriodOut,
     Reason,
     RefreezeNight,
@@ -558,6 +561,10 @@ def build_snapshot(
             model_sw=model_sw,
         )
 
+    # The past days behind the chart: the location's freezing level from the lowest
+    # band, as the forecast's is.
+    past_from = past_start(now_h, tz)
+    past_fl = inputs.blend[0].get("freezing_level_height")
     bands_out = [
         _band_out(
             loc,
@@ -577,6 +584,8 @@ def build_snapshot(
             sl_how,
             own_members.get(i),
             own_pools.get(i),
+            past_from,
+            past_fl,
         )
         for i in range(3)
     ]
@@ -638,6 +647,9 @@ def build_snapshot(
         ensembles={s: len(m) for s, m in systems.items()},
         basis_switch=_iso(switch.hours[0], tz) if switch else None,
         less_certain_from=[_iso(now_h + h * 3600, tz) for h in LESS_CERTAIN_H],
+        past_info=PastInfo(start=_iso(past_from, tz))
+        if any(b.past is not None for b in bands_out)
+        else None,
         bands=bands_out,
         daily=daily,
         sun=_sun(inputs.blend[1], tz),
@@ -1420,9 +1432,12 @@ def _band_out(
     sl_how: Mapping[int, str | None],
     own_members: Sequence[Sequence[float]] | None = None,
     own_pool: Sequence[Hourly] | None = None,
+    past_from: int | None = None,
+    past_fl: Hourly | None = None,
 ) -> BandOut:
     """own_members, own_pool: this band's own ensemble (period totals, pooled members),
-    when every system was asked at every band; else mid's are scaled to it."""
+    when every system was asked at every band; else mid's are scaled to it. past_from,
+    past_fl: where the past days start and the location's freezing level over them."""
     band = loc.bands[i]
     phys = cfg.physics
     k = cfg.snowfall_cm_per_mm
@@ -1560,8 +1575,8 @@ def _band_out(
     first24 = hours[:24]
     temps24 = [v for h in first24 if (v := w.temp[0].get(h)) is not None]
     past_snow = depth.from_snowfall(blend.get("snowfall"), blend.get("temperature_2m"))
-    past = _past(past_snow, now_h, 24)
-    last24 = sum(past_snow.get(h) or 0.0 for h in past) if past else None
+    last_day = _past(past_snow, now_h, 24)
+    last24 = sum(past_snow.get(h) or 0.0 for h in last_day) if last_day else None
     stats = ElevationOut(
         temp_now_c=r(w.temp[0].get(now_h)),
         tmin24_c=r(min(temps24)) if temps24 else None,
@@ -1571,6 +1586,7 @@ def _band_out(
         next5_cm=windows["next5"].snow_cm,
         d6_10_cm=windows["d6_10"].snow_cm,
     )
+    past, past_src = _past_out(blend, past_from, now_h, past_fl or {}, tz, cfg, depth)
     return BandOut(
         band=band.band,
         label=band.label,
@@ -1579,7 +1595,37 @@ def _band_out(
         windows=windows,
         hourly=hourly,
         stats=stats,
+        past=past,
+        past_src=past_src,
     )
+
+
+def _past_out(
+    blend: PointData,
+    past_from: int | None,
+    now_h: int,
+    fl: Hourly,
+    tz: ZoneInfo,
+    cfg: ForecastConfig,
+    depth: Depth,
+) -> tuple[HourlyOut | None, PastSources | None]:
+    """The band's past days (docs/PAST-DAY-PLAN.md): the model's estimate, split into
+    snow and rain as the forecast splits it (by the wet-bulb where there is one)."""
+    if past_from is None:
+        return None, None
+    hours = past_hours(blend, past_from, now_h)
+    if not hours:
+        return None, None
+    k = cfg.snowfall_cm_per_mm
+    got = _wb_split(blend.hourly, k, cfg.physics)
+    if got is None:
+        snow_water = _swe(blend.get("snowfall"), k)
+        liquid = _add(blend.get("rain"), blend.get("showers"))
+    else:
+        snow_water, liquid = got
+    t2 = blend.get("temperature_2m")
+    factors: Hourly = {h: depth.hour_factor(t2.get(h)) for h in hours}
+    return model_past(blend, hours, snow_water, liquid, fl, tz, cfg, factors)
 
 
 def _sum2(a: float | None, b: float | None) -> float | None:

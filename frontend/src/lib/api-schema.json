@@ -556,6 +556,28 @@
         "label": {
           "type": "string"
         },
+        "past": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HourlyOut"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "past_src": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PastSources"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "periods": {
           "items": {
             "$ref": "#/$defs/PeriodOut"
@@ -4086,6 +4108,113 @@
       "title": "OverviewRow",
       "type": "object"
     },
+    "PastInfo": {
+      "description": "What the past days behind the chart are made from, for the About card.",
+      "properties": {
+        "sources": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "start": {
+          "type": "string"
+        },
+        "station": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "station_elev_m": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "start"
+      ],
+      "title": "PastInfo",
+      "type": "object"
+    },
+    "PastSources": {
+      "description": "Where each past hour's values came from, aligned with `BandOut.past.t`: \"stn\"\n(measured nearby), \"obs\" (an analysis of observations) or \"mdl\" (the model's\nestimate). One list per group of values (docs/PAST-DAY-PLAN.md).",
+      "properties": {
+        "cloud": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        "temp": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        "water": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        "wind": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "water",
+        "temp",
+        "wind",
+        "cloud"
+      ],
+      "title": "PastSources",
+      "type": "object"
+    },
     "PeriodOut": {
       "properties": {
         "basis": {
@@ -5964,6 +6093,17 @@
         },
         "now": {
           "type": "string"
+        },
+        "past_info": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PastInfo"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "ridge": {
           "anyOf": [
