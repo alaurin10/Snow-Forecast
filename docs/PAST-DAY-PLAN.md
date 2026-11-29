@@ -115,15 +115,36 @@ caught a storm that the base missed (≥ 3 mm against under 0.5 mm), the measure
 added, shaped by the hours the gauge or pillow rose. *(Built for the model as the base;
 the 72-hour window and the rest set by the backtest.)*
 
-**Temperature.** The analysis at the band is moved from its grid cell's height to the
-band's height, using the lapse rate between the model's own bands at that hour (not a
-fixed 6.5 °C/km). Then the station's bias over the 24 hours ending with each half
-(station − base at its cell, clamped ±3 °C) is added, faded by height. Wet-bulb comes from the corrected
-temperature and URMA's dew point.
+**Temperature.** Where there's an analysis (milestone 3), it is moved from its grid cell's
+height to the band's height, using the lapse rate between the model's own bands at that
+hour (not a fixed 6.5 °C/km), and checked against an independent station before it ships:
+URMA takes in the SNOTEL thermometers below, so it can repeat their faults. **A snow
+station's thermometer is never used to warm or cool the bands** (see the next paragraph).
 
-**Snow or rain, and depth.** The existing physics: phase by wet-bulb from the corrected
-temperature (`snow_fraction`), depth by the temperature ratio bands (`depth_method`), as
-the forecast's.
+**Snow or rain: from the station's snowpack.** SNOTEL thermometers ice up in storms. On
+27 Nov 2026 Morse Lake's read +0.6 to +1.4 °C all day, with no day-night swing, while 7.6 cm
+of light snow (about 15:1) piled up on 5 mm of water. The first version of this correction
+carried that "+1.6 °C" to every band and turned Crystal's base to rain; the owner skied
+there the next day on snow at the base and light snow above. So, per half, with at least
+5 mm of water at the station:
+
+- its depth rose 2 cm or more: it **snowed** there. If the model at the station had it
+  warmer than 0 °C over the wet hours, the model is cooled to 0 °C, and the bands by as
+  much (faded by height). Never warmed.
+- its depth didn't rise and the pillow kept under half of what the gauge caught, with the
+  thermometer not clearly cold (median above −0.5 °C; an iced one reads near 0, so a cold
+  reading is believed): it **rained** there, and the model is warmed to +2 °C at most as far
+  as needed. Never cooled.
+- otherwise the model's temperature stays.
+
+Where the station measured enough to trust the ratio (5 mm of water and 5 cm of depth,
+beyond AWDB's 0.1 in and 1 in steps), bands at or above the station get snow **at least
+that light**: it's colder up there, and settling only makes the station's ratio read low.
+Bands below it keep their own ratio.
+
+**Snow or rain, and depth.** The existing physics: phase by wet-bulb from the temperature
+(`snow_fraction`), depth by the temperature ratio bands (`depth_method`), as the
+forecast's, with the floor above.
 
 - *Dropped after the backtest:* setting the band's new snow to the station's depth gain.
   A deep snowpack settles a few cm a half, which hides new snow from a depth sensor:
@@ -141,10 +162,12 @@ for that hour, and nothing is guessed:
 
 - Stations: at least 80 % of the period's hours reported; depth smoothed with a 3-hour
   running median (hourly depth jumps ±1 in, and once 3 in at Morse Lake on 24 Nov);
-  gauge dips ignored, nothing negative. If gauge and pillow differ by more than 3× over
-  a period with ≥ 10 mm, it's a broken sensor and the station isn't used for that
-  period. (Twofold was too strict: rain runs past the pillow, as at Morse Lake on 26 Nov
-  2026, gauge 36 mm and pillow 18 mm, and gauges undercatch windy snow.) Physical limits
+  gauge dips ignored, nothing negative. Gauge and pillow can differ a lot for good reasons
+  (rain runs past the pillow: Morse Lake, 26 Nov 2026, gauge 36 mm and pillow 18 mm;
+  gauges undercatch windy snow), so the larger counts. But a gauge that rose while the
+  pillow kept under a quarter of it, the depth didn't rise and the air was clearly cold
+  is drift (its fluid shrinks and swells with the cold: Morse Lake, the clear night of
+  27-28 Nov 2026, +0.2 in at −4 °C), and only the pillow counts. Physical limits
   apply: no more than 25 mm of water an hour, and temperature within −45 to +35 °C.
 - MRMS: a cell with low radar quality and no gauge nearby counts as missing (`coverage.py`
   already reads radar quality).
@@ -212,8 +235,12 @@ Morse Lake: 4 km).
 | 15 km (1,085 storm halves) | model | −30 %, 8.9 mm, 25 % | −40 % | −0.8, 1.8 °C | 4.8 cm, 20 % |
 | | **corrected** | **−15 %, 8.6 mm, 30 %** | **−20 %** | **−0.3, 1.7 °C** | 5.3 cm, 15 % |
 
-- **Shipped** (`past_station: true`): water and temperature beat the model alone. The
-  ratio window (12, 24, 48 or 72 h) changed little; 72 h is the steadiest.
+- **Shipped** (`past_station: true`): water beats the model alone. The ratio window (12,
+  24, 48 or 72 h) changed little; 72 h is the steadiest.
+- **The temperature rows above don't stand.** They score a correction *toward* SNOTEL
+  thermometers *against* SNOTEL thermometers, which share the same fault (they ice up in
+  storms), so "better" was circular. That correction is gone (see "Snow or rain: from the
+  station's snowpack"); the rerun below scores snow or rain against the snowpack instead.
 - **New snow scores worse against depth gain**, because more water means more snow while
   depth gain reads low on a settling snowpack (see "Snow or rain, and depth"). The snow
   comes from the water and the temperature, which both improved. Milestone 3 checks new
