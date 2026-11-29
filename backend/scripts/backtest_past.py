@@ -46,10 +46,10 @@ from snowwatch.analysis import past
 from snowwatch.analysis.build import Depth, _past_out
 from snowwatch.analysis.past import (
     Readings,
-    replace_water,
     StationPast,
     correct,
     halves,
+    replace_water,
     station_new_snow,
     station_water,
 )
