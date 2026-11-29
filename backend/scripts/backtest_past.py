@@ -97,6 +97,7 @@ class Station:
     swe: Readings = field(default_factory=dict)  # mm
     prec: Readings = field(default_factory=dict)  # mm, the gauge's running total
     temp: Readings = field(default_factory=dict)  # °C
+    nohrsc: Readings = field(default_factory=dict)  # cm in the 24 h ending at each time
 
 
 @dataclass
@@ -271,11 +272,13 @@ STORM_MM = 10.0  # a half the station caught this much in: a storm
 @dataclass
 class Score:
     phase: list[bool] = field(default_factory=list)  # snow or rain called right
+    nohrsc: list[tuple[float, float]] = field(default_factory=list)  # (source, NOHRSC) cm, 24 h
     water: list[tuple[float, float]] = field(default_factory=list)  # (source, station)
     snow: list[tuple[float, float]] = field(default_factory=list)
     temp: list[float] = field(default_factory=list)  # source − station, hourly
 
     def add(self, other: Score) -> None:
+        self.nohrsc += other.nohrsc
         self.phase += other.phase
         self.water += other.water
         self.snow += other.snow
@@ -303,7 +306,52 @@ def score(st: Station, got: Hours, tz: ZoneInfo, begin: int, end: int) -> Score:
     for h, v in got.temp.items():
         if begin <= h < end and (o := st.temp.get(h)) is not None and -45 <= o <= 35:
             out.temp.append(v - o)
+    # New snow against NOHRSC's 24 h snowfall analysis (observers' snow boards, stations
+    # and radar): the check depth gain can't be, as a snowpack settles.
+    for e, analysed in st.nohrsc.items():
+        if begin <= e - 86400 and e <= end:
+            src = total(got.snow, e - 86400, e)
+            if src is not None and max(src, analysed) >= SNOW_CM:
+                out.nohrsc.append((src, analysed))
     return out
+
+
+NOHRSC_BASE = "https://www.nohrsc.noaa.gov/snowfall_v2/data"
+
+
+def nohrsc_days(cache: Path, begin: date, end: date, stations: list[Station]) -> None:
+    """NOHRSC's 24 h snowfall ending 12 UTC each day, at each station (cm)."""
+    import httpx
+
+    from snowwatch.maps.geomet import read_grid
+
+    client = httpx.Client(timeout=120, headers={"User-Agent": "snowwatch-backtest"})
+    folder = cache / "nohrsc"
+    folder.mkdir(exist_ok=True)
+    d = begin + timedelta(days=1)
+    while d <= end:
+        name = f"sfav2_CONUS_24h_{d:%Y%m%d}12.tif"
+        path = folder / name
+        if not path.exists():
+            body = b""
+            for _ in range(3):
+                try:
+                    r = client.get(f"{NOHRSC_BASE}/{d:%Y%m}/{name}")
+                    body = r.content if r.status_code == 200 else b""
+                    break
+                except httpx.HTTPError:
+                    continue
+            path.write_bytes(body or b"")
+        grid = read_grid(path.read_bytes()) if path.stat().st_size else None
+        if grid is not None:
+            e = int(datetime(d.year, d.month, d.day, 12, tzinfo=ZoneInfo("UTC")).timestamp())
+            rows, cols = grid.data.shape
+            for st in stations:
+                r = int((grid.lat0 - st.lat) / abs(grid.dlat))
+                c = int((st.lon - grid.lon0) / grid.dlon)
+                if 0 <= r < rows and 0 <= c < cols and (v := float(grid.data[r, c])) > -1:
+                    st.nohrsc[e] = v * 2.54
+        d += timedelta(days=1)
 
 
 def describe(pairs: list[tuple[float, float]], near: float) -> str:
@@ -322,6 +370,16 @@ def temp_text(errs: list[float]) -> str:
     if not errs:
         return f"{'':>6} {'':>6}"
     return f"{statistics.fmean(errs):+6.1f} {statistics.fmean(abs(e) for e in errs):6.1f}"
+
+
+def depth_vs_nohrsc(st: Station) -> list[tuple[float, float]]:
+    """The station's own depth gain against NOHRSC, the same 24 h windows."""
+    out = []
+    for e, analysed in st.nohrsc.items():
+        g = station_new_snow(st.depth, e - 86400, e)
+        if g is not None and max(g, analysed) >= SNOW_CM:
+            out.append((g, analysed))
+    return out
 
 
 def phase_text(sc: Score) -> str:
@@ -364,6 +422,7 @@ def main() -> None:
     p.add_argument("--ratio-window", type=int, help="hours the station ratio is taken over")
     p.add_argument("--neighbour-km", type=float, help="how close a correcting station must be")
     p.add_argument("--no-light", action="store_true", help="no light-snow floor above the station")
+    p.add_argument("--nohrsc", action="store_true", help="also score new snow against NOHRSC")
     args = p.parse_args()
     args.cache.mkdir(parents=True, exist_ok=True)
     global NEIGHBOUR_KM
@@ -443,6 +502,8 @@ def main() -> None:
             )
 
     model = model_source(blobs, cfg)
+    if args.nohrsc:
+        nohrsc_days(args.cache, args.begin, args.end, stations)
     sources: dict[str, Source] = {
         "model": model,
         "model, paired stations": model_where_paired(model, stations),
@@ -461,6 +522,7 @@ def main() -> None:
         HEAD,
     ]
     per_station: dict[str, list[str]] = {name: [] for name in sources}
+    nohrsc_lines: list[str] = []
     storm_lines = [
         "",
         f"Storm halves (station ≥ {STORM_MM:g} mm):",
@@ -474,7 +536,17 @@ def main() -> None:
             per_station[name].append(row(f"{st.name} ({st.elev_m:.0f} m)", sc))
         lines.append(row(f"{name}: all stations", overall))
         storm_lines.append(f"{name[:28]:28} {storms(overall):>31}   {phase_text(overall)}")
+        nohrsc_lines.append(f"{name[:28]:28} {describe(overall.nohrsc, NEAR_CM):>31}")
     lines += storm_lines
+    if args.nohrsc:
+        lines += [
+            "",
+            "New snow over 24 h (12-12 UTC) against NOHRSC's snowfall analysis, cm:",
+            f"{'':28} {'snow: n':>8} {'bias':>7} {'MAE cm':>7} {'close':>6}",
+            *nohrsc_lines,
+            f"{'station depth gain':28} "
+            f"{describe([p for st in stations for p in depth_vs_nohrsc(st)], NEAR_CM):>31}",
+        ]
     for name, rows in per_station.items():
         lines += ["", f"{name}, by station:", HEAD, *rows]
     text = "\n".join(lines)
