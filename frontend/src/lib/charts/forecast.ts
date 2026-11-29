@@ -227,3 +227,12 @@ export const SOURCE_WORDS: Record<PastSource, string> = {
 	obs: 'observed (radar and stations)',
 	mdl: 'model estimate'
 };
+
+/** The first `n` hours of a series (every aligned list cut; empty ones left empty). */
+export function firstHours(h: HourlyOut, n: number): HourlyOut {
+	const len = h.t.length;
+	const out: Record<string, unknown[]> = {};
+	for (const [k, v] of Object.entries(h as unknown as Record<string, unknown[]>))
+		out[k] = Array.isArray(v) && v.length === len ? v.slice(0, n) : v;
+	return out as unknown as HourlyOut;
+}

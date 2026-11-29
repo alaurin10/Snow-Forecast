@@ -1,5 +1,6 @@
 <!--
-  The Observed tab: what was actually measured. At the top, the simple answers: what the
+  The Observed tab: what was actually measured. First, the past two days and the rest of
+  today on one chart in the forecast chart's style (docs/PAST-DAY-PLAN.md). Then the simple answers: what the
   location's snow station says (how much fell, how deep it is, the last seven days) and
   whether the forecast got it right. Then, in detail: the station's last 30 days, the
   forecast checked day by day, snow by elevation across the stations nearby, and (in
@@ -7,8 +8,9 @@
 -->
 <script lang="ts">
 	import type { LoadState } from '../load';
-	import type { NearbyOut, Snapshot, VerificationOut } from '../types.gen';
-	import type { UnitSystem } from '../units';
+	import type { BandOut, NearbyOut, Snapshot, VerificationOut } from '../types.gen';
+	import { elevation, type UnitSystem } from '../units';
+	import ForecastChart from '../charts/ForecastChart.svelte';
 	import { dateOf } from '../time';
 	import { stationRead } from './read';
 	import StationHero from './StationHero.svelte';
@@ -21,6 +23,8 @@
 
 	interface Props {
 		snap: Snapshot;
+		/** The elevation picked on the page (the past chart shows it); mid without one. */
+		band?: BandOut;
 		scores: VerificationOut | null;
 		scoresLoad?: LoadState;
 		nearby: NearbyOut | null;
@@ -33,6 +37,7 @@
 
 	let {
 		snap,
+		band,
 		scores,
 		scoresLoad = 'ready',
 		nearby,
@@ -42,6 +47,8 @@
 		width
 	}: Props = $props();
 	const station = $derived(snap.snotel ?? null);
+	const shown = $derived(band ?? snap.bands[1]);
+	const info = $derived(snap.past_info ?? null);
 	const read = $derived(station ? stationRead(station, units) : null);
 	// Avalanche Canada's reports cover Canada: elsewhere the card shows only when one is close.
 	const showReports = $derived(
@@ -62,6 +69,24 @@
 {/snippet}
 
 <div class="stackcol">
+	{#if shown?.past?.t.length}
+		<section class="card chartcard" aria-label="The past two days and today">
+			<ForecastChart band={shown} bands={snap.bands} {units} pastDays />
+			<p class="muted small pastnote">
+				{#if info?.station}
+					What fell is what the {info.station} snow station measured ({elevation(
+						info.station_elev_m,
+						units
+					)}){#if info.sources?.includes('mrms')}, placed by NOAA’s radar and rain gauges{/if},
+					carried to this elevation; snow or rain is read from its snowpack. Wind, cloud and
+					temperature are the weather models’ estimate.
+				{:else}
+					The weather models’ estimate: no snow station is near enough to measure it.
+				{/if}
+				Right of now, the forecast for the rest of today.
+			</p>
+		</section>
+	{/if}
 	{#if station && read}
 		<div class="summary">
 			<StationHero
@@ -120,6 +145,9 @@
 	}
 	.small {
 		font-size: 0.85rem;
+	}
+	.pastnote {
+		margin: 8px 4px 0;
 	}
 	.divider {
 		display: flex;

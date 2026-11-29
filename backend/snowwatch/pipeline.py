@@ -513,6 +513,16 @@ def _past_obs(
     return got if any(got.values()) else None
 
 
+def _save_past_halves(conn: sqlite3.Connection, loc: Location, snap: Any) -> None:
+    """The past halves this run served, for the daily check (milestone 6)."""
+    from snowwatch import pastcheck
+
+    try:
+        repo.save_past_halves(conn, loc.id, pastcheck.halves_for(loc, snap))
+    except (sqlite3.Error, ValueError) as e:  # never the forecast's fault
+        log.warning("past halves for %s not saved: %s", loc.id, e)
+
+
 def _build_store(
     conn: sqlite3.Connection,
     loc: Location,
@@ -541,6 +551,7 @@ def _build_store(
         repo.save_daily(conn, loc.id, run_id, now.isoformat(timespec="seconds"), records)
         if snap.snotel is not None:
             repo.save_obs(conn, loc.id, snap.snotel)
+        _save_past_halves(conn, loc, snap)
         if loc.tz is None:
             service.set_tz(conn, loc.id, snap.location.tz)
     except Exception as e:  # one location (even a database error) must never stop the run

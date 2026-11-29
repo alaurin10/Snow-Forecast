@@ -16,6 +16,7 @@ EXPECTED = {
     "ensemble_shadow",
     "ensemble_state",
     "spot_ensembles",
+    "past_check",
     "forecast_daily",
     "obs_daily",
     "owner_sessions",
@@ -51,6 +52,7 @@ def test_migrate_creates_every_table_once(tmp_path: Path) -> None:
         "012_model_runs",
         "013_job_arg",
         "014_calibration",
+        "015_past_check",
     ]
     assert table_names(conn) >= EXPECTED
     assert not table_names(conn) & {"alerts", "obs_hourly"}

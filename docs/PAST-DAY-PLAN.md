@@ -1,8 +1,10 @@
 # Snow Watch: past days on the forecast chart
 
-Status: **in progress.** Milestones 1 and 2 are built (29 Nov 2026): the model's past and
-the snow-station correction are in the snapshot, scored by the backtest (see "Results").
-Nothing in the app shows them yet.
+Status: **built** (29 Nov 2026): every milestone, each source shipped only where the
+backtest showed it beat the one below (see "Results"): the model's past, corrected with
+a snow station (saved locations' own, map points' nearest), with MRMS as the base in the
+US; CaPA and URMA scored or weighed and not used; the chart goes back two days; a daily
+check on the Status page. Open: the snow ratio (see "New snow against NOHRSC").
 
 ## Context
 
@@ -319,6 +321,24 @@ for every row):
   winter. Until that's done, temperatures in the past stay the model's (moved only by the
   snowpack's evidence).
 
+**Milestone 4: CaPA** (29 Nov 2026; `--bc`: 67 BC pillow stations in 48.5–52.5° N,
+126–116° W, this water year's hours, 15 Oct to 27 Nov 2026; CaPA's 10 km RDPA 6 h totals
+over the box by WCS, spread over each window's hours as the model spread its own water;
+neighbours within 25 km, as BC's stations are sparse; the same 79 storm halves per row).
+BC's pillows have no gauge, so the truth is the pillow's gain on snowy halves.
+
+| | Water bias | Typical error | Close |
+|---|---|---|---|
+| model | −16 % | 8.4 mm | 32 % |
+| model + neighbour station | −14 % | 8.3 mm | 33 % |
+| CaPA alone | −43 % | 10.0 mm | 23 % |
+| CaPA + neighbour station | −22 % | 9.8 mm | 23 % |
+
+- **Not shipped**: CaPA is drier than the model and further off, alone or scaled. Canadian
+  locations keep the model, corrected by their own pillow station. Worth running again
+  once the season has more storms (`--bc --begin <water year start>`).
+- Only the 10 km RDPA is on GeoMet (2012 to now, every 6 h); the 2.5 km HRDPA isn't.
+
 ## What changes on screen
 
 Only the forecast chart, Settings, and the About card. The day by day, the outlook, the
@@ -416,11 +436,22 @@ belongs in its own change.
    for CaPA (milestone 4).
 3. **US analyses** (B3): ✅ MRMS, scaled by a station, scored and shipped; URMA/RTMA not
    yet (see "Results").
-4. **Canada** (B4): CaPA, scored.
-5. ✅ **The chart scrolls back** (F1–F4), showing every source that passed. It can move
+4. **Canada** (B4): ✅ CaPA scored, and not shipped: it didn't beat the model (see
+   "Results").
+5. ✅ **The chart scrolls back** (F1–F4), showing every source that passed. *Moved after the
+   owner tried it (29 Nov 2026): two past days on the forecast chart's timeline made it
+   too cramped and hard to read. The forecast chart is as before; the Observed tab opens
+   with its own chart in the same style, the past two days and the rest of today
+   (`ForecastChart pastDays`, 3-hour steps, no range picker or timeline), and the Settings
+   switch is gone.* It can move
    earlier, with whatever has passed so far, since the chart doesn't care which source
    a value came from.
-6. **The running check** (B7) on the Status page.
+6. ✅ **The running check** (B7) on the Status page: each run records its finished past
+   halves per band (`past_check`: the water served, the model's alone, the source); once
+   a day (17:23 UTC) the worker checks those 3 h old or more against the nearest other
+   SNOTEL station within 30 km and 500 m of the band (one AWDB request per station), and
+   the Status page shows the last 14 days by source. The snapshot's `past_src.model_mm`
+   keeps what the model alone said, hour by hour.
 
 Milestones 2–4 each ship only the sources the backtest shows beat the one below them.
 

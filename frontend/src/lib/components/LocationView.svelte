@@ -415,15 +415,6 @@
 					Snow totals are the models' own snowfall, at a fixed 7:1 snow-to-water ratio.
 				</p>
 			{/if}
-			{#if snap.past_info && prefs.showPast === 'on'}
-				<p class="muted small">
-					The two past days on the chart are the weather models’ estimate{#if snap.past_info.station},
-						corrected with what the {snap.past_info.station} snow station measured ({elevation(
-							snap.past_info.station_elev_m,
-							units
-						)}): how much fell, and whether it was snow or rain{/if}.
-				</p>
-			{/if}
 			{#if Object.keys(snap.location.links).length}
 				<h3>Links</h3>
 				<ul class="links">
@@ -846,7 +837,7 @@
 			name={title}
 		/>
 	{:else}
-		<ObservedTab {snap} {scores} {scoresLoad} {nearby} {nearbyLoad} {units} spot={!!spot} />
+		<ObservedTab {snap} {band} {scores} {scoresLoad} {nearby} {nearbyLoad} {units} spot={!!spot} />
 	{/if}
 
 	{#if hourlyDay}

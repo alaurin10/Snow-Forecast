@@ -1609,7 +1609,7 @@ def _band_out(
         next5_cm=windows["next5"].snow_cm,
         d6_10_cm=windows["d6_10"].snow_cm,
     )
-    past, past_src = _past_out(
+    past, past_src, past_alone = _past_out(
         blend,
         past_from,
         now_h,
@@ -1621,7 +1621,7 @@ def _band_out(
         past_station,
         past_mrms,
     )
-    return BandOut(
+    out = BandOut(
         band=band.band,
         label=band.label,
         elev_m=band.elev_m,
@@ -1632,6 +1632,9 @@ def _band_out(
         past=past,
         past_src=past_src,
     )
+    if out.past_src is not None:
+        out.past_src.model_mm = [r(v, 2) for v in past_alone]
+    return out
 
 
 def _past_out(
@@ -1645,15 +1648,15 @@ def _past_out(
     elev_m: float | None = None,
     station: StationPast | None = None,
     mrms: Mapping[int, float] | None = None,
-) -> tuple[HourlyOut | None, PastSources | None]:
+) -> tuple[HourlyOut | None, PastSources | None, list[float | None]]:
     """The band's past days (docs/PAST-DAY-PLAN.md): the model's estimate, split into
     snow and rain as the forecast splits it (by the wet-bulb where there is one), then
     corrected with the snow station where there is one."""
     if past_from is None:
-        return None, None
+        return None, None, []
     hours = past_hours(blend, past_from, now_h)
     if not hours:
-        return None, None
+        return None, None, []
     k = cfg.snowfall_cm_per_mm
     got = _wb_split(blend.hourly, k, cfg.physics)
     if got is None:
@@ -1662,13 +1665,14 @@ def _past_out(
     else:
         snow_water, liquid = got
     t2 = blend.get("temperature_2m")
+    alone: list[float | None] = [_sum2(snow_water.get(h), liquid.get(h)) for h in hours]
     if mrms and station is not None:
         # MRMS's hourly radar and gauges as the base, scaled by the station below; the
         # half's own ratio, as the backtest scored it.
         snow_water, liquid = replace_water(snow_water, liquid, t2, mrms)
     if station is None or elev_m is None:
         factors: Hourly = {h: depth.hour_factor(t2.get(h)) for h in hours}
-        return model_past(blend, hours, snow_water, liquid, fl, tz, cfg, factors)
+        return (*model_past(blend, hours, snow_water, liquid, fl, tz, cfg, factors), alone)
     fixed = correct(
         hours,
         snow_water,
@@ -1689,7 +1693,7 @@ def _past_out(
         wind=model,
         cloud=list(model),
     )
-    return model_past(
+    return *model_past(
         blend,
         hours,
         fixed.snow_water,
@@ -1700,7 +1704,7 @@ def _past_out(
         fixed.cm_per_mm,
         temps=fixed.temp,
         sources=sources,
-    )
+    ), alone
 
 
 MRMS_COVER = 0.8  # MRMS must cover this share of the past hours at a point to be used

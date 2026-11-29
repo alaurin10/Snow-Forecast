@@ -9,6 +9,7 @@ import threading
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from typing import Any
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -25,6 +26,8 @@ from snowwatch.locations.service import list_locations, sync_webcams_yaml
 from snowwatch.models import Location
 from snowwatch.pipeline import RunMemo, run_all
 from snowwatch.settings import Settings
+from snowwatch.sources import snotel
+from snowwatch.sources.base import fetch
 from snowwatch.store import repo, retention
 from snowwatch.store.backup import backup, vacuum
 from snowwatch.store.db import connect, migrate
@@ -552,6 +555,29 @@ class Worker:
         except Exception:
             log.exception("past grids failed")
 
+    def past_check(self) -> None:
+        """Check yesterday's served past days against nearby snow stations (pastcheck.py).
+        Failures are only logged."""
+        from snowwatch import pastcheck, stations
+
+        try:
+            conn = connect(self.settings.database)
+            locs = {loc.id: loc for loc in list_locations(conn)}
+            got = stations.read(self.settings.stations_path)
+            with self._fetcher() as fetcher:
+
+                def hours_of(triplet: str, start: int, end: int) -> Any:
+                    a = datetime.fromtimestamp(start, UTC).date()
+                    b = datetime.fromtimestamp(end, UTC).date()
+                    return fetch(fetcher, snotel.hourly_request(triplet, a, b), optional=True)
+
+                n = pastcheck.check(
+                    conn, locs, got.stations if got else [], hours_of, datetime.now(UTC)
+                )
+            log.info("past check: %d halves measured", n)
+        except Exception:
+            log.exception("past check failed")
+
     def observations(self) -> None:
         """Avalanche Canada's field reports in the map's box. Failures are only logged."""
         from snowwatch import observations
@@ -779,6 +805,11 @@ def build_scheduler(worker: Worker) -> BlockingScheduler:
                 **opts,
             )
     sched.add_job(worker.prune_raw, IntervalTrigger(hours=1), id="prune_raw", **opts)
+    # The past days' check, once a day, when yesterday's halves and their station hours
+    # are in (docs/PAST-DAY-PLAN.md, milestone 6).
+    sched.add_job(
+        worker.past_check, CronTrigger(hour=17, minute=23, timezone=UTC), id="past_check", **opts
+    )
     for t in cfg.avalanche_utc:
         h, m = _hm(t)
         sched.add_job(
