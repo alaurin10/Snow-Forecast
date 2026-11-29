@@ -145,6 +145,10 @@ def fixture_transport(*, fail: tuple[str, ...] = (), log: list[str] | None = Non
             # The blend asks for 16 days since milestone 4B; these captures asked for 11,
             # so the answer stops at day 11 and the models carry the hours on.
             key = index.get((url, frozenset((params | {"forecast_days": "11"}).items())))
+        if key is None and params.get("elements") == "SNWD,WTEQ,PREC,TOBS":
+            # SNOTEL's hourly request asks for snow water and the gauge too since the past
+            # days (docs/PAST-DAY-PLAN.md); these captures asked for depth and temperature.
+            key = index.get((url, frozenset((params | {"elements": "SNWD,TOBS"}).items())))
         if key is None and "ensemble" in url and "," in params.get("latitude", ""):
             # Ensembles at all three bands (milestone 4): the captures asked at mid only,
             # so every band gets mid's members (each band's own ensemble, unscaled).
