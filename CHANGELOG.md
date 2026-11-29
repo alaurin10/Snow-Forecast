@@ -21,14 +21,15 @@ Notable changes to Snow Watch. The format follows
 - **The past days, checked daily.** The Status page shows the last two weeks of the
   chart's past days checked against a nearby snow station that didn't make them, beside
   what the weather models alone said, by source.
-- **The past two days on the forecast chart** (docs/PAST-DAY-PLAN.md). The chart still
-  opens at now; the timeline now starts two days back, so ‹ or a tap takes it to what
-  fell, as bars, temperature, wind and cloud in the forecast's own style, behind a light
-  "Past" veil. Where the location has a snow station, the weather models' past is
-  corrected with it: the water by how far the models were off at the station, and snow or
-  rain (and how light the snow was) from its snowpack, not its thermometer, which ices up
-  in storms. A past step's readout says where it came from ("measured nearby" or "model
-  estimate"), and the About card names the station. Settings → Past days hides them.
+- **The past two days and today, on the Observed tab** (docs/PAST-DAY-PLAN.md). A chart in
+  the forecast chart's style shows what fell over the last two days and what's still to
+  come today, at the elevation picked, as bars, temperature, wind and cloud, with a light
+  "Past" veil up to now. Where the location (or a point on the map) has a snow station
+  near, the weather models' past is corrected with it: the water by how far the models
+  were off at the station (placed by NOAA's radar and gauges in the US), and snow or rain
+  from its snowpack, not its thermometer, which ices up in storms. A past step's readout
+  says where it came from. (It was first tried on the forecast chart's timeline, which it
+  made too cramped.)
 - **Each model's record at every snow station** (milestone 5, calibration). With a
   self-hosted Open-Meteo server, `snowwatch calibrate` and a weekly worker job gather
   each location's snow-station history since November 2021 (SNOTEL, and BC's daily

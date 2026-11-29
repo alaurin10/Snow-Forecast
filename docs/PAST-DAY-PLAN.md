@@ -438,7 +438,12 @@ belongs in its own change.
    yet (see "Results").
 4. **Canada** (B4): ✅ CaPA scored, and not shipped: it didn't beat the model (see
    "Results").
-5. ✅ **The chart scrolls back** (F1–F4), showing every source that passed. It can move
+5. ✅ **The chart scrolls back** (F1–F4), showing every source that passed. *Moved after the
+   owner tried it (29 Nov 2026): two past days on the forecast chart's timeline made it
+   too cramped and hard to read. The forecast chart is as before; the Observed tab opens
+   with its own chart in the same style, the past two days and the rest of today
+   (`ForecastChart pastDays`, 3-hour steps, no range picker or timeline), and the Settings
+   switch is gone.* It can move
    earlier, with whatever has passed so far, since the chart doesn't care which source
    a value came from.
 6. ✅ **The running check** (B7) on the Status page: each run records its finished past

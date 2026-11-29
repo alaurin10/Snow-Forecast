@@ -19,6 +19,7 @@
 	import {
 		availableRanges,
 		buildSteps,
+		firstHours,
 		joinHourly,
 		lowestSource,
 		niceAxis,
@@ -71,6 +72,9 @@
 		first?: boolean;
 		/** Just the timeline (under the lanes of the "All" view). */
 		tlonly?: boolean;
+		/** The Observed tab's chart: the band's past two days and the rest of today, in
+		 *  3-hour steps, with no range picker or timeline (docs/PAST-DAY-PLAN.md). */
+		pastDays?: boolean;
 	}
 
 	let {
@@ -91,20 +95,26 @@
 		lane = false,
 		last = false,
 		first = false,
-		tlonly = false
+		tlonly = false,
+		pastDays = false
 	}: Props = $props();
 	const phone = $derived(viewport.phone);
 	const c = $derived(converters(units));
 	const ranges = $derived(availableRanges(band.hourly.t.length));
-	const R = $derived<Range>(ranges.includes(range) ? range : (ranges[ranges.length - 1] ?? 1));
-	// The past days (docs/PAST-DAY-PLAN.md) go in front of the forecast as one series, so
-	// the timeline can go back to them; "now" is then an index into it (H0). The chart still
-	// opens at now, and a popup never shows them.
-	const past = $derived(
-		!embedded && prefs.showPast === 'on' && band.past?.t.length ? band.past : null
+	const R = $derived<Range>(
+		pastDays ? 3 : ranges.includes(range) ? range : (ranges[ranges.length - 1] ?? 1)
 	);
+	// The Observed tab's view (docs/PAST-DAY-PLAN.md): the past days in front of the rest
+	// of today, as one series; "now" is then an index into it (H0). The forecast chart
+	// never shows them.
+	const past = $derived(pastDays && band.past?.t.length ? band.past : null);
 	const H0 = $derived(past ? past.t.length : 0);
-	const hourly = $derived(past ? joinHourly(past, band.hourly) : band.hourly);
+	const restOfToday = $derived.by(() => {
+		const today = dateOf(band.hourly.t[0] ?? '');
+		const n = band.hourly.t.findIndex((t) => dateOf(t) !== today);
+		return firstHours(band.hourly, n < 0 ? band.hourly.t.length : n);
+	});
+	const hourly = $derived(past ? joinHourly(past, restOfToday) : band.hourly);
 	// Every step to the end of the data; the chart shows a window of them. It starts now
 	// and moves with the timeline under the chart.
 	const allSteps = $derived(buildSteps(hourly, R, true));
@@ -117,12 +127,13 @@
 	const maxOff = $derived(Math.max(0, allSteps.length - nWin));
 	const off = $derived.by(() => {
 		const t = startMs ?? (start ? Date.parse(start) : null);
+		if (pastDays) return 0;
 		if (t === null) return Math.min(maxOff, nowStep);
 		const k = allSteps.findIndex((st) => Date.parse(st.t) >= t);
 		return k < 0 ? maxOff : Math.min(maxOff, k);
 	});
 	/** The window reaches back before now: its totals count from its own first step. */
-	const intoPast = $derived(off < nowStep);
+	const intoPast = $derived(pastDays || off < nowStep);
 	// The running total "from now" leaves out the snow before now.
 	const preNow = $derived(nowStep > 0 ? (allSteps[nowStep - 1]?.cum ?? 0) : 0);
 	const steps = $derived.by(() => {
@@ -137,7 +148,7 @@
 	// A window that moves keeps one scale, so bars don't change height as you pan: the
 	// forecast's, widened only by past steps in view (so the chart opens as it always has).
 	const axSteps = $derived(
-		embedded ? steps : [...allSteps.slice(nowStep), ...steps.filter((st) => st.i0 < H0)]
+		embedded || pastDays ? steps : [...allSteps.slice(nowStep), ...steps.filter((st) => st.i0 < H0)]
 	);
 	/** Where a past step's values came from, for its readout (null for the forecast). */
 	const sourceOf = (st: Step, m: Metric): string | null => {
@@ -940,7 +951,7 @@
 	// Full screen, the timeline is always there (it's how you move through the days); in
 	// the "All" view, once, under the lanes.
 	const showTimeline = $derived(
-		!embedded && (fullscreen ? !lane || tlonly : prefs.showTimeline === 'on')
+		!embedded && !pastDays && (fullscreen ? !lane || tlonly : prefs.showTimeline === 'on')
 	);
 
 	// ---- Full window (phones and tablets) ------------------------------------------------
@@ -948,7 +959,7 @@
 	// page. A CSS overlay, not the Fullscreen API (which iPhones don't offer for elements);
 	// it asks for landscape where the browser allows it.
 	let expanded = $state(false);
-	const canExpand = $derived(!viewport.desktop && !embedded && !fullscreen);
+	const canExpand = $derived(!viewport.desktop && !embedded && !fullscreen && !pastDays);
 	/** Full screen: the one chart, or every lane stacked ("All"). */
 	let fsView = $state<'chart' | 'all'>('chart');
 	const ALL_LANES: Metric[] = ['precip', 'temp', 'wind', 'cloud', 'fl', 'slr'];
@@ -1076,7 +1087,7 @@
 	{/if}
 	<div class="top">
 		<div class="titlerow">
-			<h2>Forecast</h2>
+			<h2>{pastDays ? 'Past two days and today' : 'Forecast'}</h2>
 			{#if canExpand}
 				<button
 					class="expand"
@@ -1100,32 +1111,32 @@
 				/>
 			{/if}
 		</div>
-		<div class="controls">
-			<div class="seg" role="group" aria-label="Time range">
-				{#each ranges as r (r)}
-					<!-- Five ranges (to 15 days, milestone 4B) fit a phone only as "15d". -->
-					<button
-						aria-pressed={R === r}
-						aria-label="{r} {r === 1 ? 'day' : 'days'}"
-						onclick={() => pickRange(r)}
-						>{phone ? `${r}d` : `${r} ${r === 1 ? 'day' : 'days'}`}</button
-					>
-				{/each}
-			</div>
-			<button
-				class="tltoggle"
-				hidden={fullscreen}
-				aria-pressed={showTimeline}
-				aria-label={showTimeline ? 'Hide the timeline' : 'Show the timeline'}
-				title={showTimeline ? 'Hide the timeline' : 'Show the timeline'}
-				onclick={() => prefs.setShowTimeline(!showTimeline)}
-			>
-				<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"
-					><path d="M3 18h18M6 18v-4M10 18V9M14 18v-6M18 18V7" /></svg
+		{#if !pastDays}<div class="controls">
+				<div class="seg" role="group" aria-label="Time range">
+					{#each ranges as r (r)}
+						<!-- Five ranges (to 15 days, milestone 4B) fit a phone only as "15d". -->
+						<button
+							aria-pressed={R === r}
+							aria-label="{r} {r === 1 ? 'day' : 'days'}"
+							onclick={() => pickRange(r)}
+							>{phone ? `${r}d` : `${r} ${r === 1 ? 'day' : 'days'}`}</button
+						>
+					{/each}
+				</div>
+				<button
+					class="tltoggle"
+					hidden={fullscreen}
+					aria-pressed={showTimeline}
+					aria-label={showTimeline ? 'Hide the timeline' : 'Show the timeline'}
+					title={showTimeline ? 'Hide the timeline' : 'Show the timeline'}
+					onclick={() => prefs.setShowTimeline(!showTimeline)}
 				>
-				<span>Timeline</span>
-			</button>
-		</div>
+					<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"
+						><path d="M3 18h18M6 18v-4M10 18V9M14 18v-6M18 18V7" /></svg
+					>
+					<span>Timeline</span>
+				</button>
+			</div>{/if}
 	</div>
 	<div class="readout">
 		<span class="faint"

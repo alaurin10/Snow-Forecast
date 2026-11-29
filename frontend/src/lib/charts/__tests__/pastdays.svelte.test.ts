@@ -5,9 +5,8 @@ import { cleanup, fireEvent, render } from '@testing-library/svelte';
 import whistler from '../../fixtures/whistler.json';
 import type { BandOut, HourlyOut, Snapshot } from '../../types.gen';
 import { crosshair } from '../../crosshair.svelte';
-import { prefs } from '../../prefs.svelte';
 import ForecastChart from '../ForecastChart.svelte';
-import { joinHourly, lowestSource } from '../forecast';
+import { firstHours, joinHourly, lowestSource } from '../forecast';
 import { pathPoints } from './marks';
 
 const snap = whistler as unknown as Snapshot;
@@ -15,7 +14,6 @@ const snap = whistler as unknown as Snapshot;
 afterEach(() => {
 	cleanup();
 	crosshair.reset();
-	prefs.setShowPast(true);
 });
 
 /** "2026-11-04T15:00-08:00" moved back by `h` hours, keeping its offset. */
@@ -87,60 +85,51 @@ describe('joining the past to the forecast', () => {
 	});
 });
 
-describe('the forecast chart with past days', () => {
-	it('opens at now, exactly as it does without them', () => {
+describe('the forecast chart', () => {
+	it('never shows the past: the same chart and timeline with or without it', () => {
 		const a = render(ForecastChart, {
 			props: { band: plain, bands: snap.bands, units: 'imperial' }
 		});
 		const before = paths(a.container);
+		const days = a.container.querySelectorAll('.tlday').length;
 		cleanup();
 		const b = render(ForecastChart, { props: { band, bands: snap.bands, units: 'imperial' } });
 		expect(paths(b.container)).toEqual(before);
+		expect(b.container.querySelectorAll('.tlday').length).toBe(days);
 		expect(b.container.querySelector('.pastveil')).toBeNull();
 	});
+});
 
-	it('the timeline has the two past days first, in its own format', () => {
-		const a = render(ForecastChart, {
-			props: { band: plain, bands: snap.bands, units: 'imperial' }
-		});
-		const n = a.container.querySelectorAll('.tlday').length;
-		cleanup();
+describe("the Observed tab's past chart", () => {
+	it('shows the past two days and the rest of today, without range or timeline', () => {
 		const { container } = render(ForecastChart, {
-			props: { band, bands: snap.bands, units: 'imperial' }
+			props: { band, bands: snap.bands, units: 'imperial', pastDays: true }
 		});
-		expect(container.querySelectorAll('.tlday').length).toBe(n + 2);
-		// It opens at now: a day earlier is there to go to.
-		const earlier = container.querySelector<HTMLButtonElement>('[aria-label="One day earlier"]');
-		expect(earlier?.disabled).toBe(false);
-	});
-
-	it('going back shows the past veil, keeps every mark inside, and names the source', async () => {
-		const { container } = render(ForecastChart, {
-			props: { band, bands: snap.bands, units: 'imperial', range: 3 }
-		});
-		const earlier = container.querySelector<HTMLButtonElement>('[aria-label="One day earlier"]')!;
-		await fireEvent.click(earlier);
-		await fireEvent.click(earlier);
+		expect(container.textContent).toContain('Past two days and today');
+		expect(container.querySelector('[aria-label="Time range"]')).toBeNull();
+		expect(container.querySelector('.tlday')).toBeNull();
 		expect(container.querySelector('.pastveil')).not.toBeNull();
 		expectInside(container);
-		// The window starts in the past: the readout of its first step says so.
+	});
+
+	it('names where a past step came from', async () => {
+		const { container } = render(ForecastChart, {
+			props: { band, bands: snap.bands, units: 'imperial', pastDays: true }
+		});
 		const plot = container.querySelector<HTMLElement>(
 			'[role="slider"][aria-label^="Forecast chart"]'
 		)!;
 		plot.focus();
-		await fireEvent.keyDown(plot, { key: 'Home' });
+		await fireEvent.keyDown(plot, { key: 'ArrowLeft' });
+		for (let k = 0; k < 30; k++) await fireEvent.keyDown(plot, { key: 'ArrowLeft' });
 		expect(container.textContent).toContain('Past, measured nearby');
 	});
 
-	it('hidden in Settings, the chart and timeline are as before', () => {
-		prefs.setShowPast(false);
-		const a = render(ForecastChart, { props: { band, bands: snap.bands, units: 'imperial' } });
-		const n = a.container.querySelectorAll('.tlday').length;
-		const earlier = a.container.querySelector<HTMLButtonElement>('[aria-label="One day earlier"]');
-		expect(earlier?.disabled).toBe(true);
-		cleanup();
-		prefs.setShowPast(true);
-		const b = render(ForecastChart, { props: { band, bands: snap.bands, units: 'imperial' } });
-		expect(b.container.querySelectorAll('.tlday').length).toBe(n + 2);
+	it('ends with today', () => {
+		const today = plain.hourly.t[0].slice(0, 10);
+		const cut = firstHours(plain.hourly, 5);
+		expect(cut.t).toEqual(plain.hourly.t.slice(0, 5));
+		expect(cut.snow_cm).toHaveLength(5);
+		expect(today).toMatch(/^\d{4}-\d{2}-\d{2}$/);
 	});
 });
