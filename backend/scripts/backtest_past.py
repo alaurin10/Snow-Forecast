@@ -363,6 +363,7 @@ def main() -> None:
     p.add_argument("--out", type=Path, help="also write the tables here")
     p.add_argument("--ratio-window", type=int, help="hours the station ratio is taken over")
     p.add_argument("--neighbour-km", type=float, help="how close a correcting station must be")
+    p.add_argument("--no-light", action="store_true", help="no light-snow floor above the station")
     args = p.parse_args()
     args.cache.mkdir(parents=True, exist_ok=True)
     global NEIGHBOUR_KM
@@ -370,6 +371,8 @@ def main() -> None:
         past.RATIO_WINDOW_H = args.ratio_window
     if args.neighbour_km:
         NEIGHBOUR_KM = args.neighbour_km
+    if args.no_light:
+        past.LIGHT_GAIN_CM = float("inf")
     cfg = load_forecast_config(REPO_ROOT / "config" / "forecast.yaml")
     tz = ZoneInfo(args.tz)
     model_url = f"{(args.server or ARCHIVE).rstrip('/')}/v1/forecast"

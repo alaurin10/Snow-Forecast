@@ -249,6 +249,28 @@ Morse Lake: 4 km).
   see the same showers. That's what the analyses (MRMS's hourly radar and gauges at the
   band's own point) are for in milestone 3.
 
+**Rerun after the owner's day at Crystal** (29 Nov 2026): the thermometer no longer
+corrects anything, snow or rain comes from the snowpack, gauge drift is left out and the
+disagreement check is gone (so more halves count: 10,613 wet halves). *Phase* is how often
+the past had snow or rain where the held-out station's snowpack showed which.
+
+| Neighbour within 8 km | Storm water: halves, bias, error, close | Phase: halves, right | New snow vs depth gain: bias, error, close |
+|---|---|---|---|
+| model | 938, −28 %, 9.9 mm, 25 % | 531, 84 % | +17 %, 4.6 cm, 21 % |
+| **corrected** | 938, **−12 %**, 9.9 mm, **31 %** | 585, 84 % | +79 %, 5.3 cm, 17 % |
+
+- Water stays the gain. Snow or rain is even: a station 8 km away mostly agrees with the
+  model already, and the snowpack rule steps in only where it doesn't.
+- The light-snow floor almost never applies here (switched off, the table doesn't move);
+  the new-snow score falls because the corrected water is about 20 % more and nothing now
+  warms it into rain. Depth gain reads low on a settling snowpack, so it can't say whether
+  that snow is right; NOHRSC's snowfall analysis, with observers' snow boards, is the
+  check in milestone 3. Until then the past's new snow is the least certain number in it.
+- Crystal, live through 28 Nov 18:00 with Morse Lake: the 27th's day half gives 3.6 cm at
+  the base (and 1 mm of rain), 8.4 cm at mid and 7.8 cm on top at about 15:1; the night and
+  the 28th are dry. That matches the owner's day there; the first version had the base
+  as rain and invented 4 cm of rain-warmed "snow" overnight from gauge drift.
+
 ## What changes on screen
 
 Only the forecast chart, Settings, and the About card. The day by day, the outlook, the
