@@ -514,6 +514,7 @@ class SpotContext:
     # fetch of one SNOTEL station's last days of hourly readings (by triplet).
     stations: list[MapStation] = field(default_factory=list)
     station_hours: Callable[[str], Any] | None = None
+    past_dir: Path | None = None  # the worker's MRMS hours (pastgrids.py)
 
 
 PAST_STATION_KM = 15.0  # a station that may correct a point's past: this close …
@@ -716,6 +717,16 @@ def build_spot(
     inputs = inputs_from_responses(loc, responses, cfg, warnings=errors)
     if stn is not None and stn_got.get("hours") and stn_got.get("past"):
         _station_inputs(inputs, stn, stn_got["hours"], stn_got["past"])
+        if country == "US" and ctx.past_dir is not None and ctx.past_dir.exists():
+            from snowwatch import pastgrids
+
+            now_h = int(now.timestamp()) // 3600 * 3600
+            points: dict[str, tuple[float, float]] = {b.band: (b.lat, b.lon) for b in loc.bands}
+            points["station"] = (stn.lat, stn.lon)
+            got_mrms = pastgrids.read_points(
+                ctx.past_dir, points, range(now_h - 72 * 3600, now_h + 1, 3600)
+            )
+            inputs.past_obs = got_mrms if any(got_mrms.values()) else None
     snap, _ = build_snapshot(loc, inputs, cfg, now)
     snap.spot = SpotInfo(
         lat=lat,
@@ -1026,6 +1037,7 @@ def make_service(
                 tile_peaks=lambda a, b: peaks_near(get_tile, a, b),
                 stations=map_stations(),
                 station_hours=station_hours,
+                past_dir=settings.past_dir,
             )
             times: dict[str, float] = {}
             t0 = time.monotonic()
