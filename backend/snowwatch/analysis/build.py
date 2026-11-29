@@ -127,6 +127,9 @@ class ForecastInputs:
     # blend's past at the station's spot and height.
     station_hours: dict[str, dict[int, float]] | None = None
     station_past: PointData | None = None
+    # A station that corrects the past without being the location's own (a map point's
+    # nearest): its name and elevation. The Observed tab doesn't show it.
+    station_ref: tuple[str | None, float] | None = None
 
 
 @dataclass(frozen=True)
@@ -1681,8 +1684,10 @@ def _past_out(
 def _station_past(inputs: ForecastInputs, cfg: ForecastConfig) -> StationPast | None:
     """The snow station's hours and the blend's past at its spot, when there are both."""
     hrs, point, sn = inputs.station_hours, inputs.station_past, inputs.snotel
-    if not cfg.past_station or not hrs or point is None or sn is None or sn.elev_m is None:
+    ref = (sn.name, sn.elev_m) if sn is not None and sn.elev_m is not None else inputs.station_ref
+    if not cfg.past_station or not hrs or point is None or ref is None:
         return None
+    name, elev_m = ref
     if not (hrs.get("prec") or hrs.get("swe")):
         return None
     k = cfg.snowfall_cm_per_mm
@@ -1697,7 +1702,7 @@ def _station_past(inputs: ForecastInputs, cfg: ForecastConfig) -> StationPast | 
         return {h: v for h, v in series.items() if v is not None}
 
     return StationPast(
-        elev_m=sn.elev_m,
+        elev_m=elev_m,
         depth=hrs.get("depth", {}),
         swe=hrs.get("swe", {}),
         prec=hrs.get("prec", {}),
@@ -1705,7 +1710,7 @@ def _station_past(inputs: ForecastInputs, cfg: ForecastConfig) -> StationPast | 
         model_water=known(_add(snow_water, liquid)),
         model_snow_water=known(snow_water),
         model_temp=known(point.get("temperature_2m")),
-        name=sn.name,
+        name=name,
     )
 
 

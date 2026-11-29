@@ -361,12 +361,14 @@ belongs in its own change.
 1. ✅ **The backtest harness and the model's past** (B1, the script): the model's past in
    the snapshot with its source marked, no UI change, and the baseline numbers recorded
    under "Results".
-2. **Stations** (B2, B5, B6 for stations): ✅ saved locations' own stations, scored by the
-   backtest and switched on. Still to do: map points borrowing the nearest usable
-   station.
+2. ✅ **Stations** (B2, B5, B6 for stations): saved locations' own stations, scored by the
+   backtest and switched on; map points borrow the nearest SNOTEL station within 15 km
+   and 500 m of their mid band (`spots.past_station`; its hours cached an hour per
+   station). BC's pillows are read by the worker, not the API, so Canadian points wait
+   for CaPA (milestone 4).
 3. **US analyses** (B3): MRMS and URMA/RTMA, ratio-scaled by stations, scored.
 4. **Canada** (B4): CaPA, scored.
-5. **The chart scrolls back** (F1–F4), showing every source that passed. It can move
+5. ✅ **The chart scrolls back** (F1–F4), showing every source that passed. It can move
    earlier, with whatever has passed so far, since the chart doesn't care which source
    a value came from.
 6. **The running check** (B7) on the Status page.
