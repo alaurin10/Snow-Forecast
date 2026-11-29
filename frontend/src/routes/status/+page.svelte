@@ -6,6 +6,8 @@
 	import { resolve } from '$app/paths';
 	import { getStatus } from '../../lib/api';
 	import type { StatusOut } from '../../lib/types.gen';
+	import { water } from '../../lib/units';
+	import { prefs } from '../../lib/prefs.svelte';
 
 	let status = $state<StatusOut | null>(null);
 	let error = $state<string | null>(null);
@@ -24,6 +26,15 @@
 			.then((s) => (status = s))
 			.catch((e: Error) => (error = friendlyError(e)));
 	});
+
+	// The past days' sources, as the chart's readout words them.
+	const PAST_SOURCES: Record<string, string> = {
+		stn: 'Measured nearby',
+		obs: 'Observed (radar and stations)',
+		mdl: 'Model estimate'
+	};
+	const signedPct = (v: number | null | undefined) =>
+		v === null || v === undefined ? '–' : `${v > 0 ? '+' : ''}${v}%`;
 
 	const NAMES: Record<string, string> = {
 		'open-meteo': 'Open-Meteo (weather models)',
@@ -191,6 +202,40 @@
 									<th scope="row">{m.label}</th>
 									<td>{m.init_time ? `${runName(m.init_time)}` : '–'}</td>
 									<td class="age">{ago(m.available_at)}</td>
+								</tr>
+							{/each}
+						</tbody>
+					</table>
+				</div>
+			</section>
+		{/if}
+
+		{#if status.past_check?.length}
+			<section class="card">
+				<h2>Past days, checked</h2>
+				<p class="muted small">
+					The last two weeks of the chart's past days, each day and night checked against a nearby
+					snow station that didn’t make them, beside what the weather models alone said. The station
+					isn’t at the same spot, so both are a little off; the past should be the closer one.
+				</p>
+				<div class="table-wrap" use:hscroll>
+					<table class="data">
+						<thead>
+							<tr
+								><th>Source</th><th>Halves</th><th>Off by (past)</th><th>Off by (models)</th><th
+									>Bias (past)</th
+								><th>Bias (models)</th></tr
+							>
+						</thead>
+						<tbody>
+							{#each status.past_check ?? [] as r (r.source)}
+								<tr>
+									<th scope="row">{PAST_SOURCES[r.source] ?? r.source}</th>
+									<td class="num">{r.halves}</td>
+									<td class="num">{water(r.served_mae_mm, prefs.units)}</td>
+									<td class="num">{water(r.model_mae_mm, prefs.units)}</td>
+									<td class="num">{signedPct(r.served_bias_pct)}</td>
+									<td class="num">{signedPct(r.model_bias_pct)}</td>
 								</tr>
 							{/each}
 						</tbody>

@@ -1,8 +1,10 @@
 # Snow Watch: past days on the forecast chart
 
-Status: **in progress.** Milestones 1 and 2 are built (29 Nov 2026): the model's past and
-the snow-station correction are in the snapshot, scored by the backtest (see "Results").
-Nothing in the app shows them yet.
+Status: **built** (29 Nov 2026): every milestone, each source shipped only where the
+backtest showed it beat the one below (see "Results"): the model's past, corrected with
+a snow station (saved locations' own, map points' nearest), with MRMS as the base in the
+US; CaPA and URMA scored or weighed and not used; the chart goes back two days; a daily
+check on the Status page. Open: the snow ratio (see "New snow against NOHRSC").
 
 ## Context
 
@@ -439,7 +441,12 @@ belongs in its own change.
 5. ✅ **The chart scrolls back** (F1–F4), showing every source that passed. It can move
    earlier, with whatever has passed so far, since the chart doesn't care which source
    a value came from.
-6. **The running check** (B7) on the Status page.
+6. ✅ **The running check** (B7) on the Status page: each run records its finished past
+   halves per band (`past_check`: the water served, the model's alone, the source); once
+   a day (17:23 UTC) the worker checks those 3 h old or more against the nearest other
+   SNOTEL station within 30 km and 500 m of the band (one AWDB request per station), and
+   the Status page shows the last 14 days by source. The snapshot's `past_src.model_mm`
+   keeps what the model alone said, hour by hour.
 
 Milestones 2–4 each ship only the sources the backtest shows beat the one below them.
 

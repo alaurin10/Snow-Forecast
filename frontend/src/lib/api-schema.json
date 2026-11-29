@@ -4108,6 +4108,53 @@
       "title": "OverviewRow",
       "type": "object"
     },
+    "PastCheckRow": {
+      "description": "The past days against nearby snow stations that didn't make them, over two weeks:\nthe served past and the model alone, for halves of one source (stn, obs, mdl).",
+      "properties": {
+        "halves": {
+          "type": "integer"
+        },
+        "model_bias_pct": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "model_mae_mm": {
+          "type": "number"
+        },
+        "served_bias_pct": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "served_mae_mm": {
+          "type": "number"
+        },
+        "source": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "halves",
+        "served_mae_mm",
+        "model_mae_mm",
+        "served_bias_pct",
+        "model_bias_pct"
+      ],
+      "title": "PastCheckRow",
+      "type": "object"
+    },
     "PastInfo": {
       "description": "What the past days behind the chart are made from, for the About card.",
       "properties": {
@@ -4158,6 +4205,20 @@
             "anyOf": [
               {
                 "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        "model_mm": {
+          "default": [],
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
               },
               {
                 "type": "null"
@@ -6733,6 +6794,13 @@
           "default": [],
           "items": {
             "$ref": "#/$defs/ModelRunOut"
+          },
+          "type": "array"
+        },
+        "past_check": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/PastCheckRow"
           },
           "type": "array"
         },

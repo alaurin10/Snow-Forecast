@@ -18,6 +18,9 @@ Notable changes to Snow Watch. The format follows
 - "Favorites" in American spelling.
 
 ### Added
+- **The past days, checked daily.** The Status page shows the last two weeks of the
+  chart's past days checked against a nearby snow station that didn't make them, beside
+  what the weather models alone said, by source.
 - **The past two days on the forecast chart** (docs/PAST-DAY-PLAN.md). The chart still
   opens at now; the timeline now starts two days back, so ‹ or a tap takes it to what
   fell, as bars, temperature, wind and cloud in the forecast's own style, behind a light

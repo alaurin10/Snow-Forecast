@@ -12,7 +12,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
 
-from snowwatch import avalanche, modelwatch, observations, spots, stations
+from snowwatch import avalanche, modelwatch, observations, pastcheck, spots, stations
 from snowwatch import avalanche_zones as zones
 from snowwatch import ensembles as ens
 from snowwatch.analysis.flags import SEVERITY, avalanche_flag
@@ -41,6 +41,7 @@ from snowwatch.api.models import (
     NearbyStation,
     OverviewPeriod,
     OverviewRow,
+    PastCheckRow,
     PlanDate,
     PlanOut,
     PlanRow,
@@ -905,6 +906,7 @@ def make_router() -> APIRouter:
             refresh="data"
             if cfg.schedule.refresh == "data" and settings.local_open_meteo
             else "fixed",
+            past_check=[PastCheckRow(**r) for r in pastcheck.summary(conn, datetime.now(UTC))],
         )
 
     @router.get("/runs", response_model=list[RunOut])

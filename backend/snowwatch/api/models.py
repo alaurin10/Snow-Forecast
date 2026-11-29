@@ -366,6 +366,18 @@ class EnsemblesOut(BaseModel):
     shadow: list[ShadowOut]
 
 
+class PastCheckRow(BaseModel):
+    """The past days against nearby snow stations that didn't make them, over two weeks:
+    the served past and the model alone, for halves of one source (stn, obs, mdl)."""
+
+    source: str
+    halves: int
+    served_mae_mm: float
+    model_mae_mm: float
+    served_bias_pct: float | None
+    model_bias_pct: float | None
+
+
 class StatusOut(BaseModel):
     """The Status page: per-source health, runs, usage and data age."""
 
@@ -383,6 +395,8 @@ class StatusOut(BaseModel):
     # how runs are scheduled: "data" (when models update) or "fixed" (schedule.runs_utc).
     model_runs: list[ModelRunOut] = []
     refresh: str = "fixed"
+    # The past days' daily check (docs/PAST-DAY-PLAN.md, milestone 6); empty before it runs.
+    past_check: list[PastCheckRow] = []
 
 
 class MetaOut(BaseModel):

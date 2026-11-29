@@ -143,7 +143,7 @@ def model_source(blobs: dict[str, Any], cfg: ForecastConfig) -> Source:
         if not hours:
             return Hours()
         tz = ZoneInfo("UTC")
-        past, _ = _past_out(point, hours[0], hours[-1] + 3600, {}, tz, cfg, depth)
+        past, _, _ = _past_out(point, hours[0], hours[-1] + 3600, {}, tz, cfg, depth)
         if past is None:
             return Hours()
         out = Hours()
@@ -202,7 +202,7 @@ def corrected_source(
 
     def model_hours(point: Any) -> tuple[list[int], Any]:
         hours = sorted(point.get("temperature_2m"))
-        past, _ = _past_out(point, hours[0], hours[-1] + 3600, {}, utc, cfg, depth)
+        past, _, _ = _past_out(point, hours[0], hours[-1] + 3600, {}, utc, cfg, depth)
         return hours, past
 
     def run(st: Station) -> Hours:

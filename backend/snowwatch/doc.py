@@ -139,6 +139,9 @@ class PastSources(BaseModel):
     temp: list[str | None]  # temperature, wet-bulb, snow ratio
     wind: list[str | None]  # wind, gusts, direction
     cloud: list[str | None]  # cloud cover, visibility
+    # The model's own water for each hour (mm), before any station or analysis: what the
+    # correction started from (and what the daily check compares, milestone 6).
+    model_mm: list[float | None] = []
 
 
 class PastInfo(BaseModel):

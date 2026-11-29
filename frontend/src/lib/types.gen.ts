@@ -1378,6 +1378,7 @@ export interface HourlyOut {
  */
 export interface PastSources {
 	cloud: (string | null)[];
+	model_mm?: (number | null)[];
 	temp: (string | null)[];
 	water: (string | null)[];
 	wind: (string | null)[];
@@ -1645,6 +1646,7 @@ export interface StatusOut {
 	local?: LocalServerOut | null;
 	locations: LocationAge[];
 	model_runs?: ModelRunOut[];
+	past_check?: PastCheckRow[];
 	refresh?: string;
 	runs: RunOut[];
 	sources: SourceRow[];
@@ -1733,6 +1735,21 @@ export interface ModelRunOut {
 	init_time: string | null;
 	label: string;
 	model: string;
+}
+/**
+ * The past days against nearby snow stations that didn't make them, over two weeks:
+ * the served past and the model alone, for halves of one source (stn, obs, mdl).
+ *
+ * This interface was referenced by `ApiTypes`'s JSON-Schema
+ * via the `definition` "PastCheckRow".
+ */
+export interface PastCheckRow {
+	halves: number;
+	model_bias_pct: number | null;
+	model_mae_mm: number;
+	served_bias_pct: number | null;
+	served_mae_mm: number;
+	source: string;
 }
 /**
  * This interface was referenced by `ApiTypes`'s JSON-Schema

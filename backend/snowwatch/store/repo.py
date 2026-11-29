@@ -558,3 +558,49 @@ def last_runs(conn: sqlite3.Connection) -> dict[str, datetime]:
     """When each location's newest snapshot was made."""
     rows = conn.execute("SELECT location_id, MAX(created_at) AS at FROM snapshots GROUP BY 1")
     return {r["location_id"]: datetime.fromisoformat(r["at"]) for r in rows if r["at"]}
+
+
+# ---- The past days' daily check (docs/PAST-DAY-PLAN.md, milestone 6) ------------------
+
+
+def save_past_halves(
+    conn: sqlite3.Connection, location_id: str, rows: list[dict[str, Any]]
+) -> None:
+    """A run's finished halves; a half already checked keeps its check."""
+    with conn:
+        conn.executemany(
+            "INSERT INTO past_check (location_id, band, half_end, hours, served_mm, model_mm,"
+            " source, lat, lon, elev_m) VALUES (:location_id, :band, :half_end, :hours,"
+            " :served_mm, :model_mm, :source, :lat, :lon, :elev_m)"
+            " ON CONFLICT (location_id, band, half_end) DO UPDATE SET"
+            " served_mm = excluded.served_mm, model_mm = excluded.model_mm,"
+            " source = excluded.source WHERE past_check.checked_at IS NULL",
+            [{"location_id": location_id, **r} for r in rows],
+        )
+
+
+def pending_past_checks(conn: sqlite3.Connection, before: int) -> list[sqlite3.Row]:
+    return conn.execute(
+        "SELECT * FROM past_check WHERE checked_at IS NULL AND half_end <= ? "
+        "ORDER BY location_id, band, half_end",
+        (before,),
+    ).fetchall()
+
+
+def set_past_checks(conn: sqlite3.Connection, rows: list[dict[str, Any]]) -> None:
+    stamp = utcnow_iso()
+    with conn:
+        conn.executemany(
+            "UPDATE past_check SET station = :station, measured_mm = :measured_mm,"
+            " checked_at = :checked_at WHERE location_id = :location_id AND band = :band"
+            " AND half_end = :half_end",
+            [{**r, "checked_at": stamp} for r in rows],
+        )
+
+
+def past_check_rows(conn: sqlite3.Connection, since: int) -> list[sqlite3.Row]:
+    return conn.execute(
+        "SELECT source, served_mm, model_mm, measured_mm FROM past_check "
+        "WHERE measured_mm IS NOT NULL AND half_end >= ?",
+        (since,),
+    ).fetchall()
