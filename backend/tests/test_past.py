@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+from snowwatch.analysis.build import build_snapshot
 from snowwatch.analysis.past import (
     MEASURED,
     MODEL,
@@ -23,8 +24,9 @@ from snowwatch.analysis.past import (
 )
 from snowwatch.analysis.series import PointData
 from snowwatch.doc import BandOut, Snapshot
-from tests.helpers import fixture_snapshot
-from tests.test_sixteen_days import server_snapshot
+from snowwatch.inputs import inputs_from_responses, load_responses, load_stations
+from tests.helpers import config, fixture_snapshot, seed
+from tests.test_sixteen_days import SERVER, captured, server_snapshot
 
 PACIFIC = ZoneInfo("America/Los_Angeles")
 
@@ -85,8 +87,9 @@ def test_crystal_has_two_days_of_past_before_now() -> None:
         # It ends the hour before the forecast starts: one unbroken series.
         gap = datetime.fromisoformat(band.hourly.t[0]) - datetime.fromisoformat(past.t[-1])
         assert gap.total_seconds() == 3600
-        # Milestone 1: every value is the model's estimate, and says so.
-        assert set(band.past_src.water) == {MODEL}
+        # Morse Lake corrects every band (154 to 449 m from it): measured nearby.
+        assert MEASURED in band.past_src.water and MEASURED in band.past_src.temp
+        assert set(band.past_src.wind) == {MODEL}
         # The past has no model spread and no chance of snow.
         assert all(v is None for v in past.temp_lo + past.temp_hi + past.pop)
         assert all(v is not None for v in past.temp_c)
@@ -98,8 +101,35 @@ def test_the_storm_of_26_november_is_in_the_past() -> None:
     night_and_morning = slice(0, 12)  # 26 Nov, midnight to noon
     water = sum(v or 0.0 for v in mid.water_mm[night_and_morning])
     snow = sum(v or 0.0 for v in mid.snow_cm[night_and_morning])
-    assert water > 20 and snow > 20
+    assert water > 20 and snow > 10
     assert {"snow"} <= set(mid.ptype[night_and_morning])
+
+
+def test_morse_lake_makes_the_26_november_storm_wet() -> None:
+    # The model alone had 31 cm of dry-looking snow at mid and 22 cm at the base. Morse
+    # Lake (1,646 m) ran warmer and caught more: rain at the base, wet snow at mid.
+    snap = server_snapshot("crystal")
+    assert snap.past_info is not None and snap.past_info.station == "Morse Lake"
+    base, mid = (b.past for b in snap.bands[:2])
+    assert base is not None and mid is not None
+    day = slice(0, 24)
+    assert sum(v or 0.0 for v in base.snow_cm[day]) < 1
+    assert sum(v or 0.0 for v in base.rain_mm[day]) > 40
+    assert 15 < sum(v or 0.0 for v in mid.snow_cm[day]) < 25
+    assert sum(v or 0.0 for v in mid.rain_mm[day]) > 5
+
+
+def test_without_the_station_the_past_is_the_model() -> None:
+    cfg = config().model_copy(update={"past_station": False})
+    inputs = inputs_from_responses(
+        seed()["crystal"],
+        load_responses(SERVER / "crystal"),
+        cfg,
+        stations=load_stations(SERVER / "shared"),
+    )
+    snap = build_snapshot(seed()["crystal"], inputs, cfg, captured(SERVER))[0]
+    assert snap.past_info is not None and snap.past_info.station is None
+    assert all(set(b.past_src.water) == {MODEL} for b in snap.bands if b.past_src)
 
 
 def test_lean_data_splits_snow_from_rain_too() -> None:
@@ -252,7 +282,7 @@ def station(
 ) -> StationPast:
     """A station over that night: the gauge and pillow rising evenly by `caught_mm`, the
     model at its spot giving `model_mm`, and the station `warm_by` warmer than the model."""
-    hours = range(NIGHT[0] - 2 * 3600, NIGHT[1] + 2 * 3600 + 1, 3600)
+    hours = range(NIGHT[0] - 74 * 3600, NIGHT[1] + 2 * 3600 + 1, 3600)  # 3 days before
     frac = {h: min(1.0, max(0.0, (h - NIGHT[0]) / (NIGHT[1] - NIGHT[0]))) for h in hours}
     total = {h: 100 + caught_mm * f for h, f in frac.items()}
     depth = {h: 40 + gain_cm * f for h, f in frac.items()}
@@ -263,8 +293,10 @@ def station(
         swe=dict(total),
         prec=dict(total) if gauge else {},
         temp={h: -1.0 + warm_by for h in hours},
-        model_water={h: per_h for h in hours},
-        model_snow_water={h: per_h if model_snow else 0.0 for h in hours},
+        model_water={h: per_h if NIGHT[0] < h <= NIGHT[1] else 0.0 for h in hours},
+        model_snow_water={
+            h: per_h if model_snow and NIGHT[0] < h <= NIGHT[1] else 0.0 for h in hours
+        },
         model_temp={h: -1.0 for h in hours},
         name="Test",
     )
@@ -369,12 +401,20 @@ def test_the_temperature_follows_the_station_and_so_does_the_snow() -> None:
     assert sum(got.liquid[h] for h in NIGHT_HOURS) > 20
 
 
-def test_new_snow_follows_the_station_depth_gain() -> None:
-    # Morse Lake on 26 Nov: dense, wet snow. The band (154 m up) has the station's
-    # water (the ratio is 1), so its new snow is the station's depth gain: 13 cm.
-    got = run(station(24.0, 24.0, gain_cm=13.0))
-    snow = sum(got.snow_water[h] * got.cm_per_mm[h] for h in NIGHT_HOURS)
-    assert abs(snow - 13.0) < 0.2
-    # A band 500 m away makes its own depth from its temperature.
-    got = run(station(24.0, 24.0, gain_cm=13.0, elev_m=2300))
-    assert {got.cm_per_mm[h] for h in NIGHT_HOURS} == {1.0}
+def test_wet_snow_makes_less_depth() -> None:
+    # Morse Lake on 26 Nov: the station ran warm, so the band's snow comes out denser.
+    ratio = {-3.0: 1.1, 0.0: 0.8}  # cm per mm at those temperatures (a stand-in)
+    sw, lq, tt, rh = band(temp_c=-3.0)
+    got = correct(
+        NIGHT_HOURS,
+        sw,
+        lq,
+        tt,
+        rh,
+        1800,
+        station(24.0, 24.0, warm_by=3.0),
+        PACIFIC,
+        cfg().physics,
+        lambda t: ratio[round(t or 0.0, 1)],
+    )
+    assert {got.cm_per_mm[h] for h in NIGHT_HOURS} == {0.8}

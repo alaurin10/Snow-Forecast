@@ -253,13 +253,13 @@ MISSED_MM = 3.0  # the station caught this much …
 MISSED_MODEL_MM = 0.5  # … where the model had less than this: the model missed it
 BIAS_MAX_C = 3.0
 MEASURED_WEIGHT = 0.5  # a value is "measured nearby" when the station carries this much
-DEPTH_MATCH_M = 300.0  # the band's new snow follows the station's depth gain this close
-DEPTH_GAIN_CM = 2.0
 TAIL_MIN_H = 3  # a last, unfinished half needs this many hours of readings
 # How far back the ratio and the temperature difference are taken, ending with each
 # half: the model's error is mostly steady over a storm, and one half alone is noisy.
-RATIO_WINDOW_H = 12
-TEMP_WINDOW_H = 12
+# 72 h for the ratio (the whole past: the model's timing errors cancel; backtest 2025-26),
+# a day for the temperature (its day and night both).
+RATIO_WINDOW_H = 72
+TEMP_WINDOW_H = 24
 
 
 @dataclass
@@ -403,9 +403,10 @@ def correct(
             frac = _snow_share(sw.get(h), lq.get(h), tt.get(h), rh.get(h), phys)
             sw[h], lq[h] = new[h] * frac, new[h] * (1 - frac)
             water_src[h] = label
+    # Depth from the corrected snow water at the corrected temperature's ratio, as the
+    # forecast's. Not from the station's depth gain: a deep snowpack settles a few cm a
+    # half, which hides new snow from a depth sensor (backtest 2025-26: 0.5 cm per mm).
     factors: Hourly = {h: hour_factor(tt.get(h)) for h in hours}
-    if abs(band_elev_m - st.elev_m) <= DEPTH_MATCH_M:
-        _match_depth(hours, sw, factors, st, tz, last)
     return Corrected(sw, lq, tt, factors, water_src, temp_src)
 
 
@@ -430,31 +431,3 @@ def _snow_share(
         return got
     tot = (sw or 0.0) + (lq or 0.0)
     return (sw or 0.0) / tot if tot > 0 else (1.0 if (t is not None and t <= 0) else 0.0)
-
-
-def _match_depth(
-    hours: Sequence[int],
-    sw: Hourly,
-    factors: Hourly,
-    st: StationPast,
-    tz: ZoneInfo,
-    last: int | None,
-) -> None:
-    """Where the station is about the band's height, the snow on the ground is what you
-    ski: each half's new snow follows the station's depth gain, scaled by the band's
-    snow water against the station's, by changing the hours' depth factors."""
-    inside = set(hours)
-    for s, e in chunks(hours, last, tz):
-        gain_cm = station_new_snow(st.depth, s, e)
-        obs = station_water(st.prec, st.swe, s, e)
-        span = [h for h in range(s + 3600, e + 1, 3600) if h in inside]
-        if gain_cm is None or gain_cm < DEPTH_GAIN_CM or not obs or not span:
-            continue
-        band_sw = sum(sw.get(h) or 0.0 for h in span)
-        made = sum((sw.get(h) or 0.0) * (factors.get(h) or 0.0) for h in span)
-        if band_sw <= 0 or made <= 0:
-            continue
-        want = gain_cm * min(RATIO_MAX, band_sw / obs)
-        scale = want / made
-        for h in span:
-            factors[h] = (factors.get(h) or 0.0) * scale

@@ -8,8 +8,11 @@ the forecast's day (06–18) and night (18–06) halves:
   gauge's catch and the pillow's gain, `analysis/past.station_water`), on halves where
   either has at least 2 mm;
 - **new snow** (cm): the source's snow against the station's depth gain (each end the
-  median of three hours), on halves cold enough for depth to tell (any hour at or below
-  +2 °C: wet snow piles up at +1 °C, as on 26 Nov 2026 at Morse Lake);
+  median of three hours). A deep snowpack settles a few cm a half, so the depth gain
+  reads low against new snow (2025-26: about 0.5 cm per mm of water on snowy halves);
+  read this score for spread more than bias. Halves count when cold enough for depth
+  to tell (any hour at or below +2 °C: wet snow piles up at +1 °C, as on 26 Nov 2026 at
+  Morse Lake);
 - **temperature** (°C): the source's hours against the station's.
 
 Sources so far: `model`, the app's own past days: Open-Meteo's `best_match` past at the
@@ -343,7 +346,6 @@ def main() -> None:
     p.add_argument("--ratio-window", type=int, help="hours the station ratio is taken over")
     p.add_argument("--temp-window", type=int, help="hours the temperature difference is taken over")
     p.add_argument("--neighbour-km", type=float, help="how close a correcting station must be")
-    p.add_argument("--no-depth-match", action="store_true", help="never follow the depth gain")
     args = p.parse_args()
     args.cache.mkdir(parents=True, exist_ok=True)
     global NEIGHBOUR_KM
@@ -353,8 +355,6 @@ def main() -> None:
         past.TEMP_WINDOW_H = args.temp_window
     if args.neighbour_km:
         NEIGHBOUR_KM = args.neighbour_km
-    if args.no_depth_match:
-        past.DEPTH_MATCH_M = -1.0
     cfg = load_forecast_config(REPO_ROOT / "config" / "forecast.yaml")
     tz = ZoneInfo(args.tz)
     model_url = f"{(args.server or ARCHIVE).rstrip('/')}/v1/forecast"

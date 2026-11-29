@@ -1,7 +1,8 @@
 # Snow Watch: past days on the forecast chart
 
-Status: **planned** (29 Nov 2026), second revision after the owner's decisions. Nothing
-built yet.
+Status: **in progress.** Milestones 1 and 2 are built (29 Nov 2026): the model's past and
+the snow-station correction are in the snapshot, scored by the backtest (see "Results").
+Nothing in the app shows them yet.
 
 ## Context
 
@@ -84,9 +85,9 @@ storm that was dense and wet.
 
 | | Precipitation | Temperature, dew point | Wind, gusts | Cloud | Snow depth |
 |---|---|---|---|---|---|
-| **US, with its own station** (Crystal, Snoqualmie, Rainy Pass …) | MRMS at each band × the station ratio | URMA + the station's bias | URMA (summit: model) | URMA | From water and wet-bulb; checked against the station's depth gain and NOHRSC |
+| **US, with its own station** (Crystal, Snoqualmie, Rainy Pass …) | MRMS at each band × the station ratio | URMA + the station's bias | URMA (summit: model) | URMA | From water and wet-bulb; checked against NOHRSC |
 | **US, no station of its own, or a point on the map** | MRMS × the ratio from the nearest usable station (below); else MRMS alone | URMA (+ the nearest station's bias) | URMA (summit: model) | URMA | As above, checked against NOHRSC |
-| **Canada, with a BC pillow station** (Whistler …) | CaPA × the station ratio (pillow gain, snow hours only) | Model + the station's bias | Model | Model | As above, checked against the station's depth gain |
+| **Canada, with a BC pillow station** (Whistler …) | CaPA × the station ratio (pillow gain, snow hours only) | Model + the station's bias | Model | Model | From water and wet-bulb |
 | **Canada, no station, or a point** | CaPA | Model | Model | Model | From water and temperature |
 | **Outside every analysis** (rare; past each product's edge or outside the map box) | Model | Model | Model | Model | Model |
 
@@ -103,41 +104,47 @@ A new pure module, `analysis/past.py`, takes, for each band and hour: the analys
 band's point, the analyses at the station's point, the station's readings, and the model.
 It returns one corrected series per band, with the source of every value.
 
-**Precipitation.** Over each period (day 06–18, night 18–06, as the forecast's periods
-are), `k = measured at the station ÷ analysis at the station's cell`, clamped to 0.5–2. It
-applies only when either side has at least 2 mm. Then each hour of the band's analysis is
+**Precipitation.** `k = measured at the station ÷ the base at the station's cell` over the
+72 hours ending with each half (day 06–18, night 18–06, as the forecast's periods are),
+or the half alone where 72 hours can't be read; clamped to 0.5–2. It applies to a half
+only when either side has at least 2 mm in it. Then each hour of the band's base is
 multiplied by `k`, faded by height. The measured water is the larger of the gauge's catch
 and the pillow's gain (as `calibrate.py` counts it), because gauges catch too little snow
-in wind. Where there's no analysis, the base is the model and the same ratio applies. If
-the station caught a storm that the base missed (≥ 3 mm against under 0.5 mm), the
-measured water is added, shaped by the hours the gauge or pillow rose.
+in wind. The base is the analysis where there is one, else the model. If the station
+caught a storm that the base missed (≥ 3 mm against under 0.5 mm), the measured water is
+added, shaped by the hours the gauge or pillow rose. *(Built for the model as the base;
+the 72-hour window and the rest set by the backtest.)*
 
 **Temperature.** The analysis at the band is moved from its grid cell's height to the
 band's height, using the lapse rate between the model's own bands at that hour (not a
-fixed 6.5 °C/km). Then the station's bias over the period (station − analysis at its
-cell, clamped ±3 °C) is added, faded by height. Wet-bulb comes from the corrected
+fixed 6.5 °C/km). Then the station's bias over the 24 hours ending with each half
+(station − base at its cell, clamped ±3 °C) is added, faded by height. Wet-bulb comes from the corrected
 temperature and URMA's dew point.
 
-**Snow or rain, and depth.** The existing physics: phase by wet-bulb (`precip_type`),
-depth by the temperature ratio bands (`depth_method`). Then two checks against snow
-that was actually *measured on the ground*:
+**Snow or rain, and depth.** The existing physics: phase by wet-bulb from the corrected
+temperature (`snow_fraction`), depth by the temperature ratio bands (`depth_method`), as
+the forecast's.
 
-- Where the station is within 300 m of the band and its smoothed depth gained 2 cm or
-  more in a period, the band's new snow for that period is set to the station's depth
-  gain, scaled by the band's water against the station's. Depth on the ground is what
-  you ski.
-- NOHRSC's 24 h snowfall at the band: if the computed snow is more than twice NOHRSC's
-  or less than half, and no station settled it, the period's snow ratio is pulled to
-  match NOHRSC within the ratio bands' limits. The backtest decides whether this check
-  stays.
+- *Dropped after the backtest:* setting the band's new snow to the station's depth gain.
+  A deep snowpack settles a few cm a half, which hides new snow from a depth sensor:
+  across 72 Washington stations in 2025-26, snowy halves gained only about 0.5 cm of
+  depth per mm of water, and in the cold the median gain was zero. Following it would
+  report too little new snow, and it didn't improve the scores.
+- NOHRSC's 24 h snowfall at the band, which includes observers' snow-board reports: if
+  the computed snow is more than twice NOHRSC's or less than half, and no station settled
+  it, the period's snow ratio is pulled to match NOHRSC within the ratio bands' limits.
+  Milestone 3's backtest decides whether this check stays; it is also the independent
+  check on new snow that depth gain can't be.
 
 **Quality control before anything is used.** A source failing a check drops to the next
 for that hour, and nothing is guessed:
 
 - Stations: at least 80 % of the period's hours reported; depth smoothed with a 3-hour
   running median (hourly depth jumps ±1 in, and once 3 in at Morse Lake on 24 Nov);
-  gauge dips ignored, nothing negative. If gauge and pillow differ by more than 2× over
-  a period with ≥ 5 mm, the station's ratio isn't used for that period. Physical limits
+  gauge dips ignored, nothing negative. If gauge and pillow differ by more than 3× over
+  a period with ≥ 10 mm, it's a broken sensor and the station isn't used for that
+  period. (Twofold was too strict: rain runs past the pillow, as at Morse Lake on 26 Nov
+  2026, gauge 36 mm and pillow 18 mm, and gauges undercatch windy snow.) Physical limits
   apply: no more than 25 mm of water an hour, and temperature within −45 to +35 °C.
 - MRMS: a cell with low radar quality and no gauge nearby counts as missing (`coverage.py`
   already reads radar quality).
@@ -170,6 +177,50 @@ against stations that weren't used to make it (neighbours within 30 km). The Sta
 shows each source's recent error, in the style it shows the ensembles' shadow comparison.
 A source that gets worse is seen there, and a setting in `config/forecast.yaml` can turn
 any source off.
+
+## Results
+
+`scripts/backtest_past.py --state WA --begin 2025-12-01 --end 2026-03-31` (29 Nov 2026):
+72 Washington SNOTEL stations above 900 m, last winter, scored by day and night half.
+The model's past comes from Open-Meteo's archive of past runs (the same data
+`past_days` returns). *Close* is within 25 % or 2 mm / 2 cm. AWDB reports water in 0.1 in
+(2.5 mm) steps, so small halves are partly rounding; storm halves (station ≥ 10 mm) show
+the error that matters.
+
+**Milestone 1, the model alone (the baseline).**
+
+| | Halves | Bias | Typical error | Close |
+|---|---|---|---|---|
+| Water, every wet half | 9,639 | −43 % | 4.5 mm | 20 % |
+| Water, storm halves | 1,980 | −31 % | 8.8 mm | 25 % |
+| New snow (vs depth gain) | 2,729 | +11 % | 5.0 cm | 19 % |
+| Temperature (hours) | | −1.0 °C | 1.9 °C | |
+
+The model's past is too dry at almost every station, and a degree too cold. At high
+stations its new snow is often twice the depth gain; at low ones, too little.
+
+**Milestone 2, corrected with a station (leave-one-out).** Each station's past is
+corrected with its nearest *other* station, then scored against the station itself. The
+model is scored on the same stations, so the rows compare like with like. A neighbour
+within 8 km stands in for a location's own station, which is usually closer (Crystal's
+Morse Lake: 4 km).
+
+| Neighbour within | | Storm water: bias, error, close | All water: bias | Temperature: bias, error | New snow: error, close |
+|---|---|---|---|---|---|
+| 8 km (524 storm halves) | model | −27 %, 9.1 mm, 27 % | −36 % | −0.5, 1.6 °C | 4.6 cm, 21 % |
+| | **corrected** | **−14 %, 8.5 mm, 34 %** | **−18 %** | **0.0, 1.5 °C** | 4.8 cm, 17 % |
+| 15 km (1,085 storm halves) | model | −30 %, 8.9 mm, 25 % | −40 % | −0.8, 1.8 °C | 4.8 cm, 20 % |
+| | **corrected** | **−15 %, 8.6 mm, 30 %** | **−20 %** | **−0.3, 1.7 °C** | 5.3 cm, 15 % |
+
+- **Shipped** (`past_station: true`): water and temperature beat the model alone. The
+  ratio window (12, 24, 48 or 72 h) changed little; 72 h is the steadiest.
+- **New snow scores worse against depth gain**, because more water means more snow while
+  depth gain reads low on a settling snowpack (see "Snow or rain, and depth"). The snow
+  comes from the water and the temperature, which both improved. Milestone 3 checks new
+  snow independently against NOHRSC.
+- What's left is mostly timing and spread *within* a half: a station 8 km away doesn't
+  see the same showers. That's what the analyses (MRMS's hourly radar and gauges at the
+  band's own point) are for in milestone 3.
 
 ## What changes on screen
 
@@ -258,11 +309,12 @@ belongs in its own change.
 
 ## Milestones
 
-1. **The backtest harness and the model's past** (B1, the script's skeleton): the
-   model's past in the snapshot with its source marked, no UI change, and the baseline
-   numbers (how far the model alone is from the stations) recorded here.
-2. **Stations** (B2, B5, B6 for stations): saved locations' own stations and spots'
-   nearest ones, scored by the backtest.
+1. ✅ **The backtest harness and the model's past** (B1, the script): the model's past in
+   the snapshot with its source marked, no UI change, and the baseline numbers recorded
+   under "Results".
+2. **Stations** (B2, B5, B6 for stations): ✅ saved locations' own stations, scored by the
+   backtest and switched on. Still to do: map points borrowing the nearest usable
+   station.
 3. **US analyses** (B3): MRMS and URMA/RTMA, ratio-scaled by stations, scored.
 4. **Canada** (B4): CaPA, scored.
 5. **The chart scrolls back** (F1–F4), showing every source that passed. It can move
