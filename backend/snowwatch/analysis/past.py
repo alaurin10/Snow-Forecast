@@ -132,3 +132,98 @@ def model_past(
     model = [MODEL] * len(hours)
     sources = PastSources(water=model, temp=list(model), wind=list(model), cloud=list(model))
     return hourly, sources
+
+
+# ---- Reading a snow station's hours (milestone 2 and the backtest) --------------------
+# A station's hourly readings as {Unix time: value}: depth (cm), snow water (mm), the
+# gauge's running total (mm), temperature (°C). Each check below drops a reading or a
+# period rather than guess (docs/PAST-DAY-PLAN.md, "Quality control").
+
+Readings = dict[int, float]
+
+# Hours either side of a boundary whose median is the reading there. Hourly depth jumps
+# by ±1 in and sometimes 3 in (Morse Lake, 24 Nov 2026 18:00: 15 → 12 → 15 in).
+EDGE_H = 1
+MIN_COVERAGE = 0.8  # share of a period's hours that must have a reading
+MAX_WATER_MM_H = 25.0  # more than this an hour is a broken sensor, not weather
+DISAGREE = 2.0  # gauge and pillow this far apart (both counted) mean neither is trusted
+DISAGREE_MIN_MM = 5.0
+
+
+def reading_at(series: Readings, t: int, edge_h: int = EDGE_H) -> float | None:
+    """The median reading within `edge_h` hours of `t`; None with fewer than two."""
+    got = sorted(
+        v
+        for h in range(t - edge_h * 3600, t + edge_h * 3600 + 1, 3600)
+        if (v := series.get(h)) is not None
+    )
+    if len(got) < 2:
+        return None
+    mid = len(got) // 2
+    return got[mid] if len(got) % 2 else (got[mid - 1] + got[mid]) / 2
+
+
+def coverage(series: Readings, start: int, end: int) -> float:
+    hours = range(start, end + 1, 3600)
+    return sum(1 for h in hours if series.get(h) is not None) / len(hours)
+
+
+def gain(series: Readings, start: int, end: int) -> float | None:
+    """How much a running reading rose from `start` to `end` (never negative); None
+    when the period is too gappy to tell."""
+    if coverage(series, start, end) < MIN_COVERAGE:
+        return None
+    a, b = reading_at(series, start), reading_at(series, end)
+    if a is None or b is None:
+        return None
+    return max(0.0, b - a)
+
+
+def station_water(prec: Readings, swe: Readings, start: int, end: int) -> float | None:
+    """The water that fell (mm): the larger of the gauge's catch and the pillow's gain,
+    as calibration counts it (gauges catch too little snow in wind). None when neither
+    can tell, when it's more than any storm brings, or when the two disagree by more
+    than `DISAGREE` times over a wet period."""
+    g, p = gain(prec, start, end), gain(swe, start, end)
+    got = [v for v in (g, p) if v is not None]
+    if not got:
+        return None
+    hi = max(got)
+    if hi > MAX_WATER_MM_H * (end - start) / 3600:
+        return None
+    if g is not None and p is not None and hi >= DISAGREE_MIN_MM and hi > DISAGREE * min(g, p):
+        return None
+    return hi
+
+
+def station_new_snow(depth: Readings, start: int, end: int) -> float | None:
+    """Depth gained (cm) from `start` to `end`, each end the median of three hours."""
+    return gain(depth, start, end)
+
+
+def mean_temp(temps: Readings, start: int, end: int) -> float | None:
+    if coverage(temps, start, end - 3600) < MIN_COVERAGE:
+        return None
+    got = [v for h in range(start, end, 3600) if (v := temps.get(h)) is not None and -45 <= v <= 35]
+    return sum(got) / len(got) if got else None
+
+
+def halves(
+    start: int, end: int, tz: ZoneInfo, day_h: int = 6, night_h: int = 18
+) -> list[tuple[int, int]]:
+    """The day (06–18) and night (18–06) halves wholly between `start` and `end`, in
+    local time, as the forecast's periods are cut."""
+    out: list[tuple[int, int]] = []
+    d = local(start, tz).date() - timedelta(days=1)
+    last = local(end, tz).date()
+    while d <= last:
+        midnight = datetime.combine(d, time(0), tzinfo=tz)
+        for a, b in ((day_h, night_h), (night_h, day_h + 24)):
+            # Aware-datetime arithmetic is on the local clock, so a half across the
+            # clock change is 11 or 13 hours long, as the forecast's periods are.
+            si = int((midnight + timedelta(hours=a)).timestamp())
+            ei = int((midnight + timedelta(hours=b)).timestamp())
+            if start <= si and ei <= end:
+                out.append((si, ei))
+        d += timedelta(days=1)
+    return out

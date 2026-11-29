@@ -1,0 +1,331 @@
+"""Backtest the past days behind the forecast chart against snow stations
+(docs/PAST-DAY-PLAN.md, "Proving it's accurate").
+
+Each source of the past is scored at snow stations over a stretch of past days, cut into
+the forecast's day (06–18) and night (18–06) halves:
+
+- **water** (mm): what the source says fell against the station's water (the larger of the
+  gauge's catch and the pillow's gain, `analysis/past.station_water`), on halves where
+  either has at least 2 mm;
+- **new snow** (cm): the source's snow against the station's depth gain (each end the
+  median of three hours), on halves cold enough for depth to tell (any hour at or below
+  +2 °C: wet snow piles up at +1 °C, as on 26 Nov 2026 at Morse Lake);
+- **temperature** (°C): the source's hours against the station's.
+
+Sources so far: `model`, the app's own past days: Open-Meteo's `best_match` past at the
+station's spot and elevation, split into snow and rain and turned into depth exactly as
+`analysis/build._past_out` does. Stations and analyses of observations join it in later
+milestones, each scored leave-one-out (a station never helps make its own past). A
+source ships only where it beats the one below it.
+
+The model's past comes from Open-Meteo's archive of its past runs, stitched (the same
+data `past_days` returns): the public Historical Forecast API by default, or the
+self-hosted server with --server. Stations come from NRCS AWDB, hourly.
+
+    uv run python scripts/backtest_past.py --state WA --begin 2025-12-01 --end 2026-03-31
+
+Responses are kept in --cache (default /tmp/backtest-past), so re-runs are instant.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import statistics
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from typing import Any
+from zoneinfo import ZoneInfo
+
+from snowwatch.analysis.build import Depth, _past_out
+from snowwatch.analysis.past import (
+    Readings,
+    halves,
+    station_new_snow,
+    station_water,
+)
+from snowwatch.analysis.series import parse_point
+from snowwatch.config import ForecastConfig, load_forecast_config
+from snowwatch.http import Fetcher
+from snowwatch.settings import REPO_ROOT
+from snowwatch.sources import snotel
+from snowwatch.sources.base import Request, fetch
+
+ARCHIVE = "https://historical-forecast-api.open-meteo.com"
+MODEL_HOURLY = [
+    "precipitation",
+    "snowfall",
+    "rain",
+    "showers",
+    "temperature_2m",
+    "relative_humidity_2m",
+]
+ELEMENTS = "SNWD,WTEQ,PREC,TOBS"
+WET_MM = 2.0  # a half counts for water when either side has this much
+SNOW_CM = 2.0  # … and for new snow
+COLD_C = 2.0  # depth tells new snow only when some hour is this cold (wet snow falls near +1 °C)
+NEAR = 0.25  # "close": within a quarter …
+NEAR_MM, NEAR_CM = 2.0, 2.0  # … or this much
+
+
+def cached(path: Path, get: Callable[[], Any]) -> Any:
+    if path.exists():
+        return json.loads(path.read_text())
+    data = get()
+    path.write_text(json.dumps(data))
+    return data
+
+
+@dataclass
+class Station:
+    triplet: str
+    name: str
+    lat: float
+    lon: float
+    elev_m: float
+    utc_offset_h: float  # AWDB's hourly times are local standard time all year
+    depth: Readings = field(default_factory=dict)  # cm
+    swe: Readings = field(default_factory=dict)  # mm
+    prec: Readings = field(default_factory=dict)  # mm, the gauge's running total
+    temp: Readings = field(default_factory=dict)  # °C
+
+
+@dataclass
+class Hours:
+    """A source's past at a station, keyed by the hour each value ends (Open-Meteo's
+    precipitation is the hour before its time stamp; temperature is at it)."""
+
+    water: Readings = field(default_factory=dict)
+    snow: Readings = field(default_factory=dict)
+    temp: Readings = field(default_factory=dict)
+
+
+Source = Callable[[Station], Hours]
+
+
+def station_hours(blob: Any, st: Station) -> None:
+    """AWDB's hourly values into the station, metric, keyed by Unix time."""
+    scale = {"SNWD": 2.54, "WTEQ": 25.4, "PREC": 25.4}
+    into = {"SNWD": st.depth, "WTEQ": st.swe, "PREC": st.prec, "TOBS": st.temp}
+    for s in blob or []:
+        for d in s.get("data", []):
+            code = d.get("stationElement", {}).get("elementCode")
+            if code not in into:
+                continue
+            for v in d.get("values", []):
+                if v.get("value") is None:
+                    continue
+                t = datetime.fromisoformat(v["date"]) - timedelta(hours=st.utc_offset_h)
+                key = int(t.replace(tzinfo=ZoneInfo("UTC")).timestamp())
+                x = float(v["value"])
+                into[code][key] = (x - 32) * 5 / 9 if code == "TOBS" else x * scale[code]
+
+
+def model_source(blobs: dict[str, Any], cfg: ForecastConfig) -> Source:
+    """The app's past days at the station, from the model's archived past."""
+    depth = Depth.of(cfg)
+
+    def run(st: Station) -> Hours:
+        point = parse_point(blobs[st.triplet])
+        hours = sorted(point.get("temperature_2m"))
+        if not hours:
+            return Hours()
+        tz = ZoneInfo("UTC")
+        past, _ = _past_out(point, hours[0], hours[-1] + 3600, {}, tz, cfg, depth)
+        if past is None:
+            return Hours()
+        out = Hours()
+        for k, t in enumerate(past.t):
+            h = int(datetime.fromisoformat(t).timestamp())
+            if (w := past.water_mm[k]) is not None:
+                out.water[h] = w
+            if (s := past.snow_cm[k]) is not None:
+                out.snow[h] = s
+            if (c := past.temp_c[k]) is not None:
+                out.temp[h] = c
+        return out
+
+    return run
+
+
+def total(series: Readings, start: int, end: int) -> float | None:
+    """The sum over the hours ending after `start` up to `end`; None when any is missing."""
+    got = [series.get(h) for h in range(start + 3600, end + 1, 3600)]
+    return None if any(v is None for v in got) else sum(v or 0.0 for v in got)
+
+
+@dataclass
+class Score:
+    water: list[tuple[float, float]] = field(default_factory=list)  # (source, station)
+    snow: list[tuple[float, float]] = field(default_factory=list)
+    temp: list[float] = field(default_factory=list)  # source − station, hourly
+
+    def add(self, other: Score) -> None:
+        self.water += other.water
+        self.snow += other.snow
+        self.temp += other.temp
+
+
+def score(st: Station, got: Hours, tz: ZoneInfo, begin: int, end: int) -> Score:
+    out = Score()
+    for s, e in halves(begin, end, tz):
+        obs_w = station_water(st.prec, st.swe, s, e)
+        src_w = total(got.water, s, e)
+        if obs_w is not None and src_w is not None and max(obs_w, src_w) >= WET_MM:
+            out.water.append((src_w, obs_w))
+        temps = [v for h in range(s, e + 1, 3600) if (v := st.temp.get(h)) is not None]
+        cold = bool(temps) and min(temps) <= COLD_C
+        obs_s = station_new_snow(st.depth, s, e)
+        src_s = total(got.snow, s, e)
+        if cold and obs_s is not None and src_s is not None and max(obs_s, src_s) >= SNOW_CM:
+            out.snow.append((src_s, obs_s))
+    for h, v in got.temp.items():
+        if begin <= h < end and (o := st.temp.get(h)) is not None and -45 <= o <= 35:
+            out.temp.append(v - o)
+    return out
+
+
+def describe(pairs: list[tuple[float, float]], near: float) -> str:
+    """n, the total's bias, the mean error, and how often it was close."""
+    if not pairs:
+        return f"{0:>4} {'':>7} {'':>7} {'':>6}"
+    src = sum(p[0] for p in pairs)
+    obs = sum(p[1] for p in pairs)
+    bias = f"{(src - obs) / obs * 100:+.0f}%" if obs else "–"
+    mae = statistics.fmean(abs(a - b) for a, b in pairs)
+    close = sum(1 for a, b in pairs if abs(a - b) <= max(near, NEAR * b)) / len(pairs)
+    return f"{len(pairs):>4} {bias:>7} {mae:>7.1f} {close * 100:>5.0f}%"
+
+
+def temp_text(errs: list[float]) -> str:
+    if not errs:
+        return f"{'':>6} {'':>6}"
+    return f"{statistics.fmean(errs):+6.1f} {statistics.fmean(abs(e) for e in errs):6.1f}"
+
+
+HEAD = (
+    f"{'':28} {'water: n':>8} {'bias':>7} {'MAE mm':>7} {'close':>6}"
+    f" {'snow: n':>8} {'bias':>7} {'MAE cm':>7} {'close':>6}  {'temp bias':>9} {'MAE °C':>6}"
+)
+
+
+def row(name: str, sc: Score) -> str:
+    return (
+        f"{name[:28]:28} {describe(sc.water, NEAR_MM):>31}"
+        f" {describe(sc.snow, NEAR_CM):>32}  {temp_text(sc.temp):>16}"
+    )
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
+    p.add_argument("--state", default="WA", help="every SNOTEL station in this state")
+    p.add_argument("--stations", nargs="*", help="these triplets instead, e.g. 642:WA:SNTL")
+    p.add_argument("--min-elev-m", type=float, default=900, help="leave out lower stations")
+    p.add_argument("--begin", type=date.fromisoformat, required=True)
+    p.add_argument("--end", type=date.fromisoformat, required=True)
+    p.add_argument("--tz", default="America/Los_Angeles", help="where the halves are cut")
+    p.add_argument("--server", help="a self-hosted Open-Meteo server instead of the archive")
+    p.add_argument("--cache", type=Path, default=Path("/tmp/backtest-past"))
+    p.add_argument("--out", type=Path, help="also write the tables here")
+    args = p.parse_args()
+    args.cache.mkdir(parents=True, exist_ok=True)
+    cfg = load_forecast_config(REPO_ROOT / "config" / "forecast.yaml")
+    tz = ZoneInfo(args.tz)
+    model_url = f"{(args.server or ARCHIVE).rstrip('/')}/v1/forecast"
+    span = f"{args.begin}_{args.end}"
+
+    with Fetcher(user_agent="snowwatch-backtest", tries=3, timeout_s=300) as f:
+        states = sorted({t.split(":")[1] for t in args.stations}) if args.stations else [args.state]
+        meta: dict[str, dict[str, Any]] = {}
+        for state in states:
+            blob = cached(
+                args.cache / f"stations_{state}.json",
+                lambda state=state: fetch(f, snotel.stations_request(state)),
+            )
+            meta |= {s["stationTriplet"]: s for s in blob if isinstance(s, dict)}
+        wanted = args.stations or sorted(meta)
+        stations: list[Station] = []
+        for trip in wanted:
+            m = meta.get(trip)
+            if not m or m.get("elevation") is None or m.get("latitude") is None:
+                continue
+            elev = float(m["elevation"]) * 0.3048
+            if elev < args.min_elev_m:
+                continue
+            st = Station(
+                trip,
+                m.get("name") or trip,
+                float(m["latitude"]),
+                float(m["longitude"]),
+                elev,
+                float(m.get("dataTimeZone") or -8),
+            )
+            key = trip.replace(":", "_")
+            req = Request(
+                "snotel_hourly",
+                snotel.SOURCE,
+                f"{snotel.BASE}/data",
+                {
+                    "stationTriplets": trip,
+                    "elements": ELEMENTS,
+                    "duration": "HOURLY",
+                    "beginDate": f"{args.begin.isoformat()} 00:00",
+                    "endDate": f"{args.end.isoformat()} 23:59",
+                },
+            )
+            station_hours(
+                cached(args.cache / f"{key}_hourly_{span}.json", lambda r=req: fetch(f, r)), st
+            )
+            if st.prec or st.swe:
+                stations.append(st)
+        print(f"{len(stations)} stations with hourly snow water or precipitation")
+
+        blobs: dict[str, Any] = {}
+        for st in stations:
+            params = {
+                "latitude": f"{st.lat}",
+                "longitude": f"{st.lon}",
+                "elevation": f"{st.elev_m:.0f}",
+                "models": "best_match",
+                "hourly": ",".join(MODEL_HOURLY),
+                "timeformat": "unixtime",
+                "start_date": args.begin.isoformat(),
+                "end_date": args.end.isoformat(),
+            }
+            key = st.triplet.replace(":", "_")
+            blobs[st.triplet] = cached(
+                args.cache / f"{key}_model_{span}.json",
+                lambda params=params: f.get_json(model_url, params, source="backtest"),
+            )
+
+    sources: dict[str, Source] = {"model": model_source(blobs, cfg)}
+    begin = int(datetime.combine(args.begin, datetime.min.time(), tzinfo=tz).timestamp())
+    end = int(datetime.combine(args.end, datetime.min.time(), tzinfo=tz).timestamp())
+    lines = [
+        f"Past days against {len(stations)} snow stations, {args.begin} to {args.end}"
+        f" (halves cut in {args.tz}).",
+        "water: halves with ≥ 2 mm either side; snow: depth gain on cold halves;"
+        " close: within 25 % or 2 mm / 2 cm.",
+        "",
+        HEAD,
+    ]
+    per_station: dict[str, list[str]] = {name: [] for name in sources}
+    for name, src in sources.items():
+        overall = Score()
+        for st in stations:
+            sc = score(st, src(st), tz, begin, end)
+            overall.add(sc)
+            per_station[name].append(row(f"{st.name} ({st.elev_m:.0f} m)", sc))
+        lines.append(row(f"{name}: all stations", overall))
+    for name, rows in per_station.items():
+        lines += ["", f"{name}, by station:", HEAD, *rows]
+    text = "\n".join(lines)
+    print(text)
+    if args.out:
+        args.out.write_text(text + "\n")
+
+
+if __name__ == "__main__":
+    main()

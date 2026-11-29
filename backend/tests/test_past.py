@@ -9,9 +9,14 @@ from snowwatch.analysis.past import (
     MEASURED,
     MODEL,
     OBSERVED,
+    halves,
     lowest_source,
+    mean_temp,
     past_hours,
     past_start,
+    reading_at,
+    station_new_snow,
+    station_water,
 )
 from snowwatch.analysis.series import PointData
 from snowwatch.doc import BandOut, Snapshot
@@ -112,3 +117,108 @@ def test_snapshots_built_before_have_no_past() -> None:
     old = Snapshot.model_validate(doc)
     assert old.past_info is None
     assert all(b.past is None for b in old.bands)
+
+
+# ---- Reading a station's hours ---------------------------------------------------------
+# Morse Lake (642:WA:SNTL), every third hour from 24 Nov 2026 00:00 PST: depth (in), snow
+# water (in), the gauge's total (in), as AWDB reported them (fetched 28 Nov 2026).
+MORSE = [
+    (15, 4.0, 8.4),
+    (16, 4.0, 8.4),
+    (15, 4.0, 8.4),
+    (15, 4.0, 8.4),  # 24 Nov 03–12
+    (15, 4.0, 8.3),
+    (12, 4.0, 8.4),
+    (15, 4.0, 8.4),
+    (15, 4.0, 8.4),  # 15–24: a 3 in dip
+    (16, 4.1, 8.4),
+    (15, 4.1, 8.4),
+    (16, 4.3, 8.5),
+    (16, 4.3, 8.6),  # 25 Nov 03–12
+    (15, 4.3, 8.8),
+    (15, 4.3, 8.8),
+    (15, 4.4, 8.9),
+    (16, 4.6, 9.2),  # 15–26 Nov 00
+    (17, 5.0, 9.4),
+    (19, 5.6, 9.7),
+    (20, 5.8, 10.1),
+    (20, 5.9, 10.5),  # 26 Nov 03–12
+    (20, 6.1, 10.8),
+    (20, 6.3, 11.1),
+    (19, 6.2, 11.1),
+    (19, 6.2, 11.1),  # 15–27 Nov 00
+]
+T0 = ts("2026-11-24T03:00-08:00")
+
+
+def morse() -> tuple[dict[int, float], dict[int, float], dict[int, float]]:
+    """Hourly readings, filled between the three-hourly samples (the last one held)."""
+    depth, swe, prec = {}, {}, {}
+    for k, (d, w, p) in enumerate(MORSE):
+        for j in range(3):
+            h = T0 + (3 * k + j) * 3600
+            depth[h], swe[h], prec[h] = d * 2.54, w * 25.4, p * 25.4
+    # The 3 in dip lasted the one hour, as in AWDB's hourly data.
+    dip = ts("2026-11-24T18:00-08:00")
+    depth[dip + 3600] = depth[dip + 7200] = 15 * 2.54
+    return depth, swe, prec
+
+
+def test_one_bad_hour_does_not_move_a_reading() -> None:
+    depth, _, _ = morse()
+    dip = ts("2026-11-24T18:00-08:00")
+    assert depth[dip] == 12 * 2.54
+    assert reading_at(depth, dip) == 15 * 2.54  # the median of 17:00, 18:00 and 19:00
+
+
+def test_the_storm_of_26_november_as_measured() -> None:
+    depth, swe, prec = morse()
+    s, e = ts("2026-11-25T18:00-08:00"), ts("2026-11-26T18:00-08:00")
+    water = station_water(prec, swe, s, e)
+    assert water is not None and 55 < water < 60  # the gauge: 8.8 → 11.1 in
+    new = station_new_snow(depth, s, e)
+    assert new is not None and 12 < new < 14  # 15 → 20 in
+
+
+def test_a_gappy_period_tells_nothing() -> None:
+    _, swe, prec = morse()
+    s, e = ts("2026-11-25T18:00-08:00"), ts("2026-11-26T06:00-08:00")
+    for h in range(s, s + 4 * 3600, 3600):
+        prec.pop(h)
+        swe.pop(h)
+    assert station_water(prec, swe, s, e) is None
+
+
+def test_a_broken_gauge_is_not_believed() -> None:
+    _, swe, prec = morse()
+    s, e = ts("2026-11-25T18:00-08:00"), ts("2026-11-26T06:00-08:00")
+    jumped = {h: v + (500 if h >= s + 6 * 3600 else 0) for h, v in prec.items()}
+    assert station_water(jumped, swe, s, e) is None
+
+
+def test_gauge_and_pillow_far_apart_are_not_believed() -> None:
+    _, swe, prec = morse()
+    s, e = ts("2026-11-25T18:00-08:00"), ts("2026-11-26T18:00-08:00")
+    flat = dict.fromkeys(swe, 100.0)  # the pillow saw nothing
+    soaked = dict(prec)
+    assert station_water(soaked, flat, s, e) is None
+    # On its own, either one counts.
+    assert station_water(soaked, {}, s, e) is not None
+
+
+def test_temperatures_out_of_range_are_dropped() -> None:
+    s = ts("2026-11-26T06:00-08:00")
+    temps = {s + k * 3600: 1.0 for k in range(12)}
+    temps[s + 3600] = -99.0
+    assert mean_temp(temps, s, s + 12 * 3600) == 1.0
+
+
+def test_halves_follow_the_local_clock() -> None:
+    got = halves(ts("2026-11-26T00:00-08:00"), ts("2026-11-27T12:00-08:00"), PACIFIC)
+    assert got == [
+        (ts("2026-11-26T06:00-08:00"), ts("2026-11-26T18:00-08:00")),
+        (ts("2026-11-26T18:00-08:00"), ts("2026-11-27T06:00-08:00")),
+    ]
+    # The night the clocks went back is 13 hours long.
+    night = halves(ts("2026-10-31T18:00-07:00"), ts("2026-11-01T06:00-08:00"), PACIFIC)
+    assert len(night) == 1 and (night[0][1] - night[0][0]) == 13 * 3600
