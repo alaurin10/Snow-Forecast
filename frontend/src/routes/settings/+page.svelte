@@ -231,6 +231,22 @@
 			The strip of days under the forecast and Compare charts. Drag it or tap a day to move the
 			chart through the forecast. Each chart’s Timeline button shows or hides it too.
 		</p>
+		<div class="row">
+			<span>Past days</span>
+			<div class="seg" role="group" aria-label="The past two days on the forecast chart">
+				<button aria-pressed={prefs.showPast === 'on'} onclick={() => prefs.setShowPast(true)}
+					>Show</button
+				>
+				<button aria-pressed={prefs.showPast === 'off'} onclick={() => prefs.setShowPast(false)}
+					>Hide</button
+				>
+			</div>
+		</div>
+		<p class="faint small hint">
+			The two days before now on the forecast chart: what fell, measured where a snow station is
+			near, the weather models’ estimate elsewhere. The chart still opens at now; go back on the
+			timeline to see them.
+		</p>
 		<h3>Put it on your home screen</h3>
 		<p class="muted small">
 			<strong>iPhone:</strong> open this site in Safari, tap Share, then “Add to Home Screen”.<br />
