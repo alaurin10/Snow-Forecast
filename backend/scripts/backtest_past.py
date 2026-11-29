@@ -379,6 +379,98 @@ def mrms_only(model: Source, mrms: dict[str, Readings], stations: list[Station])
     return run
 
 
+BC_BOX = (48.5, -126.0, 52.5, -116.0)  # south, west, north, east: the south coast and interior
+
+
+def bc_stations(f: Any, cache: Path) -> list[Station]:
+    """BC's snow pillows inside BC_BOX with this water year's hourly snow water, depth and
+    temperature (no gauge), from the CSVs the app reads."""
+    from snowwatch.sources import bc_asws
+
+    wfs = cached(cache / "bc_stations.json", lambda: fetch(f, bc_asws.stations_request()))
+    data = {}
+    for el in bc_asws.ELEMENTS:
+        path = cache / f"bc_{el}.csv"
+        if not path.exists():
+            path.write_text(f.get_text(f"{bc_asws.DATA}/{el}.csv", source="bc-asws"))
+        data[el] = bc_asws.parse_wide_csv(path.read_text())
+    s_, w_, n_, e_ = BC_BOX
+    out = []
+    for r in bc_asws.station_rows(wfs):
+        if not (s_ <= r["lat"] <= n_ and w_ <= r["lon"] <= e_) or r["elev_m"] is None:
+            continue
+        sid = bc_asws.station_id(r["triplet"])
+        st = Station(r["triplet"], r["name"], r["lat"], r["lon"], r["elev_m"], 0.0)
+        for el, into in (("SW", st.swe), ("SD", st.depth), ("TA", st.temp)):
+            for t, v in data[el].get(sid, []):
+                into[int(datetime.fromisoformat(t).timestamp())] = v
+        if st.swe:
+            out.append(st)
+    return out
+
+
+CAPA_WCS = (
+    "https://geo.weather.gc.ca/geomet?service=WCS&version=2.0.1&request=GetCoverage"
+    "&coverageId=RDPA.6F_PR&format=image/tiff&subsettingCrs=EPSG:4326"
+    "&subset=lat({s},{n})&subset=long({w},{e})&RESOLUTION=lat(0.09)&RESOLUTION=long(0.09)"
+    "&TIME={t}"
+)
+
+
+def capa_at(
+    cache: Path, begin: date, end: date, stations: list[Station], model: Source
+) -> dict[str, Readings]:
+    """CaPA (RDPA, 10 km): Environment Canada's 6 h precipitation from gauges and radar, at
+    each station, spread over each window's hours as the model spread its own water there
+    (evenly where the model had none). mm in the hour ending at each time."""
+    import httpx
+
+    from snowwatch.maps.geomet import read_grid
+
+    folder = cache / "capa"
+    folder.mkdir(exist_ok=True)
+    client = httpx.Client(timeout=120, headers={"User-Agent": "snowwatch-backtest"})
+    s_, w_, n_, e_ = BC_BOX
+    utc = ZoneInfo("UTC")
+    t = datetime.combine(begin, datetime.min.time(), tzinfo=utc) + timedelta(hours=6)
+    stop = datetime.combine(end, datetime.min.time(), tzinfo=utc)
+    totals: dict[str, dict[int, float]] = {st.triplet: {} for st in stations}
+    while t <= stop:
+        path = folder / f"{t:%Y%m%d%H}.tif"
+        if not path.exists():
+            url = CAPA_WCS.format(s=s_, n=n_, w=w_, e=e_, t=t.strftime("%Y-%m-%dT%H:%M:%SZ"))
+            body = b""
+            for _ in range(4):
+                try:
+                    r = client.get(url)
+                    body = r.content if r.status_code == 200 else b""
+                    break
+                except httpx.HTTPError:
+                    continue
+            path.write_bytes(body)
+        grid = read_grid(path.read_bytes()) if path.stat().st_size else None
+        if grid is not None:
+            rows, cols = grid.data.shape
+            for st in stations:
+                r_ = int((grid.lat0 - st.lat) / abs(grid.dlat))
+                c_ = int((st.lon - grid.lon0) / grid.dlon)
+                if 0 <= r_ < rows and 0 <= c_ < cols and (v := float(grid.data[r_, c_])) >= 0:
+                    totals[st.triplet][int(t.timestamp())] = v
+        t += timedelta(hours=6)
+    out: dict[str, Readings] = {}
+    for st in stations:
+        mh = model(st).water
+        hourly: Readings = {}
+        for e, tot in totals[st.triplet].items():
+            hours = range(e - 5 * 3600, e + 1, 3600)
+            shape = [mh.get(h) or 0.0 for h in hours]
+            whole = sum(shape)
+            for h, w in zip(hours, shape, strict=True):
+                hourly[h] = tot * (w / whole if whole > 0 else 1 / 6)
+        out[st.triplet] = hourly
+    return out
+
+
 def model_where_paired(model: Source, stations: list[Station]) -> Source:
     """The model alone, at the stations that have a neighbour: the fair comparison."""
 
@@ -552,6 +644,9 @@ def main() -> None:
     p.add_argument("--no-light", action="store_true", help="no light-snow floor above the station")
     p.add_argument("--nohrsc", action="store_true", help="also score new snow against NOHRSC")
     p.add_argument("--mrms", type=int, metavar="DAYS", help="also score MRMS on the stormiest days")
+    p.add_argument(
+        "--bc", action="store_true", help="BC's snow pillows (this water year), and CaPA"
+    )
     args = p.parse_args()
     args.cache.mkdir(parents=True, exist_ok=True)
     global NEIGHBOUR_KM
@@ -569,7 +664,7 @@ def main() -> None:
     with Fetcher(user_agent="snowwatch-backtest", tries=3, timeout_s=300) as f:
         states = sorted({t.split(":")[1] for t in args.stations}) if args.stations else [args.state]
         meta: dict[str, dict[str, Any]] = {}
-        for state in states:
+        for state in [] if args.bc else states:
             blob = cached(
                 args.cache / f"stations_{state}.json",
                 lambda state=state: fetch(f, snotel.stations_request(state)),
@@ -610,6 +705,8 @@ def main() -> None:
             )
             if st.prec or st.swe:
                 stations.append(st)
+        if args.bc:
+            stations = [st for st in bc_stations(f, args.cache) if st.elev_m >= args.min_elev_m]
         print(f"{len(stations)} stations with hourly snow water or precipitation")
 
         blobs: dict[str, Any] = {}
@@ -638,11 +735,17 @@ def main() -> None:
         days = storm_days(stations, tz, args.begin, args.end, args.mrms)
         print("storm days:", ", ".join(d.isoformat() for d in days))
         mrms = mrms_at(args.cache, days, tz, stations)
+    capa = capa_at(args.cache, args.begin, args.end, stations, model) if args.bc else None
     sources: dict[str, Source] = {
         "model": model,
         "model, paired stations": model_where_paired(model, stations),
         "+ neighbour station": corrected_source(blobs, cfg, stations, only_pairs=True),
     }
+    if capa is not None:
+        sources |= {
+            "CaPA alone (paired)": mrms_only(model, capa, stations),
+            "CaPA + neighbour station": corrected_source(blobs, cfg, stations, True, capa),
+        }
     if mrms is not None:
         m = mrms
 

@@ -319,6 +319,24 @@ for every row):
   winter. Until that's done, temperatures in the past stay the model's (moved only by the
   snowpack's evidence).
 
+**Milestone 4: CaPA** (29 Nov 2026; `--bc`: 67 BC pillow stations in 48.5–52.5° N,
+126–116° W, this water year's hours, 15 Oct to 27 Nov 2026; CaPA's 10 km RDPA 6 h totals
+over the box by WCS, spread over each window's hours as the model spread its own water;
+neighbours within 25 km, as BC's stations are sparse; the same 79 storm halves per row).
+BC's pillows have no gauge, so the truth is the pillow's gain on snowy halves.
+
+| | Water bias | Typical error | Close |
+|---|---|---|---|
+| model | −16 % | 8.4 mm | 32 % |
+| model + neighbour station | −14 % | 8.3 mm | 33 % |
+| CaPA alone | −43 % | 10.0 mm | 23 % |
+| CaPA + neighbour station | −22 % | 9.8 mm | 23 % |
+
+- **Not shipped**: CaPA is drier than the model and further off, alone or scaled. Canadian
+  locations keep the model, corrected by their own pillow station. Worth running again
+  once the season has more storms (`--bc --begin <water year start>`).
+- Only the 10 km RDPA is on GeoMet (2012 to now, every 6 h); the 2.5 km HRDPA isn't.
+
 ## What changes on screen
 
 Only the forecast chart, Settings, and the About card. The day by day, the outlook, the
@@ -416,7 +434,8 @@ belongs in its own change.
    for CaPA (milestone 4).
 3. **US analyses** (B3): ✅ MRMS, scaled by a station, scored and shipped; URMA/RTMA not
    yet (see "Results").
-4. **Canada** (B4): CaPA, scored.
+4. **Canada** (B4): ✅ CaPA scored, and not shipped: it didn't beat the model (see
+   "Results").
 5. ✅ **The chart scrolls back** (F1–F4), showing every source that passed. It can move
    earlier, with whatever has passed so far, since the chart doesn't care which source
    a value came from.
