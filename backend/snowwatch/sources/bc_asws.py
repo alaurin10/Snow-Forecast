@@ -205,3 +205,16 @@ def daily_readings(series: Series, hour_utc: int = ARCHIVE_HOUR_UTC) -> dict[str
         if hour_utc <= t.hour < hour_utc + 3 and t.date().isoformat() not in out:
             out[t.date().isoformat()] = v
     return out
+
+
+def hourly_readings(data: Mapping[str, Any]) -> dict[str, dict[int, float]]:
+    """A station's slice as {element: {Unix time: value}}: depth cm (SD), snow water mm
+    (SW), temperature °C (TA), for the past days behind the chart. No gauge."""
+    out: dict[str, dict[int, float]] = {}
+    for el in ELEMENTS:
+        out[el] = {
+            int(datetime.fromisoformat(str(t)).timestamp()): float(v)
+            for t, v in data.get(el) or []
+            if v is not None
+        }
+    return out

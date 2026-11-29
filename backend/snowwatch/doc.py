@@ -130,6 +130,26 @@ class ElevationOut(BaseModel):
     d6_10_cm: float | None
 
 
+class PastSources(BaseModel):
+    """Where each past hour's values came from, aligned with `BandOut.past.t`: "stn"
+    (measured nearby), "obs" (an analysis of observations) or "mdl" (the model's
+    estimate). One list per group of values (docs/PAST-DAY-PLAN.md)."""
+
+    water: list[str | None]  # precipitation, snow and rain
+    temp: list[str | None]  # temperature, wet-bulb, snow ratio
+    wind: list[str | None]  # wind, gusts, direction
+    cloud: list[str | None]  # cloud cover, visibility
+
+
+class PastInfo(BaseModel):
+    """What the past days behind the chart are made from, for the About card."""
+
+    start: str  # local midnight two days before today
+    station: str | None = None  # the snow station that corrected them
+    station_elev_m: float | None = None
+    sources: list[str] = []  # the analyses used ("mrms", "urma", "capa", …), best first
+
+
 class BandOut(BaseModel):
     band: str
     label: str
@@ -138,6 +158,11 @@ class BandOut(BaseModel):
     windows: dict[str, WindowOut]
     hourly: HourlyOut
     stats: ElevationOut
+    # The past days before `hourly` (which starts now): the same fields, from local
+    # midnight two days before today up to now, and each value's source. None in
+    # snapshots built before it existed.
+    past: HourlyOut | None = None
+    past_src: PastSources | None = None
 
 
 class DailyEns(BaseModel):
@@ -486,3 +511,5 @@ class Snapshot(BaseModel):
     # Where the forecast becomes less certain (milestone 4B): 5 and 10 days from now, as
     # local times. The chart marks both; days 11–16 have no ski-day rating.
     less_certain_from: list[str] = []
+    # What the bands' past days are made from (docs/PAST-DAY-PLAN.md).
+    past_info: PastInfo | None = None

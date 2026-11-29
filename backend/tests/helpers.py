@@ -92,6 +92,19 @@ def synthetic_clouds(params: dict[str, str]) -> dict[str, Any]:
     return {"timezone": "UTC", "utc_offset_seconds": 0, "hourly": hourly}
 
 
+def empty_point(params: dict[str, str]) -> dict[str, Any]:
+    """A valid Open-Meteo answer for one point with no hours."""
+    hourly = params.get("hourly", "").split(",")
+    return {
+        "latitude": float(params.get("latitude", 0)),
+        "longitude": float(params.get("longitude", 0)),
+        "elevation": float(params.get("elevation", 0)),
+        "utc_offset_seconds": 0,
+        "timezone": "GMT",
+        "hourly": {"time": [], **{v: [] for v in hourly if v}},
+    }
+
+
 def lean_params(params: Any) -> dict[str, str]:
     """A request with milestone 3's richer variable lists (a self-hosted server) as the
     lean one the fixtures were captured with, so the same fixture answers both."""
@@ -140,11 +153,23 @@ def fixture_transport(*, fail: tuple[str, ...] = (), log: list[str] | None = Non
             if any(f in "clouds" for f in fail):
                 return httpx.Response(500)
             return httpx.Response(200, json=synthetic_clouds(params))
+        if params.get("past_days") == "3" and params.get("forecast_days") == "1":
+            # The blend at the snow station, for the past days (docs/PAST-DAY-PLAN.md):
+            # newer than these captures, so an empty answer (the past stays the model's).
+            if log is not None:
+                log.append("synthetic station_past")
+            if any(f in "station_past" for f in fail):
+                return httpx.Response(500)
+            return httpx.Response(200, json=empty_point(params))
         key = index.get((url, frozenset(params.items())))
         if key is None and "daily" in params and params.get("forecast_days") == "16":
             # The blend asks for 16 days since milestone 4B; these captures asked for 11,
             # so the answer stops at day 11 and the models carry the hours on.
             key = index.get((url, frozenset((params | {"forecast_days": "11"}).items())))
+        if key is None and params.get("elements") == "SNWD,WTEQ,PREC,TOBS":
+            # SNOTEL's hourly request asks for snow water and the gauge too since the past
+            # days (docs/PAST-DAY-PLAN.md); these captures asked for depth and temperature.
+            key = index.get((url, frozenset((params | {"elements": "SNWD,TOBS"}).items())))
         if key is None and "ensemble" in url and "," in params.get("latitude", ""):
             # Ensembles at all three bands (milestone 4): the captures asked at mid only,
             # so every band gets mid's members (each band's own ensemble, unscaled).

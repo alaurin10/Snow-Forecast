@@ -324,12 +324,13 @@
    "url": "https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data",
    "params": {
     "stationTriplets": "642:WA:SNTL",
-    "elements": "SNWD,TOBS",
+    "elements": "SNWD,WTEQ,PREC,TOBS",
     "duration": "HOURLY",
     "beginDate": "2026-11-24 00:00",
     "endDate": "2026-11-28 23:59"
    },
-   "bytes_gz": 959
+   "bytes_gz": 1582,
+   "note": "Refetched 28 Nov 2026 with snow water and the gauge (docs/PAST-DAY-PLAN.md), cut at 2026-11-28 00:00 PST; depth and temperature are identical to the original capture."
   },
   "snoqualmie/blend": {
    "url": "https://api.open-meteo.com/v1/forecast",
@@ -596,6 +597,21 @@
     "endDate": "2026-11-28 23:59"
    },
    "bytes_gz": 22
+  },
+  "crystal/station_past": {
+   "url": "https://api.open-meteo.com/v1/forecast",
+   "params": {
+    "latitude": "46.9059",
+    "longitude": "-121.483",
+    "elevation": "1646",
+    "timezone": "auto",
+    "timeformat": "unixtime",
+    "hourly": "precipitation,snowfall,rain,showers,temperature_2m,relative_humidity_2m",
+    "past_days": "3",
+    "forecast_days": "1"
+   },
+   "bytes_gz": 1047,
+   "note": "Added 28 Nov 2026 from the Historical Forecast API (best_match, 25-28 Nov), the same stitched data past_days returns."
   }
  },
  "errors": []

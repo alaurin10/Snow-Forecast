@@ -83,6 +83,13 @@ physics:
 # as settled snow at this ratio (cm of snow per cm of water).
 verify_settled_ratio: 8
 
+# The past days behind the forecast chart (docs/PAST-DAY-PLAN.md): correct the model's
+# past with the location's snow station: water by its ratio to the model at the station,
+# snow or rain (and how light) from its snowpack, never its thermometer, which ices up in
+# storms. On since the 2025-26 backtest (72 Washington stations, each corrected by a
+# neighbour within 8 km and scored against itself; scripts/backtest_past.py).
+past_station: true
+
 schedule:
   # "data" (with a self-hosted Open-Meteo server, OPEN_METEO_URL): each location runs a
   # few minutes after a model it uses has a new run, at most every 40 minutes and at

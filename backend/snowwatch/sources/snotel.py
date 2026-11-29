@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from snowwatch.doc import Snotel, SnotelDay
@@ -42,6 +42,11 @@ def daily_request(triplet: str, begin: date, end: date) -> Request:
     )
 
 
+# Depth and temperature for the station card; snow water and the gauge's running total
+# for the past days behind the chart (docs/PAST-DAY-PLAN.md), in the same request.
+HOURLY_ELEMENTS = "SNWD,WTEQ,PREC,TOBS"
+
+
 def hourly_request(triplet: str, begin: date, end: date) -> Request:
     return Request(
         "snotel_hourly",
@@ -49,7 +54,7 @@ def hourly_request(triplet: str, begin: date, end: date) -> Request:
         f"{BASE}/data",
         {
             "stationTriplets": triplet,
-            "elements": "SNWD,TOBS",
+            "elements": HOURLY_ELEMENTS,
             "duration": "HOURLY",
             "beginDate": f"{begin.isoformat()} 00:00",
             "endDate": f"{end.isoformat()} 23:59",
@@ -164,3 +169,21 @@ def all_stations_request() -> Request:
             "returnStationElements": "false",
         },
     )
+
+
+def hourly_readings(blob: list[dict[str, Any]], utc_offset_h: float) -> dict[str, dict[int, float]]:
+    """AWDB's hourly values as {element: {Unix time: value}}, metric: depth cm (SNWD),
+    snow water mm (WTEQ), the gauge's running total mm (PREC), temperature °C (TOBS).
+
+    AWDB stamps hourly values in the station's local *standard* time all year
+    (`dataTimeZone`, e.g. -8 in the Pacific states), so `utc_offset_h` is that, not the
+    location's offset on the day."""
+    scale = {"SNWD": IN_TO_CM, "WTEQ": IN_TO_MM, "PREC": IN_TO_MM}
+    out: dict[str, dict[int, float]] = {el: {} for el in ("SNWD", "WTEQ", "PREC", "TOBS")}
+    for el, into in out.items():
+        for stamp, v in _series(blob, el):
+            if v is None:
+                continue
+            t = datetime.fromisoformat(stamp).replace(tzinfo=UTC) - timedelta(hours=utc_offset_h)
+            into[int(t.timestamp())] = _f_to_c(v) if el == "TOBS" else v * scale[el]  # type: ignore[assignment]
+    return out

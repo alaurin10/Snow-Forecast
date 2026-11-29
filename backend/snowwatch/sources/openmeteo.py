@@ -253,6 +253,33 @@ def station_request(
     return Request("station", SOURCE, FORECAST_URL, params, w)
 
 
+STATION_PAST_HOURLY = [
+    "precipitation",
+    "snowfall",
+    "rain",
+    "showers",
+    "temperature_2m",
+    "relative_humidity_2m",
+]
+
+
+def station_past_request(lat: float, lon: float, elev_m: float) -> Request:
+    """The blend's past three days at the snow station's own spot and height: what the
+    station is compared with before it corrects the bands' past days (the same model,
+    like with like; docs/PAST-DAY-PLAN.md). One point, four days: weight 1."""
+    params = {
+        "latitude": f"{lat:g}",
+        "longitude": f"{lon:g}",
+        "elevation": f"{elev_m:.0f}",
+        **_common(),
+        "hourly": ",".join(STATION_PAST_HOURLY),
+        "past_days": "3",
+        "forecast_days": "1",
+    }
+    w = estimate_weight(points=1, days=4, variables=len(STATION_PAST_HOURLY))
+    return Request("station_past", SOURCE, FORECAST_URL, params, w)
+
+
 def ensemble_request(
     loc: Location, system: str, *, forecast_days: int = 16, bands: bool = True
 ) -> Request:
