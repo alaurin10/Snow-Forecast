@@ -1,209 +1,285 @@
 # Snow Watch: past days on the forecast chart
 
-Status: **planned** (29 Nov 2026), revised after the owner's decisions. Nothing built yet.
+Status: **planned** (29 Nov 2026), second revision after the owner's decisions. Nothing
+built yet.
 
 ## Context
 
 The use case: I'm going to Crystal on Saturday and need to pick skis. I want to see what
-the weather actually did on Friday and Friday night, then what Saturday will bring, in
-the forecast chart I already read.
+the weather **actually did** on Friday and Friday night, then what Saturday will bring,
+in the forecast chart I already read.
 
 **The owner's decisions** (29 Nov):
 
 1. The chart still opens at *now*. The past is something you scroll back to on the
-   timeline when you want it. A setting can hide it altogether.
-2. One stream of data, not two. Stations aren't always there, nor at the location's
-   spot or height, so the app picks and calculates behind the scenes and shows a single
-   best estimate. Nothing is drawn twice ("measured" beside "modelled").
-3. No new keys or accounts: use what is free and already reachable.
+   timeline when you want it, and a setting can hide it altogether.
+2. One stream of data, not two lines on the chart. The app picks and calculates
+   behind the scenes and shows one value per hour.
+3. No new keys or accounts.
 4. The Observed tab stays as it is.
-5. Every forecast gets it (saved locations and spots), and it uses the chart's existing
-   timeline and wording. No new "last night" terms or cards.
-
-**What that rules out from the first draft:** opening at yesterday by default, the station
-overlay and second readout line, the Yesterday cell in the day by day, the "Last night"
-header line and its snow words, and Synoptic/NWAC telemetry.
+5. Every forecast gets it (saved locations and points tapped on the map), with the
+   chart's existing timeline and wording. Different data per place is fine.
+6. **It has to be true to reality.** The point is to report what actually happened
+   wherever that's possible. A model's guess goes in only where nothing measured
+   exists, and it's never passed off as measured.
 
 **Rules this keeps** (`docs/REDESIGN.md`, `docs/ARCHITECTURE.md`, `docs/APP-NOTES-PLAN.md`):
 
 - One y-axis per chart, and no mark outside the plot (tested). Works at 380 px.
 - The API serves metric only; units are converted in the browser.
 - Controls never move because of their own state or a neighbour's.
-- The basis of a number is shown somewhere in the app, as the consensus's is. Here that is
-  the About card, not the chart.
 - **The default view doesn't change**: with the past available but not scrolled to, the
   chart, its scale and every number on the page match today's.
 
-## What the past is made of
+## The principle: measurements first, the model last
 
-| Source | What it gives | Where | Cost |
-|---|---|---|---|
-| **Model past hours** (the blend, `best_match`, `past_days=3`) | 72 past hours at every band: snow, rain, temperature, wind, gusts, direction, cloud, freezing level. Open-Meteo stitches its earlier runs, so it's the model's estimate of what happened. | Every forecast, saved locations and spots, already fetched every run | 0 calls |
-| **Snow station hourly** (SNOTEL) | Depth, snow water (`WTEQ`), the gauge's total (`PREC`), temperature. Today only depth and temperature are asked for. Checked live for Crystal's station (Morse Lake, 1,646 m): all four report hourly. No wind. | US saved locations with a station | 0 calls: two more elements in the same request |
-| **Snow station hourly** (BC pillows) | Depth, snow water, temperature. No gauge. | BC saved locations with a station | 0 calls, already in hand |
-| **The blend at the station's own spot** | The same model's past at the station's point and height, so the station can be compared like with like | Saved locations with a station | 1 small new request per run (one point, 3 variables, 4 days: weight 1). About 8 a day per location on the public API; free with a self-hosted server |
-| NOHRSC snowfall analysis (US) | Gridded 24 h snowfall from stations and radar, ~4 km, already on disk for the map | US, anywhere | 0 calls. **Only if the backtest shows it helps** (milestone 4) |
+For each hour of the past, each variable comes from the best source that exists **for
+that place**. Each source falls back to the next one on its own:
 
-Measured wind or summit temperature would need a new key, so the past's wind, cloud and
-freezing level are the model's.
+1. **Measured where you are**: a snow station near enough in distance and height.
+2. **An analysis of observations**: gridded products that national weather services make
+   from radar, gauges and weather stations, read at each band's own point and height.
+3. **The model's estimate**: Open-Meteo's past hours. In the US these come from HRRR,
+   which takes in observations every hour, so they're close to an analysis, but they're
+   still a model.
 
-**Why correct the model at all** (fixture `live-20261128`, the storm of 25–26 Nov, Wed
-6 PM to Thu 6 PM):
+Station and analysis are then **combined, not chosen between**. An analysis gets the
+pattern right: where it fell and which hours. A station gets the amount right at one spot.
+So the analysis at each band is scaled by how far it was off *at the station*.
+Weather services make gauge-corrected radar the same way.
+
+The source of each value is never lost. The chart draws one value, and the readout says
+quietly where it came from (see "What changes on screen").
+
+## The sources (all free, no keys; measured 28–29 Nov 2026)
+
+| Source | Gives | Where | Size and delay | Status in the app |
+|---|---|---|---|---|
+| **Snow stations, hourly** (SNOTEL, BC pillows) | Snow water, depth, temperature; SNOTEL also the gauge's precipitation. No wind. | Points across the West | One small request per station; hourly | SNOTEL hourly is fetched every run but only `SNWD,TOBS`; `WTEQ,PREC` added to the same request (checked live: Crystal's station, Morse Lake, reports all four hourly). BC's hourly data is already in hand. The map's station list (`stations.py`) knows every station in the box. |
+| **MRMS Multi-Sensor QPE, 1 h, Pass 2** (NOAA) | Precipitation each hour, 1 km, from radar corrected with gauges. In the western mountains, where radar can't see, it falls back to gauges spread by a precipitation climatology (Mountain Mapper). | US | 0.64 MB an hour, about 1 h late | New, from the same bucket as the map's radar (`noaa-mrms-pds`). `coverage.py` already reads MRMS radar quality |
+| **URMA / RTMA 2.5 km** (NOAA) | Analysed temperature, dew point, wind, gusts, direction, cloud cover and visibility each hour, from every surface station, plus the grid's own terrain height | US | About 6 MB per field per hour, read by byte range from the `.idx`. RTMA within the hour; URMA (more observations) about 6 h later | New. The map's GRIB tools (`maps/grib.py`, `Net.range`) already read files like these |
+| **CaPA** (Environment Canada): HRDPA 2.5 km where GeoMet offers it, else RDPA 10 km | 6 h precipitation from gauges and radar | Canada | A point query per band per 6 h window (GeoMet `GetFeatureInfo`; checked: `RDPA.6F_PR` answers in JSON) | New. GeoMet is already used by the map (`maps/geomet.py`) |
+| **NOHRSC snowfall analysis** (NOAA) | 24 h snowfall from observers, stations and radar, ~4 km | US | Already on disk for the map | Used as a check on snow depth (below) |
+| **The model's past hours** (the blend, `past_days=3`) | Everything, at every band | Everywhere | Already fetched | The last resort, and the only source of the freezing level |
+
+**What's left to the model, and why.** The freezing level has no analysis of
+observations that's free. Wind *on the ridges*: URMA's wind is analysed at its 2.5 km
+cell's height, and surface stations sit low, so a summit band's wind keeps the model's
+ridge wind, while base and mid take URMA's. In Canada temperature, wind and cloud have no
+free hourly analysis, so the model gives them (HRDPS's first hours) unless a BC pillow
+station gives the temperature.
+
+**Why this matters** (fixture `live-20261128`, the storm of 25–26 Nov, Wed 6 PM to Thu
+6 PM):
 
 | | Water | New snow | Temperature |
 |---|---|---|---|
 | Morse Lake station, 1,646 m (measured) | 58 mm (gauge), 51 mm (pillow) | +13 cm depth | about 1 °C |
 | Model, mid band 1,800 m | 39 mm | 22 cm | about −0.5 °C |
 
-The model had a third too little water and was too cold, so it made fluffy snow from a
-storm that was dense and wet. For "which skis", that difference is the whole answer.
+The model had a third too little water and was too cold, so it made fluffy snow out of a
+storm that was dense and wet.
 
-## How the one stream is made (behind the scenes)
+## What each kind of place gets
 
-A new pure module, `analysis/past.py`, takes the blend's past hours at each band, the
-station's hours, and the blend's past at the station's spot. It returns the corrected
-past hours at each band. Each step falls back to the model on its own.
+| | Precipitation | Temperature, dew point | Wind, gusts | Cloud | Snow depth |
+|---|---|---|---|---|---|
+| **US, with its own station** (Crystal, Snoqualmie, Rainy Pass …) | MRMS at each band × the station ratio | URMA + the station's bias | URMA (summit: model) | URMA | From water and wet-bulb; checked against the station's depth gain and NOHRSC |
+| **US, no station of its own, or a point on the map** | MRMS × the ratio from the nearest usable station (below); else MRMS alone | URMA (+ the nearest station's bias) | URMA (summit: model) | URMA | As above, checked against NOHRSC |
+| **Canada, with a BC pillow station** (Whistler …) | CaPA × the station ratio (pillow gain, snow hours only) | Model + the station's bias | Model | Model | As above, checked against the station's depth gain |
+| **Canada, no station, or a point** | CaPA | Model | Model | Model | From water and temperature |
+| **Outside every analysis** (rare; past each product's edge or outside the map box) | Model | Model | Model | Model | Model |
 
-**1. Is the station usable?** These checks are per period (day 06–18, night 18–06, as the
-forecast's periods are):
+**Which station counts as "usable".** A saved location's own station first, then any
+station from the map's list within 15 km and 500 m of height of the band. A point tapped
+on the map finds one this way and fetches its last 3 days (one AWDB request, cached an
+hour per station, shared by everyone looking nearby). Its weight fades with the height
+difference: full within 300 m, none beyond 900 m. The backtest sets every one of these
+numbers.
 
-- The location's own station (`loc.snotel`, which the owner chose for it). Spots and
-  locations without one use the model alone.
-- At least 80 % of the period's hours reported, and the latest reading no more than 6 h
-  old. Hours after the last reading are the model's.
-- Depth is smoothed with a 3-hour running median (hourly depth jumps ±1 in, and once 3 in at
-  Morse Lake on 24 Nov). The gauge's small dips are ignored, and nothing goes negative.
+## How the one stream is made
 
-**2. Correct the water by a ratio, not by copying.** Over each period, compare what
-the station measured with what the *same model* said *at the station's spot*:
-`k = measured ÷ modelled`. Then scale the band's model water by `k`. Comparing like
-with like at the station takes care of the station being lower or higher than the band,
-since the ratio carries over and the absolute amount doesn't.
+A new pure module, `analysis/past.py`, takes, for each band and hour: the analyses at the
+band's point, the analyses at the station's point, the station's readings, and the model.
+It returns one corrected series per band, with the source of every value.
 
-- The measured water is the larger of the gauge's catch and the pillow's gain (the rule
-  `calibrate.py` uses). BC has no gauge, so it counts only where the model calls it snow.
-- `k` is used only when either side has at least 2 mm, and it's clamped to 0.5–2.
-- The weight fades with the band's height difference from the station: full within
-  300 m, none beyond 900 m (Crystal: base 305 m away, mid 154 m, summit 449 m). The
-  backtest sets these numbers.
-- The model missed a storm the station caught (≥ 3 mm measured, under 0.5 mm modelled):
-  add the measured water, shaped by the hours the gauge or pillow rose.
-- Within a period, the hourly shape stays the model's, scaled to the corrected total.
-  This is how the forecast's hourly series already add up to its bars.
+**Precipitation.** Over each period (day 06–18, night 18–06, as the forecast's periods
+are), `k = measured at the station ÷ analysis at the station's cell`, clamped to 0.5–2. It
+applies only when either side has at least 2 mm. Then each hour of the band's analysis is
+multiplied by `k`, faded by height. The measured water is the larger of the gauge's catch
+and the pillow's gain (as `calibrate.py` counts it), because gauges catch too little snow
+in wind. Where there's no analysis, the base is the model and the same ratio applies. If
+the station caught a storm that the base missed (≥ 3 mm against under 0.5 mm), the
+measured water is added, shaped by the hours the gauge or pillow rose.
 
-**3. Correct the temperature by its bias.** The period's mean of station minus model at
-the station's spot is clamped to ±3 °C and added to the band's past temperature, with the
-same fade. Then the existing physics re-splits the corrected water into snow and rain and
-turns snow water into depth (the same ratio bands, `depth_method`). So a storm the model
-had too cold comes out wetter and shallower, as it was at Morse Lake.
+**Temperature.** The analysis at the band is moved from its grid cell's height to the
+band's height, using the lapse rate between the model's own bands at that hour (not a
+fixed 6.5 °C/km). Then the station's bias over the period (station − analysis at its
+cell, clamped ±3 °C) is added, faded by height. Wet-bulb comes from the corrected
+temperature and URMA's dew point.
 
-**4. Everything else is the model's**: wind, gusts, direction, cloud, freezing level and
-visibility. The snow level is the freezing level minus 305 m, the existing fallback
-without humidity aloft.
+**Snow or rain, and depth.** The existing physics: phase by wet-bulb (`precip_type`),
+depth by the temperature ratio bands (`depth_method`). Then two checks against snow
+that was actually *measured on the ground*:
 
-The snapshot records which periods were corrected and by which station (for the About
-card and for tests). The chart never shows it.
+- Where the station is within 300 m of the band and its smoothed depth gained 2 cm or
+  more in a period, the band's new snow for that period is set to the station's depth
+  gain, scaled by the band's water against the station's. Depth on the ground is what
+  you ski.
+- NOHRSC's 24 h snowfall at the band: if the computed snow is more than twice NOHRSC's
+  or less than half, and no station settled it, the period's snow ratio is pulled to
+  match NOHRSC within the ratio bands' limits. The backtest decides whether this check
+  stays.
 
-**Consistency.** The Forecast tab header's "last 24 h" is worked out from the same
-corrected past, so the header and the chart agree. The Backcountry tab's 72 h keeps
-the model's figure for now. Moving it over would change the loading grade, so that
-belongs in its own change.
+**Quality control before anything is used.** A source failing a check drops to the next
+for that hour, and nothing is guessed:
+
+- Stations: at least 80 % of the period's hours reported; depth smoothed with a 3-hour
+  running median (hourly depth jumps ±1 in, and once 3 in at Morse Lake on 24 Nov);
+  gauge dips ignored, nothing negative. If gauge and pillow differ by more than 2× over
+  a period with ≥ 5 mm, the station's ratio isn't used for that period. Physical limits
+  apply: no more than 25 mm of water an hour, and temperature within −45 to +35 °C.
+- MRMS: a cell with low radar quality and no gauge nearby counts as missing (`coverage.py`
+  already reads radar quality).
+- Everything: hours later than a source's latest data take the next source. Recent
+  hours use RTMA until URMA arrives, and the model until MRMS's hour is in.
+
+## Proving it's accurate
+
+Accuracy is measured, not assumed, before shipping and all the time after.
+
+**Before each source ships: a leave-one-out backtest**
+(`backend/scripts/backtest_past.py`, like `backtest_split.py`):
+
+- Every SNOTEL and BC station in the WA, OR, ID, MT and BC parts of the map box, over the
+  storms of this season and last. For each station, the past is rebuilt at its spot
+  **without using it**, from the analyses and the *other* stations. It's scored against
+  what the station measured: water and depth gain per period (bias, mean error, and how
+  often it's within 25 %), and temperature (mean error).
+- It compares the model alone, the analysis alone, analysis × station, and with and
+  without the NOHRSC check. It sets the fade, the distances, the clamps and the order of
+  sources from the numbers, and records them here.
+- **A source ships only where it beats the one below it.** If MRMS doesn't beat the model
+  in steep terrain somewhere, it isn't used there. That is the point of measuring first.
+- Its history comes from the archives: MRMS and URMA on the same buckets (checked: both have last January),
+  SNOTEL's hourly from AWDB, BC's from its archive, and the model's past from the
+  self-hosted server's history (as calibration does).
+
+**After it ships: a running check.** Every day the worker scores yesterday's served past
+against stations that weren't used to make it (neighbours within 30 km). The Status page
+shows each source's recent error, in the style it shows the ensembles' shadow comparison.
+A source that gets worse is seen there, and a setting in `config/forecast.yaml` can turn
+any source off.
 
 ## What changes on screen
 
-Only the forecast chart, and the Settings and About cards. The day by day, the outlook,
-the header, the share image and the Observed tab look the same (the header's
-"last 24 h" may show a corrected number).
+Only the forecast chart, Settings, and the About card. The day by day, the outlook, the
+share image and the Observed tab stay as they are (the header's "last 24 h" may show a
+truer number).
 
 **The timeline.** It gains the two previous days in front of today, in its existing
 format: same columns, same weekday names and daily snow marks ("Thu · Fri · Today ·
 Sun …"). "Today" now covers the whole day; its first part is past.
 
 **Opening.** The window opens at *now* as it does today, and a new range starts again
-at now. Two days back is one tap on the timeline (or ‹), or a drag. Home goes back to now.
+at now. Two days back is a tap on the timeline (or ‹), or a drag. Home goes back to now.
 
-**The chart in the past.** The marks are the same as the forecast's: bars, the
-temperature line, wind and cloud, at the band's elevation. Left of now there's a light
-veil with a short tick and the word **Past**, in the same style as the existing "less
-certain" zones. Nothing else marks it: no second series and no legend.
+**The chart in the past.** The marks are the same as the forecast's, at the band's
+elevation. Left of now there's a light veil with a short tick and the word **Past**, in
+the same style as the existing "less certain" zones. There's one value per hour, with no
+second series and no legend.
 
-- The model range bands (temperature, freezing level) and the chance of snow stop at
-  now. The past has no spread or chance.
+- **Where it came from, quietly.** The readout's small note under the value (where
+  forecast steps already show their own note) says, for a past step, *Measured nearby*,
+  *Observed (radar and stations)* or *Model estimate*. If the step mixes sources, it
+  names the lowest one, so the readout never claims more than it has. That's the only
+  place it shows.
+- The model's range bands (temperature, freezing level) and the chance of snow stop at
+  now.
 - **Scale**: the y-axis is worked out from the forecast plus whatever past is in view. The
   default view's scale is unchanged; a big past storm only rescales the chart while it's
   on screen.
-- **Running total**: when the window starts before now, the "snow so far" line and
-  "Snow by then … of …" count from the window's first step (as the "first day shown"
-  setting does). From now on it's as today.
-- A tap or click on a past step opens nothing (there's no period sheet for the past),
-  and the hover readout works as usual.
-- The full-screen view and its "All" lanes share the window, so they scroll back too.
+- **Running total**: when the window starts before now, "snow so far" and "Snow by then …
+  of …" count from the window's first step (as the "first day shown" setting does).
+- A tap or click on a past step opens nothing (there's no period sheet for the past).
+  Full screen and its "All" lanes scroll back too.
 
-**Settings.** A new setting, "Past days on the forecast chart: Show / Hide" (default Show,
-kept in the browser like the other chart settings). Hide removes the past columns and
-steps, and the chart is exactly today's. With the timeline itself turned off (an
-existing setting), there's no way to move the window, so the past isn't reachable.
-That's acceptable.
+**Settings.** "Past days on the forecast chart: Show / Hide" (default Show, kept in the
+browser like the other chart settings). Hide makes the chart exactly today's.
 
-**About card.** One line about the past's basis, in the words the card already uses for
-the forecast's basis: "Past days: the model's estimate, corrected with Morse Lake's
-measurements (5,400 ft)", or "Past days: the model's estimate" where there's no station.
+**About card.** One line in the card's own style, naming this place's sources. For
+example: "Past days: radar and stations (NOAA MRMS, URMA), corrected with Morse Lake's
+measurements (5,400 ft)". Or "Past days: the model's estimate; nothing measured reaches
+here".
+
+**Consistency.** The header's "last 24 h" comes from the same past. The Backcountry tab's
+72 h keeps the model's figure for now: moving it over changes the loading grade, so it
+belongs in its own change.
 
 ## Backend
 
-- **B1** `BandOut.past: HourlyOut | None`: from local midnight two days before today up
-  to now (at most 72 h, as much as the blend has). It has the same fields as `hourly`, so
-  the chart's step builder takes it unchanged. Fields with no past (`temp_lo`/`temp_hi`,
-  `fl_lo`/`fl_hi`, `pop`) are null. It's a separate field, not hours added to the front
-  of `hourly`, because a lot of code takes `hourly[0]` to be now (`nowAt`, the windows,
-  the day list, share cards, push). A few KB gzipped per snapshot. Spots get it from the
-  same blend request.
-- **B2** SNOTEL's hourly request asks for `SNWD,WTEQ,PREC,TOBS`. AWDB's hourly times are
-  local *standard* time all year, and are turned into offset-aware times. The parser keeps
-  the past 72 h (`Snotel.hourly`) for `past.py`. BC fills the same fields from its slice.
-- **B3** `station_past_request`: `best_match` at the station's point and height,
-  `past_days=3`, `forecast_days=1`, hourly `precipitation,snowfall,temperature_2m`, cached
-  for `rebuild` like the others. It counts in `budget.py`'s forecast weight and leaves
-  the reserve when the public budget is tight (as the station request does), and it's
-  optional: without it there's no correction.
-- **B4** `analysis/past.py` as above, plus `Snapshot.past_info` (start time, station name
-  and elevation, corrected period keys per band). `last24_cm` is taken from the corrected
-  past.
-- **B5** Regenerate `api-schema.json` and `types.gen.ts`. No new tables, and retention
-  doesn't change.
+- **B1** `BandOut.past: HourlyOut | None` plus `past_src`, the source per hour per
+  variable group (water, temperature, wind, cloud), as short codes. It runs from local
+  midnight two days before today up to now, at most 72 h. It's a separate field, not
+  extra hours at the front of `hourly`, because a lot of code takes `hourly[0]` to be now.
+  `Snapshot.past_info` holds the station used and the sources for the About card. Spots
+  get the same.
+- **B2** SNOTEL hourly asks for `SNWD,WTEQ,PREC,TOBS`. AWDB's hourly times are local
+  *standard* time all year and are turned into offset-aware times. BC fills the same
+  fields from its slice. A spot's nearest usable station: one AWDB request (or the BC
+  CSV in hand), cached an hour per station.
+- **B3** A new worker job, `past_grids`, every hour: MRMS QPE 1 h Pass 2 (0.64 MB), and
+  RTMA/URMA's `TMP, DPT, WIND, WDIR, GUST, TCDC` plus `HGT` once. It reads only those
+  messages by byte range (about 35 MB an hour, ~0.85 GB a day; fewer fields if that's too
+  much). Each is sampled onto the map box's grid and kept as compact
+  72-hour arrays in `data/past/`, with URMA replacing RTMA hour by hour as it arrives.
+  Builds and spots read points from these files, as `/api/spot/nearby` reads local files.
+  If the files are missing or stale, the next source is used.
+- **B4** CaPA: GeoMet point queries per band and 6 h window, for saved locations in the
+  run and for spots at request time (cached per 0.1° cell and window).
+- **B5** One small request per location with a station: the model (`best_match`) at the
+  station's point, past 3 days. It's the base for the station's ratio where no analysis
+  covers it, and counts in `budget.py` (weight 1; free with a self-hosted server).
+- **B6** `analysis/past.py` and its tests: noise, gaps, a pillow-only station, rain,
+  a station that caught what the analysis missed, a source going stale mid-period, and a
+  mixed-source readout.
+- **B7** The daily check and its Status page section. Regenerate `api-schema.json` and
+  `types.gen.ts`. No new tables except the check's small results table.
 
 ## Frontend
 
-- **F1** `charts/forecast.ts`: `buildSteps` over `past` + `hourly`. `Step.past` is set
-  for steps before now, and the window's default offset becomes the first step at or after
-  now instead of 0.
-- **F2** `ForecastChart.svelte`: the timeline's past columns (daily snow from the past
-  hours), the Past veil and tick, the scale rule, the running-total rule, ‹ at now.
-- **F3** `prefs.svelte.ts` and the Settings page: Show / Hide past days.
-- **F4** `LocationView.svelte` About card: the basis line.
+- **F1** `charts/forecast.ts`: `buildSteps` over `past` + `hourly`, with `Step.past` and
+  `Step.src` (the lowest source in the step). The default window offset is the first step
+  at or after now.
+- **F2** `ForecastChart.svelte`: the timeline's past columns, the Past veil and tick, the
+  source note in the readout, the scale and running-total rules, ‹ at now.
+- **F3** `prefs.svelte.ts` and Settings: Show / Hide past days.
+- **F4** `LocationView.svelte` About card: the sources line.
 
 ## Milestones
 
-1. **Model past in the snapshot** (B1, B5): every forecast, no correction, and no change
-   to the UI.
-2. **The chart scrolls back** (F1–F3): ships the model's past to every forecast. Tests:
-   steps across now; the default window, scale and totals identical to before (a snapshot
-   test against today's chart); no mark outside the plot with the Past veil; 380 px; the
-   setting; timeline keys and Home.
-3. **Station correction** (B2–B4, F4), with a backtest first:
-   `backend/scripts/backtest_past.py` corrects a band with its location's station and
-   scores the result against *another* nearby station (e.g. Crystal with Morse Lake,
-   checked at Corral Pass), raw model against corrected, over this season's storms. It
-   sets the fade distances and clamps, and the result is recorded here. If the
-   correction doesn't beat the raw model, it doesn't ship.
-4. **Maybe: NOHRSC where there's no station** (US). The same backtest decides. NOHRSC's
-   4 km grid can be rough in steep terrain, so it ships only if it beats the raw model.
+1. **The backtest harness and the model's past** (B1, the script's skeleton): the
+   model's past in the snapshot with its source marked, no UI change, and the baseline
+   numbers (how far the model alone is from the stations) recorded here.
+2. **Stations** (B2, B5, B6 for stations): saved locations' own stations and spots'
+   nearest ones, scored by the backtest.
+3. **US analyses** (B3): MRMS and URMA/RTMA, ratio-scaled by stations, scored.
+4. **Canada** (B4): CaPA, scored.
+5. **The chart scrolls back** (F1–F4), showing every source that passed. It can move
+   earlier, with whatever has passed so far, since the chart doesn't care which source
+   a value came from.
+6. **The running check** (B7) on the Status page.
+
+Milestones 2–4 each ship only the sources the backtest shows beat the one below them.
 
 ## Verification (every milestone)
 
 - `uv run pytest`, `npm run check`, `npm test`, and the Playwright smoke at phone and
   desktop sizes, as CI runs them (`CONTRIBUTING.md`).
-- Rebuild from `tests/fixtures/live-20261128`: Crystal's past at mid for 25–26 Nov
-  moves from the model's 39 mm and 22 cm toward the station's water, with less depth.
-  Check by eye at 380 px and on a desktop, light and dark: it opens at now, scrolls back
-  two days, and with "Hide" it's identical to today.
+- Rebuild from `tests/fixtures/live-20261128`, with saved grids and station hours added
+  to the fixture: Crystal's past at mid for 25–26 Nov is within the backtest's error of
+  Morse Lake's water, and its new snow matches the station's depth gain, not the model's
+  22 cm.
+- Look at Crystal, Whistler, and a point with no station (US and Canada), at 380 px and
+  on a desktop, light and dark: the chart opens at now, scrolls back two days, the
+  readout names each step's source, and with "Hide" the chart is identical to today's.
