@@ -107,6 +107,7 @@ class Hours:
     water: Readings = field(default_factory=dict)
     snow: Readings = field(default_factory=dict)
     temp: Readings = field(default_factory=dict)
+    snow_water: Readings = field(default_factory=dict)
 
 
 Source = Callable[[Station], Hours]
@@ -150,6 +151,8 @@ def model_source(blobs: dict[str, Any], cfg: ForecastConfig) -> Source:
                 out.water[h] = w
             if (s := past.snow_cm[k]) is not None:
                 out.snow[h] = s
+            if (sw := past.swe_mm[k]) is not None:
+                out.snow_water[h] = sw
             if (c := past.temp_c[k]) is not None:
                 out.temp[h] = c
         return out
@@ -239,6 +242,7 @@ def corrected_source(
                 out.water[h] = (a or 0.0) + (b or 0.0)
             if a is not None:
                 out.snow[h] = a * (factors.get(h) or 0.0)
+                out.snow_water[h] = a
             if (c := tt.get(h)) is not None:
                 out.temp[h] = c
         return out
@@ -266,11 +270,13 @@ STORM_MM = 10.0  # a half the station caught this much in: a storm
 
 @dataclass
 class Score:
+    phase: list[bool] = field(default_factory=list)  # snow or rain called right
     water: list[tuple[float, float]] = field(default_factory=list)  # (source, station)
     snow: list[tuple[float, float]] = field(default_factory=list)
     temp: list[float] = field(default_factory=list)  # source − station, hourly
 
     def add(self, other: Score) -> None:
+        self.phase += other.phase
         self.water += other.water
         self.snow += other.snow
         self.temp += other.temp
@@ -278,8 +284,13 @@ class Score:
 
 def score(st: Station, got: Hours, tz: ZoneInfo, begin: int, end: int) -> Score:
     out = Score()
+    own = StationPast(st.elev_m, st.depth, st.swe, st.prec, st.temp, {}, {}, {})
     for s, e in halves(begin, end, tz):
-        obs_w = station_water(st.prec, st.swe, s, e)
+        said = past._phase(own, s, e)
+        wet, snowy = total(got.water, s, e), total(got.snow_water, s, e)
+        if said and wet and wet >= WET_MM and snowy is not None:
+            out.phase.append((snowy / wet >= 0.5) == (said == "snow"))
+        obs_w = station_water(st.prec, st.swe, s, e, st.depth, st.temp)
         src_w = total(got.water, s, e)
         if obs_w is not None and src_w is not None and max(obs_w, src_w) >= WET_MM:
             out.water.append((src_w, obs_w))
@@ -313,6 +324,13 @@ def temp_text(errs: list[float]) -> str:
     return f"{statistics.fmean(errs):+6.1f} {statistics.fmean(abs(e) for e in errs):6.1f}"
 
 
+def phase_text(sc: Score) -> str:
+    """How often the source had snow or rain where the station's snowpack showed it."""
+    if not sc.phase:
+        return f"{0:>4} {'':>6}"
+    return f"{len(sc.phase):>4} {sum(sc.phase) / len(sc.phase) * 100:>5.0f}%"
+
+
 def storms(sc: Score) -> str:
     """Water on the halves the station caught at least STORM_MM in: there AWDB's 0.1 in
     (2.5 mm) steps don't decide the score."""
@@ -344,15 +362,12 @@ def main() -> None:
     p.add_argument("--cache", type=Path, default=Path("/tmp/backtest-past"))
     p.add_argument("--out", type=Path, help="also write the tables here")
     p.add_argument("--ratio-window", type=int, help="hours the station ratio is taken over")
-    p.add_argument("--temp-window", type=int, help="hours the temperature difference is taken over")
     p.add_argument("--neighbour-km", type=float, help="how close a correcting station must be")
     args = p.parse_args()
     args.cache.mkdir(parents=True, exist_ok=True)
     global NEIGHBOUR_KM
     if args.ratio_window:
         past.RATIO_WINDOW_H = args.ratio_window
-    if args.temp_window:
-        past.TEMP_WINDOW_H = args.temp_window
     if args.neighbour_km:
         NEIGHBOUR_KM = args.neighbour_km
     cfg = load_forecast_config(REPO_ROOT / "config" / "forecast.yaml")
@@ -434,10 +449,11 @@ def main() -> None:
     end = int(datetime.combine(args.end, datetime.min.time(), tzinfo=tz).timestamp())
     lines = [
         f"Past days against {len(stations)} snow stations, {args.begin} to {args.end}"
-        f" (halves cut in {args.tz}). Ratio over {past.RATIO_WINDOW_H} h, temperature over"
-        f" {past.TEMP_WINDOW_H} h, neighbours within {NEIGHBOUR_KM:g} km.",
+        f" (halves cut in {args.tz}). Ratio over {past.RATIO_WINDOW_H} h,"
+        f" neighbours within {NEIGHBOUR_KM:g} km.",
         "water: halves with ≥ 2 mm either side; snow: depth gain on cold halves;"
-        " close: within 25 % or 2 mm / 2 cm.",
+        " close: within 25 % or 2 mm / 2 cm. temp: against SNOTEL thermometers, which"
+        " ice up in storms (Morse Lake, 27 Nov 2026), so not a fair judge.",
         "",
         HEAD,
     ]
@@ -454,7 +470,7 @@ def main() -> None:
             overall.add(sc)
             per_station[name].append(row(f"{st.name} ({st.elev_m:.0f} m)", sc))
         lines.append(row(f"{name}: all stations", overall))
-        storm_lines.append(f"{name[:28]:28} {storms(overall):>31}")
+        storm_lines.append(f"{name[:28]:28} {storms(overall):>31}   {phase_text(overall)}")
     lines += storm_lines
     for name, rows in per_station.items():
         lines += ["", f"{name}, by station:", HEAD, *rows]
