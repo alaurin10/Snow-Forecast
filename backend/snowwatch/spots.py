@@ -76,6 +76,10 @@ FLAT_M = 300.0  # flat ground: bands this far below and above the point
 PEAK_KM = 0.5  # a named peak this close names the spot ("Mount Stuart")…
 PEAK_NEAR_KM = 6.0  # …and one this close places it ("1.2 km NE of Mount Stuart")
 PEAKS_WAIT_S = 3.0  # the label tiles' peaks are waited for this long, at most
+# The nearest snow station's hours (NRCS AWDB) for a point's past days are waited for this
+# long, at most: a slow AWDB leaves the past the model's, never the point's forecast late.
+# An answer that comes later is cached for the next point near it.
+STATION_WAIT_S = 3.0
 NAME_LOCATION_KM = 40.0  # "6 km NE of Crystal Mountain" from a saved location this close
 NEAREST_KM = 100.0  # SpotInfo.nearest
 BORDER_KM = 3.0  # a point this close to the simplified US/Canada outline counts as inside
@@ -647,7 +651,7 @@ def build_spot(
         stn_f: dict[str, Future[Any]] = {}
         if stn is not None and stn.elev_m is not None and ctx.station_hours is not None:
             hours_of = ctx.station_hours
-            stn_f["hours"] = pool.submit(timed("station hours", lambda: hours_of(stn.id)))
+            stn_f["hours"] = _STATION_POOL.submit(timed("station hours", lambda: hours_of(stn.id)))
             stn_f["past"] = pool.submit(
                 timed(
                     "station past",
@@ -709,7 +713,9 @@ def build_spot(
         stn_got: dict[str, Any] = {}
         for key, f in stn_f.items():
             try:
-                stn_got[key] = f.result()
+                stn_got[key] = f.result(timeout=STATION_WAIT_S if key == "hours" else None)
+            except TimeoutError:
+                errors.append(f"station {key}: no answer within {STATION_WAIT_S:g}s")
             except Exception as e:  # the past stays the model's
                 errors.append(f"station {key}: {e}")
     ens = finish_ensembles(plan, got, fetcher, cfg, ctx.conn, now=now)
@@ -746,6 +752,9 @@ def build_spot(
 
 
 _PEAKS_POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="spot-peaks")
+# Snow stations' hours for points' past days, apart from the build's pool for the same
+# reason: a slow answer mustn't hold the build up when its pool closes.
+_STATION_POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="spot-station")
 
 
 def _optional(fetcher: Fetcher, req: Request, errors: list[str]) -> Any | None:
