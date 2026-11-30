@@ -92,6 +92,14 @@
 	const PHONE_FIT = 10;
 	const phoneWide = $derived(dates.length > PHONE_FIT);
 	let gridW = $state(0);
+	// The dates row is pinned to the screen as the page scrolls, so it can't sit inside
+	// the sideways scroller (a box that scrolls sideways is the one a sticky row sticks
+	// to); it follows the rows' sideways scroll instead.
+	let datesEl = $state<HTMLElement | null>(null);
+	const followDates = (e: Event) => {
+		const x = (e.currentTarget as HTMLElement).scrollLeft;
+		if (datesEl) datesEl.style.transform = x ? `translateX(${-x}px)` : '';
+	};
 	// A day or a storm opens in a popup over the calendar.
 	let openDay = $state<{ id: string; name: string; date: string } | null>(null);
 	let openStorm = $state<StormCycle | null>(null);
@@ -167,12 +175,12 @@
 			/>
 		</div>
 	{/if}
-	<!-- One scrolling card: the dates are its sticky top row, so they scroll sideways with
-	     the cells natively (same speed, always lined up); the names stay in view on the left.
-	     The card is at most a screen tall, so the dates stay pinned as the rows scroll. -->
+	<!-- The card scrolls with the page (no scroll box of its own to trap a swipe); its dates
+	     row stays pinned at the top of the screen. With sixteen days the rows scroll sideways
+	     and the dates follow them; the names stay in view on the left. -->
 	<div class="mgrid" class:wide={phoneWide} style:--vw="{gridW}px" bind:clientWidth={gridW}>
 		<div class="mdates" aria-hidden="true">
-			<div class="mdgrid" style:--n={dates.length}>
+			<div class="mdgrid" style:--n={dates.length} bind:this={datesEl}>
 				{#each dates as d (d)}
 					<span class:weekend={['Sat', 'Sun'].includes(weekday(d))} class:today={d === today}
 						>{weekday(d).slice(0, 2)}<small>{Number(d.slice(8))}</small></span
@@ -180,35 +188,37 @@
 				{/each}
 			</div>
 		</div>
-		<ul class="mrows">
-			{#each groups as grp (grp.label)}
-				{#if grp.label}<li class="ghead"><h2>{grp.label}</h2></li>{/if}
-				{#each grp.rows as g (g.r.id)}
-					<li>
-						<div class="mname">
-							<a href={resolve('/location/[id]', { id: g.r.id })}>{g.r.name}</a>
-							<span class="num">{snow(g.total, prefs.units)}</span>
-						</div>
-						<div class="mcells" style:--n={dates.length}>
-							{#each dates as d (d)}
-								{@const day = g.days.get(d)}
-								{#if day}
-									<button
-										class="heat b{bucket(day.cm)}"
-										class:rainy={day.rainy}
-										onclick={() => (openDay = { id: g.r.id, name: g.r.name, date: d })}
-										aria-label={`${g.r.name}, ${dayName(d)}: ${snow(day.cm, prefs.units)}${day.rainy ? ', rain' : ''}. Details`}
-										>{show(day.cm) ? snowNum(day.cm, prefs.units) : ''}</button
-									>
-								{:else}
-									<span></span>
-								{/if}
-							{/each}
-						</div>
-					</li>
+		<div class="mbody" onscroll={followDates}>
+			<ul class="mrows">
+				{#each groups as grp (grp.label)}
+					{#if grp.label}<li class="ghead"><h2>{grp.label}</h2></li>{/if}
+					{#each grp.rows as g (g.r.id)}
+						<li>
+							<div class="mname">
+								<a href={resolve('/location/[id]', { id: g.r.id })}>{g.r.name}</a>
+								<span class="num">{snow(g.total, prefs.units)}</span>
+							</div>
+							<div class="mcells" style:--n={dates.length}>
+								{#each dates as d (d)}
+									{@const day = g.days.get(d)}
+									{#if day}
+										<button
+											class="heat b{bucket(day.cm)}"
+											class:rainy={day.rainy}
+											onclick={() => (openDay = { id: g.r.id, name: g.r.name, date: d })}
+											aria-label={`${g.r.name}, ${dayName(d)}: ${snow(day.cm, prefs.units)}${day.rainy ? ', rain' : ''}. Details`}
+											>{show(day.cm) ? snowNum(day.cm, prefs.units) : ''}</button
+										>
+									{:else}
+										<span></span>
+									{/if}
+								{/each}
+							</div>
+						</li>
+					{/each}
 				{/each}
-			{/each}
-		</ul>
+			</ul>
+		</div>
 	</div>
 	<div class="legend mlegend">
 		{#each legend as l (l.b)}<span class="sw b{l.b}"></span><span>{l.text}</span>{/each}
@@ -661,7 +671,6 @@
 		grid-template-columns: repeat(var(--n), 31px);
 		width: max-content;
 	}
-	.mgrid.wide .mdates,
 	.mgrid.wide li {
 		width: max-content;
 		min-width: 100%;
@@ -674,11 +683,12 @@
 	}
 	.mdates {
 		position: sticky;
-		top: 0;
+		top: env(safe-area-inset-top);
 		z-index: 5;
-		box-sizing: content-box;
 		margin: 0 -12px;
 		padding: 7px 12px 5px;
+		overflow: hidden;
+		border-radius: var(--radius) var(--radius) 0 0;
 		background: var(--header-glass);
 		backdrop-filter: var(--blur-glass);
 		-webkit-backdrop-filter: var(--blur-glass);
@@ -743,19 +753,28 @@
 	.mlegend {
 		padding: 8px 0 0;
 	}
-	/* The card: at most a screen tall (less the tab bar), scrolling both ways inside. */
+	/* The card: as tall as its rows, scrolling with the page. */
 	.mgrid {
 		margin: 8px 0 0;
 		padding: 0 12px 6px;
-		max-height: calc(100dvh - 120px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-		overflow: auto;
-		overscroll-behavior-x: contain;
 		border-radius: var(--radius);
 		background: var(--panel);
 		border: 1px solid var(--panel-rim);
 		box-shadow: var(--shadow);
 		backdrop-filter: var(--blur-panel);
 		-webkit-backdrop-filter: var(--blur-panel);
+	}
+	/* Only sideways, and only when sixteen days don't fit; the page does the up and down. */
+	.mbody {
+		margin: 0 -12px;
+		padding: 0 12px;
+		overflow-x: auto;
+		overflow-y: hidden;
+		overscroll-behavior-x: contain;
+		scrollbar-width: none;
+	}
+	.mbody::-webkit-scrollbar {
+		display: none;
 	}
 	.mrows {
 		list-style: none;

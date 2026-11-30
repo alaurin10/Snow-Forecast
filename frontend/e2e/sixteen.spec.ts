@@ -65,12 +65,17 @@ test('the Calendar shows 16 days; a phone scrolls them sideways', async ({ page,
 		const card = page.locator('.mgrid');
 		await expect(card).toHaveClass(/wide/);
 		await expect(page.locator('.mdgrid > span')).toHaveCount(16);
-		// The card scrolls, the page doesn't; the dates scroll with the cells (one scroller).
+		// The rows scroll sideways, the page doesn't; the dates follow the rows.
 		const sideways = await page.evaluate(
 			() => document.documentElement.scrollWidth - document.documentElement.clientWidth
 		);
 		expect(sideways).toBeLessThanOrEqual(1);
-		await card.evaluate((el) => (el.scrollLeft = 100));
+		// The card has no up-and-down scroll of its own: the page does that.
+		expect(await card.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+		await page.locator('.mbody').evaluate((el) => {
+			el.scrollLeft = 100;
+			el.dispatchEvent(new Event('scroll'));
+		});
 		// Each date sits over its column of cells.
 		const date = (await page.locator('.mdgrid > span').nth(6).boundingBox())!;
 		const cell = (await page
@@ -84,6 +89,16 @@ test('the Calendar shows 16 days; a phone scrolls them sideways', async ({ page,
 		const name = page.locator('.mrows .mname a').first();
 		const box = (await name.boundingBox())!;
 		expect(box.x).toBeGreaterThanOrEqual(0);
+		// Scrolling the page down past the card's top keeps the dates pinned to the screen
+		// (the fixtures' few locations fit on one screen, so the page gets room to scroll).
+		await page.addStyleTag({ content: 'main { padding-bottom: 2000px !important; }' });
+		const top = (await card.boundingBox())!.y;
+		await page.evaluate((y) => window.scrollBy(0, y + 100), top);
+		await expect
+			.poll(async () => (await page.locator('.mdates').boundingBox())!.y)
+			.toBeLessThanOrEqual(1);
+		const stuck = (await page.locator('.mdgrid > span').nth(6).boundingBox())!;
+		expect(Math.abs(stuck.x - date.x)).toBeLessThanOrEqual(1);
 	} else {
 		await expect(page.locator('table.cal thead th.date')).toHaveCount(16);
 	}
