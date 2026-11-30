@@ -25,8 +25,27 @@ const MEDIUM = 1.5;
 export const STEADY_CM = 2.5;
 
 /**
+ * Where the total sits against its likely range: well above it ('more'), well below it
+ * ('less'), or in it (null). "Well" is more than 1 in, or a quarter of the total, so a
+ * total just past an edge still counts as in.
+ */
+export function apartOf(
+	center: number | null | undefined,
+	lo: number | null | undefined,
+	hi: number | null | undefined
+): 'more' | 'less' | null {
+	if (center === null || center === undefined) return null;
+	if (lo === null || lo === undefined || hi === null || hi === undefined) return null;
+	const slack = Math.max(STEADY_CM, 0.25 * Math.abs(center));
+	if (center > hi + slack) return 'more';
+	if (center < lo - slack) return 'less';
+	return null;
+}
+
+/**
  * Confidence from a likely range (the ensembles' 10–90%, or the models' lowest and
- * highest) around a total. Null when there is no range to judge by.
+ * highest) around a total. Null when there is no range to judge by. A total that sits
+ * well outside its range is low, however narrow the range: the two sources disagree.
  */
 export function confidenceOf(
 	center: number | null | undefined,
@@ -34,6 +53,7 @@ export function confidenceOf(
 	hi: number | null | undefined
 ): Confidence | null {
 	if (lo === null || lo === undefined || hi === null || hi === undefined) return null;
+	if (apartOf(center, lo, hi)) return 'low';
 	const spread = Math.max(0, hi - lo);
 	if (spread <= AGREE_CM) return 'high';
 	const rel = spread / Math.max(center ?? 0, FLOOR_CM);
@@ -67,6 +87,8 @@ export interface WindowRead {
 	estimated: boolean;
 	/** Each model that covers the whole window, least snow first. */
 	models: ModelTotal[];
+	/** The total sits well above or below the likely range. */
+	apart: 'more' | 'less' | null;
 	confidence: Confidence | null;
 }
 
@@ -107,6 +129,7 @@ export function windowRead(band: BandOut, key: WindowKey): WindowRead {
 		basis,
 		estimated: ens?.estimated ?? false,
 		models,
+		apart: apartOf(snow, lo, hi),
 		confidence: snow === null ? null : confidenceOf(snow, lo, hi)
 	};
 }
@@ -176,6 +199,10 @@ export const isDry = (r: WindowRead): boolean =>
 export function confidenceNote(r: WindowRead): string {
 	if (r.confidence === null) return 'Not enough models reach this far to say how sure.';
 	if (isDry(r)) return 'Little or no snow, and the models agree on that.';
+	if (r.apart)
+		return r.basis === 'ensemble'
+			? `The models expect much ${r.apart} than the ensemble runs, so how much is uncertain.`
+			: 'This total is well outside what the models say, so how much is uncertain.';
 	if (r.confidence === 'high') return 'The models agree closely.';
 	const odd = outlierOf(r.models);
 	if (odd)

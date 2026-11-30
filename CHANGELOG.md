@@ -23,6 +23,15 @@ Notable changes to Snow Watch. The format follows
   right?" cards it replaces are gone.
 - The forecast check's days now carry each model's own snow and water forecast
   (`models_cm`, `models_water_mm`), so a storm can be checked model by model.
+- **Confidence no longer says "High" when the total and its range disagree.** A
+  narrow range used to read as agreement even when the expected total sat far outside
+  it (about 5 in expected, while 8 in 10 ensemble runs gave 0–0.5 in). A total well
+  outside its range (by more than 1 in, or a quarter of the total) is now low
+  confidence, and the sentence says why ("The models expect much more than the
+  ensemble runs, so how much is uncertain."). On the bar, a dashed link shows the gap
+  between the range and the expected total, and the track breaks around the end
+  labels instead of running through them. The "8 in 10 chance of…" caption under each
+  bar is gone, since the bar already shows the range.
 - **Recent satellite: truer snow colours.** Snow-laden forest no longer draws almost as
   white as open snow, so trees show among the snow (natural colours are gamma 2.5 on
   reflectance, without the S-curve that pushed bright ground to white). Kept passes'
