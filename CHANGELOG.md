@@ -7,6 +7,22 @@ Notable changes to Snow Watch. The format follows
 ## [Unreleased]
 
 ### Changed
+- **A clearer Observed tab: what actually happened, as one page to scroll.** It leads
+  with big numbers and a few words, not paragraphs: the storm's new snow at the snow
+  station with its big idea ("Wet storm, then colder"), tiles for the snow on the
+  ground, the water that fell and the last snow, and the last seven days as a strip
+  (what fell beside what was forecast the evening before, rain or snow, highs and lows).
+  New: a **storm timeline** (each day of the storm in a short title and its numbers,
+  then what the weather did since), **the snow now** at summit, mid and base (an
+  estimate from the last two days of snow, rain, warmth and wind there, such as
+  "Wind-affected" or "Crust likely", with the latest field report nearby), and **how
+  the forecast did** over the storm, with each model's water against the gauge, closest
+  first. Then the detail, all shown: the hour-by-hour chart of the last two days, the
+  station's last 30 days, the forecast checked day by day, snow by elevation, the
+  models' snowpack and field reports. The station summary and "Did the forecast get it
+  right?" cards it replaces are gone.
+- The forecast check's days now carry each model's own snow and water forecast
+  (`models_cm`, `models_water_mm`), so a storm can be checked model by model.
 - **Recent satellite: truer snow colours.** Snow-laden forest no longer draws almost as
   white as open snow, so trees show among the snow (natural colours are gamma 2.5 on
   reflectance, without the S-curve that pushed bright ground to white). Kept passes'

@@ -50,15 +50,17 @@
 				? '; dots are the station'
 				: ''}.
 		</p>
-		<svg viewBox="-4 -4 {W + 8} {H + 8}" role="img" aria-label="Model snow depth by day">
-			<path d={line} class="model" />
-			{#each rows as r, i (r.date)}
-				{#if r.station !== null}<circle cx={x(i)} cy={y(r.station)} r="3" class="stn" />{/if}
-			{/each}
-		</svg>
-		<div class="axis faint small">
-			<span>{rows[0] ? monthDay(rows[0].date) : ''}</span>
-			<span>{rows.length ? monthDay(rows[rows.length - 1].date) : ''}</span>
+		<div class="plot">
+			<svg viewBox="-4 -4 {W + 8} {H + 8}" role="img" aria-label="Model snow depth by day">
+				<path d={line} class="model" />
+				{#each rows as r, i (r.date)}
+					{#if r.station !== null}<circle cx={x(i)} cy={y(r.station)} r="3" class="stn" />{/if}
+				{/each}
+			</svg>
+			<div class="axis faint small">
+				<span>{rows[0] ? monthDay(rows[0].date) : ''}</span>
+				<span>{rows.length ? monthDay(rows[rows.length - 1].date) : ''}</span>
+			</div>
 		</div>
 		<table class="data small">
 			<tbody>
@@ -73,6 +75,10 @@
 <style>
 	.small {
 		font-size: 0.85rem;
+	}
+	/* Wide screens: the line keeps a chart's shape, not the card's. */
+	.plot {
+		max-width: 560px;
 	}
 	svg {
 		width: 100%;

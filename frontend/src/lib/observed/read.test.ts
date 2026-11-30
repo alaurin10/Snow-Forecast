@@ -1,8 +1,19 @@
-// The Observed tab's sentences: what the station's last month adds up to, and whether
-// the forecast got it right.
+// The Observed tab's answers: what the station's last month adds up to, the storm in a
+// few words and day by day, and how the forecast did over it.
 import { describe, expect, it } from 'vitest';
 import type { Snotel, SnotelDay, VerificationOut } from '../types.gen';
-import { forecastVerdict, obsDays, stationRead } from './read';
+import {
+	dayKind,
+	forecastByDate,
+	lastSnow,
+	obsDays,
+	roughWater,
+	stationRead,
+	stormCheck,
+	stormOf,
+	stormSteps,
+	type ObsDay
+} from './read';
 
 const day = (i: number, over: Partial<SnotelDay> = {}): SnotelDay => {
 	const d = new Date(Date.UTC(2026, 10, 1 + i)).toISOString().slice(0, 10);
@@ -103,119 +114,209 @@ describe('the station in a sentence', () => {
 	});
 });
 
+describe('what fell each day', () => {
+	it('tells snow, rain and both apart from the new snow, the water and the high', () => {
+		expect(dayKind(10, 12, -2)).toBe('snow');
+		expect(dayKind(5, 20, 3)).toBe('mix');
+		expect(dayKind(0, 15, 4)).toBe('rain');
+		// Water with no depth gain on a cold day is snow that settled.
+		expect(dayKind(0, 8, -1)).toBe('snow');
+		expect(dayKind(0, 0.4, 5)).toBe('dry');
+		expect(dayKind(0, 8, null)).toBeNull();
+		expect(dayKind(null, null, null)).toBeNull();
+	});
+	it('counts the larger of the gauge’s catch and the snow-water gain, never a gauge reset', () => {
+		const days = obsDays([
+			day(0, { swe_mm: 100, precip_mm: 200 }),
+			day(1, { swe_mm: 110, precip_mm: 215 }),
+			day(2, { swe_mm: 112, precip_mm: 100 }),
+			day(3, { swe_mm: 112, precip_mm: 100 })
+		]);
+		// The last day runs to the latest reading; with none, its water is unknown.
+		expect(days.map((d) => d.water_mm)).toEqual([15, 2, 0, null]);
+	});
+});
+
+/** Days for the storm tests: [new cm, water mm, high °C] each, the last one today. */
+const obs = (rows: [number | null, number | null, number | null][]): ObsDay[] =>
+	rows.map(([n, w, t], i) => ({
+		date: `2026-11-${String(22 + i).padStart(2, '0')}`,
+		new_cm: n,
+		water_mm: w,
+		kind: dayKind(n, w, t),
+		depth_cm: 50,
+		swe_mm: 100,
+		tmin_c: t === null ? null : t - 5,
+		tmax_c: t
+	}));
+// Sun 22 … Sat 28: dry, then a storm that started wet and turned colder, then dry.
+const wet = obs([
+	[0, 0, -2],
+	[5, 8, 0],
+	[2, 15, 3],
+	[8, 40, 3],
+	[8, 5, 0],
+	[0, 0, -1],
+	[0, 0, null]
+]);
+const TODAY = '2026-11-28';
+
+describe('the storm', () => {
+	it('joins the days around the last big one and sums them up in a few words', () => {
+		const s = stormOf(wet, TODAY)!;
+		expect(s.days.map((d) => d.date)).toEqual([
+			'2026-11-23',
+			'2026-11-24',
+			'2026-11-25',
+			'2026-11-26'
+		]);
+		expect(s.new_cm).toBe(23);
+		expect(s.water_mm).toBe(68);
+		expect(s.since).toBe('since Monday');
+		expect(s.title).toBe('Wet storm, then colder');
+	});
+	it('words a cold storm, one that ended as rain, and no storm at all', () => {
+		const cold = obs([
+			[0, 0, -8],
+			[10, 8, -6],
+			[12, 9, -5],
+			[0, 0, -9]
+		]);
+		expect(stormOf(cold, '2026-11-25')!.title).toBe('Cold, light snow');
+		const rain = obs([
+			[6, 8, 0],
+			[0, 20, 4]
+		]);
+		expect(stormOf(rain, '2026-11-23')!.title).toBe('Ended as rain');
+		expect(stormOf(rain, '2026-11-23')!.since).toBe('since yesterday');
+		expect(
+			stormOf(
+				obs([
+					[0, 0, 1],
+					[0.5, 0.5, 2]
+				]),
+				'2026-11-23'
+			)
+		).toBeNull();
+	});
+	it('says when it last snowed and what the weather did since', () => {
+		expect(lastSnow(wet, TODAY)).toEqual({ day: 'Thu', since: 'cold' });
+		const thaw = obs([
+			[10, 10, -2],
+			[0, 0, 4]
+		]);
+		expect(lastSnow(thaw, '2026-11-23')).toEqual({ day: 'Sun', since: 'thawed' });
+		expect(lastSnow(obs([[3, 3, -1]]), '2026-11-22')).toEqual({ day: 'Today', since: 'today' });
+	});
+	it('steps through it day by day in short titles and numbers, then what came after', () => {
+		const steps = stormSteps(wet, stormOf(wet, TODAY), TODAY, 'imperial');
+		expect(steps.map((s) => [s.when, s.title])).toEqual([
+			['Mon', 'Snow'],
+			['Tue', 'Rain and snow'],
+			['Wed', 'Storm peak'],
+			['Thu', 'Snow'],
+			['Since', 'Dry and cold']
+		]);
+		expect(steps[2].chips).toEqual(['3 in', '1.6 in water', 'High 37°']);
+		expect(steps.at(-1)!.chips).toEqual(['No new snow']);
+		expect(stormSteps(wet, null, TODAY, 'imperial')).toEqual([]);
+	});
+	it('rounds water for a big number', () => {
+		expect(roughWater(76.2, 'imperial')).toBe('3.0 in');
+		expect(roughWater(7.6, 'imperial')).toBe('0.3 in');
+		expect(roughWater(1.3, 'imperial')).toBe('0.05 in');
+		expect(roughWater(12.4, 'metric')).toBe('12 mm');
+		expect(roughWater(0.4, 'metric')).toBe('0.4 mm');
+	});
+});
+
 const scores = (over: Partial<VerificationOut> = {}): VerificationOut => ({
 	location_id: 'x',
 	station: '1:WA:SNTL',
 	station_name: 'Test',
 	station_elev_m: 1600,
 	band_elev_m: 1800,
-	since: '2026-12-01',
-	n_days: 4,
-	ready: true,
-	needs_days: 0,
+	since: '2026-11-23',
+	n_days: 3,
+	ready: false,
+	needs_days: 4,
 	headline: 'cons_slr',
-	rows: [
-		{ source: 'cons_settled', n: 3, bias_cm: 2, mae_cm: 3, hits: 0, misses: 0, false_alarms: 0 }
-	],
-	water_rows: [
-		{ source: 'cons', n: 4, bias_mm: -0.5, mae_mm: 2, hits: 0, misses: 0, false_alarms: 0 }
-	],
+	rows: [],
+	water_rows: [],
 	pairs: [
 		{
-			date: '2026-12-01',
-			observed_cm: 10,
-			from_swe: false,
-			cons_cm: 0,
-			cons_slr_cm: 0,
-			cons_settled_cm: 12,
-			observed_water_mm: 10,
-			cons_water_mm: 9
-		},
-		{
-			date: '2026-12-02',
-			observed_cm: 0,
-			from_swe: false,
-			cons_cm: 0,
-			cons_slr_cm: 0,
-			cons_settled_cm: 4,
-			observed_water_mm: 0,
-			cons_water_mm: 1
-		},
-		{
-			date: '2026-12-03',
+			date: '2026-11-23',
 			observed_cm: 5,
 			from_swe: false,
 			cons_cm: 0,
 			cons_slr_cm: 0,
-			cons_settled_cm: 5,
-			observed_water_mm: 6,
-			cons_water_mm: 6
+			cons_settled_cm: 4,
+			observed_water_mm: 8,
+			cons_water_mm: 6,
+			models_water_mm: { ecmwf_ifs025: 7, gfs_seamless: 4, gem_seamless: 6 }
 		},
 		{
-			date: '2026-12-04',
-			observed_cm: 0,
+			date: '2026-11-24',
+			observed_cm: 2,
+			from_swe: false,
+			skip: 'warm',
+			cons_cm: 0,
+			cons_slr_cm: 0,
+			cons_settled_cm: 6,
+			observed_water_mm: 15,
+			cons_water_mm: 8,
+			models_water_mm: { ecmwf_ifs025: 12, gfs_seamless: 7, gem_seamless: null }
+		},
+		{
+			date: '2026-11-25',
+			observed_cm: 8,
 			from_swe: false,
 			cons_cm: 0,
 			cons_slr_cm: 0,
-			cons_settled_cm: 9,
-			skip: 'warm',
-			observed_water_mm: 8,
-			cons_water_mm: 7
+			cons_settled_cm: 12,
+			observed_water_mm: 40,
+			cons_water_mm: 22,
+			models_water_mm: { ecmwf_ifs025: 30, gfs_seamless: 18, gem_seamless: 25 }
 		}
 	],
 	...over
 });
 
-describe('did the forecast get it right?', () => {
-	it('sums the scored days and says which way it leans', () => {
-		const v = forecastVerdict(scores(), 'metric')!;
-		expect(v.kind).toBe('snow');
-		expect(v.days).toBe(3); // the warm day is left out
-		expect(v.forecast).toBe(21);
-		expect(v.observed).toBe(15);
-		expect(v.lean).toBe('high');
-		expect(v.sentence).toBe(
-			'Forecast more snow than fell, by about 2 cm a day; a typical day was off by 3 cm.'
-		);
+describe('how the forecast did', () => {
+	it('sums what fell and what was forecast over the storm, and ranks the models', () => {
+		const c = stormCheck(scores(), ['2026-11-23', '2026-11-24', '2026-11-25'])!;
+		// The warm day is left out of the snow (the depth can't measure it), not the water.
+		expect(c.snow).toEqual({ forecast: 16, observed: 13 });
+		expect(c.water).toEqual({ forecast: 36, observed: 63 });
+		expect(c.verdict).toBe('wetter');
+		expect(c.title).toBe('Wetter than forecast');
+		// GEM missed a day, so it isn't ranked; ECMWF was closest.
+		expect(c.models).toEqual([
+			{ model: 'ecmwf_ifs025', mm: 49 },
+			{ model: 'gfs_seamless', mm: 29 }
+		]);
+		expect(c.days).toBe(3);
 	});
-
-	it('uses the forecast at the station once it has a week', () => {
-		const data = scores({
-			rows: [
-				{
-					source: 'cons_settled',
-					n: 7,
-					bias_cm: 2,
-					mae_cm: 3,
-					hits: 0,
-					misses: 0,
-					false_alarms: 0
-				},
-				{
-					source: 'stn_settled',
-					n: 7,
-					bias_cm: -0.2,
-					mae_cm: 1,
-					hits: 0,
-					misses: 0,
-					false_alarms: 0
-				}
-			]
-		});
-		data.pairs = data.pairs.map((p) => ({ ...p, stn_settled_cm: 5 }));
-		const v = forecastVerdict(data, 'metric')!;
-		expect(v.forecast).toBe(15);
-		expect(v.lean).toBe('close');
-		expect(v.sentence).toBe('About right on balance; a typical day was off by 1 cm.');
+	it('reads snow alone when the water was about right', () => {
+		const data = scores();
+		data.pairs = data.pairs.map((p) => ({
+			...p,
+			cons_water_mm: p.observed_water_mm,
+			cons_settled_cm: (p.observed_cm ?? 0) * 2
+		}));
+		expect(stormCheck(data, ['2026-11-23', '2026-11-25'])!.title).toBe('Less snow than forecast');
+		data.pairs = data.pairs.map((p) => ({ ...p, cons_settled_cm: p.observed_cm }));
+		expect(stormCheck(data, ['2026-11-23', '2026-11-25'])!.title).toBe('About as forecast');
 	});
-
-	it('falls back to the gauge while the depth can check nothing, and waits until ready', () => {
-		const v = forecastVerdict(scores({ n_days: 0 }), 'metric')!;
-		expect(v.kind).toBe('water');
-		expect(v.days).toBe(4);
-		expect(v.forecast).toBe(23);
-		expect(v.observed).toBe(24);
-		expect(v.lean).toBe('close');
-		expect(forecastVerdict(scores({ ready: false }), 'metric')).toBeNull();
+	it('has nothing to say about days that weren’t checked', () => {
+		expect(stormCheck(scores(), ['2026-11-26'])).toBeNull();
+	});
+	it('maps each checked day to its forecast', () => {
+		expect([...forecastByDate(scores()).entries()]).toEqual([
+			['2026-11-23', 4],
+			['2026-11-24', 6],
+			['2026-11-25', 12]
+		]);
+		expect(forecastByDate(null).size).toBe(0);
 	});
 });

@@ -3,21 +3,51 @@
 // functions, so the sentences are tested apart from the cards that show them.
 import type { Snotel, SnotelDay, VerificationOut, VerificationPair } from '../types.gen';
 import { depthRow, waterRow } from '../scores';
-import { snow, water, type UnitSystem } from '../units';
+import { snow, type UnitSystem } from '../units';
 import { weekday } from '../time';
+import { roughSnow } from '../confidence';
 
 /** Less new snow than this (cm) isn't worth a headline. */
 export const NOTABLE_CM = 2;
+
+/** At least this much water (mm) in a day counts as rain or snow falling. */
+export const WET_MM = 1;
+/** A bigger drop (mm) in the gauge's season total is a reset or a fault, not a day. */
+const GAUGE_FAULT_MM = -5;
+
+/** What fell on a day, as the station saw it. */
+export type DayKind = 'snow' | 'mix' | 'rain' | 'dry';
 
 /** One day at the station: the snow that fell during it and its low and high. */
 export interface ObsDay {
 	date: string;
 	/** Depth gain during the day (never negative); from snow water where there's no depth. */
 	new_cm: number | null;
+	/** Water that fell: the larger of the gauge's catch and the snow-water gain. */
+	water_mm: number | null;
+	kind: DayKind | null;
 	depth_cm: number | null;
 	swe_mm: number | null;
 	tmin_c: number | null;
 	tmax_c: number | null;
+}
+
+/**
+ * Snow, rain or both, from the day's new snow, its water and its high. Water with no new
+ * snow on a day that stayed below freezing is snow that settled; with no high, it can't
+ * be told.
+ */
+export function dayKind(
+	newCm: number | null,
+	waterMm: number | null,
+	tmaxC: number | null
+): DayKind | null {
+	const snowed = (newCm ?? 0) >= 1;
+	if (waterMm === null) return newCm === null ? null : snowed ? 'snow' : 'dry';
+	if (waterMm < WET_MM) return snowed ? 'snow' : 'dry';
+	if (snowed) return tmaxC !== null && tmaxC > 1 ? 'mix' : 'snow';
+	if (tmaxC === null) return null;
+	return tmaxC <= 0 ? 'snow' : 'rain';
 }
 
 /**
@@ -36,13 +66,23 @@ export function obsDays(
 		const depthNext = next ? next.depth_cm : now.depth_cm;
 		const sweNext = next ? next.swe_mm : now.swe_mm;
 		const byDepth = gain(d.depth_cm, depthNext);
+		const sweGain = gain(d.swe_mm, sweNext);
+		// The gauge has no reading for now, so today's catch is unknown.
+		const caught =
+			next && d.precip_mm !== null && next.precip_mm !== null ? next.precip_mm - d.precip_mm : null;
+		const gauge = caught === null || caught < GAUGE_FAULT_MM ? null : Math.max(0, caught);
+		const waterMm = gauge === null ? sweGain : sweGain === null ? gauge : Math.max(gauge, sweGain);
+		const newCm = byDepth ?? sweGain;
+		const tmax = d.tmax_c ?? null;
 		return {
 			date: d.date,
-			new_cm: byDepth ?? gain(d.swe_mm, sweNext),
+			new_cm: newCm,
+			water_mm: waterMm,
+			kind: dayKind(newCm, waterMm, tmax),
 			depth_cm: d.depth_cm,
 			swe_mm: d.swe_mm,
 			tmin_c: d.tmin_c ?? null,
-			tmax_c: d.tmax_c ?? null
+			tmax_c: tmax
 		};
 	});
 }
@@ -170,47 +210,244 @@ export function forecastSnow(data: VerificationOut, p: VerificationPair): number
 export const forecastWater = (data: VerificationOut, p: VerificationPair): number | null =>
 	(waterAtStation(data) ? p.stn_water_mm : p.cons_water_mm) ?? null;
 
-export interface Verdict {
-	kind: 'snow' | 'water';
-	/** Days both sides have a number for. */
-	days: number;
-	forecast: number;
-	observed: number;
-	lean: 'close' | 'high' | 'low';
-	/** The average miss and lean per day (cm for snow, mm for water). */
-	miss: number | null;
-	bias: number | null;
-	sentence: string;
+const LONG_DAY: Record<string, string> = {
+	Mon: 'Monday',
+	Tue: 'Tuesday',
+	Wed: 'Wednesday',
+	Thu: 'Thursday',
+	Fri: 'Friday',
+	Sat: 'Saturday',
+	Sun: 'Sunday'
+};
+
+/** "today", "yesterday" or the weekday ("Tuesday"), counted back from `today`. */
+export function dayName(date: string, today: string): string {
+	if (date === today) return 'today';
+	if ((Date.parse(today) - Date.parse(date)) / 86_400_000 === 1) return 'yesterday';
+	const wd = weekday(date);
+	return LONG_DAY[wd] ?? wd;
 }
 
-/** Did the forecast get it right? New snow where the depth can say, else the gauge. */
-export function forecastVerdict(data: VerificationOut, units: UnitSystem): Verdict | null {
-	if (!data.ready) return null;
-	const kind: 'snow' | 'water' = data.n_days > 0 ? 'snow' : 'water';
-	let fcTotal = 0;
-	let obsTotal = 0;
-	let n = 0;
-	for (const p of data.pairs) {
-		const fc = kind === 'snow' ? forecastSnow(data, p) : forecastWater(data, p);
-		const ob = kind === 'snow' ? (p.skip ? null : p.observed_cm) : (p.observed_water_mm ?? null);
-		if (fc === null || fc === undefined || ob === null || ob === undefined) continue;
-		fcTotal += fc;
-		obsTotal += ob;
-		n++;
+/** "Today" or the short weekday ("Tue"): fits a narrow column. */
+export const shortDay = (date: string, today: string): string =>
+	date === today ? 'Today' : weekday(date);
+
+/** Water rounded for a big number: tenths of an inch (hundredths under 0.1), whole mm. */
+export function roughWater(mm: number | null | undefined, units: UnitSystem): string {
+	if (mm === null || mm === undefined) return '–';
+	if (units === 'metric') return `${mm < 1 ? mm.toFixed(1) : Math.round(mm)} mm`;
+	const v = mm / 25.4;
+	return `${v < 0.095 ? v.toFixed(2) : v.toFixed(1)} in`;
+}
+
+/** A day that's part of a storm: any new snow or water. */
+const stormy = (d: ObsDay) => (d.new_cm ?? 0) >= 1 || (d.water_mm ?? 0) >= WET_MM;
+/** A day worth calling a storm: notable snow or 3 mm of water. */
+const notable = (d: ObsDay) => (d.new_cm ?? 0) >= NOTABLE_CM || (d.water_mm ?? 0) >= 3;
+
+/** The last week's storm at the station, as the tab's headline. */
+export interface Storm {
+	/** Its days, oldest first. */
+	days: ObsDay[];
+	new_cm: number;
+	/** Null when neither the gauge nor the snow water can say. */
+	water_mm: number | null;
+	/** "since Tuesday", "since yesterday", "today". */
+	since: string;
+	/** The big idea, in a few words: "Wet storm, then colder". */
+	title: string;
+}
+
+/** The latest storm in the last 7 days: its days around the last notable one, joined up. */
+export function stormOf(days: ObsDay[], today: string): Storm | null {
+	const week = days.slice(-7);
+	let end = -1;
+	for (let i = week.length - 1; i >= 0; i--)
+		if (notable(week[i])) {
+			end = i;
+			break;
+		}
+	if (end < 0) return null;
+	let start = end;
+	while (start > 0 && stormy(week[start - 1])) start--;
+	while (end < week.length - 1 && stormy(week[end + 1])) end++;
+	const span = week.slice(start, end + 1);
+	const waters = span.map((d) => d.water_mm);
+	const kinds = span.map((d) => d.kind ?? ((d.new_cm ?? 0) >= 1 ? 'snow' : 'dry'));
+	const wet = kinds.some((k) => k === 'rain' || k === 'mix');
+	const last = span[span.length - 1];
+	const lastKind = kinds[kinds.length - 1];
+	const highs = span.map((d) => d.tmax_c).filter((t): t is number => t !== null);
+	let title: string;
+	if (!wet) title = highs.length && Math.max(...highs) <= -3 ? 'Cold, light snow' : 'All snow';
+	else if (lastKind === 'rain') title = 'Ended as rain';
+	else if (lastKind === 'snow' && (last.tmax_c ?? 0) <= 1) title = 'Wet storm, then colder';
+	else title = 'Wet, heavy storm';
+	const first = span[0].date;
+	const name = dayName(first, today);
+	return {
+		days: span,
+		new_cm: sum(span.map((d) => d.new_cm)),
+		water_mm: waters.every((w) => w === null) ? null : sum(waters),
+		since: name === 'today' ? 'today' : `since ${name}`,
+		title
+	};
+}
+
+/** When it last snowed, and what the weather did since. */
+export function lastSnow(
+	days: ObsDay[],
+	today: string
+): { day: string; since: 'today' | 'thawed' | 'cold' | null } | null {
+	for (let i = days.length - 1; i >= 0; i--) {
+		if ((days[i].new_cm ?? 0) < NOTABLE_CM) continue;
+		if (days[i].date === today) return { day: 'Today', since: 'today' };
+		const after = days.slice(i + 1).map((d) => d.tmax_c);
+		const known = after.filter((t): t is number => t !== null);
+		return {
+			day: shortDay(days[i].date, today),
+			since: !known.length ? null : known.some((t) => t > 0) ? 'thawed' : 'cold'
+		};
 	}
-	if (!n) return null;
-	const row = kind === 'snow' ? depthRow(data) : waterRow(data);
-	const bias = row ? ('bias_cm' in row ? row.bias_cm : row.bias_mm) : null;
-	const miss = row ? ('mae_cm' in row ? row.mae_cm : row.mae_mm) : null;
-	const fmt = (v: number) => (kind === 'snow' ? snow(v, units) : water(v, units));
-	const near = kind === 'snow' ? 0.5 : 1;
-	const lean: Verdict['lean'] =
-		bias === null || Math.abs(bias) < near ? 'close' : bias > 0 ? 'high' : 'low';
-	const what = kind === 'snow' ? 'snow' : 'precipitation';
-	const typical = miss === null ? '' : `; a typical day was off by ${fmt(miss)}`;
-	const sentence =
-		lean === 'close'
-			? `About right on balance${typical}.`
-			: `Forecast ${lean === 'high' ? 'more' : 'less'} ${what} than ${kind === 'snow' ? 'fell' : 'the gauge caught'}, by about ${fmt(Math.abs(bias!))} a day${typical}.`;
-	return { kind, days: n, forecast: fcTotal, observed: obsTotal, lean, miss, bias, sentence };
+	return null;
+}
+
+/** One step of the storm, for the timeline: a day and what it brought. */
+export interface StormStep {
+	when: string;
+	title: string;
+	chips: string[];
+	kind: DayKind | 'now';
+}
+
+/** The storm day by day, then what's happened since, in short titles and numbers. */
+export function stormSteps(
+	days: ObsDay[],
+	storm: Storm | null,
+	today: string,
+	units: UnitSystem
+): StormStep[] {
+	if (!storm) return [];
+	const amount = (cm: number) => `${roughSnow(cm, units)} ${units === 'imperial' ? 'in' : 'cm'}`;
+	const peak =
+		storm.days.length >= 3
+			? storm.days.reduce((a, b) => ((b.water_mm ?? 0) > (a.water_mm ?? 0) ? b : a))
+			: null;
+	const steps: StormStep[] = storm.days.map((d) => {
+		const k = d.kind ?? ((d.new_cm ?? 0) >= 1 ? 'snow' : 'dry');
+		const big = (d.new_cm ?? 0) >= 15;
+		const title =
+			d === peak
+				? 'Storm peak'
+				: k === 'mix'
+					? 'Rain and snow'
+					: k === 'rain'
+						? 'Rain'
+						: k === 'dry'
+							? 'A break'
+							: (d.tmax_c ?? -1) > 0
+								? 'Wet snow'
+								: big
+									? 'Heavy snow'
+									: (d.new_cm ?? 0) >= NOTABLE_CM
+										? 'Snow'
+										: 'Light snow';
+		const chips: string[] = [];
+		if ((d.new_cm ?? 0) >= 0.5) chips.push(amount(d.new_cm!));
+		if ((d.water_mm ?? 0) >= WET_MM) chips.push(`${roughWater(d.water_mm, units)} water`);
+		if ((k === 'rain' || k === 'mix') && d.tmax_c !== null && d.tmax_c > 0)
+			chips.push(`High ${Math.round(units === 'imperial' ? (d.tmax_c * 9) / 5 + 32 : d.tmax_c)}°`);
+		return { when: shortDay(d.date, today), title, chips, kind: k };
+	});
+	const lastDay = storm.days[storm.days.length - 1].date;
+	if (lastDay !== today) {
+		const after = days.filter((d) => d.date > lastDay).map((d) => d.tmax_c);
+		const known = after.filter((t): t is number => t !== null);
+		const thawed = known.some((t) => t > 0);
+		steps.push({
+			when: 'Since',
+			title: known.length ? (thawed ? 'Dry, above freezing' : 'Dry and cold') : 'Dry',
+			chips: ['No new snow'],
+			kind: 'now'
+		});
+	}
+	return steps;
+}
+
+/** The forecast new snow for each day it was checked (cm), by date. */
+export function forecastByDate(data: VerificationOut | null): Map<string, number> {
+	const out = new Map<string, number>();
+	for (const p of data?.pairs ?? []) {
+		const f = forecastSnow(data!, p);
+		if (f !== null && f !== undefined) out.set(p.date, f);
+	}
+	return out;
+}
+
+/** The storm (or the week) checked: what was forecast the evening before each day, and what fell. */
+export interface StormCheck {
+	days: number;
+	snow: { forecast: number; observed: number } | null;
+	water: { forecast: number; observed: number } | null;
+	/** Each model's water over the same days, closest to the gauge first. */
+	models: { model: string; mm: number }[];
+	verdict: 'wetter' | 'drier' | 'more' | 'less' | 'close';
+	title: string;
+}
+
+const VERDICT_TITLE: Record<StormCheck['verdict'], string> = {
+	wetter: 'Wetter than forecast',
+	drier: 'Drier than forecast',
+	more: 'More snow than forecast',
+	less: 'Less snow than forecast',
+	close: 'About as forecast'
+};
+
+/** The forecast against what fell over these days; null when none of them was checked. */
+export function stormCheck(data: VerificationOut, dates: string[]): StormCheck | null {
+	const want = new Set(dates);
+	const pairs = data.pairs.filter((p) => want.has(p.date));
+	let fs = 0;
+	let os = 0;
+	let ns = 0;
+	let fw = 0;
+	let ow = 0;
+	const waterDays: VerificationPair[] = [];
+	for (const p of pairs) {
+		const f = forecastSnow(data, p);
+		if (!p.skip && p.observed_cm !== null && f !== null && f !== undefined) {
+			fs += f;
+			os += p.observed_cm;
+			ns++;
+		}
+		const w = forecastWater(data, p);
+		if (p.observed_water_mm !== null && p.observed_water_mm !== undefined && w !== null) {
+			fw += w;
+			ow += p.observed_water_mm;
+			waterDays.push(p);
+		}
+	}
+	if (!ns && !waterDays.length) return null;
+	const names = new Set(waterDays.flatMap((p) => Object.keys(p.models_water_mm ?? {})));
+	const models = [...names]
+		.map((m) => {
+			const vals = waterDays.map((p) => p.models_water_mm?.[m]);
+			return vals.some((v) => v === null || v === undefined)
+				? null
+				: { model: m, mm: sum(vals as number[]) };
+		})
+		.filter((m): m is { model: string; mm: number } => m !== null)
+		.sort((a, b) => Math.abs(a.mm - ow) - Math.abs(b.mm - ow));
+	let verdict: StormCheck['verdict'] = 'close';
+	if (waterDays.length && ow >= 2.5 && fw < 0.8 * ow) verdict = 'wetter';
+	else if (waterDays.length && ow >= 2.5 && fw > 1.25 * ow) verdict = 'drier';
+	else if (ns && Math.abs(fs - os) >= Math.max(2.5, 0.25 * os)) verdict = fs > os ? 'less' : 'more';
+	return {
+		days: new Set(pairs.map((p) => p.date)).size,
+		snow: ns ? { forecast: fs, observed: os } : null,
+		water: waterDays.length ? { forecast: fw, observed: ow } : null,
+		models,
+		verdict,
+		title: VERDICT_TITLE[verdict]
+	};
 }

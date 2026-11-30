@@ -105,7 +105,7 @@ describe("the Observed tab's past chart", () => {
 		const { container } = render(ForecastChart, {
 			props: { band, bands: snap.bands, units: 'imperial', pastDays: true }
 		});
-		expect(container.textContent).toContain('Past two days and today');
+		expect(container.textContent).toContain('Hour by hour');
 		expect(container.querySelector('[aria-label="Time range"]')).toBeNull();
 		expect(container.querySelector('.tlday')).toBeNull();
 		expect(container.querySelector('.pastveil')).not.toBeNull();

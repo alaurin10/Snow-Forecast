@@ -256,3 +256,28 @@ def test_column_ratio_is_scored_beside_the_others(hill: sqlite3.Connection) -> N
     assert [p.cons_col_cm for p in out.pairs] == [10.0, 1.0]
     assert "cons_col" not in {r.source for r in out.water_rows}
     assert headline_source(config().model_copy(update={"depth_method": "column"})) == "cons_col"
+
+
+def test_each_model_s_own_forecast_rides_along_with_each_day(hill: sqlite3.Connection) -> None:
+    # A storm checked model by model: each day keeps every model's snow and water, and
+    # leaves out the consensus, the station's forecast and the ensemble.
+    add_station_days(hill, [{"depth": 50 + 10 * i, "precip": 100 + 20.0 * i} for i in range(3)])
+    for i in range(2):
+        add_water(
+            hill,
+            10 + i,
+            START + timedelta(days=i),
+            cons=(14.0, 20.0),
+            stn_cons=(8.75, 12.0),
+            ecmwf_ifs025=(11.0, 16.0),
+            gfs_seamless=(7.0, 10.0),
+            ens_p50=(9.0, 13.0),
+        )
+    out = verification(hill, make_location(snotel=STATION))
+    assert [p.models_cm for p in out.pairs] == [{"ecmwf_ifs025": 11.0, "gfs_seamless": 7.0}] * 2
+    assert [p.models_water_mm for p in out.pairs] == [
+        {"ecmwf_ifs025": 16.0, "gfs_seamless": 10.0}
+    ] * 2
+    # The models are scored on the gauge as before.
+    water = {r.source: r for r in out.water_rows}
+    assert water["gfs_seamless"].bias_mm == -10.0

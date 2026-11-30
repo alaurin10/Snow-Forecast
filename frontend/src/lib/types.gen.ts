@@ -1820,6 +1820,12 @@ export interface VerificationPair {
 	cons_wb_cm?: number | null;
 	date: string;
 	from_swe: boolean;
+	models_cm?: {
+		[k: string]: number | null;
+	};
+	models_water_mm?: {
+		[k: string]: number | null;
+	};
 	observed_cm: number | null;
 	observed_water_mm?: number | null;
 	skip?: ('bare' | 'warm') | null;

@@ -7280,6 +7280,34 @@
         "from_swe": {
           "type": "boolean"
         },
+        "models_cm": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "default": {},
+          "type": "object"
+        },
+        "models_water_mm": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "default": {},
+          "type": "object"
+        },
         "observed_cm": {
           "anyOf": [
             {
