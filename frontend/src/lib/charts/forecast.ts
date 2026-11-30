@@ -184,6 +184,41 @@ export function niceAxis(
 }
 
 /**
+ * Two axes that share gridlines (the same number of steps), each as tight as it can be:
+ * the step count (3 to 6) that leaves the least empty space over the fuller-looking of
+ * the two wins. Both start at 0. Steps are round numbers (1, 1.5, 2, 2.5, 3, 4, 5, 6, 8
+ * times a power of ten), so a total of 30.9 gets 0-8-16-24-32 rather than 0 to 40.
+ */
+export function pairedAxes(
+	hiA: number,
+	hiB: number
+): [{ min: number; max: number; ticks: number[] }, { min: number; max: number; ticks: number[] }] {
+	const M = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];
+	const stepFor = (hi: number, n: number) => {
+		const raw = hi / n;
+		const mag = 10 ** Math.floor(Math.log10(raw));
+		const m = M.find((x) => x * mag >= raw * (1 - 1e-9)) ?? 10;
+		return Math.round(m * mag * 1e6) / 1e6;
+	};
+	const axis = (step: number, n: number) => ({
+		min: 0,
+		max: Math.round(step * n * 1e6) / 1e6,
+		ticks: Array.from({ length: n + 1 }, (_, k) => Math.round(step * k * 1e6) / 1e6)
+	});
+	const a = hiA > 0 ? hiA : 1;
+	const b = hiB > 0 ? hiB : 1;
+	let best: { fill: number; n: number; sa: number; sb: number } | null = null;
+	for (const n of [4, 3, 5, 6]) {
+		const sa = stepFor(a, n);
+		const sb = stepFor(b, n);
+		const fill = Math.min(a / (sa * n), b / (sb * n));
+		if (!best || fill > best.fill + 1e-9) best = { fill, n, sa, sb };
+	}
+	const { n, sa, sb } = best!;
+	return [axis(sa, n), axis(sb, n)];
+}
+
+/**
  * The past days (docs/PAST-DAY-PLAN.md) and the forecast as one hourly series, past
  * first, so the chart reads both alike. A field one side lacks (an empty list, as the
  * past's wet-bulb can be) is filled with nulls to keep every list aligned.

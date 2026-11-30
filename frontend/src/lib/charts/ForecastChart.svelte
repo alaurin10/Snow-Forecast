@@ -23,6 +23,7 @@
 		joinHourly,
 		lowestSource,
 		niceAxis,
+		pairedAxes,
 		SOURCE_WORDS,
 		STEP,
 		type Metric,
@@ -36,7 +37,6 @@
 	import { prefs } from '../prefs.svelte';
 	import { HEAVY_CM } from '../daybars';
 	import { scrubLock } from './scrub';
-	import { maxWindowTotal } from '../compare';
 
 	interface Props {
 		band: BandOut;
@@ -145,11 +145,8 @@
 		const base = fromStart && win.length ? win[0].cum - win[0].snow : preNow;
 		return base ? win.map((st) => ({ ...st, cum: st.cum - base })) : win;
 	});
-	// A window that moves keeps one scale, so bars don't change height as you pan: the
-	// forecast's, widened only by past steps in view (so the chart opens as it always has).
-	const axSteps = $derived(
-		embedded || pastDays ? steps : [...allSteps.slice(nowStep), ...steps.filter((st) => st.i0 < H0)]
-	);
+	// The scales fit the window in view: as it moves, the axes re-fit to what it shows.
+	const axSteps = $derived(steps);
 	/** Where a past step's values came from, for its readout (null for the forecast). */
 	const sourceOf = (st: Step, m: Metric): string | null => {
 		const src = band.past_src;
@@ -198,9 +195,15 @@
 	// as small marks along the bottom, labelled with the real inches of water.
 	const snowIn = (st: Step) => c.snow(st.snow) ?? 0;
 	const rainIn = (st: Step) => c.water(st.rain * 10) ?? 0;
-	const pAx = $derived(
-		niceAxis(0, Math.max(units === 'imperial' ? 0.2 : 0.5, ...axSteps.map(snowIn)), 4)
+	// The snow per step (left) and the running total (right) share gridlines, and each
+	// is fitted as tightly as round numbers allow.
+	const axes = $derived(
+		pairedAxes(
+			Math.max(units === 'imperial' ? 0.2 : 0.5, ...axSteps.map(snowIn)),
+			Math.max(units === 'imperial' ? 1 : 2, ...steps.map((st) => c.snow(st.cum) ?? 0))
+		)
 	);
+	const pAx = $derived(axes[0]);
 	const RAIN_H = 36; // tallest rain mark, in chart units (out of 300)
 	const rainy = (st: Step) => rainIn(st) >= (units === 'imperial' ? 0.01 : 0.2);
 	// Only all-rain steps get a green mark; snow and mixed steps show just their snow.
@@ -235,24 +238,7 @@
 	const slrWord = (v: number) =>
 		v < 9.5 ? 'heavy & wet' : v < 12.5 ? 'average' : v < 15.5 ? 'light' : 'dry powder';
 	const yP = (v: number) => H - (v / pAx.max) * (H - 4);
-	// From now: up to the forecast's total. From the first day shown: up to the snowiest
-	// window anywhere, so the line keeps one scale as the window moves.
-	const cumAxis = $derived(
-		niceAxis(
-			0,
-			Math.max(
-				1,
-				c.snow(
-					embedded
-						? (steps[steps.length - 1]?.cum ?? 0)
-						: prefs.snowTotal === 'window' || intoPast
-							? maxWindowTotal(allSteps, nWin)
-							: (allSteps[allSteps.length - 1]?.cum ?? 0) - preNow
-				) ?? 1
-			),
-			4
-		)
-	);
+	const cumAxis = $derived(axes[1]);
 	const yCum = (v: number) => H - (v / cumAxis.max) * (H - 4);
 
 	// Scale for the other metrics, in display units.

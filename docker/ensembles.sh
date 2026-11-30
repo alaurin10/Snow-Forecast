@@ -219,10 +219,12 @@ prune() {
 	for x in $(extras "$1"); do
 		[ -e "$DATA/$x" ] && rm -rf "${DATA:?}/$x" && echo "$DATA/$x"
 	done | while read -r gone; do log "removed ${gone#"$DATA"/} (not used)"; done
+	# Ages count from now() (not find's own clock), so a pinned ENSEMBLES_NOW holds.
+	t=$(now)
 	for f in $(folders "$1"); do
 		[ -d "$DATA/$f" ] || continue
-		find "$DATA/$f" -type f -name 'chunk_*.om' -mmin +$((KEEP_DAYS * 1440)) -print -delete
-		find "$DATA/$f" -type f -name '*~' -mmin +1440 -print -delete
+		find "$DATA/$f" -type f -name 'chunk_*.om' ! -newermt "@$((t - KEEP_DAYS * 86400))" -print -delete
+		find "$DATA/$f" -type f -name '*~' ! -newermt "@$((t - 86400))" -print -delete
 	done | while read -r gone; do log "pruned ${gone#"$DATA"/}"; done
 }
 
