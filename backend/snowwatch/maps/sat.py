@@ -1,14 +1,15 @@
 """Recent satellite imagery for the map (docs/MAP-PLAN.md, B6).
 
-Every six hours the worker looks at the Sentinel-2 passes (Microsoft Planetary
-Computer) over the 24 x 24 km round each location and makes two kinds of view, drawn
-and cut into map tiles by `satrender`:
+Every six hours the worker looks at the Sentinel-2 and Landsat 8/9 passes (Microsoft
+Planetary Computer; see `satsources`) over the 24 x 24 km round each location and makes
+two kinds of view, drawn and cut into map tiles by `satrender`:
 
 - **Stitched** (shown first): the newest clear view. Every pass of the last `days` is
   read once as a 96 x 96 grid of 250 m cells (no data, clear, cloud or its shadow,
-  snow) from its scene classification (SCL). `stitch` gives each cell to the newest
-  pass that saw it clearly, ignoring scraps (see its notes); the newest whole scene
-  fills what is left. The parts' outlines and dates go in the index for the map.
+  snow) from its scene classification (Sentinel-2's SCL, Landsat's QA_PIXEL bits).
+  `stitch` gives each cell to the newest pass that saw it clearly, ignoring scraps (see
+  its notes); the newest whole scene fills what is left. The parts' outlines and dates
+  go in the index for the map.
 - **Scenes**: the newest whole passes of the last `scene_days` that cover the whole
   area (at most `max_nodata` without data) and see most of it (`min_clear` free of
   cloud). Coherent pictures, with no joins in the area.
@@ -18,8 +19,11 @@ and cut into map tiles by `satrender`:
   of the whole `scene_days` (a wider area is rarely all clear in `days`), at most eight.
 
 A scene's own cloud percentage covers a 110 km tile and says little about one valley,
-hence the grids. A pass is cut into 110 km MGRS tiles, each its own STAC item; a "pass"
-here is the datatake, with every item of it over the area, merged.
+hence the grids. A pass is cut into tiles (Sentinel-2's 110 km MGRS tiles, Landsat's
+path/rows), each its own STAC item; a "pass" here is the datatake, with every item of it
+over the area, merged. Both satellites' passes are judged and stitched alike, newest
+first: a Landsat pass is 30 m rather than 10 m, but a clear day is worth more here than
+sharpness, and Landsat adds clear days between Sentinel-2's.
 
 The index (`data/sat/index.json`, served at /api/sat) also names the newest day of
 NASA GIBS's daily VIIRS mosaic with imagery here (today's is black until the afternoon
@@ -46,7 +50,8 @@ import numpy as np
 from PIL import Image
 from pydantic import BaseModel, Field
 
-from snowwatch.maps import satrender
+from snowwatch.maps import satrender, satsources
+from snowwatch.maps.satsources import LANDSAT, QA_CLOUDY, QA_FILL, QA_SNOW, SOURCES, Source
 from snowwatch.models import Location
 
 log = logging.getLogger("snowwatch.sat")
@@ -54,7 +59,6 @@ log = logging.getLogger("snowwatch.sat")
 PC = "https://planetarycomputer.microsoft.com/api"
 STAC_SEARCH = f"{PC}/stac/v1/search"
 PC_DATA = f"{PC}/data/v1"
-COLLECTION = "sentinel-2-l2a"
 GIBS = "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best"
 VIIRS = "VIIRS_NOAA20_CorrectedReflectance_TrueColor"
 VIIRS_SNOW = "VIIRS_NOAA20_CorrectedReflectance_BandsM11-I2-I1"
@@ -98,8 +102,8 @@ SNOW = 11
 # rock not that bright in blue. So B02 over 0.30 and B11 over 0.25 also count as cloud
 # (L2A values: reflectance x 10,000 + 1,000). On a snowy limestone scene at Sunshine it
 # flagged an extra 0.5% of the area, in specks.
-BRIGHT_BLUE = 4000
-BRIGHT_SWIR = 3500
+BRIGHT_BLUE = satsources.s2_value(satsources.BRIGHT_BLUE_R)
+BRIGHT_SWIR = satsources.s2_value(satsources.BRIGHT_SWIR_R)
 # Thin haze SCL calls clear (Revelstoke, 30 Oct 2026: a grey veil over the valley)
 # lifts blue reflectance above what the same ground shows on its clearest day. A clear
 # cell is haze if its blue is HAZE_BLUE (0.08) above the lowest blue any pass of the
@@ -117,9 +121,9 @@ MAX_CHECKS = 40
 # How much longer than the scene window a judged pass is remembered.
 CHECKED_EXTRA_DAYS = 15
 
-ITEM_ID = re.compile(r"S2[A-D]_MSIL2A_\d{8}T\d{6}_R\d{3}_T\d{2}[A-Z]{3}_\d{8}T\d{6}")
 ATTRIBUTION = [
     "Contains modified Copernicus Sentinel data",
+    "Landsat imagery courtesy of the U.S. Geological Survey",
     "Microsoft Planetary Computer",
     "NASA GIBS (VIIRS)",
 ]
@@ -141,7 +145,7 @@ class SatScene(BaseModel):
 
     id: str  # the pass (datatake), e.g. S2C_MSIL2A_20261110T182601_R127
     time: datetime
-    platform: str  # Sentinel-2A, -2B or -2C
+    platform: str  # Sentinel-2A, -2B or -2C, Landsat 8 or 9
     clear_pct: int  # of the area: no cloud or shadow
     snow_pct: int  # of the area seen clearly: snow
     nodata_pct: int  # of the area: outside the pass
@@ -195,7 +199,7 @@ class SatLocation(BaseModel):
 
 class SatOut(BaseModel):
     """The map's recent satellite imagery: daily VIIRS everywhere, and per location a
-    stitched newest-clear view and the newest whole clear scenes."""
+    stitched newest-clear view and the newest whole clear scenes (Sentinel-2, Landsat)."""
 
     generated_at: datetime | None = None
     viirs_date: str | None = None  # the newest day of daily VIIRS with imagery here
@@ -267,6 +271,31 @@ def classify(
     return g
 
 
+def classify_qa(
+    qa: np.ndarray, blue: np.ndarray | None = None, swir: np.ndarray | None = None
+) -> np.ndarray:
+    """Grid cells from Landsat's QA_PIXEL bits, as `classify` does from SCL (blue and
+    SWIR in Sentinel-2's values, see `landsat_values`): fill is no data; dilated cloud,
+    cirrus, cloud and cloud shadow are cloud; then snow."""
+    g = np.full(qa.shape, G_CLEAR, np.uint8)
+    g[(qa & QA_SNOW) > 0] = G_SNOW
+    cloud = (qa & QA_CLOUDY) > 0
+    if blue is not None and swir is not None:
+        cloud |= (blue > BRIGHT_BLUE) & (swir > BRIGHT_SWIR)
+    g[cloud] = G_CLOUD
+    g[(qa & QA_FILL) > 0] = G_NODATA
+    return g
+
+
+def landsat_values(a: np.ndarray) -> np.ndarray:
+    """Landsat Collection 2 Level-2 values as Sentinel-2 L2A's (reflectance x 10,000 +
+    1,000, floored at 0); its fill (0) stays 0."""
+    refl10k = a.astype(np.float32) * 0.275 - 2000  # (v x 0.0000275 - 0.2) x 10,000
+    out = np.clip(refl10k + OFFSET, 0, 65535).astype(np.uint16)
+    out[a == 0] = 0
+    return out
+
+
 def merge_grids(grids: Iterable[np.ndarray]) -> np.ndarray:
     """One grid from several tiles' grids of a pass: each cell from the first with data.
     A grid is cells (2-D) or cells then band values (3-D, cells first)."""
@@ -335,20 +364,26 @@ class Pass:
     platform: str
     items: list[SatItem] = field(default_factory=list)
 
+    @property
+    def source(self) -> Source:
+        return satsources.source_of(self.id)
+
 
 def pass_id(item_id: str) -> str:
-    """The datatake an item belongs to: satellite, product, sensing time, orbit."""
-    return "_".join(item_id.split("_")[:4])
+    """The datatake an item belongs to: satellite, product, sensing time, orbit
+    (Sentinel-2), or satellite, product, path, day (Landsat)."""
+    return satsources.source_of(item_id).pass_of(item_id)
 
 
 def group_passes(features: Sequence[dict[str, Any]]) -> list[Pass]:
-    """STAC items grouped by pass, newest first. An MGRS tile processed twice keeps its
-    newest processing."""
+    """STAC items (of any source) grouped by pass, newest first. A tile processed twice
+    keeps its newest processing."""
     by_pass: dict[str, Pass] = {}
     tiles: dict[tuple[str, str], str] = {}
     for f in features:
         fid = str(f.get("id", ""))
-        if not ITEM_ID.fullmatch(fid):
+        src = satsources.source_of(fid)
+        if not src.item_id.fullmatch(fid):
             continue
         props = f.get("properties") or {}
         try:
@@ -358,12 +393,12 @@ def group_passes(features: Sequence[dict[str, Any]]) -> list[Pass]:
         bbox = f.get("bbox") or []
         if len(bbox) != 4:
             continue
-        pid = pass_id(fid)
-        tile = fid.split("_")[4]
+        pid = src.pass_of(fid)
+        tile = src.tile_of(fid)
         prev = tiles.get((pid, tile))
         if prev is not None and prev >= fid:
             continue
-        p = by_pass.setdefault(pid, Pass(pid, t, str(props.get("platform") or _platform(fid)), []))
+        p = by_pass.setdefault(pid, Pass(pid, t, src.platform_of(fid, props), []))
         if prev is not None:
             p.items = [i for i in p.items if i.id != prev]
         tiles[(pid, tile)] = fid
@@ -371,38 +406,56 @@ def group_passes(features: Sequence[dict[str, Any]]) -> list[Pass]:
     return sorted(by_pass.values(), key=lambda p: p.time, reverse=True)
 
 
-def _platform(item_id: str) -> str:
-    return f"Sentinel-2{item_id[2]}"
-
-
-def search(client: httpx.Client, box: Box, start: datetime, end: datetime) -> list[Pass]:
+def search(
+    client: httpx.Client,
+    box: Box,
+    start: datetime,
+    end: datetime,
+    sources: Sequence[Source] = SOURCES,
+) -> list[Pass]:
+    """The passes over the area, of every source, newest first. Sentinel-2's search
+    failing fails it; another source's leaves that source out this time (logged), so a
+    Landsat outage doesn't stop the views."""
     w, s, e, n = box_lonlat(box)
-    body = {
-        "collections": [COLLECTION],
-        "bbox": [w, s, e, n],
-        "datetime": f"{start:%Y-%m-%dT%H:%M:%SZ}/{end:%Y-%m-%dT%H:%M:%SZ}",
-        "limit": 300,
-        "sortby": [{"field": "datetime", "direction": "desc"}],
-        "fields": {
-            "include": ["id", "bbox", "properties.datetime", "properties.platform"],
-            "exclude": ["assets", "links", "geometry"],
-        },
-    }
-    r = client.post(STAC_SEARCH, json=body, timeout=40)
-    r.raise_for_status()
-    return group_passes(r.json().get("features") or [])
+    features: list[dict[str, Any]] = []
+    for src in sources:
+        body: dict[str, Any] = {
+            "collections": [src.collection],
+            "bbox": [w, s, e, n],
+            "datetime": f"{start:%Y-%m-%dT%H:%M:%SZ}/{end:%Y-%m-%dT%H:%M:%SZ}",
+            "limit": 300,
+            "sortby": [{"field": "datetime", "direction": "desc"}],
+            "fields": {
+                "include": ["id", "bbox", "properties.datetime", "properties.platform"],
+                "exclude": ["assets", "links", "geometry"],
+            },
+        }
+        if src.stac_query:
+            body["query"] = src.stac_query
+        try:
+            r = client.post(STAC_SEARCH, json=body, timeout=40)
+            r.raise_for_status()
+        except httpx.HTTPError as e:
+            if src is sources[0]:
+                raise
+            log.warning("%s search failed, left out this time: %s", src.name, e)
+            continue
+        features += r.json().get("features") or []
+    return group_passes(features)
 
 
 def item_grid(client: httpx.Client, item: str, box: Box) -> np.ndarray | None:
-    """One item's grid of the area, row 0 north, in Web Mercator: its cells (from SCL,
-    blue and shortwave infrared) then its blue, green and SWIR values, as a (4, n, n)
-    array; None where the item doesn't reach."""
+    """One item's grid of the area, row 0 north, in Web Mercator: its cells (from SCL or
+    QA_PIXEL, blue and shortwave infrared) then its blue, green and SWIR values (in
+    Sentinel-2's, whatever the source), as a (4, n, n) array; None where the item
+    doesn't reach."""
+    src = satsources.source_of(item)
     x0, y0, x1, y1 = box
     url = f"{PC_DATA}/item/bbox/{x0:.2f},{y0:.2f},{x1:.2f},{y1:.2f}/{AREA_PX}x{AREA_PX}.npy"
     params = {
-        "collection": COLLECTION,
+        "collection": src.collection,
         "item": item,
-        "assets": ["SCL", "B02", "B03", "B11"],
+        "assets": list(src.grid_assets),
         "coord_crs": "epsg:3857",
         "dst_crs": "epsg:3857",
     }
@@ -413,7 +466,12 @@ def item_grid(client: httpx.Client, item: str, box: Box) -> np.ndarray | None:
     a: np.ndarray = np.load(io.BytesIO(r.content), allow_pickle=False)
     if a.shape != (5, AREA_PX, AREA_PX):
         raise ValueError(f"unexpected grid shape {a.shape}")
-    scl = np.where(a[4] > 0, a[0], NO_DATA)  # the last band is the mask
+    if src is LANDSAT:
+        blue, green, swir = (landsat_values(a[i]) for i in (1, 2, 3))
+        qa = np.where(a[4] > 0, a[0], QA_FILL)  # the last band is the mask
+        cells = classify_qa(qa, blue, swir).astype(np.uint16)
+        return np.stack([cells, blue, green, swir]).astype(np.uint16)
+    scl = np.where(a[4] > 0, a[0], NO_DATA)
     cells = classify(scl, a[1], a[3]).astype(np.uint16)
     return np.stack([cells, a[1], a[2], a[3]]).astype(np.uint16)
 

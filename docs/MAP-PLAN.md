@@ -1623,6 +1623,33 @@ softness is honest rather than smoothed over.
   Days 11–16 add ~15 MB on the GPU (+4%) and ~25 MB to the page over the 10-day loop;
   the fixture now carries days 2–16 (six drawn pictures reused under each frame's name).
 
+## Recent satellite: colours and Landsat (29 Nov 2026)
+
+- **Why**: on the 28 Nov pass over Whistler the subalpine forest under the lifts drew
+  almost white, though the summer imagery shows trees. The pass was right: above about
+  1,500 m the forest was snow-laden (blue reflectance 0.35-0.6, NDVI 0.02-0.07, SWIR
+  0.08-0.11, so snow, not cloud), and below it a valley cloud deck sat over the forest
+  (SCL cloud). The natural colours were the trouble: gamma 2.4 then sigmoidal 4 at 0.3
+  drew reflectance 0.45 at 84% and open snow (0.9) at 97%, so snowy forest and open snow
+  both looked white.
+- **Colours**: gamma 2.5 alone on reflectance 0-1.1 (`satsources.NATURAL_CURVE`): bare
+  forest 0.02-0.05 at 20-29% (22-34% before), snowy forest 0.35-0.6 at 63-78% (78-90%),
+  open snow 92% (97%). One curve for every view, rather than one chosen per scene by how
+  snowy it is: a stitched view joins passes from snowy and bare days, and a curve per
+  pass would show as a brightness step at every join. Snow vs cloud is unchanged.
+- **Landsat 8 and 9** (30 m) join Sentinel-2 as a second source of passes
+  (`satsources.LANDSAT`; see SOURCES.md). Judged, stitched and chosen as whole scenes like
+  Sentinel-2's, newest first: their grid values are turned into Sentinel-2's, their
+  clouds come from QA_PIXEL, and their pictures use the same reflectances and curve. At
+  Whistler they added a clear 18 Nov pass that now supplies 16% of the stitched view.
+  Level-2 reaches Planetary Computer about 10 days late, so Landsat fills cloud gaps more
+  than it gives the newest view. A Landsat search failing leaves Landsat out of that
+  refresh (logged) rather than failing the location. The map marks a Landsat part's date
+  "· Landsat"; the (i) and the scene text give its 30 m.
+- **Pictures** are kept under a name with a digest of their tiler query
+  (`satrender.picture_name`), so a colour change fetches each kept pass's picture afresh
+  (once) instead of reusing the old colours; `RENDER` is 7.
+
 ## Files
 
 - New: `backend/snowwatch/maps/{region,geomet,palette,grib,render,frames,totals,fields,bins,terrain_totals,tiles_render,layers,point,sat}.py`,

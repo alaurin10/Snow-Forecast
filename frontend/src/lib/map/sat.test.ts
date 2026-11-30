@@ -5,7 +5,9 @@ import {
 	ago,
 	datesGeojson,
 	dayLabel,
+	isLandsat,
 	nearestSpot,
+	passMetres,
 	recentSpec,
 	satViews,
 	sceneLabel,
@@ -52,6 +54,20 @@ describe('the stitched view', () => {
 			]
 		};
 		expect(stitchedSpan(within)).toBe('2–9 Nov');
+	});
+
+	it('marks a Landsat part, and gives a pass its resolution', () => {
+		const withLandsat = {
+			...composite,
+			layers: [composite.layers[0], { ...composite.layers[1], platform: 'Landsat 9' }]
+		};
+		expect(datesGeojson(withLandsat).features.map((f) => f.properties?.label)).toEqual([
+			undefined,
+			'4 Nov',
+			'21 Oct · Landsat'
+		]);
+		expect([passMetres('Landsat 8'), passMetres('Sentinel-2C')]).toEqual([30, 10]);
+		expect(isLandsat('Sentinel-2A')).toBe(false);
 	});
 
 	it('draws a line where two passes meet, and dates each part, the newest marked', () => {

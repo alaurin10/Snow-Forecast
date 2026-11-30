@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from snowwatch.api.app import create_app
-from snowwatch.maps import sat, satrender
+from snowwatch.maps import sat, satrender, satsources
 from snowwatch.settings import Settings
 from snowwatch.tiles import TileCache, gibs_path, gibs_tile
 from tests.conftest import make_location
@@ -49,10 +49,11 @@ def item(pid: str, tile: str, processed: str = "20261110T221403") -> str:
 
 
 def feature(fid: str, when: str, bbox: list[float] | None = None) -> dict[str, Any]:
+    platform = f"landsat-{int(fid[2:4])}" if fid.startswith("LC0") else f"Sentinel-2{fid[2]}"
     return {
         "id": fid,
         "bbox": bbox or [-121.5, 46.5, -120.5, 47.5],
-        "properties": {"datetime": when, "platform": f"Sentinel-2{fid[2]}"},
+        "properties": {"datetime": when, "platform": platform},
     }
 
 
@@ -142,6 +143,62 @@ def test_passes_group_tiles_and_keep_the_newest_processing() -> None:
         item(a, "T12TVK", "20261111T010101"),
     }
     assert passes[0].platform == "Sentinel-2C"
+
+
+def test_landsat_items_group_by_path_and_day() -> None:
+    feats = [
+        feature("LC09_L2SP_048025_20261118_02_T1", "2026-11-18T19:07:21Z"),
+        feature("LC09_L2SP_048026_20261118_02_T1", "2026-11-18T19:07:45Z"),  # next row
+        feature("LC08_L2SP_047025_20261119_02_T1", "2026-11-19T19:01:10Z"),
+        feature("LC08_L2SP_047025_20261111_02_T2", "2026-11-11T19:01:10Z"),  # tier 2
+        feature("LE07_L2SP_047025_20211119_02_T1", "2021-11-19T19:01:10Z"),  # Landsat 7
+        feature(item("S2C_MSIL2A_20261110T182601_R127", "T12TVL"), "2026-11-10T18:26:01Z"),
+    ]
+    passes = sat.group_passes(feats)
+    assert [p.id for p in passes] == [
+        "LC08_L2SP_047_20261119",
+        "LC09_L2SP_048_20261118",
+        "S2C_MSIL2A_20261110T182601_R127",
+    ]
+    assert len(passes[1].items) == 2
+    assert [p.platform for p in passes] == ["Landsat 8", "Landsat 9", "Sentinel-2C"]
+    assert [p.source.name for p in passes] == ["landsat", "landsat", "sentinel-2"]
+    assert sat.pass_id("LC09_L2SP_048026_20261118_02_T1") == "LC09_L2SP_048_20261118"
+
+
+def test_landsat_values_and_qa_bits_read_as_sentinel_2s() -> None:
+    # Reflectance 0.05 and 0.9 in Landsat's values, and its fill.
+    a = np.array([[satsources.landsat_value(0.05), satsources.landsat_value(0.9), 0]])
+    assert sat.landsat_values(a).tolist() == [[1500, 10000, 0]]
+    fill, cloud, shadow, dilated, snow, clear = 1, 8 | 64, 16, 2, 32 | 64, 64
+    qa = np.array([[fill, cloud, shadow, dilated, snow, clear, snow]])
+    blue = np.array([[0, 6000, 900, 1500, 9000, 1500, 9000]])
+    swir = np.array([[0, 6000, 900, 2500, 1800, 2500, 3600]])
+    g = sat.classify_qa(qa, blue, swir)
+    assert g.tolist() == [
+        [sat.G_NODATA, sat.G_CLOUD, sat.G_CLOUD, sat.G_CLOUD, sat.G_SNOW, sat.G_CLEAR, sat.G_CLOUD]
+    ]
+
+
+def test_both_sources_draw_the_same_reflectances() -> None:
+    """Their pictures' rescales are the same reflectances in each one's values, so a
+    Landsat part of a view looks like the Sentinel-2 parts round it."""
+
+    def rescale(q: str) -> tuple[int, int]:
+        lo, hi = re.search(r"rescale=(\d+),(\d+)", q).groups()  # type: ignore[union-attr]
+        return int(lo), int(hi)
+
+    s2, ls = satsources.SENTINEL2, satsources.LANDSAT
+    for mode in satsources.MODES:
+        (a, b), (c, d) = rescale(s2.pictures[mode]), rescale(ls.pictures[mode])
+        assert (a - 1000) / 10_000 == pytest.approx(c * 0.0000275 - 0.2, abs=1e-4)
+        assert (b - 1000) / 10_000 == pytest.approx(d * 0.0000275 - 0.2, abs=1e-4)
+        assert (
+            s2.pictures[mode].split("color_formula=")[1].split("&")[0]
+            == (ls.pictures[mode].split("color_formula=")[1].split("&")[0])
+        )
+    assert "reproject=bilinear" in ls.pictures["natural"]
+    assert str(sat.BRIGHT_BLUE) in s2.clear_mask and "qa_pixel_b1" in ls.clear_mask
 
 
 def test_the_area_is_square_on_the_ground() -> None:
@@ -475,6 +532,8 @@ class Upstream:
     def __init__(self, lat: float = 47.0, lon: float = -121.0) -> None:
         self.calls: list[str] = []
         self.fail_search = False
+        self.landsat: list[dict[str, Any]] = []  # Landsat search's features
+        self.fail_landsat = False
         box = sat.area_box(lat, lon)
         self.mid_x = (box[0] + box[2]) / 2
 
@@ -485,7 +544,13 @@ class Upstream:
             if self.fail_search:
                 return httpx.Response(502)
             body = json.loads(req.content)
-            assert body["collections"] == ["sentinel-2-l2a"] and len(body["bbox"]) == 4
+            assert len(body["bbox"]) == 4
+            if body["collections"] == ["landsat-c2-l2"]:
+                assert body["query"]["landsat:collection_category"] == {"eq": "T1"}
+                if self.fail_landsat:
+                    return httpx.Response(502)
+                return httpx.Response(200, json={"features": self.landsat})
+            assert body["collections"] == ["sentinel-2-l2a"]
             return httpx.Response(
                 200,
                 json={
@@ -500,8 +565,11 @@ class Upstream:
             it = req.url.params["item"]
             pid = sat.pass_id(it)
             x0 = float(url.split("/item/bbox/")[1].split(",")[0])
+            if pid.startswith("LC0"):
+                return landsat_answer(req, url, x0 >= self.mid_x - 1)
             if url.split("?")[0].endswith(".npy"):  # the grid
                 assert req.url.params.get_list("assets") == ["SCL", "B02", "B03", "B11"]
+                assert req.url.params["collection"] == "sentinel-2-l2a"
                 a = np.zeros((5, N, N), np.uint16)
                 a[4] = 255
                 a[1], a[2], a[3] = 1500, 1600, 2000
@@ -525,6 +593,31 @@ class Upstream:
         return httpx.Response(404)
 
 
+LANDSAT = "LC09_L2SP_047_20261109"  # clear, its picture green; it covers the east half
+LANDSAT_ITEM = "LC09_L2SP_047027_20261109_02_T1"
+
+
+def landsat_answer(req: httpx.Request, url: str, east: bool) -> httpx.Response:
+    """Planetary Computer's answers for the Landsat pass: clear in the east half."""
+    assert req.url.params["collection"] == "landsat-c2-l2"
+    if url.split("?")[0].endswith(".npy"):
+        assert req.url.params.get_list("assets") == ["qa_pixel", "blue", "green", "swir16"]
+        a = np.zeros((5, N, N), np.uint16)
+        a[4] = 255
+        a[0] = 1  # fill
+        a[0, :, N // 2 :] = 64  # clear
+        a[1:4] = [[[v]] for v in (9000, 10000, 12000)]  # about Sentinel-2's 1500-2000
+        return httpx.Response(200, content=npy(a))
+    size = int(re.search(r"/(\d+)x\d+\.", url).group(1))  # type: ignore[union-attr]
+    if url.split("?")[0].endswith(".png"):
+        assert "qa_pixel_b1" in req.url.params["expression"]
+        return httpx.Response(200, content=image("LA", size, (255, 255 if east else 0), "PNG"))
+    assert "assets=red" in url or "assets=swir16" in url
+    return httpx.Response(
+        200, content=image("RGBA", size, (40, 200, 40, 255 if east else 0), "WEBP")
+    )
+
+
 def tile_colors(view_dir: Path) -> set[str]:
     """Which of the passes' colours a view's tiles show."""
     seen = set()
@@ -535,6 +628,8 @@ def tile_colors(view_dir: Path) -> set[str]:
             seen.add("red")
         if (a[:, 2] > 150).any():
             seen.add("blue")
+        if ((a[:, 1] > 150) & (a[:, 0] < 100)).any():
+            seen.add("green")
     return seen
 
 
@@ -599,6 +694,77 @@ def test_refresh_chooses_and_draws_views(tmp_path: Path, small: None) -> None:
     assert again.locations[0].wide == wide and "(wide)" in res.errors[1]
     assert (views / co.view / "done").exists()  # its views are kept too
     assert (views / wide.view / "done").exists()
+
+
+def test_landsat_fills_what_the_newest_sentinel_2_pass_missed(tmp_path: Path, small: None) -> None:
+    """The newest Sentinel-2 pass covers the west half; a Landsat pass two days older
+    saw the east half clearly, so it fills that half before the older whole scene."""
+    up = Upstream()
+    up.landsat = [feature(LANDSAT_ITEM, "2026-11-09T19:01:10Z")]
+    client = httpx.Client(transport=httpx.MockTransport(up))
+    res = sat.refresh(tmp_path, client, [make_location()], now=NOW, wide_km=0)
+    assert res.errors == []
+    index = sat.read_index(tmp_path / "index.json")
+    assert index is not None
+    spot = index.locations[0]
+    co = spot.composite
+    assert co is not None and [x.id for x in co.layers] == [NEWEST, LANDSAT]
+    assert [x.platform for x in co.layers] == ["Sentinel-2C", "Landsat 9"]
+    assert tile_colors(tmp_path / "views" / co.view / "natural") == {"red", "green"}
+    assert any("Landsat" in a for a in index.attribution)
+    # Pictures are named after how they were asked for, Landsat's apart from Sentinel-2's.
+    crops = {f.name for f in (tmp_path / "crops").rglob("natural-*.webp")}
+    assert {
+        satrender.picture_name("natural", satsources.LANDSAT.pictures["natural"]),
+        satrender.picture_name("natural", satsources.SENTINEL2.pictures["natural"]),
+    } <= crops
+
+    # Landsat's search failing leaves it out this time, without an error for the views.
+    up.fail_landsat = True
+    res = sat.refresh(tmp_path, client, [make_location()], now=NOW, wide_km=0)
+    again = sat.read_index(tmp_path / "index.json")
+    assert again is not None and res.errors == [] and not again.locations[0].error
+    co2 = again.locations[0].composite
+    assert co2 is not None and [x.id for x in co2.layers] == [NEWEST, FULL]
+
+
+def test_a_picture_asked_for_differently_is_fetched_afresh(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[str] = []
+
+    def answer(req: httpx.Request) -> httpx.Response:
+        calls.append(str(req.url))
+        return httpx.Response(200, content=image("RGBA", 32, (10, 20, 30, 255), "WEBP"))
+
+    r = satrender.Renderer(tmp_path, httpx.Client(transport=httpx.MockTransport(answer)))
+    area = replace(satrender.CENTRE, px=64)
+    p = sat.Pass(
+        "S2A_MSIL2A_20261101T182539_R127",
+        datetime(2026, 11, 1, tzinfo=UTC),
+        "Sentinel-2A",
+        [
+            sat.SatItem(
+                id="S2A_MSIL2A_20261101T182539_R127_T10TET_20261101T220000", bbox=[0, 0, 1, 1]
+            )
+        ],
+    )
+    box = sat.area_box(47.0, -121.0)
+    old = tmp_path / "crops" / "k" / p.id / "natural.webp"  # from before names had digests
+    old.parent.mkdir(parents=True)
+    old.write_bytes(b"old")
+    r.picture("k", p, "natural", box, area)
+    assert len(calls) == 4 and not old.exists()
+    r.picture("k", p, "natural", box, area)
+    assert len(calls) == 4  # kept
+    s2 = replace(
+        satsources.SENTINEL2,
+        pictures={**satsources.SENTINEL2.pictures, "natural": "assets=B04&color_formula=X"},
+    )
+    monkeypatch.setattr(satrender, "source_of", lambda _: s2)
+    r.picture("k", p, "natural", box, area)
+    assert len(calls) == 8 and "color_formula=X" in calls[-1]
+    assert len(list(old.parent.glob("natural*.webp"))) == 1
 
 
 def test_the_wide_view_never_changes_the_10_m_views(tmp_path: Path, small: None) -> None:

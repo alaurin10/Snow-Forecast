@@ -6,6 +6,7 @@ browser then loads one layer of small finished tiles: nothing is fetched or draw
 upstream while it pans. Two areas round each location:
 
 - `CENTRE`: 24 x 24 km at Sentinel-2's own 10 m (2,400 pixels a side), zooms 9-13.
+  A Landsat pass (30 m) is drawn at the same size, smoothly upsampled.
 - `WIDE`: the ring round it, 72 x 72 km at 30 m (also 2,400 pixels, so it costs about
   as much to draw as the centre), zooms 7-12. Only a stitched view; the centre is drawn
   over its middle.
@@ -18,8 +19,10 @@ upstream while it pans. Two areas round each location:
   classification at 20 m. The parts follow the 250 m grid's boundaries, smoothed.
 
 Pictures come from Planetary Computer's tiler as four 1,200 px quarters per tile of a
-pass (a whole 2,400 px picture can time out), already in Web Mercator, and are kept in
-`data/sat/crops/` (a pass never changes), so a refresh only fetches new passes.
+pass (a whole 2,400 px picture can time out), already in Web Mercator, coloured as
+`satsources` says for the pass's satellite, and are kept in `data/sat/crops/` (a pass
+never changes), so a refresh only fetches new passes. A picture's file is named after
+how it was asked for, so changing the colours fetches each kept pass's picture afresh.
 """
 
 from __future__ import annotations
@@ -34,11 +37,12 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
-from urllib.parse import quote
 
 import httpx
 import numpy as np
 from PIL import Image, ImageFilter
+
+from snowwatch.maps.satsources import MODES, source_of
 
 if TYPE_CHECKING:
     from snowwatch.maps.sat import Pass
@@ -47,33 +51,9 @@ log = logging.getLogger("snowwatch.sat")
 
 PC_BBOX = "https://planetarycomputer.microsoft.com/api/data/v1/item/bbox"
 # Bumped whenever the drawing changes, so every view is drawn afresh (new names).
-RENDER = 6
+RENDER = 7
 TILE = 512
 WORLD = 40075016.685578488  # Web Mercator metres round the equator
-MODES = {
-    # Bright enough for dark forest and rock in low autumn sun; the S-curve keeps
-    # texture in sunlit snow. L2A values are reflectance x 10,000 plus 1,000, and 0
-    # off the swath, which the band files don't mark themselves: `nodata=0` makes it
-    # transparent rather than black.
-    "natural": (
-        "assets=B04&assets=B03&assets=B02&rescale=1000,12000"
-        "&color_formula=Gamma+RGB+2.4+Sigmoidal+RGB+4+0.3&nodata=0"
-    ),
-    # Shortwave infrared, near infrared, red: snow cyan, cloud white.
-    "snow": (
-        "assets=B11&assets=B8A&assets=B04&rescale=1000,9000&color_formula=Gamma+RGB+1.3&nodata=0"
-    ),
-}
-# Cloud and cloud shadow (SCL 3, 8, 9, 10), and the bright cloud SCL misses (see
-# sat.BRIGHT_BLUE), as 0; anything else seen as 255.
-CLEAR_MASK = (
-    "expression="
-    + quote(
-        "where((SCL_b1==3)|(SCL_b1==8)|(SCL_b1==9)|(SCL_b1==10)"
-        "|((B02_b1>4000)&(B11_b1>3500)),0,255)"
-    )
-    + "&rescale=0,255"
-)
 QUALITY = 85
 # A pass's mask (see Renderer.mask): no data, cloud or its shadow, clear.
 M_NODATA, M_CLOUD, M_CLEAR = 0, 1, 2
@@ -110,6 +90,11 @@ CENTRE = Area("stitched", 12.0, 2400, range(9, 14), 4, 2, 6)
 WIDE = Area("wide", 36.0, 2400, range(7, 13), 2, 1, 8)
 
 Box = tuple[float, float, float, float]  # Web Mercator: x0, y0, x1, y1
+
+
+def picture_name(mode: str, query: str) -> str:
+    """A pass picture's file name: its mode, and a digest of how it was asked for."""
+    return f"{mode}-{hashlib.sha1(query.encode()).hexdigest()[:8]}.webp"
 
 
 def quarters(box: Box) -> list[tuple[Box, int, int]]:
@@ -149,9 +134,10 @@ class Renderer:
         return r.content
 
     def _quarters(self, item: str, box: Box, size: int, ext: str, query: str) -> list[bytes | None]:
+        collection = source_of(item).collection
         urls = [
             f"{PC_BBOX}/{q[0]:.2f},{q[1]:.2f},{q[2]:.2f},{q[3]:.2f}/{size}x{size}.{ext}"
-            f"?collection=sentinel-2-l2a&item={item}&{query}"
+            f"?collection={collection}&item={item}&{query}"
             "&coord_crs=epsg:3857&dst_crs=epsg:3857"
             for q, _, _ in quarters(box)
         ]
@@ -168,13 +154,14 @@ class Renderer:
     def picture(self, key: str, p: Pass, mode: str, box: Box, area: Area) -> np.ndarray:
         """A pass's picture of the area (px x px RGBA, transparent where it has no data),
         from the cache or fetched."""
-        path = self.crops / key / p.id / f"{mode}.webp"
+        query = source_of(p.id).pictures[mode]
+        path = self.crops / key / p.id / picture_name(mode, query)
         if path.exists():
             return np.asarray(Image.open(path).convert("RGBA"))
         out = np.zeros((area.px, area.px, 4), np.uint8)
         for it in p.items:
             a = self._assemble(
-                self._quarters(it.id, box, area.half, "webp", MODES[mode]), area.half, "RGBA"
+                self._quarters(it.id, box, area.half, "webp", query), area.half, "RGBA"
             )
             take = (out[..., 3] == 0) & (a[..., 3] > 0)
             out[take] = a[take]
@@ -182,6 +169,9 @@ class Renderer:
                 break
         path.parent.mkdir(parents=True, exist_ok=True)
         Image.fromarray(out, "RGBA").save(path, "WEBP", quality=95, method=4)
+        for old in path.parent.glob(f"{mode}*.webp"):  # asked for differently before
+            if old != path:
+                old.unlink(missing_ok=True)
         return out
 
     def mask(self, key: str, p: Pass, box: Box, area: Area) -> np.ndarray:
@@ -194,7 +184,8 @@ class Renderer:
         n = area.half
         out = np.zeros((n, n), np.uint8)
         for it in p.items:
-            a = self._assemble(self._quarters(it.id, box, n // 2, "png", CLEAR_MASK), n // 2, "LA")
+            mask = source_of(it.id).clear_mask
+            a = self._assemble(self._quarters(it.id, box, n // 2, "png", mask), n // 2, "LA")
             new = (a[..., 1] > 0) & (out == M_NODATA)  # not decided by an earlier tile
             out[new & (a[..., 0] > 0)] = M_CLEAR
             out[new & (a[..., 0] == 0)] = M_CLOUD

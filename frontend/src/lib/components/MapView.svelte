@@ -3332,11 +3332,12 @@
 					spot.
 				</p>
 				<p class="faint">
-					Recent satellite: NOAA-20's daily VIIRS mosaic everywhere (375 m), and Sentinel-2 at 10 m
-					over the 24 km round each saved location. First the newest clear view, stitched: each
-					outlined part is from the newest pass that saw the ground there, dated on the map. Then
-					the newest whole scenes that see the area clearly. Contains modified Copernicus Sentinel
-					data. Satellite (undated) is Esri's detailed mosaic.
+					Recent satellite: NOAA-20's daily VIIRS mosaic everywhere (375 m), and Sentinel-2 (10 m)
+					with Landsat 8 and 9 (30 m) over the 24 km round each saved location. First the newest
+					clear view, stitched: each outlined part is from the newest pass that saw the ground
+					there, dated on the map (Landsat's marked). Then the newest whole scenes that see the area
+					clearly. Contains modified Copernicus Sentinel data; Landsat imagery courtesy of the U.S.
+					Geological Survey. Satellite (undated) is Esri's detailed mosaic.
 				</p>
 				<p class="faint">
 					Sun & shade: the sun's position by NOAA's formulas, and shadows cast by terrain up to 15

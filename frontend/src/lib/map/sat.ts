@@ -1,10 +1,11 @@
 // Recent satellite base map (docs/MAP-PLAN.md, B6). NASA GIBS's daily VIIRS mosaic
 // (375 m, the newest day with imagery) everywhere; round the location nearest the middle
-// of the map a stitched Sentinel-2 view of the 72 km round at 30 m (the wide view); and
-// over the 24 km in its middle one Sentinel-2 view at 10 m. All are drawn and cut into
-// tiles by the server (backend/snowwatch/maps/satrender.py), so the map loads finished
-// tiles. Stitched views take each part from the newest pass that saw the ground there,
-// outlined and dated on the map. The centre's other views are whole clear scenes.
+// of the map a stitched view of the 72 km round at 30 m (the wide view); and over the 24
+// km in its middle one view at 10 m. Passes are Sentinel-2's (10 m) and Landsat 8 and 9's
+// (30 m, drawn smoothly at 10 m). All are drawn and cut into tiles by the server
+// (backend/snowwatch/maps/satrender.py), so the map loads finished tiles. Stitched views
+// take each part from the newest pass that saw the ground there, outlined and dated on
+// the map (a Landsat part says so). The centre's other views are whole clear scenes.
 import type { SatComposite, SatLocation, SatOut, SatScene } from '../types.gen';
 import type { SatBands } from '../prefs.svelte';
 import { distanceKm } from './windsource';
@@ -26,7 +27,7 @@ export const VIIRS_LAYERS: Record<SatBands, string> = {
 };
 
 export const SAT_ATTRIBUTION =
-	'Contains modified <a href="https://dataspace.copernicus.eu/">Copernicus Sentinel</a> data, via <a href="https://planetarycomputer.microsoft.com/">Microsoft Planetary Computer</a>';
+	'Contains modified <a href="https://dataspace.copernicus.eu/">Copernicus Sentinel</a> data; Landsat imagery courtesy of the <a href="https://www.usgs.gov/landsat-missions">U.S. Geological Survey</a>; via <a href="https://planetarycomputer.microsoft.com/">Microsoft Planetary Computer</a>';
 export const GIBS_ATTRIBUTION =
 	'Imagery: <a href="https://earthdata.nasa.gov/gibs">NASA GIBS</a> (VIIRS)';
 
@@ -77,7 +78,17 @@ export function sceneLabel(scene: SatScene, now: number): string {
 	return [shortDate(scene.time), ago(scene.time, now), `${scene.clear_pct}% clear`].join(' · ');
 }
 
-/** What the Sentinel-2 layer shows: the stitched newest-clear view, or one whole scene. */
+/** A Landsat pass ("Landsat 9"), not a Sentinel-2 one ("Sentinel-2C"). */
+export function isLandsat(platform: string): boolean {
+	return platform.startsWith('Landsat');
+}
+
+/** A pass's ground resolution in metres: Landsat 30, Sentinel-2 10. */
+export function passMetres(platform: string): number {
+	return isLandsat(platform) ? 30 : 10;
+}
+
+/** What the 10 m layer shows: the stitched newest-clear view, or one whole scene. */
 export type SatView =
 	{ kind: 'stitched'; composite: SatComposite } | { kind: 'scene'; scene: SatScene };
 
@@ -138,7 +149,10 @@ export function datesGeojson(c: SatComposite, wide = false): GeoJSON.FeatureColl
 				type: 'Feature' as const,
 				properties: {
 					kind: 'part',
-					label: shortDate(p.time),
+					// A part and its pass share a time; Landsat's (30 m) say so.
+					label: c.layers.some((l) => l.time === p.time && isLandsat(l.platform))
+						? `${shortDate(p.time)} · Landsat`
+						: shortDate(p.time),
 					newest: p.time === newest,
 					...(wide ? { wide } : {})
 				},
