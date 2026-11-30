@@ -30,10 +30,11 @@ snow stations measured, and the official avalanche rating.
   labelled as an estimate); where the wind is loading snow; and touring weather (sky,
   ridge wind, refreeze, daylight) in one table. Snow Watch never says whether terrain
   is safe.
-- **Confidence**: how sure the forecast is, in plain words, for the next 5 days and
-  days 6–10: the likely range, where each model stands, the models day by day, the
-  chance of each amount, how the forecast moved over the last runs, and how it has
-  done here.
+- **Confidence**: the answer first. High, medium or low for the next 5 days and days
+  6–10, in big bars and a word, with one plain sentence and the likely range; then how
+  sure each of the next ten days is. For the curious, folded away and each saying what
+  it found: where each model stands, the chance of each amount, how the forecast moved
+  over the last runs, and how it has done here.
 - **Resort days**: a Powder / Great / Good / Fair / Poor rating with its reasons.
 - **Observed**: the location's snow station (depth, new snow each day, snow water),
   measured snow against the forecast, the stations around it by elevation, and recent

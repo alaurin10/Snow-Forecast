@@ -107,7 +107,10 @@ test('the Calendar shows 16 days; a phone scrolls them sideways', async ({ page,
 test('the Confidence tab has the chances for days 11–16', async ({ page }) => {
 	await page.goto('/location/whistler');
 	await page.getByRole('tab', { name: 'Confidence' }).click();
+	// Both are folded away under the tab's details until opened.
+	await page.getByText('Chance of at least…').click();
 	await expect(page.getByRole('columnheader', { name: 'Days 11–16' })).toBeVisible();
+	await page.getByText('What each model says').click();
 	await expect(page.getByRole('columnheader', { name: '10-day total' })).toBeVisible();
 });
 

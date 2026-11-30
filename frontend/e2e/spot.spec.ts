@@ -70,7 +70,8 @@ for (const theme of ['light', 'dark'] as const) {
 		// No trend or scorecard for a spot; no snow station of its own.
 		await tabs.getByRole('tab', { name: 'Confidence' }).click();
 		await expect(page.getByText('How sure is this forecast?')).toBeVisible();
-		await expect(page.getByText('How the forecast has changed')).toHaveCount(0);
+		await expect(page.getByText('How the forecast has moved')).toHaveCount(0);
+		await expect(page.getByText('Track record here')).toHaveCount(0);
 		await tabs.getByRole('tab', { name: 'Observed' }).click();
 		await expect(page.getByText('has no snow station of its own')).toBeVisible();
 		await noSideways(page);

@@ -4,6 +4,7 @@
   reading off an axis.
 -->
 <script lang="ts">
+	import { chanceOf, chanceSteps } from '../confidence';
 	import { converters, type UnitSystem } from '../units';
 
 	interface Props {
@@ -15,17 +16,15 @@
 		units: UnitSystem;
 		/** The members are scaled from the mid-mountain ensemble. */
 		estimated?: boolean;
+		/** Its own heading; off where something else titles it (the tab's details). */
+		heading?: boolean;
 	}
 
-	let { next5, d6_10, d11_16 = [], units, estimated = false }: Props = $props();
+	let { next5, d6_10, d11_16 = [], units, estimated = false, heading = true }: Props = $props();
 	const c = $derived(converters(units));
 	// Round amounts in each unit system: 1 in to 2 ft, or 2 cm to 60 cm.
-	const steps = $derived(units === 'imperial' ? [1, 3, 6, 12, 18, 24] : [2, 5, 15, 30, 45, 60]);
-	const share = (members: number[], t: number) => {
-		if (!members.length) return null;
-		const vals = members.map((v) => c.snow(v) ?? 0);
-		return Math.round((100 * vals.filter((v) => v >= t).length) / vals.length);
-	};
+	const steps = $derived(chanceSteps(units));
+	const share = (members: number[], t: number) => chanceOf(members, t, units);
 	const cols = $derived([
 		{ name: 'Next 5 days', members: next5 },
 		{ name: 'Days 6–10', members: d6_10 },
@@ -35,7 +34,7 @@
 </script>
 
 <div class="ladder">
-	<h2>Chance of at least…</h2>
+	{#if heading}<h2>Chance of at least…</h2>{/if}
 	{#if none}
 		<p class="muted small">No ensemble data in this run.</p>
 	{:else}
