@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { availableRanges, buildSteps, niceAxis } from './forecast';
+import { availableRanges, buildSteps, niceAxis, pairedAxes } from './forecast';
 import type { HourlyOut } from '../types.gen';
 
 // 48 hours from Thu 1 PM; snow on Friday, rain for the first two hours.
@@ -189,5 +189,26 @@ describe('wet-bulb and freezing rain per step', () => {
 		expect(hourlySteps[2].frz).toBe('freezing_rain');
 		expect(buildSteps(hourly(), 1)[0].wetbulb).toBeNull();
 		expect(buildSteps(hourly(), 1).some((s) => s.frz)).toBe(false);
+	});
+});
+
+describe('pairedAxes', () => {
+	it('fits both axes tightly with the same number of steps', () => {
+		const [a, b] = pairedAxes(4.93, 30.9);
+		expect(a.ticks.length).toBe(b.ticks.length);
+		expect(a.max).toBeGreaterThanOrEqual(4.93);
+		expect(b.max).toBeGreaterThanOrEqual(30.9);
+		expect(b.max).toBeLessThan(40);
+	});
+	it('scales down for a small window', () => {
+		const [a, b] = pairedAxes(0.98, 10.2);
+		expect(a.max).toBe(1);
+		expect(b.max).toBeLessThanOrEqual(12);
+		expect(b.max).toBeGreaterThanOrEqual(10.2);
+	});
+	it('handles zero', () => {
+		const [a, b] = pairedAxes(0, 0);
+		expect(a.max).toBeGreaterThan(0);
+		expect(b.max).toBeGreaterThan(0);
 	});
 });
