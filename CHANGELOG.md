@@ -7,6 +7,10 @@ Notable changes to Snow Watch. The format follows
 ## [Unreleased]
 
 ### Changed
+- **Recent satellite: truer snow colours.** Snow-laden forest no longer draws almost as
+  white as open snow, so trees show among the snow (natural colours are gamma 2.5 on
+  reflectance, without the S-curve that pushed bright ground to white). Kept passes'
+  pictures are fetched again once, in the new colours.
 - **16-day UI polish.** The chart's two identical "Less certain →" marks are now two
   zones with their own words: "Less certain" from 5 days out and a deeper "Rough trend"
   veil from 10 days out. The chart's Ice / Sleet tags are gone (they collided and were
@@ -20,6 +24,9 @@ Notable changes to Snow Watch. The format follows
   grid no longer gets stuck there; its dates stay pinned at the top of the screen.
 
 ### Added
+- **Recent satellite: Landsat 8 and 9.** Their 30 m passes join Sentinel-2's, so there are
+  more chances of a clear day: they fill cloud gaps in the stitched view and can be a
+  whole scene. A Landsat part's date on the map says "Landsat".
 - **The past days, checked daily.** The Status page shows the last two weeks of the
   chart's past days checked against a nearby snow station that didn't make them, beside
   what the weather models alone said, by source.

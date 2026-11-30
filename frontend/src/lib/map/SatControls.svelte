@@ -7,7 +7,17 @@
 <script lang="ts">
 	import type { SatLocation, SatOut } from '../types.gen';
 	import type { SatBands } from '../prefs.svelte';
-	import { ago, dayLabel, S2_MIN_ZOOM, satViews, sceneLabel, shortDate, stitchedSpan } from './sat';
+	import {
+		ago,
+		dayLabel,
+		isLandsat,
+		passMetres,
+		S2_MIN_ZOOM,
+		satViews,
+		sceneLabel,
+		shortDate,
+		stitchedSpan
+	} from './sat';
 
 	interface Props {
 		data: SatOut | null;
@@ -34,6 +44,7 @@
 	/** The 30 m stitched view of the wider area round the location, if there is one. */
 	const wide = $derived(spot?.wide?.layers.length ? spot.wide : null);
 	const wideKm = $derived(Math.round(data?.wide_km ?? 36));
+	const landsatParts = $derived(!!stitched?.layers.some((l) => isLandsat(l.platform)));
 	/** The newest pass was cloudy where the location is: say so, with its date. */
 	const cloudyNote = $derived(
 		stitched?.latest_pass &&
@@ -46,13 +57,17 @@
 		[
 			bands === 'snow' ? 'Snow shows cyan, cloud white.' : '',
 			stitched
-				? `Newest clear view: each outlined part is the newest Sentinel-2 pass (10 m) that saw the ground there; small cloud gaps are filled from the next newest.${
+				? `Newest clear view: each outlined part is the newest ${
+						landsatParts
+							? 'pass that saw the ground there, Sentinel-2 (10 m) or Landsat (30 m, its date marked “Landsat”)'
+							: 'Sentinel-2 pass (10 m) that saw the ground there'
+					}; small cloud gaps are filled from the next newest.${
 						stitched.at_location
 							? ` ${spot?.name} itself was last seen clearly ${shortDate(stitched.at_location)}.`
 							: ''
 					}`
 				: scene
-					? `One ${scene.platform} pass (10 m) over the whole 24 km area, at least ${data?.min_clear_pct ?? 85}% of it clear.`
+					? `One ${scene.platform} pass (${passMetres(scene.platform)} m) over the whole 24 km area, at least ${data?.min_clear_pct ?? 85}% of it clear.`
 					: '',
 			wide
 				? `${views.length ? 'Round it' : `Round ${spot?.name}`}, out to ${wideKm} km: the newest clear view at 30 m, ${stitchedSpan(wide)}, its parts dated on the map.`
@@ -107,14 +122,14 @@
 				</p>
 			{:else if spot}
 				<p class="note">
-					No clear Sentinel-2 view of {spot.name} in the last {data.scene_days ?? 60} days{viirs
+					No clear Sentinel-2 or Landsat view of {spot.name} in the last {data.scene_days ?? 60} days{viirs
 						? `; showing the daily mosaic from ${viirs}`
 						: ''}.
 				</p>
 			{:else}
 				<p class="note">
-					{viirs ? `Daily mosaic from ${viirs} (375 m). ` : ''}10 m Sentinel-2 views are kept near
-					saved locations.
+					{viirs ? `Daily mosaic from ${viirs} (375 m). ` : ''}Sentinel-2 (10 m) and Landsat (30 m)
+					views are kept near saved locations.
 				</p>
 			{/if}
 		</div>

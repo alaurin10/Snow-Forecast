@@ -5701,11 +5701,12 @@
       "type": "object"
     },
     "SatOut": {
-      "description": "The map's recent satellite imagery: daily VIIRS everywhere, and per location a\nstitched newest-clear view and the newest whole clear scenes.",
+      "description": "The map's recent satellite imagery: daily VIIRS everywhere, and per location a\nstitched newest-clear view and the newest whole clear scenes (Sentinel-2, Landsat).",
       "properties": {
         "attribution": {
           "default": [
             "Contains modified Copernicus Sentinel data",
+            "Landsat imagery courtesy of the U.S. Geological Survey",
             "Microsoft Planetary Computer",
             "NASA GIBS (VIIRS)"
           ],

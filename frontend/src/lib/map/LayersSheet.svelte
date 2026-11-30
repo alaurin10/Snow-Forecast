@@ -72,7 +72,7 @@
 			label: 'Recent',
 			name: 'Recent satellite',
 			about:
-				'This week’s imagery: the newest clear 10 m Sentinel-2 view near saved locations, daily 375 m VIIRS elsewhere.',
+				'This week’s imagery: the newest clear Sentinel-2 (10 m) or Landsat (30 m) view near saved locations, daily 375 m VIIRS elsewhere.',
 			disabled: offline,
 			why: 'Needs a connection'
 		}

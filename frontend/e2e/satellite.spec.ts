@@ -18,7 +18,9 @@ test('recent satellite can be chosen, and is remembered', async ({ page }) => {
 
 	const controls = page.getByRole('region', { name: 'Recent satellite' });
 	await expect(controls).toBeVisible();
-	await expect(controls).toContainText('10 m Sentinel-2 views are kept near saved locations.');
+	await expect(controls).toContainText(
+		'Sentinel-2 (10 m) and Landsat (30 m) views are kept near saved locations.'
+	);
 	await controls.getByRole('button', { name: 'Snow vs cloud' }).click();
 	await controls.getByRole('button', { name: 'About this view' }).click();
 	await expect(controls).toContainText('Snow shows cyan, cloud white.');

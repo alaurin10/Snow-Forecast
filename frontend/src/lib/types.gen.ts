@@ -1032,7 +1032,7 @@ export interface RunOut {
 }
 /**
  * The map's recent satellite imagery: daily VIIRS everywhere, and per location a
- * stitched newest-clear view and the newest whole clear scenes.
+ * stitched newest-clear view and the newest whole clear scenes (Sentinel-2, Landsat).
  *
  * This interface was referenced by `ApiTypes`'s JSON-Schema
  * via the `definition` "SatOut".
