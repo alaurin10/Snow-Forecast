@@ -1062,7 +1062,16 @@
 	}
 </script>
 
-<div class="fc" class:phone class:embedded class:fullscreen class:lane class:last class:tlonly>
+<div
+	class="fc"
+	class:phone
+	class:embedded
+	class:fullscreen
+	class:lane
+	class:last
+	class:tlonly
+	class:pastdays={pastDays}
+>
 	{#if phone && s && reading}
 		<div class="mread">
 			<div class="mwhen">{when(s)}</div>
@@ -1087,7 +1096,7 @@
 	{/if}
 	<div class="top">
 		<div class="titlerow">
-			<h2>{pastDays ? 'Past two days and today' : 'Forecast'}</h2>
+			<h2>{pastDays ? 'Hour by hour' : 'Forecast'}</h2>
 			{#if canExpand}
 				<button
 					class="expand"
@@ -2478,9 +2487,14 @@
 	}
 	.fc.phone .legend,
 	.fc.phone .readout,
-	.fc.phone .top h2,
+	.fc.phone:not(.pastdays) .top h2,
 	.fc.embedded .top {
 		display: none;
+	}
+	/* The past days have no range control: the title stays on top, as a card's title. */
+	.fc.phone.pastdays .top {
+		order: -1;
+		flex-direction: row;
 	}
 	.fc.phone .titlerow {
 		flex: 0 0 auto;

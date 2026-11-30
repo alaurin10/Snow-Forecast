@@ -1,20 +1,24 @@
 <!--
-  The Observed tab: what was actually measured. First, the past two days and the rest of
-  today on one chart in the forecast chart's style (docs/PAST-DAY-PLAN.md). Then the simple answers: what the
-  location's snow station says (how much fell, how deep it is, the last seven days) and
-  whether the forecast got it right. Then, in detail: the station's last 30 days, the
-  forecast checked day by day, snow by elevation across the stations nearby, and (in
-  Canada) recent field reports.
+  The Observed tab: what actually happened, as one page to scroll. First the answers, in
+  big numbers and a few words: what the snow station measured (the storm's new snow, the
+  ground, the last seven days beside the forecast), the storm day by day, the snow now
+  at each elevation (an estimate, with the latest field report), and how the forecast
+  did. Then the detail: hour by hour over the last two days, the station's last 30 days,
+  the forecast checked day by day, snow by elevation, the models' snowpack and field
+  reports.
 -->
 <script lang="ts">
 	import type { LoadState } from '../load';
 	import type { BandOut, NearbyOut, Snapshot, VerificationOut } from '../types.gen';
-	import { elevation, type UnitSystem } from '../units';
+	import { roughSnow } from '../confidence';
+	import { converters, elevation, type UnitSystem } from '../units';
 	import ForecastChart from '../charts/ForecastChart.svelte';
 	import { dateOf } from '../time';
-	import { stationRead } from './read';
-	import StationHero from './StationHero.svelte';
-	import ForecastVerdict from './ForecastVerdict.svelte';
+	import { forecastByDate, roughWater, stationRead, stormOf, stormSteps } from './read';
+	import WhatHappened from './WhatHappened.svelte';
+	import StormTimeline from './StormTimeline.svelte';
+	import SnowNow from './SnowNow.svelte';
+	import ForecastCheck from './ForecastCheck.svelte';
 	import SnowpackDetail from './SnowpackDetail.svelte';
 	import MeasuredVsForecast from './MeasuredVsForecast.svelte';
 	import NearbyStations from './NearbyStations.svelte';
@@ -46,10 +50,35 @@
 		spot = false,
 		width
 	}: Props = $props();
+	const c = $derived(converters(units));
 	const station = $derived(snap.snotel ?? null);
 	const shown = $derived(band ?? snap.bands[1]);
 	const info = $derived(snap.past_info ?? null);
+	const today = $derived(dateOf(snap.now));
 	const read = $derived(station ? stationRead(station, units) : null);
+	const storm = $derived(read ? stormOf(read.days, today) : null);
+	const steps = $derived(read ? stormSteps(read.days, storm, today, units) : []);
+	const forecasts = $derived(forecastByDate(scores));
+	const checkDates = $derived(
+		storm ? storm.days.map((d) => d.date) : (read?.days.slice(-7).map((d) => d.date) ?? [])
+	);
+	// The newest field report nearby, if it's from the last four days.
+	const latest = $derived.by(() => {
+		const all = [...(nearby?.reports ?? [])].sort((a, b) =>
+			b.report.time.localeCompare(a.report.time)
+		);
+		const r = all[0];
+		if (!r) return null;
+		const age = (Date.parse(snap.now) - Date.parse(r.report.time)) / 86_400_000;
+		return age <= 4 ? r : null;
+	});
+	// No station: the past hours' snow at the elevation shown, as an estimate.
+	const pastSnow = $derived(
+		shown?.past?.t.length ? shown.past.snow_cm.reduce<number>((a, v) => a + (v ?? 0), 0) : null
+	);
+	const pastRain = $derived(
+		shown?.past?.t.length ? shown.past.rain_mm.reduce<number>((a, v) => a + (v ?? 0), 0) : 0
+	);
 	// Avalanche Canada's reports cover Canada: elsewhere the card shows only when one is close.
 	const showReports = $derived(
 		!!nearby &&
@@ -57,7 +86,64 @@
 	);
 </script>
 
-{#snippet near()}
+<div class="stackcol">
+	{#if station && read}
+		<WhatHappened {station} {read} {forecasts} {today} {units} />
+	{:else}
+		<section class="card nostation" aria-labelledby="what-h">
+			<h2 id="what-h" class="eyebrow">What happened · last 2 days</h2>
+			{#if pastSnow !== null}
+				<div class="bignum">
+					<span class="num big">{roughSnow(pastSnow, units)}<small>{c.snowUnit}</small></span>
+					<span class="label">new snow, estimated</span>
+				</div>
+				{#if pastRain >= 1}<p class="rain">Plus {roughWater(pastRain, units)} of rain</p>{/if}
+			{/if}
+			<p class="muted small">
+				{spot
+					? 'A point on the map has no snow station of its own'
+					: 'No snow station is set for this location'}{info?.station
+					? `: corrected with the ${info.station} station`
+					: ': from the weather models'}.{spot ? '' : ' The owner can pick one on the Manage page.'}
+			</p>
+		</section>
+	{/if}
+
+	<div class="pair" class:single={!steps.length}>
+		{#if steps.length}<StormTimeline {steps} />{/if}
+		<SnowNow bands={snap.bands} report={latest} {units} />
+	</div>
+
+	{#if station}
+		<ForecastCheck
+			data={scores}
+			dates={checkDates}
+			when={storm ? storm.since : 'last 7 days'}
+			{units}
+			load={scoresLoad}
+		/>
+	{/if}
+
+	{#if shown?.past?.t.length}
+		<section class="card chartcard" aria-label="Hour by hour, the past two days and today">
+			<ForecastChart band={shown} bands={snap.bands} {units} pastDays />
+			<p class="muted small pastnote">
+				{#if info?.station}
+					Measured at {info.station} ({elevation(
+						info.station_elev_m,
+						units
+					)}){#if info.sources?.includes('mrms')}, placed by radar{/if}; wind, cloud and temperature
+					from the models.
+				{:else}
+					The weather models’ estimate: no snow station is near enough.
+				{/if}
+				Right of now, the forecast.
+			</p>
+		</section>
+	{/if}
+
+	{#if read}<SnowpackDetail {read} {units} {width} />{/if}
+	{#if station}<MeasuredVsForecast data={scores} {units} load={scoresLoad} {width} />{/if}
 	<NearbyStations
 		data={nearby}
 		load={nearbyLoad}
@@ -66,63 +152,7 @@
 		{units}
 		{width}
 	/>
-{/snippet}
-
-<div class="stackcol">
-	{#if shown?.past?.t.length}
-		<section class="card chartcard" aria-label="The past two days and today">
-			<ForecastChart band={shown} bands={snap.bands} {units} pastDays />
-			<p class="muted small pastnote">
-				{#if info?.station}
-					What fell is what the {info.station} snow station measured ({elevation(
-						info.station_elev_m,
-						units
-					)}){#if info.sources?.includes('mrms')}, placed by NOAA’s radar and rain gauges{/if},
-					carried to this elevation; snow or rain is read from its snowpack. Wind, cloud and
-					temperature are the weather models’ estimate.
-				{:else}
-					The weather models’ estimate: no snow station is near enough to measure it.
-				{/if}
-				Right of now, the forecast for the rest of today.
-			</p>
-		</section>
-	{/if}
-	{#if station && read}
-		<div class="summary">
-			<StationHero
-				{station}
-				{read}
-				bandLabel={snap.bands[1].label}
-				bandElev={snap.bands[1].elev_m}
-				today={dateOf(snap.now)}
-				{units}
-			/>
-			<ForecastVerdict data={scores} {units} load={scoresLoad} />
-		</div>
-
-		<h2 class="divider"><span>In detail</span></h2>
-		<SnowpackDetail {read} {units} {width} />
-		<ModelSnowpack {snap} {units} />
-		<MeasuredVsForecast data={scores} {units} load={scoresLoad} {width} />
-		{@render near()}
-	{:else}
-		<section class="card">
-			<h2>No snow station here</h2>
-			{#if spot}
-				<p class="muted small">
-					A forecast made for a point on the map has no snow station of its own. The stations
-					nearby:
-				</p>
-			{:else}
-				<p class="muted small">
-					No snow station is set for this location, so there’s nothing measured right here. The
-					owner can pick one on the Manage page. Meanwhile, the stations nearby:
-				</p>
-			{/if}
-		</section>
-		<ModelSnowpack {snap} {units} />
-		{@render near()}
-	{/if}
+	<ModelSnowpack {snap} {units} />
 	{#if showReports && nearby}
 		<FieldReports data={nearby} {units} />
 	{/if}
@@ -133,14 +163,13 @@
 		display: grid;
 		gap: 16px;
 	}
-	.summary {
+	.pair {
 		display: grid;
 		gap: 16px;
-		align-items: start;
 	}
-	@media (min-width: 1080px) {
-		.summary {
-			grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+	@media (min-width: 900px) {
+		.pair:not(.single) {
+			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 		}
 	}
 	.small {
@@ -149,27 +178,43 @@
 	.pastnote {
 		margin: 8px 4px 0;
 	}
-	.divider {
+	.nostation {
+		display: grid;
+		gap: 10px;
+	}
+	.nostation h2,
+	.nostation p {
+		margin: 0;
+	}
+	.bignum {
 		display: flex;
-		align-items: center;
-		gap: 12px;
-		margin: 10px 4px 0;
-		font-size: 0.75rem;
-		font-weight: 650;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
+		align-items: baseline;
+		flex-wrap: wrap;
+		gap: 4px 12px;
+	}
+	.big {
+		font-size: 3.4rem;
+		font-weight: 800;
+		line-height: 1;
+		letter-spacing: -0.04em;
+	}
+	.big small {
+		margin-left: 6px;
+		font-size: 1.4rem;
+		font-weight: 700;
+		letter-spacing: 0;
+	}
+	.label {
+		font-size: 1.05rem;
+		font-weight: 600;
 		color: var(--text-2);
 	}
-	.divider::before,
-	.divider::after {
-		content: '';
-		flex: 1;
-		height: 1px;
-		background: var(--border);
+	.rain {
+		font-weight: 600;
 	}
 	@media (max-width: 640px) {
 		.stackcol,
-		.summary {
+		.pair {
 			gap: 12px;
 		}
 	}

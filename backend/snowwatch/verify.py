@@ -93,6 +93,10 @@ class VerificationPair(BaseModel):
     cons_water_mm: float | None = None  # the consensus's water, snow and rain
     stn_settled_cm: float | None = None  # the consensus at the station, settled
     stn_water_mm: float | None = None  # …and its water
+    # Each model's own forecast for the day (model id → snow, 7:1, and water), so a storm
+    # can be checked model by model.
+    models_cm: dict[str, float | None] = {}
+    models_water_mm: dict[str, float | None] = {}
 
 
 class VerificationOut(BaseModel):
@@ -204,6 +208,11 @@ ORDER = (
     "stn_cons",
     "ens_p50",
 )
+
+
+def is_model(source: str) -> bool:
+    """A weather model's own forecast, not a consensus, the ensemble or the station's."""
+    return not source.startswith(("cons", "stn_", "ens_"))
 
 
 def _order(source: str) -> tuple[int, str]:
@@ -331,6 +340,8 @@ def verification(
             cons_water_mm=fc.get("cons", (None, None))[1],
             stn_settled_cm=fc.get("stn_settled", (None, None))[0],
             stn_water_mm=fc.get("stn_cons", (None, None))[1],
+            models_cm={m: r1(v[0]) for m, v in sorted(fc.items()) if is_model(m)},
+            models_water_mm={m: r1(v[1]) for m, v in sorted(fc.items()) if is_model(m)},
         )
 
     return VerificationOut(
