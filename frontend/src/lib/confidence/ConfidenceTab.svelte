@@ -75,16 +75,6 @@
 	/** "Expect about 21 in." where there's snow to expect. */
 	const lead = (w: WindowRead) =>
 		w.snow_cm === null || isDry(w) ? null : `${r(w.snow_cm)} ${c.snowUnit}`;
-	/** The likely range in words, under its bar. */
-	const caption = (w: WindowRead) => {
-		if (w.lo === null || w.hi === null) return null;
-		const span =
-			r(w.lo) === r(w.hi)
-				? `about ${r(w.lo)} ${c.snowUnit}`
-				: `${r(w.lo)}–${r(w.hi)} ${c.snowUnit}`;
-		if (w.basis === 'models') return `The models range from ${r(w.lo)} to ${r(w.hi)} ${c.snowUnit}`;
-		return `8 in 10 chance of ${span}${w.estimated ? ' (estimated from the mid-mountain ensemble)' : ''}`;
-	};
 
 	const moved = $derived(trendRead(trend?.runs ?? []));
 	const since = (iso: string) =>
@@ -157,7 +147,6 @@
 		<div class="reads">
 			{#each reads as w (w.key)}
 				{@const ahead = lead(w)}
-				{@const words = caption(w)}
 				<div class="read">
 					<h3 class="eyebrow">{w.label}</h3>
 					<ConfidenceMeter level={w.confidence} variant="hero" />
@@ -165,7 +154,9 @@
 						{#if ahead}Expect about <strong>{ahead}</strong>.&#32;{/if}{confidenceNote(w)}
 					</p>
 					<WindowRange read={w} max={top} {units} {width} />
-					{#if words}<p class="muted small">{words}</p>{/if}
+					{#if w.estimated && w.lo !== null}
+						<p class="faint small">Range estimated from the mid-mountain ensemble.</p>
+					{/if}
 				</div>
 			{/each}
 		</div>

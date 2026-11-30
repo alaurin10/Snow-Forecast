@@ -345,7 +345,8 @@ describe('confidence tab', () => {
 			/Medium confidence Expect about 21 in\. Three of the four models agree; GEM has much less\./
 		);
 		expect(text).toMatch(/Low confidence Expect about 22 in\. How much is uncertain/);
-		expect(text).toMatch(/8 in 10 chance of 9–26 in/);
+		// The bar carries the range; no caption repeats it.
+		expect(text).not.toMatch(/8 in 10 chance/);
 		expectMarksInside(container);
 	});
 
@@ -403,7 +404,7 @@ describe('confidence tab', () => {
 		expect(container.textContent).toMatch(/High\s+confidence/);
 		expect(container.textContent).toMatch(/Little or no snow, and the models agree on that/);
 		expect(container.textContent).toMatch(new RegExp(`At ${dry.bands[2].label} `));
-		expect(container.textContent).toMatch(/estimated from the mid-mountain ensemble/);
+		expect(container.textContent).toMatch(/Range estimated from the mid-mountain ensemble/);
 	});
 
 	it('says what it’s waiting for in the folded rows', () => {
