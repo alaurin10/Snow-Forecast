@@ -3,9 +3,13 @@ import whistler from './fixtures/whistler.json';
 import crystal from './fixtures/crystal.json';
 import type { BandOut, Snapshot, TrendRun } from './types.gen';
 import {
+	chanceOf,
 	confidenceNote,
 	confidenceOf,
 	dayReads,
+	headlineChance,
+	outlierOf,
+	roughSnow,
 	trendRead,
 	windowRead,
 	type WindowRead
@@ -95,8 +99,74 @@ describe('confidenceNote', () => {
 	};
 	it('has a sentence for each level', () => {
 		expect(confidenceNote(base)).toMatch(/agree closely/);
-		expect(confidenceNote({ ...base, confidence: 'medium' })).toMatch(/less on the amount/);
+		expect(confidenceNote({ ...base, confidence: 'medium' })).toMatch(/how much is less certain/);
 		expect(confidenceNote({ ...base, confidence: 'low' })).toMatch(/rough guide/);
+	});
+	it('names the one model that stands apart', () => {
+		const models = [
+			{ model: 'gem_seamless', cm: 22 },
+			{ model: 'ecmwf_ifs025', cm: 53 },
+			{ model: 'icon_seamless', cm: 55 },
+			{ model: 'gfs_seamless', cm: 59 }
+		];
+		expect(confidenceNote({ ...base, confidence: 'medium', models })).toBe(
+			'Three of the four models agree; GEM has much less.'
+		);
+		// When the range is narrow, the models agree closely whatever one of them says.
+		expect(confidenceNote({ ...base, models })).toMatch(/agree closely/);
+	});
+	it('reads Whistler’s next five days as three models and GEM', () => {
+		expect(confidenceNote(windowRead(snowy.bands[1], 'next5'))).toBe(
+			'Three of the four models agree; GEM has much less.'
+		);
+	});
+});
+
+describe('outlierOf', () => {
+	const m = (...cms: number[]) => cms.map((cm, i) => ({ model: `m${i}`, cm }));
+	it('needs four models', () => {
+		expect(outlierOf(m(5, 50, 52))).toBeNull();
+	});
+	it('finds a model far below or above the others', () => {
+		expect(outlierOf(m(5, 50, 52, 55))).toMatchObject({
+			model: 'm0',
+			side: 'less',
+			lo: 50,
+			hi: 55,
+			agree: 3,
+			of: 4
+		});
+		expect(outlierOf(m(20, 22, 21, 60))).toMatchObject({ model: 'm3', side: 'more' });
+	});
+	it('says nothing when the others don’t agree, or the odd one is close', () => {
+		expect(outlierOf(m(5, 30, 50, 70))).toBeNull();
+		expect(outlierOf(m(46, 50, 52, 55))).toBeNull();
+		// Small totals: 4 cm from the rest is too little to call out.
+		expect(outlierOf(m(0, 4, 4.5, 5))).toBeNull();
+	});
+});
+
+describe('roughSnow', () => {
+	it('rounds to what a forecast can know', () => {
+		expect(roughSnow(52.6, 'imperial')).toBe('21');
+		expect(roughSnow(3.3, 'imperial')).toBe('1.3');
+		expect(roughSnow(0.05, 'imperial')).toBe('0');
+		expect(roughSnow(52.6, 'metric')).toBe('53');
+		expect(roughSnow(null, 'metric')).toBe('–');
+	});
+});
+
+describe('chances', () => {
+	it('gives the share of members at or above an amount, in the viewer’s units', () => {
+		expect(chanceOf([0, 10, 20, 40], 15, 'metric')).toBe(50);
+		expect(chanceOf([30.48, 2.54], 12, 'imperial')).toBe(50);
+		expect(chanceOf([], 1, 'imperial')).toBeNull();
+	});
+	it('headlines the biggest amount still more likely than not', () => {
+		expect(headlineChance([10, 20, 35, 40], 'metric')).toEqual({ amount: 30, pct: 50 });
+		// Nothing likely: the smallest amount, however unlikely.
+		expect(headlineChance([0, 0, 0, 3], 'metric')).toEqual({ amount: 2, pct: 25 });
+		expect(headlineChance([], 'metric')).toBeNull();
 	});
 });
 

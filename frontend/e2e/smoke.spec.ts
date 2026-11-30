@@ -48,7 +48,7 @@ const SECTIONS: [string, string, string][] = [
 	['whistler', 'Backcountry', 'Avalanche weather, day by day'],
 	['whistler', 'Observed', 'Snow by elevation'],
 	['rainy', 'Backcountry', 'Touring weather'],
-	['rainy', 'Confidence', 'The models, day by day'],
+	['rainy', 'Confidence', 'Day by day'],
 	['crystal', 'Observed', 'Forecast check, day by day']
 ];
 for (const [loc, tab, heading] of SECTIONS) {

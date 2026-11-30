@@ -11,6 +11,17 @@ Notable changes to Snow Watch. The format follows
   white as open snow, so trees show among the snow (natural colours are gamma 2.5 on
   reflectance, without the S-curve that pushed bright ground to white). Kept passes'
   pictures are fetched again once, in the new colours.
+- **A clearer Confidence tab: the answer first, then layers.** Each window's confidence
+  is now the headline, in big signal bars and a word, with one plain sentence ("Expect
+  about 21 in. Three of the four models agree; GEM has much less.") and its likely
+  range drawn with every number on the bar (low end, expected, high end) and the odds
+  in words ("8 in 10 chance of 9–26 in"), so nothing needs a legend. Amounts are rounded
+  to what a forecast can know. Below, "Day by day" shows how sure each of the next ten
+  days is: its range, the models' middle value and its confidence bars. The models'
+  chart and table, the chance of each amount, how the forecast has moved and the track
+  record are folded away under "The details", and each row says what it found while
+  closed ("12 in or more: 81% in the next 5 days"). A wide range no longer reads as
+  "the models disagree" when the models themselves agree.
 - **16-day UI polish.** The chart's two identical "Less certain →" marks are now two
   zones with their own words: "Less certain" from 5 days out and a deeper "Rough trend"
   veil from 10 days out. The chart's Ice / Sleet tags are gone (they collided and were

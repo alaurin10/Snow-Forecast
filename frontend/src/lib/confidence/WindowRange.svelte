@@ -1,13 +1,14 @@
 <!--
-  One window's total on a line: the likely range as a band, the consensus as a tick,
-  and each model as a dot in its own colour. Both windows share one scale (`max`), so
-  the two bands can be compared by eye.
+  One window's answer on a line: the likely range as a capsule with its low and high
+  ends written beside it, and the expected total as a tick with its amount above. Every
+  number is on the bar itself, so it needs no axis or legend. Both windows share one
+  scale (`max`), so their ranges compare by eye. The models' own totals are in
+  ModelSpread, under the tab's details.
 -->
 <script lang="ts">
 	import { scaleLinear } from 'd3-scale';
-	import type { WindowRead } from '../confidence';
-	import { MODEL_NAMES, modelColor } from '../models';
-	import { converters, snow, type UnitSystem } from '../units';
+	import { roughSnow, type WindowRead } from '../confidence';
+	import { converters, type UnitSystem } from '../units';
 
 	interface Props {
 		read: WindowRead;
@@ -21,25 +22,37 @@
 	let measured = $state(0);
 	const W = $derived(fixedWidth ?? measured);
 	const c = $derived(converters(units));
-	const M = { top: 6, right: 10, bottom: 18, left: 10 };
-	const H = 52;
+	// The side margins hold the low and high labels, so a range starting at 0 still has
+	// room for its "0" to the left.
+	const M = { top: 24, right: 34, bottom: 2, left: 34 };
+	const H = 58;
 	const ih = H - M.top - M.bottom;
+	const cy = ih / 2;
 	const iw = $derived(Math.max(0, W - M.left - M.right));
-	const top = $derived(c.snow(max) ?? 1);
 	const x = $derived(
 		scaleLinear()
-			.domain([0, Math.max(top, units === 'imperial' ? 2 : 5)])
+			.domain([0, Math.max(c.snow(max) ?? 1, units === 'imperial' ? 2 : 5)])
 			.range([0, iw])
-			.nice(4)
+			.clamp(true)
 	);
 	const px = (cm: number | null) => x(c.snow(cm) ?? 0);
+	const r = (cm: number | null) => roughSnow(cm, units);
+	const hasRange = $derived(read.lo !== null && read.hi !== null);
+	// Both ends round to the same number ("0–0"): the tick says it all.
+	const ends = $derived(hasRange && r(read.lo) !== r(read.hi));
+	const expText = $derived(`${r(read.snow_cm)} ${c.snowUnit}`);
+	// Keep the expected label on the card: its middle no closer to an edge than half its
+	// width (about 8 px a character at this size).
+	const expX = $derived.by(() => {
+		const half = (expText.length * 8) / 2;
+		return Math.min(Math.max(px(read.snow_cm), half - M.left), iw + M.right - half);
+	});
 	const label = $derived(
-		`${read.label}: ${snow(read.snow_cm, units)}` +
-			(read.lo !== null && read.hi !== null
-				? `, likely ${snow(read.lo, units)} to ${snow(read.hi, units)}`
-				: '') +
-			(read.models.length
-				? `. ${read.models.map((m) => `${MODEL_NAMES[m.model] ?? m.model} ${snow(m.cm, units)}`).join(', ')}`
+		`${read.label}: about ${expText}` +
+			(hasRange
+				? read.basis === 'ensemble'
+					? `, 8 in 10 chance of ${r(read.lo)} to ${r(read.hi)} ${c.snowUnit}`
+					: `, the models range from ${r(read.lo)} to ${r(read.hi)} ${c.snowUnit}`
 				: '')
 	);
 </script>
@@ -48,32 +61,27 @@
 	{#if W > 0}
 		<svg width={W} height={H} role="img" aria-label={label}>
 			<g class="plot" transform="translate({M.left},{M.top})" data-iw={iw} data-ih={ih}>
-				<line class="track" x1="0" x2={iw} y1={ih / 2} y2={ih / 2} />
-				{#if read.lo !== null && read.hi !== null}
+				<line class="track" x1="0" x2={iw} y1={cy} y2={cy} />
+				{#if hasRange}
 					<rect
 						class="mark band"
 						x={px(read.lo)}
-						y={ih / 2 - 9}
-						width={Math.max(2, px(read.hi) - px(read.lo))}
-						height="18"
-						rx="9"
+						y={cy - 10}
+						width={Math.max(4, px(read.hi) - px(read.lo))}
+						height="20"
+						rx="10"
 					/>
+					{#if ends}
+						<text class="end" x={px(read.lo) - 8} y={cy + 5} text-anchor="end">{r(read.lo)}</text>
+						<text class="end" x={Math.max(px(read.hi), px(read.lo) + 4) + 8} y={cy + 5}
+							>{r(read.hi)}</text
+						>
+					{/if}
 				{/if}
-				{#each read.models as m (m.model)}
-					<circle class="mark dot" cx={px(m.cm)} cy={ih / 2} r="4.5" fill={modelColor(m.model)} />
-				{/each}
 				{#if read.snow_cm !== null}
-					<line
-						class="mark cons"
-						x1={px(read.snow_cm)}
-						x2={px(read.snow_cm)}
-						y1={ih / 2 - 13}
-						y2={ih / 2 + 13}
-					/>
+					<line class="mark cons" x1={px(read.snow_cm)} x2={px(read.snow_cm)} y1={1} y2={ih - 1} />
+					<text class="exp" x={expX} y={-8} text-anchor="middle">{expText}</text>
 				{/if}
-				{#each x.ticks(4) as t (t)}
-					<text class="tick" x={x(t)} y={ih + 15} text-anchor="middle">{t}</text>
-				{/each}
 			</g>
 		</svg>
 	{/if}
@@ -89,24 +97,27 @@
 	}
 	.track {
 		stroke: var(--grid);
-		stroke-width: 2;
+		stroke-width: 4;
 		stroke-linecap: round;
 	}
 	.band {
-		fill: var(--ens);
-	}
-	.dot {
-		stroke: var(--surface);
-		stroke-width: 1.5;
+		fill: color-mix(in srgb, var(--snow) 32%, transparent);
 	}
 	.cons {
 		stroke: var(--text);
-		stroke-width: 2.5;
+		stroke-width: 4;
 		stroke-linecap: round;
 	}
-	.tick {
-		fill: var(--text-3);
-		font-size: 10.5px;
+	.exp {
+		fill: var(--text);
+		font-size: 14px;
+		font-weight: 700;
+		font-variant-numeric: tabular-nums;
+	}
+	.end {
+		fill: var(--text-2);
+		font-size: 14px;
+		font-weight: 600;
 		font-variant-numeric: tabular-nums;
 	}
 </style>
