@@ -16,6 +16,8 @@ Notable changes to Snow Watch. The format follows
 - The phone Calendar's dates scroll with the cells in one card, so they stay lined up
   and move at the same speed.
 - "Favorites" in American spelling.
+- The phone Calendar scrolls with the page instead of in its own box, so a swipe on the
+  grid no longer gets stuck there; its dates stay pinned at the top of the screen.
 
 ### Added
 - **The past days, checked daily.** The Status page shows the last two weeks of the
