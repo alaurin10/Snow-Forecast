@@ -41,6 +41,38 @@
 	// Both ends round to the same number ("0–0"): the tick says it all.
 	const ends = $derived(hasRange && r(read.lo) !== r(read.hi));
 	const expText = $derived(`${r(read.snow_cm)} ${c.snowUnit}`);
+	// About 8 px a character at this size.
+	const textW = (t: string) => t.length * 8;
+	const loX = $derived(px(read.lo));
+	const hiX = $derived(Math.max(px(read.hi), loX + 4));
+	// Where the end labels sit, so the track breaks around them instead of running through.
+	const gaps = $derived<[number, number][]>(
+		ends
+			? [
+					[loX - 12 - textW(r(read.lo)), loX - 4],
+					[hiX + 4, hiX + 12 + textW(r(read.hi))]
+				]
+			: []
+	);
+	const track = $derived.by(() => {
+		const out: [number, number][] = [];
+		let at = 0;
+		for (const [a, b] of gaps) {
+			if (a > at) out.push([at, Math.min(a, iw)]);
+			at = Math.max(at, b);
+		}
+		if (at < iw) out.push([at, iw]);
+		return out;
+	});
+	// The total well outside its range: a dashed link from the range to the tick shows
+	// the gap between them.
+	const link = $derived.by((): [number, number] | null => {
+		if (!hasRange || read.snow_cm === null || !read.apart) return null;
+		const t = px(read.snow_cm);
+		return read.apart === 'more'
+			? [ends ? gaps[1][1] : hiX + 4, t - 6]
+			: [t + 6, ends ? gaps[0][0] : loX - 4];
+	});
 	// Keep the expected label on the card: its middle no closer to an edge than half its
 	// width (about 8 px a character at this size).
 	const expX = $derived.by(() => {
@@ -61,21 +93,17 @@
 	{#if W > 0}
 		<svg width={W} height={H} role="img" aria-label={label}>
 			<g class="plot" transform="translate({M.left},{M.top})" data-iw={iw} data-ih={ih}>
-				<line class="track" x1="0" x2={iw} y1={cy} y2={cy} />
+				{#each track as [a, b], i (i)}
+					<line class="track" x1={a} x2={b} y1={cy} y2={cy} />
+				{/each}
+				{#if link && link[1] > link[0]}
+					<line class="mark link" x1={link[0]} x2={link[1]} y1={cy} y2={cy} />
+				{/if}
 				{#if hasRange}
-					<rect
-						class="mark band"
-						x={px(read.lo)}
-						y={cy - 10}
-						width={Math.max(4, px(read.hi) - px(read.lo))}
-						height="20"
-						rx="10"
-					/>
+					<rect class="mark band" x={loX} y={cy - 10} width={hiX - loX} height="20" rx="10" />
 					{#if ends}
-						<text class="end" x={px(read.lo) - 8} y={cy + 5} text-anchor="end">{r(read.lo)}</text>
-						<text class="end" x={Math.max(px(read.hi), px(read.lo) + 4) + 8} y={cy + 5}
-							>{r(read.hi)}</text
-						>
+						<text class="end" x={loX - 8} y={cy + 5} text-anchor="end">{r(read.lo)}</text>
+						<text class="end" x={hiX + 8} y={cy + 5}>{r(read.hi)}</text>
 					{/if}
 				{/if}
 				{#if read.snow_cm !== null}
@@ -98,6 +126,12 @@
 	.track {
 		stroke: var(--grid);
 		stroke-width: 4;
+		stroke-linecap: round;
+	}
+	.link {
+		stroke: var(--warn);
+		stroke-width: 2;
+		stroke-dasharray: 3 5;
 		stroke-linecap: round;
 	}
 	.band {

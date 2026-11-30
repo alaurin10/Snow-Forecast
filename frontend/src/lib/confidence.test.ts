@@ -3,6 +3,7 @@ import whistler from './fixtures/whistler.json';
 import crystal from './fixtures/crystal.json';
 import type { BandOut, Snapshot, TrendRun } from './types.gen';
 import {
+	apartOf,
 	chanceOf,
 	confidenceNote,
 	confidenceOf,
@@ -32,10 +33,28 @@ describe('confidenceOf', () => {
 		expect(confidenceOf(50, 20, 70)).toBe('medium'); // as wide as the total
 		expect(confidenceOf(50, 10, 150)).toBe('low');
 	});
+	it('is low when the total sits well outside a narrow range', () => {
+		// 5 in expected, but 8 in 10 ensemble runs give 0–0.5 in: the sources disagree.
+		expect(confidenceOf(12.7, 0, 1.3)).toBe('low');
+		expect(confidenceOf(2, 20, 23)).toBe('low');
+		// Just past an edge still counts as in.
+		expect(confidenceOf(3.5, 0, 1.3)).toBe('high');
+		expect(confidenceOf(66, 58, 63)).toBe('high');
+	});
 	it('judges small totals against a floor, not against themselves', () => {
 		// 3 cm forecast, 2–14 cm possible: wide for 3 cm, but only 12 cm in all.
 		expect(confidenceOf(3, 2, 14)).toBe('medium');
 		expect(confidenceOf(3, 0, 30)).toBe('low');
+	});
+});
+
+describe('apartOf', () => {
+	it('says which side of the range a total sits well beyond', () => {
+		expect(apartOf(12.7, 0, 1.3)).toBe('more');
+		expect(apartOf(2, 20, 23)).toBe('less');
+		expect(apartOf(20, 10, 30)).toBeNull();
+		expect(apartOf(null, 0, 1)).toBeNull();
+		expect(apartOf(5, null, 1)).toBeNull();
 	});
 });
 
@@ -67,6 +86,17 @@ describe('windowRead', () => {
 		expect(windowRead(snowy.bands[2], 'next5').estimated).toBe(true);
 		expect(windowRead(snowy.bands[1], 'next5').estimated).toBe(false);
 	});
+	it('is not sure when the total sits outside the ensemble range', () => {
+		const band = structuredClone(snowy.bands[1]) as BandOut;
+		band.windows['next5'].snow_cm = 12.7;
+		band.windows['next5'].ens = { ...band.windows['next5'].ens!, p10: 0, p50: 0, p90: 1.3 };
+		const r = windowRead(band, 'next5');
+		expect(r.apart).toBe('more');
+		expect(r.confidence).toBe('low');
+		expect(confidenceNote(r)).toBe(
+			'The models expect much more than the ensemble runs, so how much is uncertain.'
+		);
+	});
 	it('falls back to the models when there is no ensemble', () => {
 		const band = structuredClone(snowy.bands[1]) as BandOut;
 		band.windows['next5'].ens = null;
@@ -95,6 +125,7 @@ describe('confidenceNote', () => {
 		basis: 'ensemble',
 		estimated: false,
 		models: [],
+		apart: null,
 		confidence: 'high'
 	};
 	it('has a sentence for each level', () => {
