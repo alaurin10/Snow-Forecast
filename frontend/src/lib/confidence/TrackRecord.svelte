@@ -25,9 +25,11 @@
 		data: VerificationOut | null;
 		units: UnitSystem;
 		load?: LoadState;
+		/** Its own heading; off where something else titles it (the tab's details). */
+		heading?: boolean;
 	}
 
-	let { data, units, load = 'ready' }: Props = $props();
+	let { data, units, load = 'ready', heading = true }: Props = $props();
 	const c = $derived(converters(units));
 	// The server's threshold for a big day is 7.62 cm (3 in).
 	const bigDay = $derived(units === 'imperial' ? '3 in' : '8 cm');
@@ -90,7 +92,7 @@
 </script>
 
 <div class="track">
-	<h2>Track record here</h2>
+	{#if heading}<h2>Track record here</h2>{/if}
 	{#if load === 'loading'}
 		<p class="muted small" aria-live="polite">Loading the scorecard…</p>
 	{:else if load === 'error'}

@@ -30,7 +30,7 @@
 </script>
 
 {#if recent.length >= 2 && dates.length}
-	<h2>How each day changed</h2>
+	<h3>How each day changed</h3>
 	<div class="table-wrap" use:hscroll>
 		<table class="data">
 			<thead>
@@ -59,7 +59,7 @@
 {/if}
 
 <style>
-	h2 {
+	h3 {
 		margin: 12px 0 6px;
 		font-size: 0.95rem;
 	}

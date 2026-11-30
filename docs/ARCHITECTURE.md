@@ -351,7 +351,10 @@ older than `STALE_AFTER_H` (12 h).
   within 5 cm is always high; small totals are judged against 10 cm), falling back to
   the models' lowest and highest when there is no ensemble; how the consensus moved
   between the newest run and the oldest of the last five (about a day, the trend
-  taking one run per 6 hours), over the days both cover.
+  taking one run per 6 hours), over the days both cover. With four or more models, one
+  that stands far from the rest, while they agree, is named ("three of the four models
+  agree; GEM has much less"). The tab rounds its answer to what a forecast can know:
+  whole inches from 2 in, whole centimetres.
 - **Trend and scorecard**: each run keeps per-day totals; the Confidence tab shows how
   the forecast moved over the last runs (one per 6 hours, so runs that repeat the same
   model data don't flatten it) and each source's track record, and the

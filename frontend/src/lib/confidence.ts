@@ -2,6 +2,8 @@
 // 10–90% range against the consensus, each model's own total, and how the consensus
 // has moved over the last runs. Pure, so the rules are easy to test and to change.
 import type { BandOut, DailyRow, TrendRun } from './types.gen';
+import { MODEL_NAMES } from './models';
+import { cmToIn, type UnitSystem } from './units';
 
 export type Confidence = 'high' | 'medium' | 'low';
 
@@ -109,14 +111,118 @@ export function windowRead(band: BandOut, key: WindowKey): WindowRead {
 	};
 }
 
+const median = (vals: number[]): number => {
+	const s = [...vals].sort((a, b) => a - b);
+	const m = s.length >> 1;
+	return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+};
+
+/** A model far from the others, which all agree: "three of the four agree; GEM has less". */
+export interface Outlier {
+	model: string;
+	side: 'less' | 'more';
+	/** The others' lowest and highest totals (cm). */
+	lo: number;
+	hi: number;
+	/** How many models agree, and how many there are in all. */
+	agree: number;
+	of: number;
+}
+
+/**
+ * The one model that stands apart, when every other model agrees. Needs four models:
+ * with three, "two of three agree" says too little to lean on.
+ */
+export function outlierOf(models: ModelTotal[]): Outlier | null {
+	if (models.length < 4) return null;
+	const sorted = [...models].sort((a, b) => a.cm - b.cm);
+	// The others agree when they're within AGREE_CM, or a quarter of their middle value.
+	const tight = (vals: number[]) =>
+		vals[vals.length - 1] - vals[0] <= Math.max(AGREE_CM, 0.25 * median(vals));
+	const test = (odd: ModelTotal, rest: ModelTotal[], side: Outlier['side']): Outlier | null => {
+		const vals = rest.map((m) => m.cm);
+		if (!tight(vals)) return null;
+		const spread = vals[vals.length - 1] - vals[0];
+		const gap = side === 'less' ? vals[0] - odd.cm : odd.cm - vals[vals.length - 1];
+		// Far enough out to say so: twice the others' spread and more than a quarter of their
+		// middle value, and never less than two AGREE_CMs (4 in).
+		if (gap < Math.max(2 * AGREE_CM, 2 * spread, 0.25 * median(vals))) return null;
+		return {
+			model: odd.model,
+			side,
+			lo: vals[0],
+			hi: vals[vals.length - 1],
+			agree: rest.length,
+			of: models.length
+		};
+	};
+	return (
+		test(sorted[0], sorted.slice(1), 'less') ??
+		test(sorted[sorted.length - 1], sorted.slice(0, -1), 'more')
+	);
+}
+
+const COUNT = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'];
+/** "three", or the number past eight. */
+export const countWord = (n: number): string => COUNT[n] ?? String(n);
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+export const modelName = (m: string): string => MODEL_NAMES[m] ?? m;
+
+/** Little or no snow, and the range says so. */
+export const isDry = (r: WindowRead): boolean =>
+	r.confidence !== null && (r.hi ?? 0) <= AGREE_CM && (r.snow_cm ?? 0) < STEADY_CM;
+
 /** One sentence for a window's confidence. */
 export function confidenceNote(r: WindowRead): string {
-	if (r.confidence === null) return 'Not enough models reach this far to say.';
-	const dry = (r.hi ?? 0) <= AGREE_CM && (r.snow_cm ?? 0) < STEADY_CM;
-	if (dry) return 'Little or no snow, and the models agree on that.';
+	if (r.confidence === null) return 'Not enough models reach this far to say how sure.';
+	if (isDry(r)) return 'Little or no snow, and the models agree on that.';
 	if (r.confidence === 'high') return 'The models agree closely.';
-	if (r.confidence === 'medium') return 'The models agree on the pattern, less on the amount.';
-	return 'The models disagree: take the total as a rough guide.';
+	const odd = outlierOf(r.models);
+	if (odd)
+		return `${capital(countWord(odd.agree))} of the ${countWord(odd.of)} models agree; ${modelName(odd.model)} has much ${odd.side}.`;
+	// Medium and low say how wide the range is, not that the models disagree: a wide
+	// ensemble range can sit around models that agree.
+	if (r.confidence === 'medium') return 'Snow looks likely; how much is less certain.';
+	return 'How much is uncertain: take the total as a rough guide.';
+}
+
+/**
+ * A snow amount rounded to what a forecast can know: whole inches from 2 in, whole
+ * centimetres; tenths only for the smallest amounts. No unit.
+ */
+export function roughSnow(cm: number | null | undefined, units: UnitSystem): string {
+	if (cm === null || cm === undefined) return '–';
+	if (units === 'metric') return String(Math.round(cm));
+	const v = cmToIn(cm);
+	if (v < 0.05) return '0';
+	return v < 1.95 ? v.toFixed(1) : String(Math.round(v));
+}
+
+/** The amounts the chances are given for, in the viewer's units: 1 in to 2 ft, or 2 to 60 cm. */
+export const chanceSteps = (units: UnitSystem): number[] =>
+	units === 'imperial' ? [1, 3, 6, 12, 18, 24] : [2, 5, 15, 30, 45, 60];
+
+/** The share of ensemble members (totals in cm) with at least `amount` (viewer's units), 0–100. */
+export function chanceOf(members: number[], amount: number, units: UnitSystem): number | null {
+	if (!members.length) return null;
+	const toUnits = (cm: number) => (units === 'imperial' ? cmToIn(cm) : cm);
+	return Math.round((100 * members.filter((v) => toUnits(v) >= amount).length) / members.length);
+}
+
+/**
+ * The one chance worth saying: the biggest amount that's still more likely than not, or
+ * the smallest when none is.
+ */
+export function headlineChance(
+	members: number[],
+	units: UnitSystem
+): { amount: number; pct: number } | null {
+	if (!members.length) return null;
+	const all = chanceSteps(units).map((amount) => ({
+		amount,
+		pct: chanceOf(members, amount, units) ?? 0
+	}));
+	return all.filter((c) => c.pct >= 50).at(-1) ?? all[0];
 }
 
 export interface DayRead {
@@ -131,12 +237,6 @@ export interface DayRead {
 	mid: number | null;
 	confidence: Confidence | null;
 }
-
-const median = (vals: number[]): number => {
-	const s = [...vals].sort((a, b) => a - b);
-	const m = s.length >> 1;
-	return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
-};
 
 /** Day by day at mid-mountain: each model, the models' median and the ensemble range. */
 export function dayReads(daily: DailyRow[]): DayRead[] {
