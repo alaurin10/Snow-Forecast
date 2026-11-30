@@ -1022,8 +1022,8 @@ class Renderer:
                     if frame is not None:
                         frames.append(frame)
                     if i % 6 == 0:
-                        self._commit(region, FORECAST_KINDS, frames)
-            self._commit(region, FORECAST_KINDS, frames)
+                        self._commit_partial(region, frames, prev)
+            self._commit_partial(region, frames, prev)
 
         frames += self._extended(region, prev, max(times), us, frames)
         frames += self._outlook(
@@ -1032,6 +1032,16 @@ class Renderer:
         index = self._commit(region, FORECAST_KINDS, frames)
         self._prune_work()
         return index
+
+    def _commit_partial(
+        self, region: Region, frames: list[FrameOut], prev: dict[str, FrameOut]
+    ) -> None:
+        """Save a forecast run still being drawn: its frames so far, then the last run's
+        frames past them, so the timeline keeps its full length (16 days) while a new
+        run is drawn rather than ending at the last frame drawn."""
+        last = max((f.t for f in frames), default=0)
+        tail = [f for f in prev.values() if f.kind == "forecast" and f.t > last]
+        self._commit(region, FORECAST_KINDS, frames + tail)
 
     def _share(
         self, run: Run, t: int, block_end: int, this: np.ndarray, region: Region
@@ -1125,7 +1135,7 @@ class Renderer:
                 if frame is not None:
                     out.append(frame)
                 if i % 8 == 0:
-                    self._commit(region, FORECAST_KINDS, done + out)
+                    self._commit_partial(region, done + out, prev)
         return out
 
     def _outlook(
@@ -1193,7 +1203,7 @@ class Renderer:
                 if frame is not None:
                     out.append(frame)
                 if i % 8 == 0:
-                    self._commit(region, FORECAST_KINDS, done + out)
+                    self._commit_partial(region, done + out, prev)
         return out
 
     def _prune_work(self) -> None:
