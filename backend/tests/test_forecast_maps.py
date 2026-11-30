@@ -516,6 +516,34 @@ def test_forecast_runs_to_ten_days(tmp_path: Path, monkeypatch: Any) -> None:
     assert [f["file"] for f in again["frames"]] == [f["file"] for f in fr]
 
 
+def test_redrawing_a_run_keeps_the_timeline_full_length(tmp_path: Path, monkeypatch: Any) -> None:
+    """While a new run is drawn, every save along the way still reaches as far as the last
+    run did: the frames drawn so far, then the old ones past them. Before, the first saves
+    held the new hourly frames alone, and the map's timeline ended a day or so out."""
+    region = box_region(44, -125, 54, -110, 30)
+    now = T0 + 4 * H + 600
+    monkeypatch.setattr(hrrr, "slots", lambda net, now: {})
+    monkeypatch.setattr(Renderer, "_nbm", lambda self, region: FakeNbm(T0, region))
+    first = Renderer(tmp_path, ModelsNet(), now=lambda: now).forecast(region)
+    end = max(f["t"] for f in first["frames"])
+    assert end == T0 + 240 * H
+
+    r = Renderer(tmp_path, ModelsNet(), now=lambda: now)
+    monkeypatch.setattr(Renderer, "_reusable", lambda self, prev, key: None)  # redraw all
+    ends: list[int] = []
+    commit = Renderer._commit
+
+    def spy(self: Renderer, *a: Any, **k: Any) -> dict[str, Any]:
+        ix = commit(self, *a, **k)
+        ends.append(max(f["t"] for f in ix["frames"] if f["kind"] == "forecast"))
+        return ix
+
+    monkeypatch.setattr(Renderer, "_commit", spy)
+    again = r.forecast(region)
+    assert len(ends) > 3 and set(ends) == {end}
+    assert [f["t"] for f in again["frames"]] == [f["t"] for f in first["frames"]]
+
+
 def test_hourly_frames_take_noaa_in_the_us_and_canada_in_canada(
     tmp_path: Path, monkeypatch: Any
 ) -> None:
