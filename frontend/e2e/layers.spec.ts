@@ -187,9 +187,9 @@ test('phones: the forecast chart opens truly full screen, with an "All" view, an
 	expect(cards.height).toBeGreaterThanOrEqual(60);
 	await expect(full.locator('.mcard').first().locator('.mone')).toBeVisible();
 	expect(rb.height).toBeGreaterThanOrEqual(40);
-	// The lower panel: cloud cover and the chance of precipitation.
-	await expect(full.locator('.lowcap')).toContainText('Chance of precipitation');
-	await expect(full.locator('.lplot')).toBeVisible();
+	// The key row over the plot; no cloud and chance panel under it any more.
+	await expect(full.locator('.key').first()).toContainText('Total (in)');
+	await expect(full.locator('.lplot')).toHaveCount(0);
 
 	// All: every measure, six lanes on one time axis; reading one reads them all.
 	await page.getByRole('button', { name: 'All', exact: true }).click();
@@ -319,24 +319,25 @@ test('phones: a swipe down puts the Layers sheet away; a short one does not', as
 	await expect(sheet).toHaveCount(0);
 });
 
-test('the forecast chart, its lower panel and its date axis share one time axis', async ({
+test('the forecast chart and its date axis share one time axis; the funnel meets the plot', async ({
 	page
 }) => {
 	await page.goto('/location/whistler', { waitUntil: 'networkidle' });
 	const fc = page.locator('.fc').first();
 	await fc.scrollIntoViewIfNeeded();
 	const plot = (await fc.locator('.plot').boundingBox())!;
-	const low = (await fc.locator('.lplot').boundingBox())!;
 	const dates = (await fc.locator('.xticks').boundingBox())!;
-	for (const b of [low, dates]) {
-		expect(Math.abs(b.x - plot.x)).toBeLessThan(1);
-		expect(Math.abs(b.width - plot.width)).toBeLessThan(1);
-	}
-	// Reading a time puts the cursor at the same spot in the plot and the lower panel.
-	await page.mouse.move(plot.x + plot.width * 0.4, plot.y + plot.height / 2);
-	const c1 = (await fc.locator('.plot .cursor').boundingBox())!;
-	const c2 = (await fc.locator('.lplot .cursor').boundingBox())!;
-	expect(Math.abs(c1.x - c2.x)).toBeLessThan(1);
+	expect(Math.abs(dates.x - plot.x)).toBeLessThan(1);
+	expect(Math.abs(dates.width - plot.width)).toBeLessThan(1);
+	// The funnel's top runs from one edge of the plot to the other.
+	const lens = (await fc.locator('.lens').boundingBox())!;
+	const d = (await fc.locator('.funnel path').first().getAttribute('d'))!;
+	const [l, r] = d
+		.match(/^M([\d.]+) 0H([\d.]+)/)!
+		.slice(1)
+		.map(Number);
+	expect(Math.abs(lens.x + l - plot.x)).toBeLessThan(1.5);
+	expect(Math.abs(lens.x + r - (plot.x + plot.width))).toBeLessThan(1.5);
 });
 
 test('the snow total slides smoothly from 12 hours to 10 days', async ({ page }) => {

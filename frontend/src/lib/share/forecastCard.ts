@@ -4,7 +4,14 @@ import type { BandOut } from '../types.gen';
 import { converters, elevation, type UnitSystem } from '../units';
 import { compass } from '../conditions';
 import { dateOf, hourLabel, monthDay, weekday } from '../time';
-import { buildSteps, niceAxis, STEP, type Metric, type Range, type Step } from '../charts/forecast';
+import {
+	buildSteps,
+	niceAxis,
+	stepHours,
+	type Metric,
+	type Range,
+	type Step
+} from '../charts/forecast';
 import {
 	ellipsize,
 	fillRound,
@@ -77,7 +84,7 @@ export function drawForecastCard(ctx: Ctx, shape: Shape, d: ForecastShare, p: Pa
 	const legendH = legend(
 		ctx,
 		r,
-		legendItems(d, p).filter((i) => STEP[d.range] < 6 || i.label !== 'Night'),
+		legendItems(d, p).filter((i) => stepHours(d.range) < 6 || i.label !== 'Night'),
 		p
 	);
 	const chart = { x: r.x, y: r.y + used + 20, w: r.w, h: r.h - used - 20 - legendH - 18 };
@@ -244,7 +251,7 @@ function legendItems(d: ForecastShare, p: Palette): LegendItem[] {
 		case 'temp':
 			return [
 				{
-					label: STEP[d.range] === 12 ? 'Highs and lows' : 'Temperature',
+					label: stepHours(d.range) === 12 ? 'Highs and lows' : 'Temperature',
 					color: p.temp,
 					line: 'solid'
 				},
@@ -297,7 +304,7 @@ function drawChart(ctx: Ctx, r: Rect, d: ForecastShare, steps: Step[], p: Palett
 	// Axis titles.
 	font(ctx, 21, 600);
 	const unitWord = {
-		precip: `Snow ${PER[STEP[d.range]]} (${c.snowUnit})`,
+		precip: `Snow ${PER[stepHours(d.range)]} (${c.snowUnit})`,
 		temp: `Temperature (${c.tempUnit})`,
 		wind: `Wind (${c.speedUnit})`,
 		cloud: 'Cloud cover (%)',
@@ -347,7 +354,7 @@ function drawChart(ctx: Ctx, r: Rect, d: ForecastShare, steps: Step[], p: Palett
 
 	// Night shading (1 and 3 day views only, as in the app) and midnight lines.
 	ctx.fillStyle = p.night;
-	if (STEP[d.range] < 6)
+	if (stepHours(d.range) < 6)
 		steps.forEach((s, k) => {
 			if (s.night) ctx.fillRect(plot.x + k * colW, plot.y, colW + 0.5, plot.h);
 		});

@@ -6,12 +6,19 @@ import { HEAVY_CM, type PrecipKind } from '../daybars';
 import { hourOf } from '../time';
 
 export type Metric = 'precip' | 'slr' | 'temp' | 'wind' | 'cloud' | 'fl';
+/** The range buttons. The chart's strip can also show any whole number of days between. */
 export const RANGES = [1, 3, 5, 10, 15] as const;
 /** Snow-to-liquid ratio used to show rain on the snow scale. */
 export const SLR = 10;
-export type Range = (typeof RANGES)[number];
-/** Hours per step for each range. */
-export const STEP: Record<Range, number> = { 1: 1, 3: 3, 5: 6, 10: 12, 15: 12 };
+/** Days shown: one of the buttons, or any whole number of days from 1 to 15 (15 runs to
+ *  the end of the data). */
+export type Range = number;
+/** Hours per step for a number of days: hourly for one day, then 3, 6 and 12 hours. */
+export function stepHours(days: number): number {
+	return days <= 1 ? 1 : days <= 3 ? 3 : days <= 5 ? 6 : 12;
+}
+/** Hours per step for each range button (stepHours, spelled out for the buttons). */
+export const STEP: Record<number, number> = { 1: 1, 3: 3, 5: 6, 10: 12, 15: 12 };
 
 export interface Step {
 	/** Index of the step's first hour in the hourly arrays. */
@@ -87,7 +94,7 @@ function band(lo: number[], hi: number[], kind: Step['tempKind']) {
  * at the range, so a chart can show any window of them at the range's step size.
  */
 export function buildSteps(h: HourlyOut, range: Range, all = false): Step[] {
-	const step = STEP[range];
+	const step = stepHours(range);
 	const len = h.t.length;
 	// Start on a clean boundary: any hour, every 3 or 6 h from midnight, or 6 AM / 6 PM.
 	const aligned = (i: number) => {

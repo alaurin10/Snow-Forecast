@@ -86,16 +86,17 @@ describe('joining the past to the forecast', () => {
 });
 
 describe('the forecast chart', () => {
-	it('never shows the past: the same chart and timeline with or without it', () => {
+	it('never shows the past: the same chart and strip with or without it', () => {
 		const a = render(ForecastChart, {
 			props: { band: plain, bands: snap.bands, units: 'imperial' }
 		});
 		const before = paths(a.container);
-		const days = a.container.querySelectorAll('.tlday').length;
+		const days = a.container.querySelectorAll('.sday').length;
 		cleanup();
 		const b = render(ForecastChart, { props: { band, bands: snap.bands, units: 'imperial' } });
 		expect(paths(b.container)).toEqual(before);
-		expect(b.container.querySelectorAll('.tlday').length).toBe(days);
+		expect(days).toBeGreaterThan(10);
+		expect(b.container.querySelectorAll('.sday').length).toBe(days);
 		expect(b.container.querySelector('.pastveil')).toBeNull();
 	});
 });
@@ -107,7 +108,7 @@ describe("the Observed tab's past chart", () => {
 		});
 		expect(container.textContent).toContain('Hour by hour');
 		expect(container.querySelector('[aria-label="Time range"]')).toBeNull();
-		expect(container.querySelector('.tlday')).toBeNull();
+		expect(container.querySelector('.sday')).toBeNull();
 		expect(container.querySelector('.pastveil')).not.toBeNull();
 		expectInside(container);
 	});

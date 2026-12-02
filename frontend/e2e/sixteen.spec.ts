@@ -17,12 +17,17 @@ for (const scheme of ['light', 'dark'] as const) {
 			isMobile ? '15d' : '15 days'
 		);
 		await ranges.getByRole('button', { name: '15 days' }).click();
-		// Two zones, 5 and 10 days out, each its own word; the second a deeper veil.
+		// Two zones, 5 and 10 days out, the second a deeper veil. No words on the plot: the
+		// key row names the shade, and the readout says it when a period that far is read.
 		const marks = page.locator('.fc .conf');
 		await expect(marks).toHaveCount(2);
 		await expect(page.locator('.fc .conf2')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-		await expect(page.locator('.fc .conf:not(.conf2) span')).toHaveText('Less certain');
-		await expect(page.locator('.fc .conf2 span')).toHaveText('Rough trend');
+		await expect(page.locator('.fc .conf span')).toHaveCount(0);
+		await expect(page.locator('.fc .key').first()).toContainText('Less certain');
+		const plot = page.locator('.fc .plot').first();
+		await plot.focus();
+		for (let i = 0; i < 40; i++) await page.keyboard.press('ArrowRight');
+		await expect(page.locator('.fc .zchip:visible').first()).toHaveText('Rough trend');
 		// Nothing pushes the page sideways.
 		const sideways = await page.evaluate(
 			() => document.documentElement.scrollWidth - document.documentElement.clientWidth
@@ -39,9 +44,9 @@ test('the 10-day view shows the second mark as a tick only', async ({ page }) =>
 		.getByRole('button', { name: '10 days' })
 		.click();
 	// Its first bar starts at the next 6 AM or 6 PM, so 10 days out falls at the right edge
-	// (or just past it): a tick there at most, never a second label.
+	// (or just past it): a tick there at most, and no words.
 	await expect(page.locator('.fc .conf')).not.toHaveCount(0);
-	await expect(page.locator('.fc .conf2 span')).toHaveCount(0);
+	await expect(page.locator('.fc .conf span')).toHaveCount(0);
 });
 
 test('the day by day lists 16 days, without ratings past day 10', async ({ page, isMobile }) => {
