@@ -31,4 +31,26 @@
 	.item > :global(*) {
 		width: 100%;
 	}
+	/* With details (the weather's player, the satellite's dates, the sun's clock) an open
+	   control is one card: its details over its row of types, then its tab below. Not a
+	   card stacked on a pill stacked on the row of tabs. The parts inside drop their own
+	   glass; the types become a well in the card. */
+	.item:has(> :global(:nth-child(2))) {
+		gap: 2px;
+		padding: 0 6px 6px;
+		border-radius: 20px;
+		background: color-mix(in srgb, var(--surface) 90%, transparent);
+		border: 1px solid var(--glass-border);
+		box-shadow: var(--glass-shadow);
+		backdrop-filter: var(--blur-glass);
+	}
+	.item:has(> :global(:nth-child(2))) > :global(.glass) {
+		background: none;
+		border: 0;
+		box-shadow: none;
+		backdrop-filter: none;
+	}
+	.item:has(> :global(:nth-child(2))) > :global(.types) {
+		background: var(--surface-2);
+	}
 </style>

@@ -56,7 +56,11 @@ test('the Base pill switches the base map, and the row of tabs fits a phone', as
 		await tabs.getByRole('button', { name: /^Base/ }).click();
 		const bases = page.getByRole('group', { name: 'Base map type' });
 		await bases.getByRole('button', { name: 'Satellite (detailed, undated)' }).click();
-		await expect(tabs.getByRole('button', { name: /^Base/ })).toContainText('Satellite');
+		// Open, the tab names its control; the choice is said in its name and raised above.
+		await expect(tabs.getByRole('button', { name: /^Base/ })).toHaveAttribute(
+			'aria-label',
+			/^Base: Satellite/
+		);
 		// Recent opens its own controls under the base types.
 		await bases.getByRole('button', { name: 'Recent satellite' }).click();
 		await expect(page.getByRole('region', { name: 'Recent satellite' })).toBeVisible();

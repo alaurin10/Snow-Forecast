@@ -677,17 +677,14 @@
 		<div class="alert"><strong>{a.event}</strong> {a.headline ?? ''}</div>
 	{/each}
 
-	<!-- Once the page's own elevation picker has scrolled away, a slim glass strip slides
-	     in at the top: the location's name and a compact picker (numbers only). The page
-	     scrolls under its edge, so nothing is half covered by a floating button. On wide
-	     windows only the picker shows, stacked in the empty margin beside the page. It
-	     takes no room in the page. -->
+	<!-- The compact elevation picker (numbers only), once the page's own has scrolled away:
+	     at the top right of the page, or stacked in the empty margin on wide windows. It
+	     takes no room in the page; only the pill itself takes clicks. -->
 	{#snippet elevBand()}
 		<div class="stuckmark" use:watchStuck aria-hidden="true"></div>
 		<div class="bandwrap">
 			<div class="band" class:shown={stuck} inert={!stuck}>
-				<span class="bandname" aria-hidden="true">{title}</span>
-				<div class="seg elevs" role="group" aria-label="Elevation, {c.heightUnit}">
+				<div class="seg glass elevs" role="group" aria-label="Elevation, {c.heightUnit}">
 					{#each snap!.bands as b (b.band)}
 						<button
 							class="num"
@@ -998,25 +995,15 @@
 		z-index: 30;
 		height: 0;
 	}
-	/* The strip: dense glass across the column, the name at the left, the picker at the
-	   right. */
 	.band {
 		position: absolute;
 		top: 0;
 		left: 0;
 		right: 0;
 		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 12px;
-		height: 52px;
-		box-sizing: border-box;
-		padding: 0 6px 0 20px;
-		border-radius: 999px;
-		background: var(--header-glass);
-		border: 1px solid var(--glass-border);
-		box-shadow: var(--glass-shadow);
-		backdrop-filter: var(--blur-glass);
+		justify-content: flex-end;
+		/* Only the pill takes clicks; the rest is the page. */
+		pointer-events: none;
 		opacity: 0;
 		transform: translateY(-8px);
 		visibility: hidden;
@@ -1034,20 +1021,15 @@
 			transform var(--ease),
 			visibility 0s;
 	}
-	.bandname {
-		min-width: 0;
-		font-family: var(--font-num);
-		font-weight: 700;
-		letter-spacing: -0.01em;
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
+	/* Small, so it covers little; dense, so its numbers read over anything and what's under
+	   it is cleanly hidden (blurred) rather than showing through. */
 	.band .seg.elevs {
 		flex: 0 0 auto;
 		height: 40px;
 		box-sizing: border-box;
 		padding: 3px;
+		pointer-events: auto;
+		background: color-mix(in srgb, var(--surface) 88%, transparent);
 	}
 	.band .seg.elevs button {
 		min-width: 56px;
@@ -1059,34 +1041,18 @@
 		.bandwrap {
 			top: calc(env(safe-area-inset-top) + 8px);
 		}
-		.band {
-			padding-left: 16px;
-		}
 	}
-	/* Wide windows have an empty margin right of the page: only the picker stands there,
-	   stacked, as glass, beside the page rather than over it. */
+	/* Wide windows have an empty margin right of the page: the pill stands there,
+	   stacked, beside the page rather than over it. */
 	@media (min-width: 1620px) {
 		.band {
 			left: calc(100% + 16px);
 			right: auto;
-			height: auto;
-			padding: 0;
-			background: none;
-			border: 0;
-			box-shadow: none;
-			backdrop-filter: none;
-		}
-		.bandname {
-			display: none;
 		}
 		.band .seg.elevs {
 			flex-direction: column;
 			height: auto;
 			border-radius: 24px;
-			background: var(--glass);
-			border: 1px solid var(--glass-border);
-			box-shadow: var(--glass-shadow);
-			backdrop-filter: var(--blur-glass);
 		}
 		.band .seg.elevs button {
 			min-width: 64px;

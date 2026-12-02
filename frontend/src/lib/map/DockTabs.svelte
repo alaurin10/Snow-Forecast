@@ -2,6 +2,9 @@
   One row naming the controls at the foot of the map, each with what it shows now
   ("Terrain · Slope", "Weather · Off"; on phones just "Slope" once something is chosen). A tap opens that control above the row (and folds
   the one that was open); a tap on the open one folds it, leaving just this row.
+  The open one names its control ("Weather"), not its choice: the choice is raised in its
+  row of types just above, so the tab doesn't say it twice. Its screen-reader name still
+  says both ("Weather: Radar & forecast").
 -->
 <script lang="ts">
 	interface Tab {
@@ -26,8 +29,9 @@
 
 <div class="docktabs glass" role="group" aria-label="Map controls">
 	{#each tabs as t (t.id)}
+		{@const isOpen = open === t.id}
 		<button
-			class:chosen={!!t.value && t.value !== 'Off'}
+			class:chosen={!!t.value && t.value !== 'Off' && !isOpen}
 			class:iconic={!!t.icon}
 			aria-pressed={open === t.id}
 			aria-label="{t.title}: {t.status}"
@@ -36,7 +40,9 @@
 		>
 			{#if t.icon}<svg class="icon" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"
 					><path d={t.icon} /></svg
-				>{/if}<span>{t.title}</span>{#if t.value}<b class:off={t.value === 'Off'}>{t.value}</b>{/if}
+				>{/if}<span>{t.title}</span>{#if t.value && !isOpen}<b class:off={t.value === 'Off'}
+					>{t.value}</b
+				>{/if}
 			<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"
 				><path d={open === t.id ? 'M6 9l6 6 6-6' : 'M6 15l6-6 6 6'} /></svg
 			>
@@ -97,9 +103,11 @@
 	/* Phones: a tab with something chosen shows just that ("Satellite", "Snow total"),
 	   so Base, Terrain and Weather fit one row; an Off tab keeps its name. */
 	@media (max-width: 640px) {
+		/* Tight enough that the row, with the open tab's name, still leaves room beside it
+		   for the map's buttons (MapView's slotFree). */
 		button {
-			gap: 4px;
-			padding: 0 10px;
+			gap: 3px;
+			padding: 0 8px;
 		}
 		button.chosen span,
 		button.iconic span {
