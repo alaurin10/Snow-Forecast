@@ -3818,12 +3818,12 @@
 		pointer-events: auto;
 	}
 	/* The row of tabs no wider than the dock: on the narrowest phones it scrolls. On phones
-	   and tablets it slides left, or drops the folded tabs' ^, rather than crowd the map's
-	   buttons off Layers (tabslot.ts). */
+	   and tablets it moves left, or drops the folded tabs' ^, rather than crowd the map's
+	   buttons off Layers (tabslot.ts). At once, not animated: a label that grows grows at
+	   once, and a slide after it would pass over the buttons on its way. */
 	.dock > :global(.docktabs) {
 		max-width: 100%;
 		translate: var(--tabs-shift, 0px) 0;
-		transition: translate var(--ease-slide);
 	}
 	.dock.tight :global(.docktabs button:not([aria-pressed='true']) > svg:last-child) {
 		display: none;
