@@ -47,23 +47,24 @@ export const FONT_NUM = `Manrope, ${FONT_UI}`;
 /** The colours of the theme the app is showing right now. */
 export function palette(): Palette {
 	const cs = getComputedStyle(document.documentElement);
+	// Fallbacks are the light theme's values (theme.css), for a missing property.
 	const v = (name: string, fallback: string) => cs.getPropertyValue(name).trim() || fallback;
-	const bg = v('--bg', '#faf7f4');
+	const bg = v('--bg', '#e8f0f9');
 	const dark = luminance(bg) < 0.4;
 	return {
 		dark,
 		bg,
-		surface: v('--surface', '#ffffff'),
-		surface2: v('--surface-2', '#f3eee9'),
-		border: v('--border', '#eae3dc'),
-		text: v('--text', '#1f1b2e'),
-		text2: v('--text-2', '#575167'),
-		text3: v('--text-3', '#6a6479'),
-		grid: v('--grid', '#f1ebe5'),
+		surface: v('--surface', '#f7f9fc'),
+		surface2: v('--surface-2', '#e7edf5'),
+		border: v('--border', 'rgba(13, 27, 48, 0.12)'),
+		text: v('--text', '#0d1b30'),
+		text2: v('--text-2', '#2e3b50'),
+		text3: v('--text-3', '#485466'),
+		grid: v('--grid', 'rgba(13, 27, 48, 0.09)'),
 		// Night shading, a touch stronger than on screen so it survives recompression.
 		night: dark ? 'rgba(0, 0, 0, 0.3)' : 'rgba(31, 27, 46, 0.055)',
-		accent: v('--accent', '#4b3fb5'),
-		accentSoft: v('--accent-soft', '#ece8fb'),
+		accent: v('--accent', '#3a3fd0'),
+		accentSoft: v('--accent-soft', 'rgba(58, 63, 208, 0.1)'),
 		snow: v('--snow', '#4a8fe7'),
 		heavy: v('--snow-heavy', '#dd6b20'),
 		mix: v('--mix', '#9b6be0'),

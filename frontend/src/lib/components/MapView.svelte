@@ -3688,15 +3688,38 @@
 		right: var(--map-panel, 0px);
 		transition: right var(--ease-slide);
 	}
+	/* The popup follows the theme (it was MapLibre's white with the old ink and accent,
+	   white in dark mode too). */
 	.map :global(.maplibregl-popup-content) {
 		font: inherit;
 		font-size: var(--fs-sm);
-		border-radius: 10px;
+		border-radius: 12px;
 		padding: 10px 14px;
-		color: #1f1b2e;
+		background: var(--surface);
+		color: var(--text);
+		box-shadow: var(--glass-shadow);
+	}
+	.map :global(.maplibregl-popup-anchor-bottom .maplibregl-popup-tip),
+	.map :global(.maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip),
+	.map :global(.maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip) {
+		border-top-color: var(--surface);
+	}
+	.map :global(.maplibregl-popup-anchor-top .maplibregl-popup-tip),
+	.map :global(.maplibregl-popup-anchor-top-left .maplibregl-popup-tip),
+	.map :global(.maplibregl-popup-anchor-top-right .maplibregl-popup-tip) {
+		border-bottom-color: var(--surface);
+	}
+	.map :global(.maplibregl-popup-anchor-left .maplibregl-popup-tip) {
+		border-right-color: var(--surface);
+	}
+	.map :global(.maplibregl-popup-anchor-right .maplibregl-popup-tip) {
+		border-left-color: var(--surface);
+	}
+	.map :global(.maplibregl-popup-close-button) {
+		color: var(--text-2);
 	}
 	.map :global(.maplibregl-popup-content a) {
-		color: #4b3fb5;
+		color: var(--accent-ink);
 		font-weight: 600;
 	}
 	.map :global(.pop-actions) {
@@ -3709,8 +3732,8 @@
 		border: 0;
 		border-radius: 999px;
 		padding: 4px 10px;
-		background: #4b3fb5;
-		color: #fff;
+		background: var(--accent);
+		color: var(--on-accent);
 		font: 600 0.8rem/1.2 inherit;
 		cursor: pointer;
 	}

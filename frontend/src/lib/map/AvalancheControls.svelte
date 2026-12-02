@@ -203,7 +203,7 @@
 		font-weight: 650;
 		padding: 2px 6px;
 		border-radius: 6px;
-		color: #1f1b2e;
+		color: var(--d-ink); /* dark ink on the fixed light colour */
 		box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12);
 		font-variant-numeric: tabular-nums;
 	}

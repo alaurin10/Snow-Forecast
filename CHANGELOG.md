@@ -74,6 +74,8 @@ Notable changes to Snow Watch. The format follows
 - **Tablets: a back button beside the location's name**, as on phones (tablets have no
   rail), and the section tabs and the elevation fit one row.
 - The footer's credits are a small single line rather than a card.
+- **The map's location popup follows the theme**: it was always white with an old
+  accent colour, in dark mode too.
 - **The forecast chart: the strip picks the days, the chart reads them.** The timeline
   under the chart is now a strip of every forecast day in miniature (its snow in 6-hour
   bars, over its date) with a window over the days shown, joined to the plot by a funnel.
