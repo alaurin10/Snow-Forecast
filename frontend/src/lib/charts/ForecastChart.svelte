@@ -1503,7 +1503,7 @@
 	.fsfoot .seg button {
 		height: 44px;
 		padding: 0 14px;
-		font-size: 0.88rem;
+		font-size: var(--fs-sm);
 	}
 	.fsfoot .fsrange button {
 		flex: 1;
@@ -1516,7 +1516,7 @@
 		border-radius: 999px;
 		background: var(--surface-2);
 		color: var(--text);
-		font-size: 0.95rem;
+		font-size: var(--fs-md);
 		cursor: pointer;
 	}
 	.fstitle {
@@ -1527,10 +1527,10 @@
 	}
 	.fstitle strong {
 		font-family: var(--font-num);
-		font-size: 1rem;
+		font-size: var(--fs-md);
 	}
 	.fstitle span {
-		font-size: 0.72rem;
+		font-size: var(--fs-2xs);
 		color: var(--text-2);
 		white-space: nowrap;
 		overflow: hidden;
@@ -1558,7 +1558,7 @@
 		}
 		.fsfoot .seg button {
 			height: 34px;
-			font-size: 0.8rem;
+			font-size: var(--fs-xs);
 		}
 		.fsbody {
 			grid-row: 2;
@@ -1631,7 +1631,7 @@
 		display: none;
 	}
 	.fc.fullscreen .mval {
-		font-size: 0.98rem;
+		font-size: var(--fs-md);
 	}
 	.fc.fullscreen .mtxt.long,
 	.fc.fullscreen .msub {
@@ -1642,7 +1642,7 @@
 	}
 	/* Under the value, the first part of its detail: "94% chance", "gusts 25 mph". */
 	.mone {
-		font-size: 0.68rem;
+		font-size: var(--fs-2xs);
 		line-height: 1.2;
 		color: var(--text-2);
 		white-space: nowrap;
@@ -1687,7 +1687,7 @@
 		align-items: baseline;
 		gap: 8px;
 		min-width: 0;
-		font-size: 0.78rem;
+		font-size: var(--fs-xs);
 	}
 	.lname {
 		display: inline-flex;
@@ -1712,7 +1712,7 @@
 	}
 	.lval {
 		margin-left: auto;
-		font-size: 1rem;
+		font-size: var(--fs-md);
 		font-weight: 650;
 		white-space: nowrap;
 	}
@@ -1742,7 +1742,7 @@
 		justify-content: space-between;
 		align-items: center;
 		gap: 12px;
-		font-size: 0.82rem;
+		font-size: var(--fs-xs);
 		white-space: nowrap;
 		overflow: hidden;
 	}
@@ -1796,7 +1796,7 @@
 		display: flex;
 		align-items: center;
 		gap: 8px;
-		font-size: 0.75rem;
+		font-size: var(--fs-2xs);
 		font-weight: 600;
 		color: var(--text-2);
 		white-space: nowrap;
@@ -1816,7 +1816,7 @@
 		flex-shrink: 0;
 	}
 	.mval {
-		font-size: 1.3rem;
+		font-size: var(--fs-xl);
 		font-weight: 600;
 		line-height: 1.1;
 		white-space: nowrap;
@@ -1826,7 +1826,7 @@
 		-webkit-box-orient: vertical;
 		-webkit-line-clamp: 2;
 		line-clamp: 2;
-		font-size: 0.75rem;
+		font-size: var(--fs-2xs);
 		line-height: 1.25;
 		color: var(--text-3);
 		overflow: hidden;
@@ -1838,7 +1838,7 @@
 		flex-wrap: wrap;
 		gap: 2px 14px;
 		padding-left: calc(var(--gut-l) + 8px);
-		font-size: 0.72rem;
+		font-size: var(--fs-2xs);
 		font-weight: 500;
 		line-height: 16px;
 		color: var(--text-2);
@@ -1902,7 +1902,7 @@
 		border-radius: 999px;
 		background: color-mix(in srgb, var(--text) 13%, transparent);
 		color: var(--text);
-		font-size: 0.68rem;
+		font-size: var(--fs-2xs);
 		font-weight: 600;
 		line-height: 16px;
 		vertical-align: 1px;
@@ -1916,7 +1916,7 @@
 		width: var(--gut-l);
 		height: var(--plot-h);
 		flex-shrink: 0;
-		font-size: 0.72rem;
+		font-size: var(--fs-2xs);
 		color: var(--text-3);
 		font-variant-numeric: tabular-nums;
 	}
@@ -1988,7 +1988,7 @@
 	.rainlbl {
 		position: absolute;
 		transform: translate(-50%, calc(-100% - 2px));
-		font-size: 0.66rem;
+		font-size: var(--fs-2xs);
 		font-weight: 600;
 		color: var(--rain);
 		pointer-events: none;
@@ -2026,7 +2026,7 @@
 		position: absolute;
 		right: 8px;
 		transform: translateY(-50%);
-		font-size: 0.68rem;
+		font-size: var(--fs-2xs);
 		font-weight: 600;
 		color: var(--text-2);
 		pointer-events: none;
@@ -2076,7 +2076,7 @@
 	}
 	.yaxis span small {
 		display: block;
-		font-size: 0.62rem;
+		font-size: var(--fs-3xs);
 		font-weight: 400;
 		color: var(--text-3);
 	}
@@ -2150,7 +2150,7 @@
 		position: absolute;
 		top: 6px;
 		right: 8px;
-		font-size: 0.7rem;
+		font-size: var(--fs-2xs);
 		font-weight: 600;
 		color: var(--text-2);
 		white-space: nowrap;
@@ -2277,7 +2277,7 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 6px 16px;
-		font-size: 0.75rem;
+		font-size: var(--fs-2xs);
 		color: var(--text-3);
 	}
 	.legend span {
@@ -2310,7 +2310,7 @@
 	}
 	.fc.phone .key {
 		order: 2;
-		font-size: 0.68rem;
+		font-size: var(--fs-2xs);
 	}
 	.fc.phone .plotrow {
 		order: 3;
@@ -2376,7 +2376,7 @@
 	}
 	.fc.phone .mlabel {
 		gap: 4px;
-		font-size: 0.68rem;
+		font-size: var(--fs-2xs);
 		font-weight: 500;
 	}
 	.fc.phone .mlabel i {
@@ -2384,7 +2384,7 @@
 		height: 6px;
 	}
 	.fc.phone .mval {
-		font-size: 0.9rem;
+		font-size: var(--fs-sm);
 	}
 	.mread {
 		display: grid;
@@ -2396,7 +2396,7 @@
 	}
 	.mwhen {
 		grid-area: when;
-		font-size: 0.78rem;
+		font-size: var(--fs-xs);
 		font-weight: 500;
 		color: var(--accent-ink);
 		white-space: nowrap;
@@ -2412,13 +2412,13 @@
 		overflow: hidden;
 	}
 	.mbig {
-		font-size: 1.85rem;
+		font-size: var(--fs-3xl);
 		font-weight: 600;
 		line-height: 1;
 		letter-spacing: -0.02em;
 	}
 	.mnote {
-		font-size: 0.78rem;
+		font-size: var(--fs-xs);
 		color: var(--text-3);
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -2428,18 +2428,18 @@
 		display: grid;
 		justify-items: end;
 		gap: 2px;
-		font-size: 0.7rem;
+		font-size: var(--fs-2xs);
 		color: var(--text-3);
 		white-space: nowrap;
 	}
 	.mcum strong {
-		font-size: 1rem;
+		font-size: var(--fs-md);
 		font-weight: 600;
 		color: var(--text);
 	}
 	.mcum small {
 		font-family: var(--font-ui);
-		font-size: 0.7rem;
+		font-size: var(--fs-2xs);
 		font-weight: 400;
 		color: var(--text-3);
 		margin-left: 4px;
@@ -2460,7 +2460,7 @@
 	.scap {
 		margin: 0;
 		text-align: center;
-		font-size: 0.78rem;
+		font-size: var(--fs-xs);
 		color: var(--text-3);
 		white-space: nowrap;
 		overflow: hidden;
@@ -2502,7 +2502,7 @@
 		border-radius: 999px;
 		background: var(--surface-2);
 		color: var(--text-2);
-		font-size: 0.86rem;
+		font-size: var(--fs-sm);
 		font-weight: 500;
 		cursor: pointer;
 		transition:
@@ -2533,7 +2533,7 @@
 		}
 		.mlabel {
 			gap: 5px;
-			font-size: 0.7rem;
+			font-size: var(--fs-2xs);
 		}
 		.mlabel i {
 			width: 8px;
@@ -2541,7 +2541,7 @@
 			border-radius: 2px;
 		}
 		.mval {
-			font-size: 1.05rem;
+			font-size: var(--fs-md);
 		}
 		.mtxt.long {
 			display: none;
@@ -2562,7 +2562,7 @@
 			--gut-r: 22px;
 		}
 		.yaxis {
-			font-size: 0.68rem;
+			font-size: var(--fs-2xs);
 		}
 		/* Cloud's lanes keep just their names here. */
 		.yaxis span small {

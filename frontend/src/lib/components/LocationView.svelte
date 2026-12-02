@@ -879,7 +879,7 @@
 		gap: 8px;
 		padding: 6px 14px 6px 7px;
 		border-radius: 999px;
-		font-size: 0.88rem;
+		font-size: var(--fs-sm);
 		font-weight: 500;
 		white-space: nowrap;
 		max-width: 100%;
@@ -919,7 +919,7 @@
 		padding: 44px 4px 12px;
 	}
 	.lhead h1 {
-		font-size: 2.9rem;
+		font-size: var(--fs-4xl);
 		margin-bottom: 10px;
 	}
 	.title {
@@ -1026,7 +1026,7 @@
 	.band .seg.elevs button {
 		min-width: 56px;
 		padding: 6px 8px;
-		font-size: 0.84rem;
+		font-size: var(--fs-sm);
 	}
 	/* Phones: just under the status bar, where the page's picker was. */
 	@media (max-width: 640px) {
@@ -1095,10 +1095,10 @@
 		line-height: 1.2;
 	}
 	.bn {
-		font-size: 0.86rem;
+		font-size: var(--fs-sm);
 	}
 	.be {
-		font-size: 0.75rem;
+		font-size: var(--fs-2xs);
 		font-weight: 500;
 		color: var(--text-2);
 	}
@@ -1127,7 +1127,7 @@
 	}
 	.big {
 		font-family: var(--font-num);
-		font-size: 1.9rem;
+		font-size: var(--fs-3xl);
 		font-weight: 600;
 		line-height: 1.1;
 		letter-spacing: -0.03em;
@@ -1135,7 +1135,7 @@
 	.big small,
 	.mnum small {
 		font-family: var(--font-ui);
-		font-size: 0.82rem;
+		font-size: var(--fs-xs);
 		font-weight: 500;
 		letter-spacing: 0;
 		margin-left: 3px;
@@ -1147,7 +1147,7 @@
 		min-height: 2.1rem;
 	}
 	.avyval .danger {
-		font-size: 0.95rem;
+		font-size: var(--fs-md);
 		padding: 3px 12px;
 	}
 	@media (max-width: 1099px) {
@@ -1165,7 +1165,7 @@
 		white-space: nowrap;
 	}
 	.small {
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 	}
 	.alert {
 		background: var(--warn-bg);
@@ -1174,7 +1174,7 @@
 		border-radius: 18px;
 		padding: 10px 16px;
 		margin: 0 0 12px;
-		font-size: 0.9rem;
+		font-size: var(--fs-sm);
 	}
 	.tabs {
 		display: inline-flex;
@@ -1197,7 +1197,7 @@
 		color: var(--text-2);
 		border-radius: 999px;
 		white-space: nowrap;
-		font-size: 0.9rem;
+		font-size: var(--fs-sm);
 		font-weight: 500;
 		transition:
 			background-color var(--ease),
@@ -1244,7 +1244,7 @@
 		list-style: none;
 		display: grid;
 		gap: 10px;
-		font-size: 0.9rem;
+		font-size: var(--fs-sm);
 	}
 	.heads li {
 		display: grid;
@@ -1270,7 +1270,7 @@
 	}
 	.heads .new {
 		margin-left: 6px;
-		font-size: 0.66rem;
+		font-size: var(--fs-2xs);
 		font-weight: 700;
 		letter-spacing: 0.04em;
 		text-transform: uppercase;
@@ -1278,7 +1278,7 @@
 	}
 	.about h3 {
 		margin: 14px 0 6px;
-		font-size: 0.88rem;
+		font-size: var(--fs-sm);
 	}
 	.links {
 		margin: 0;
@@ -1287,7 +1287,7 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 6px;
-		font-size: 0.86rem;
+		font-size: var(--fs-sm);
 	}
 	.links a {
 		display: inline-flex;
@@ -1317,7 +1317,7 @@
 	.mhead h1 {
 		flex: 1 1 auto;
 		min-width: 0;
-		font-size: 1.6rem;
+		font-size: var(--fs-2xl);
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -1325,7 +1325,7 @@
 	/* A spot's name ("3.5 mi E of Mount Sproatt") is longer: two lines rather than cut. */
 	.mhead h1.long {
 		white-space: normal;
-		font-size: 1.35rem;
+		font-size: var(--fs-xl);
 		line-height: 1.1;
 		display: -webkit-box;
 		-webkit-line-clamp: 2;
@@ -1378,7 +1378,7 @@
 		border-color: var(--glass-border);
 		color: var(--text);
 		font: inherit;
-		font-size: 0.86rem;
+		font-size: var(--fs-sm);
 		font-weight: 500;
 		padding: 5px 12px 5px 5px;
 		cursor: pointer;
@@ -1401,7 +1401,7 @@
 		max-width: calc(100vw - 32px);
 		padding: 8px 12px;
 		border-radius: 14px;
-		font-size: 0.8rem;
+		font-size: var(--fs-xs);
 		font-weight: 500;
 		white-space: normal;
 		background-color: color-mix(in srgb, var(--surface) 94%, transparent);
@@ -1414,13 +1414,13 @@
 	.seg.elevs button {
 		min-width: 52px;
 		padding: 8px 6px;
-		font-size: 0.86rem;
+		font-size: var(--fs-sm);
 	}
 	/* The chosen elevation's name, above the selector (it scrolls away; the selector stays). */
 	.elevname {
 		margin: 0 6px 2px;
 		text-align: right;
-		font-size: 0.74rem;
+		font-size: var(--fs-2xs);
 		font-weight: 600;
 		color: var(--text-2);
 		white-space: nowrap;
@@ -1444,7 +1444,7 @@
 		flex: 1 0 auto;
 		border-radius: 0;
 		padding: 12px 6px;
-		font-size: 0.88rem;
+		font-size: var(--fs-sm);
 	}
 	.tabs.under button[aria-selected='true'] {
 		background: none;
@@ -1466,20 +1466,20 @@
 		border-left: 1px solid var(--grid);
 	}
 	.mout .eyebrow {
-		font-size: 0.66rem;
+		font-size: var(--fs-2xs);
 	}
 	.mstorm .eyebrow {
 		color: var(--accent-ink);
 	}
 	.mnum {
 		font-family: var(--font-num);
-		font-size: 1.35rem;
+		font-size: var(--fs-xl);
 		font-weight: 600;
 		line-height: 1.15;
 		letter-spacing: -0.02em;
 	}
 	.msub {
-		font-size: 0.74rem;
+		font-size: var(--fs-2xs);
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -1496,7 +1496,7 @@
 	/* --- A spot --- */
 	.spotnote {
 		margin: 8px 2px 0;
-		font-size: 0.88rem;
+		font-size: var(--fs-sm);
 		color: var(--text-2);
 		display: flex;
 		flex-wrap: wrap;
@@ -1505,11 +1505,11 @@
 	}
 	.mhead + .spotnote {
 		margin: 2px 6px 6px;
-		font-size: 0.8rem;
+		font-size: var(--fs-xs);
 	}
 	.note1 {
 		flex: 1 0 100%;
-		font-size: 0.82rem;
+		font-size: var(--fs-xs);
 	}
 	/* A spot's one elevation, where a location's elevation picker is. */
 	.spotelev {
@@ -1524,7 +1524,7 @@
 		line-height: 1.2;
 	}
 	.spotelev .be {
-		font-size: 0.95rem;
+		font-size: var(--fs-md);
 		font-weight: 600;
 		color: var(--text);
 	}

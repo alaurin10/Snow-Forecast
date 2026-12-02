@@ -28,6 +28,6 @@
 		gap: 8px;
 	}
 	.content :global(h2) {
-		font-size: 1rem;
+		font-size: var(--fs-md);
 	}
 </style>

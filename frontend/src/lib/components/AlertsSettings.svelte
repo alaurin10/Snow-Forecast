@@ -239,7 +239,7 @@
 		margin: 0 0 6px;
 	}
 	.small {
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 	}
 	fieldset {
 		border: 0;
@@ -252,7 +252,7 @@
 		margin: 0 0 8px;
 	}
 	legend {
-		font-size: 0.8rem;
+		font-size: var(--fs-xs);
 		color: var(--text-2);
 		margin-bottom: 2px;
 	}
@@ -260,7 +260,7 @@
 		display: flex;
 		gap: 8px;
 		align-items: center;
-		font-size: 0.9rem;
+		font-size: var(--fs-sm);
 	}
 	.actions {
 		display: flex;

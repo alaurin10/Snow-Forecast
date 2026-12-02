@@ -112,7 +112,7 @@
 		margin: 0 0 4px;
 	}
 	.small {
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 	}
 	.near th:first-child {
 		font-weight: 500;
@@ -126,7 +126,7 @@
 		border-radius: 999px;
 		background: var(--accent-soft);
 		color: var(--accent-ink);
-		font-size: 0.7rem;
+		font-size: var(--fs-2xs);
 		font-weight: 600;
 		white-space: nowrap;
 	}

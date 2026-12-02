@@ -61,7 +61,7 @@
 <style>
 	h3 {
 		margin: 12px 0 6px;
-		font-size: 0.95rem;
+		font-size: var(--fs-md);
 	}
 	.change th,
 	.change td {

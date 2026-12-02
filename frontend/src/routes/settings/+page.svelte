@@ -299,7 +299,7 @@
 	}
 	.version .big {
 		font-family: var(--font-num);
-		font-size: 1.15rem;
+		font-size: var(--fs-lg);
 		font-weight: 600;
 		margin: 0 0 6px;
 	}
@@ -339,12 +339,12 @@
 		margin: 0 0 10px;
 	}
 	h3 {
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 		color: var(--text-2);
 		margin: 16px 0 6px;
 	}
 	.small {
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 	}
 	.manage {
 		display: grid;
@@ -392,12 +392,12 @@
 			var(--sel-shadow);
 	}
 	.family strong {
-		font-size: 0.86rem;
+		font-size: var(--fs-sm);
 		font-weight: 600;
 		margin-top: 6px;
 	}
 	.family small {
-		font-size: 0.74rem;
+		font-size: var(--fs-2xs);
 		color: var(--text-2);
 	}
 	.swatch {
@@ -446,7 +446,7 @@
 	}
 	.ptext {
 		width: 14ch;
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 		text-align: center;
 		white-space: nowrap;
 		overflow: hidden;

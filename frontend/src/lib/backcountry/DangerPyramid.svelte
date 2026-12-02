@@ -191,11 +191,11 @@
 		margin: 0;
 	}
 	h3 {
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 		margin: 12px 0 4px;
 	}
 	.small {
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 	}
 	.bulletin {
 		display: grid;
@@ -223,14 +223,14 @@
 	}
 	figcaption {
 		font-weight: 600;
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 	}
 	.tier {
 		display: grid;
 		grid-template-columns: 96px 1fr;
 		align-items: center;
 		gap: 8px;
-		font-size: 0.8rem;
+		font-size: var(--fs-xs);
 	}
 	.tname {
 		color: var(--text-2);
@@ -249,7 +249,7 @@
 		margin: 0;
 		padding: 0;
 		list-style: none;
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 		display: grid;
 		gap: 8px;
 	}
@@ -267,7 +267,7 @@
 		margin: 10px 0 6px;
 		padding: 6px 10px;
 		border-left: 3px solid var(--border);
-		font-size: 0.88rem;
+		font-size: var(--fs-sm);
 		white-space: pre-line;
 		color: var(--text);
 	}
@@ -285,7 +285,7 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 6px;
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 	}
 	.lead {
 		font-weight: 600;

@@ -371,7 +371,7 @@
 	}
 	h1 {
 		font-family: var(--font-num);
-		font-size: 2.9rem;
+		font-size: var(--fs-4xl);
 		font-weight: 700;
 		letter-spacing: -0.03em;
 		line-height: 1.05;
@@ -382,7 +382,7 @@
 		max-width: 100%;
 		padding: 6px 14px;
 		border-radius: 999px;
-		font-size: 0.88rem;
+		font-size: var(--fs-sm);
 		font-weight: 500;
 		white-space: nowrap;
 	}
@@ -425,7 +425,7 @@
 		border-radius: 12px;
 		background: none;
 		text-align: left;
-		font-size: 0.92rem;
+		font-size: var(--fs-sm);
 		cursor: pointer;
 	}
 	.srow:hover {
@@ -448,7 +448,7 @@
 	}
 	.storms p {
 		margin: 0;
-		font-size: 0.88rem;
+		font-size: var(--fs-sm);
 	}
 	.gridcard {
 		padding: 14px 6px 12px 14px;
@@ -484,14 +484,14 @@
 		display: block;
 		color: var(--text);
 		font-weight: 600;
-		font-size: 0.92rem;
+		font-size: var(--fs-sm);
 		text-decoration: none;
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
 	.date {
-		font-size: 0.75rem;
+		font-size: var(--fs-2xs);
 		font-weight: 600;
 		color: var(--text-2);
 		padding-bottom: 4px !important;
@@ -520,7 +520,7 @@
 		height: 44px;
 		border-radius: 12px;
 		font-family: var(--font-num);
-		font-size: 0.95rem;
+		font-size: var(--fs-md);
 		font-weight: 700;
 		text-decoration: none;
 		transition:
@@ -566,12 +566,12 @@
 		color: var(--c-ink-dark);
 	}
 	.tot {
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 		font-weight: 600;
 		padding: 0 12px !important;
 	}
 	th.tot {
-		font-size: 0.72rem;
+		font-size: var(--fs-2xs);
 		color: var(--text-3);
 		vertical-align: bottom;
 		padding-bottom: 4px !important;
@@ -582,7 +582,7 @@
 		align-items: center;
 		gap: 6px;
 		padding: 12px 12px 0 4px;
-		font-size: 0.75rem;
+		font-size: var(--fs-2xs);
 		color: var(--text-2);
 	}
 	.sw {
@@ -663,22 +663,22 @@
 		text-overflow: ellipsis;
 	}
 	.ms-when {
-		font-size: 0.72rem;
+		font-size: var(--fs-2xs);
 		font-weight: 600;
 		color: var(--accent-ink);
 	}
 	.ms-top {
-		font-size: 0.88rem;
+		font-size: var(--fs-sm);
 		font-weight: 600;
 	}
 	.ms-more {
-		font-size: 0.72rem;
+		font-size: var(--fs-2xs);
 		color: var(--text-2);
 		min-height: 1em;
 	}
 	.mnone {
 		margin: 0;
-		font-size: 0.88rem;
+		font-size: var(--fs-sm);
 	}
 	.mdgrid,
 	.mcells {
@@ -714,7 +714,7 @@
 		background: var(--header-glass);
 		backdrop-filter: var(--blur-glass);
 		border-bottom: 1px solid var(--border);
-		font-size: 0.7rem;
+		font-size: var(--fs-2xs);
 		font-weight: 500;
 		color: var(--text-2);
 		text-align: center;
@@ -747,7 +747,7 @@
 	.mname a {
 		min-width: 0;
 		color: var(--text);
-		font-size: 0.82rem;
+		font-size: var(--fs-xs);
 		font-weight: 600;
 		text-decoration: none;
 		white-space: nowrap;
@@ -756,7 +756,7 @@
 	}
 	.mname span {
 		flex: 0 0 auto;
-		font-size: 0.74rem;
+		font-size: var(--fs-2xs);
 		color: var(--text-2);
 	}
 	.mcells .heat {
@@ -765,7 +765,7 @@
 		cursor: pointer;
 		height: 24px;
 		border-radius: 8px;
-		font-size: 0.7rem;
+		font-size: var(--fs-2xs);
 	}
 	.mcells .heat.rainy {
 		background: var(--rain-cell);
@@ -809,7 +809,7 @@
 			padding-top: 6px;
 		}
 		h1 {
-			font-size: 1.9rem;
+			font-size: var(--fs-3xl);
 		}
 	}
 	/* Wide screens: the grid fills the card and full names fit. */
@@ -838,7 +838,7 @@
 			-webkit-box-orient: vertical;
 			-webkit-line-clamp: 2;
 			line-clamp: 2;
-			font-size: 0.8rem;
+			font-size: var(--fs-xs);
 			line-height: 1.2;
 		}
 		.tile {
@@ -862,7 +862,7 @@
 		margin: 12px 0 2px;
 		padding-top: 10px;
 		text-align: left;
-		font-size: 0.78rem;
+		font-size: var(--fs-xs);
 		font-weight: 700;
 		letter-spacing: 0.04em;
 		text-transform: uppercase;

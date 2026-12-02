@@ -524,7 +524,7 @@
 		padding: 2px 8px 10px;
 		font-family: var(--font-num);
 		font-weight: 700;
-		font-size: 1.08rem;
+		font-size: var(--fs-lg);
 		color: var(--text);
 		text-decoration: none;
 		letter-spacing: -0.01em;
@@ -583,7 +583,7 @@
 		display: flex;
 		justify-content: space-between;
 		padding: 14px 10px 4px;
-		font-size: 0.72rem;
+		font-size: var(--fs-2xs);
 		font-weight: 600;
 		letter-spacing: 0.05em;
 		text-transform: uppercase;
@@ -641,7 +641,7 @@
 		border-radius: 14px;
 		background: var(--surface-2);
 		color: var(--text-2);
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 		cursor: pointer;
 		text-align: left;
 	}
@@ -650,7 +650,7 @@
 	}
 	kbd {
 		font: inherit;
-		font-size: 0.72rem;
+		font-size: var(--fs-2xs);
 		padding: 1px 6px;
 		border-radius: 6px;
 		border: 1px solid var(--border);
@@ -668,7 +668,7 @@
 		max-width: min(560px, calc(100vw - 32px));
 		padding: 6px 6px 6px 16px;
 		border-radius: 18px;
-		font-size: 0.9rem;
+		font-size: var(--fs-sm);
 		display: flex;
 		align-items: center;
 		gap: 8px;
@@ -733,7 +733,7 @@
 		max-width: 1280px;
 		margin: 0 auto;
 		padding: 8px 16px 120px;
-		font-size: 0.78rem;
+		font-size: var(--fs-xs);
 		color: var(--text-2);
 	}
 	footer span {
@@ -778,7 +778,7 @@
 		border-radius: 999px;
 		color: var(--text-2);
 		text-decoration: none;
-		font-size: 0.7rem;
+		font-size: var(--fs-2xs);
 		font-weight: 500;
 		transition: background-color var(--ease);
 	}

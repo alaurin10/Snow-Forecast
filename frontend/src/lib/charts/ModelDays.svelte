@@ -145,7 +145,7 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 4px 12px;
-		font-size: 0.78rem;
+		font-size: var(--fs-xs);
 		color: var(--text-2);
 		margin-bottom: 6px;
 	}
@@ -180,7 +180,7 @@
 		background: none;
 		color: var(--accent-ink);
 		font: inherit;
-		font-size: 0.8rem;
+		font-size: var(--fs-xs);
 		font-weight: 600;
 		cursor: pointer;
 	}

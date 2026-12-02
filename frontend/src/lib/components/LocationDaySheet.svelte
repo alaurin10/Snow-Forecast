@@ -133,11 +133,11 @@
 		min-width: 0;
 	}
 	.sum strong {
-		font-size: 1.2rem;
+		font-size: var(--fs-lg);
 		font-weight: 700;
 	}
 	.sum small {
-		font-size: 0.74rem;
+		font-size: var(--fs-2xs);
 		color: var(--text-2);
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -148,7 +148,7 @@
 	}
 	@media (max-width: 640px) {
 		.sum strong {
-			font-size: 1.05rem;
+			font-size: var(--fs-md);
 		}
 	}
 </style>

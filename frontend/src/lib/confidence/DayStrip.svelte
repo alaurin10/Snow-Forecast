@@ -112,15 +112,15 @@
 		line-height: 1.2;
 	}
 	.wd {
-		font-size: 0.86rem;
+		font-size: var(--fs-sm);
 		font-weight: 600;
 	}
 	.md {
-		font-size: 0.76rem;
+		font-size: var(--fs-xs);
 		color: var(--text-3);
 	}
 	.amt {
-		font-size: 1.1rem;
+		font-size: var(--fs-lg);
 		font-weight: 700;
 		line-height: 1.1;
 	}

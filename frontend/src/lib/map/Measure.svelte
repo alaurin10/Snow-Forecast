@@ -143,7 +143,7 @@
 		background: var(--surface);
 		border: 1px solid var(--border);
 		box-shadow: var(--glass-shadow);
-		font-size: 0.8rem;
+		font-size: var(--fs-xs);
 		color: var(--text);
 		max-height: 52vh;
 		overflow-y: auto;
@@ -155,10 +155,10 @@
 		flex-wrap: wrap;
 	}
 	.title {
-		font-size: 0.9rem;
+		font-size: var(--fs-sm);
 	}
 	.note {
-		font-size: 0.75rem;
+		font-size: var(--fs-2xs);
 	}
 	.hint {
 		margin: 0;
@@ -173,7 +173,7 @@
 		min-width: 0;
 	}
 	dt {
-		font-size: 0.7rem;
+		font-size: var(--fs-2xs);
 		color: var(--text-2);
 	}
 	dd {
@@ -192,7 +192,7 @@
 	}
 	.small {
 		margin: 0;
-		font-size: 0.7rem;
+		font-size: var(--fs-2xs);
 	}
 	.actions {
 		display: flex;
@@ -201,7 +201,7 @@
 		align-items: center;
 	}
 	.actions button {
-		font-size: 0.8rem;
+		font-size: var(--fs-xs);
 		padding: 5px 11px;
 		min-height: 32px;
 	}

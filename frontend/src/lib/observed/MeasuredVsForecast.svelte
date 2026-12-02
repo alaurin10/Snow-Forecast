@@ -275,7 +275,7 @@
 		margin: 0;
 	}
 	.small {
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 	}
 	.lede {
 		margin: 0 0 8px;
@@ -292,14 +292,14 @@
 	}
 	.stat {
 		font-family: var(--font-num);
-		font-size: 1.35rem;
+		font-size: var(--fs-xl);
 		font-weight: 600;
 		letter-spacing: -0.02em;
 		line-height: 1.2;
 	}
 	.stat small {
 		font-family: var(--font-ui);
-		font-size: 0.74rem;
+		font-size: var(--fs-2xs);
 		font-weight: 500;
 		letter-spacing: 0;
 		margin-left: 3px;
@@ -323,7 +323,7 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 12px;
-		font-size: 0.78rem;
+		font-size: var(--fs-xs);
 		color: var(--text-2);
 		margin-top: 4px;
 	}

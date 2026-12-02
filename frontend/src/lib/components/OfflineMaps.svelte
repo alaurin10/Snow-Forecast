@@ -177,7 +177,7 @@
 		background: var(--surface);
 		border: 1px solid var(--border);
 		box-shadow: var(--glass-shadow);
-		font-size: 0.8rem;
+		font-size: var(--fs-xs);
 		color: var(--text);
 		display: grid;
 		gap: 8px;

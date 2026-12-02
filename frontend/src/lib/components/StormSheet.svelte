@@ -89,7 +89,7 @@
 		gap: 6px 4px;
 	}
 	.dh {
-		font-size: 0.72rem;
+		font-size: var(--fs-2xs);
 		font-weight: 600;
 		color: var(--text-2);
 		text-align: center;
@@ -101,7 +101,7 @@
 	}
 	.name {
 		min-width: 0;
-		font-size: 0.88rem;
+		font-size: var(--fs-sm);
 		font-weight: 600;
 		white-space: nowrap;
 		overflow: hidden;
@@ -126,11 +126,11 @@
 		text-align: right;
 	}
 	strong.tot {
-		font-size: 0.95rem;
+		font-size: var(--fs-md);
 	}
 	.hint {
 		margin: 0;
-		font-size: 0.78rem;
+		font-size: var(--fs-xs);
 		color: var(--text-3);
 	}
 	@media (max-width: 640px) {

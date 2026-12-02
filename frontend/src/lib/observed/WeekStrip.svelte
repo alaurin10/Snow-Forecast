@@ -126,12 +126,12 @@
 	}
 	h3 {
 		margin: 0;
-		font-size: 0.95rem;
+		font-size: var(--fs-md);
 	}
 	.legend {
 		display: inline-flex;
 		gap: 12px;
-		font-size: 0.78rem;
+		font-size: var(--fs-xs);
 		color: var(--text-2);
 	}
 	.legend span {
@@ -179,11 +179,11 @@
 		white-space: nowrap;
 	}
 	.wd {
-		font-size: 0.82rem;
+		font-size: var(--fs-xs);
 		font-weight: 600;
 	}
 	.md {
-		font-size: 0.74rem;
+		font-size: var(--fs-2xs);
 		color: var(--text-3);
 	}
 	.kind {
@@ -229,7 +229,7 @@
 		visibility: hidden;
 	}
 	.amt {
-		font-size: 1.05rem;
+		font-size: var(--fs-md);
 		font-weight: 700;
 		line-height: 1.1;
 	}
@@ -238,7 +238,7 @@
 		flex-direction: column;
 		align-items: center;
 		line-height: 1.25;
-		font-size: 0.78rem;
+		font-size: var(--fs-xs);
 		white-space: nowrap;
 	}
 	.temps .warm {

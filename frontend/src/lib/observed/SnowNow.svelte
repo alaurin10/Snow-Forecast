@@ -78,7 +78,7 @@
 		padding: 3px 10px;
 		border-radius: 999px;
 		background: var(--surface-2);
-		font-size: 0.76rem;
+		font-size: var(--fs-xs);
 		font-weight: 600;
 		color: var(--text-2);
 	}
@@ -97,13 +97,13 @@
 		border-top: 0;
 	}
 	.where {
-		font-size: 0.8rem;
+		font-size: var(--fs-xs);
 		font-weight: 600;
 		color: var(--text-2);
 		white-space: nowrap;
 	}
 	strong {
-		font-size: 1.2rem;
+		font-size: var(--fs-lg);
 		line-height: 1.2;
 	}
 	.chips {
@@ -115,7 +115,7 @@
 		padding: 4px 10px;
 		border-radius: 999px;
 		background: var(--surface-2);
-		font-size: 0.8rem;
+		font-size: var(--fs-xs);
 		font-weight: 600;
 		line-height: 1.2;
 		white-space: nowrap;
@@ -130,12 +130,12 @@
 	}
 	.seen a,
 	.seen strong {
-		font-size: 0.95rem;
+		font-size: var(--fs-md);
 		font-weight: 600;
 		line-height: 1.35;
 	}
 	.from {
-		font-size: 0.78rem;
+		font-size: var(--fs-xs);
 		color: var(--text-2);
 	}
 </style>

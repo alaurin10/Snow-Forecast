@@ -81,7 +81,7 @@
 		margin: 0 0 6px;
 	}
 	.small {
-		font-size: 0.82rem;
+		font-size: var(--fs-xs);
 	}
 	.reports {
 		margin: 0 0 10px;
@@ -97,7 +97,7 @@
 		gap: 4px 14px;
 		padding: 9px 0;
 		border-top: 1px solid var(--grid);
-		font-size: 0.9rem;
+		font-size: var(--fs-sm);
 	}
 	.reports li:first-child {
 		border-top: 0;
@@ -112,13 +112,13 @@
 		font-weight: 600;
 	}
 	.meta {
-		font-size: 0.78rem;
+		font-size: var(--fs-xs);
 	}
 	.kinds {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 4px 10px;
-		font-size: 0.78rem;
+		font-size: var(--fs-xs);
 		color: var(--text-2);
 	}
 	.kind i {

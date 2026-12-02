@@ -39,7 +39,7 @@
 		border: 1px solid var(--border);
 		background: var(--surface-2);
 		color: var(--text-2);
-		font-size: 0.82rem;
+		font-size: var(--fs-xs);
 		font-weight: 600;
 		cursor: pointer;
 	}

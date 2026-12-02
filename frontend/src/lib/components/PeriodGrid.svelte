@@ -210,7 +210,7 @@
 		padding-bottom: 8px;
 		border-top: 0;
 		align-items: end;
-		font-size: 0.76rem;
+		font-size: var(--fs-xs);
 		font-weight: 600;
 		color: var(--text-2);
 	}
@@ -227,11 +227,11 @@
 	}
 	.day strong {
 		display: block;
-		font-size: 0.98rem;
+		font-size: var(--fs-md);
 		font-weight: 600;
 	}
 	.day small {
-		font-size: 0.78rem;
+		font-size: var(--fs-xs);
 		color: var(--text-2);
 	}
 	/* Freezing rain and sleet: the ice colour, as on weather maps. */
@@ -259,7 +259,7 @@
 		color: var(--text-2);
 	}
 	.temp {
-		font-size: 0.98rem;
+		font-size: var(--fs-md);
 		white-space: nowrap;
 	}
 	.temp strong {
@@ -276,7 +276,7 @@
 	.cells .heat {
 		height: 38px;
 		border: 0;
-		font-size: 0.95rem;
+		font-size: var(--fs-md);
 		cursor: pointer;
 		transition: transform 200ms cubic-bezier(0.3, 1.6, 0.5, 1);
 	}
@@ -291,7 +291,7 @@
 	}
 	.cells .word {
 		font-family: var(--font-ui);
-		font-size: 0.8rem;
+		font-size: var(--fs-xs);
 		font-weight: 600;
 	}
 	.cells .empty {
@@ -300,7 +300,7 @@
 	.stack {
 		display: grid;
 		gap: 1px;
-		font-size: 0.9rem;
+		font-size: var(--fs-sm);
 		line-height: 1.3;
 		white-space: nowrap;
 	}

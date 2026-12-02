@@ -90,7 +90,7 @@
 		border: 1px solid var(--border);
 		box-shadow: var(--glass-shadow);
 		color: var(--text);
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 		display: grid;
 		gap: 8px;
 	}
@@ -103,7 +103,7 @@
 	}
 	h3 {
 		margin: 0;
-		font-size: 1rem;
+		font-size: var(--fs-md);
 	}
 	p {
 		margin: 0 0 6px;

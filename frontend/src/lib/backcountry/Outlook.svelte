@@ -167,10 +167,10 @@
 	}
 	.lede {
 		margin: 0 0 12px;
-		font-size: 0.95rem;
+		font-size: var(--fs-md);
 	}
 	.small {
-		font-size: 0.8rem;
+		font-size: var(--fs-xs);
 	}
 	.days {
 		list-style: none;
@@ -198,15 +198,15 @@
 	}
 	.name {
 		font-family: var(--font-num);
-		font-size: 1.05rem;
+		font-size: var(--fs-md);
 		font-weight: 800;
 	}
 	.date {
-		font-size: 0.78rem;
+		font-size: var(--fs-xs);
 		color: var(--text-3);
 	}
 	.head .danger {
-		font-size: 0.7rem;
+		font-size: var(--fs-2xs);
 		padding: 0 7px;
 	}
 	/* The grade: blue to magenta, nothing like the danger scale. */
@@ -214,7 +214,7 @@
 		margin-left: auto;
 		padding: 2px 10px;
 		border-radius: 999px;
-		font-size: 0.78rem;
+		font-size: var(--fs-xs);
 		font-weight: 700;
 		white-space: nowrap;
 		color: #fff;
@@ -250,7 +250,7 @@
 		display: contents;
 	}
 	dt {
-		font-size: 0.72rem;
+		font-size: var(--fs-2xs);
 		font-weight: 600;
 		color: var(--text-3);
 		white-space: nowrap;
@@ -262,12 +262,12 @@
 	.val {
 		font-family: var(--font-num);
 		font-variant-numeric: tabular-nums;
-		font-size: 0.9rem;
+		font-size: var(--fs-sm);
 		font-weight: 700;
 		white-space: nowrap;
 	}
 	.det {
-		font-size: 0.76rem;
+		font-size: var(--fs-xs);
 		color: var(--text-2);
 		white-space: nowrap;
 		overflow: hidden;
@@ -279,7 +279,7 @@
 	}
 	.calm {
 		margin: 0;
-		font-size: 0.8rem;
+		font-size: var(--fs-xs);
 		color: var(--text-3);
 	}
 	.meter {
@@ -310,7 +310,7 @@
 		margin-top: 14px;
 		padding-top: 12px;
 		border-top: 1px solid var(--grid);
-		font-size: 0.78rem;
+		font-size: var(--fs-xs);
 		color: var(--text-3);
 	}
 	.key p {
@@ -342,7 +342,7 @@
 	.thr {
 		border-collapse: collapse;
 		width: 100%;
-		font-size: 0.74rem;
+		font-size: var(--fs-2xs);
 	}
 	.thr th,
 	.thr td {

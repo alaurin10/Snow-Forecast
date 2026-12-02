@@ -144,7 +144,7 @@
 		border: 0;
 		background: transparent;
 		padding: 10px 0;
-		font-size: 1rem;
+		font-size: var(--fs-md);
 		outline: none;
 	}
 	ul {
@@ -169,13 +169,13 @@
 		box-shadow: var(--sel-shadow);
 	}
 	a span {
-		font-size: 0.82rem;
+		font-size: var(--fs-xs);
 	}
 	.none {
 		padding: 12px;
 	}
 	.hint {
 		margin: 2px 12px 4px;
-		font-size: 0.76rem;
+		font-size: var(--fs-xs);
 	}
 </style>

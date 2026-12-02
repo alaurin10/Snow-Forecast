@@ -173,7 +173,7 @@
 		}
 	}
 	.small {
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 	}
 	.pastnote {
 		margin: 8px 4px 0;
@@ -193,19 +193,19 @@
 		gap: 4px 12px;
 	}
 	.big {
-		font-size: 3.4rem;
+		font-size: var(--fs-5xl);
 		font-weight: 800;
 		line-height: 1;
 		letter-spacing: -0.04em;
 	}
 	.big small {
 		margin-left: 6px;
-		font-size: 1.4rem;
+		font-size: var(--fs-xl);
 		font-weight: 700;
 		letter-spacing: 0;
 	}
 	.label {
-		font-size: 1.05rem;
+		font-size: var(--fs-md);
 		font-weight: 600;
 		color: var(--text-2);
 	}

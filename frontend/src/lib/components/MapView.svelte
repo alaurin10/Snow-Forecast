@@ -3681,7 +3681,7 @@
 	/* MapLibre's controls: credits as a small (i) in the top-right, and room for our
 	   buttons under the zoom and compass. */
 	.map :global(.maplibregl-ctrl-attrib) {
-		font-size: 0.65rem;
+		font-size: var(--fs-2xs);
 	}
 	/* The credits step left of the map panel while it's open (desktop). */
 	.map :global(.maplibregl-ctrl-top-right) {
@@ -3690,7 +3690,7 @@
 	}
 	.map :global(.maplibregl-popup-content) {
 		font: inherit;
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 		border-radius: 10px;
 		padding: 10px 14px;
 		color: #1f1b2e;
@@ -3783,7 +3783,7 @@
 	}
 	.types button {
 		flex: none;
-		font-size: 0.78rem;
+		font-size: var(--fs-xs);
 		padding: 4px 11px;
 	}
 	.types button:disabled {
@@ -3844,7 +3844,7 @@
 			height: 22px;
 		}
 		.wrap .tool.three {
-			font-size: 0.92rem;
+			font-size: var(--fs-sm);
 		}
 		.tools {
 			top: auto;
@@ -3943,7 +3943,7 @@
 		background: transparent;
 		color: var(--text);
 		font: inherit;
-		font-size: 0.86rem;
+		font-size: var(--fs-sm);
 		text-align: left;
 		cursor: pointer;
 	}
@@ -4018,7 +4018,7 @@
 		margin: 0;
 		padding: 8px 12px;
 		border-radius: 12px;
-		font-size: 0.8rem;
+		font-size: var(--fs-xs);
 		text-align: center;
 		color: var(--text);
 		pointer-events: auto;
@@ -4048,7 +4048,7 @@
 		background: transparent;
 		color: var(--text-2);
 		font: inherit;
-		font-size: 0.74rem;
+		font-size: var(--fs-2xs);
 		font-variant-numeric: tabular-nums;
 		cursor: copy;
 	}
@@ -4124,7 +4124,7 @@
 		background: var(--surface);
 		border: 1px solid var(--border);
 		box-shadow: var(--glass-shadow);
-		font-size: 0.8rem;
+		font-size: var(--fs-xs);
 		color: var(--text);
 		display: grid;
 		gap: 6px;
@@ -4144,7 +4144,7 @@
 
 	.legend {
 		margin: 8px 0 0;
-		font-size: 0.8rem;
+		font-size: var(--fs-xs);
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;

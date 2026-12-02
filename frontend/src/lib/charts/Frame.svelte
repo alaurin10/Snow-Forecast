@@ -102,7 +102,7 @@
 		justify-content: space-between;
 		align-items: baseline;
 		gap: 0 8px;
-		font-size: 0.8rem;
+		font-size: var(--fs-xs);
 		margin: 0 0 2px;
 	}
 	.title {
@@ -114,7 +114,7 @@
 		margin-left: auto;
 		max-width: 100%;
 		color: var(--text);
-		font-size: 0.9rem;
+		font-size: var(--fs-sm);
 		text-align: right;
 		white-space: nowrap;
 		overflow: hidden;

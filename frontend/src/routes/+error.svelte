@@ -33,7 +33,7 @@
 	}
 	h1 {
 		font-family: var(--font-num);
-		font-size: 1.9rem;
+		font-size: var(--fs-3xl);
 		font-weight: 700;
 		letter-spacing: -0.02em;
 		line-height: 1.1;
@@ -47,7 +47,7 @@
 	}
 	.detail {
 		margin: 16px 0 0;
-		font-size: 0.74rem;
+		font-size: var(--fs-2xs);
 		overflow-wrap: anywhere;
 	}
 </style>

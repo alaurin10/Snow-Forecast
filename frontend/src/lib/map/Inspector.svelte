@@ -579,7 +579,7 @@
 		margin: 0;
 	}
 	.msg {
-		font-size: 0.82rem;
+		font-size: var(--fs-xs);
 	}
 	dl,
 	dd {
@@ -625,7 +625,7 @@
 		background: var(--surface-2);
 	}
 	figcaption {
-		font-size: 0.72rem;
+		font-size: var(--fs-2xs);
 		color: var(--text-3);
 		margin-bottom: 4px;
 	}
@@ -650,7 +650,7 @@
 		background: var(--snow);
 	}
 	.val {
-		font-size: 0.8rem;
+		font-size: var(--fs-xs);
 		font-weight: 650;
 	}
 	.val.zero {
@@ -662,7 +662,7 @@
 		text-align: center;
 		border-top: 1px solid var(--border);
 		padding-top: 3px;
-		font-size: 0.7rem;
+		font-size: var(--fs-2xs);
 		color: var(--text-2);
 		white-space: nowrap;
 	}
@@ -675,7 +675,7 @@
 		display: flex;
 		justify-content: space-between;
 		gap: 8px;
-		font-size: 0.75rem;
+		font-size: var(--fs-2xs);
 		color: var(--text-2);
 		min-height: 1.1rem;
 	}
@@ -711,14 +711,14 @@
 	}
 	details summary {
 		cursor: pointer;
-		font-size: 0.78rem;
+		font-size: var(--fs-xs);
 		font-weight: 600;
 		color: var(--accent-ink, var(--accent));
 		width: max-content;
 	}
 	.how p {
 		margin-top: 4px;
-		font-size: 0.74rem;
+		font-size: var(--fs-2xs);
 	}
 	.about {
 		border-top: 1px solid var(--border);
@@ -728,7 +728,7 @@
 		display: grid;
 		gap: 6px;
 		margin-top: 6px;
-		font-size: 0.74rem;
+		font-size: var(--fs-2xs);
 	}
 	.fullfc {
 		display: inline-flex;

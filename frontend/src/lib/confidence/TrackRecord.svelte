@@ -213,15 +213,15 @@
 		margin: 0 0 6px;
 	}
 	.small {
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 	}
 	h3 {
 		margin: 12px 0 4px;
-		font-size: 0.95rem;
+		font-size: var(--fs-md);
 	}
 	.lede {
 		margin: 0 0 6px;
-		font-size: 0.95rem;
+		font-size: var(--fs-md);
 	}
 	.key {
 		margin: 8px 0 0;

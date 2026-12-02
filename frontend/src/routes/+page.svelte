@@ -362,12 +362,12 @@
 		padding: 44px 4px 14px;
 	}
 	.date {
-		font-size: 0.86rem;
+		font-size: var(--fs-sm);
 		font-weight: 600;
 	}
 	h1 {
 		font-family: var(--font-num);
-		font-size: 2.9rem;
+		font-size: var(--fs-4xl);
 		font-weight: 700;
 		letter-spacing: -0.03em;
 		line-height: 1.05;
@@ -408,7 +408,7 @@
 		border-radius: 22px;
 		color: var(--text);
 		text-decoration: none;
-		font-size: 0.88rem;
+		font-size: var(--fs-sm);
 		min-width: 0;
 	}
 	.storm.first {
@@ -438,7 +438,7 @@
 	}
 	.lhead {
 		padding: 0 8px;
-		font-size: 0.74rem;
+		font-size: var(--fs-2xs);
 		color: var(--text-2);
 	}
 	/* A quiet one-tap sort: small type, but a full-height touch target. */
@@ -452,7 +452,7 @@
 		border: 0;
 		background: none;
 		color: var(--text);
-		font-size: 0.84rem;
+		font-size: var(--fs-sm);
 		font-weight: 600;
 		text-align: left;
 		cursor: pointer;
@@ -517,11 +517,11 @@
 		text-overflow: ellipsis;
 	}
 	.lname strong {
-		font-size: 1rem;
+		font-size: var(--fs-md);
 		font-weight: 600;
 	}
 	.list small {
-		font-size: 0.78rem;
+		font-size: var(--fs-xs);
 		color: var(--text-2);
 	}
 	.list small.alert {
@@ -553,7 +553,7 @@
 		background: var(--rain);
 	}
 	.ltotal {
-		font-size: 1.45rem;
+		font-size: var(--fs-2xl);
 		font-weight: 600;
 		letter-spacing: -0.02em;
 	}
@@ -568,7 +568,7 @@
 		flex-wrap: wrap;
 		gap: 6px 16px;
 		margin: 12px 8px 0;
-		font-size: 0.78rem;
+		font-size: var(--fs-xs);
 		font-weight: 500;
 		color: var(--text);
 	}
@@ -608,7 +608,7 @@
 		}
 		.bar small {
 			text-align: center;
-			font-size: 0.78rem;
+			font-size: var(--fs-xs);
 			font-weight: 600;
 			color: var(--text);
 		}
@@ -628,11 +628,11 @@
 			font-weight: 600;
 		}
 		.l5 small {
-			font-size: 0.75rem;
+			font-size: var(--fs-2xs);
 			color: var(--text-2);
 		}
 		.ltotal {
-			font-size: 1.6rem;
+			font-size: var(--fs-2xl);
 		}
 	}
 	@media (max-width: 1099px) and (min-width: 641px) {
@@ -681,7 +681,7 @@
 			padding-top: 6px;
 		}
 		h1 {
-			font-size: 1.9rem;
+			font-size: var(--fs-3xl);
 		}
 		.storms {
 			grid-auto-columns: 78%;
@@ -701,7 +701,7 @@
 	}
 	.spots h2 {
 		margin: 0 0 6px;
-		font-size: 1rem;
+		font-size: var(--fs-md);
 	}
 	.spots ul {
 		list-style: none;
@@ -742,7 +742,7 @@
 	}
 	.ghead h2 {
 		margin: 12px 4px 2px;
-		font-size: 0.78rem;
+		font-size: var(--fs-xs);
 		font-weight: 700;
 		letter-spacing: 0.04em;
 		text-transform: uppercase;
@@ -766,7 +766,7 @@
 		border: 0;
 		background: none;
 		color: var(--text-2);
-		font-size: 1.1rem;
+		font-size: var(--fs-lg);
 		width: 32px;
 		height: 32px;
 		cursor: pointer;

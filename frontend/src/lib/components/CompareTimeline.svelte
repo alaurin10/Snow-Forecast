@@ -256,7 +256,7 @@
 		--k: var(--cmp4);
 	}
 	.day small {
-		font-size: 0.72rem;
+		font-size: var(--fs-2xs);
 		font-weight: 600;
 		color: var(--text-3);
 		white-space: nowrap;
@@ -279,12 +279,12 @@
 		padding-bottom: 4px;
 	}
 	.phone .day small.lt {
-		font-size: 0.6rem;
+		font-size: var(--fs-3xs);
 		font-weight: 500;
 		line-height: 1;
 	}
 	.day b {
-		font-size: 0.74rem;
+		font-size: var(--fs-2xs);
 		font-weight: 700;
 		line-height: 1.1;
 		color: var(--text-3);
@@ -295,7 +295,7 @@
 	.note {
 		margin: 0;
 		text-align: center;
-		font-size: 0.75rem;
+		font-size: var(--fs-2xs);
 		color: var(--text-3);
 	}
 	.phone .note .faint {

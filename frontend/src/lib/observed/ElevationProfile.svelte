@@ -186,6 +186,6 @@
 	}
 	.axes {
 		margin: 2px 0 0;
-		font-size: 0.76rem;
+		font-size: var(--fs-xs);
 	}
 </style>

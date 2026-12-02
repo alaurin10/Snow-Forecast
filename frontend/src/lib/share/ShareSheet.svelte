@@ -217,7 +217,7 @@
 	}
 	h3 {
 		margin: 0;
-		font-size: 1.05rem;
+		font-size: var(--fs-md);
 	}
 	.close {
 		border: 1px solid var(--border);
@@ -263,7 +263,7 @@
 		align-items: center;
 		gap: 8px;
 		padding: 11px 16px;
-		font-size: 0.95rem;
+		font-size: var(--fs-md);
 		font-weight: 600;
 	}
 	.btn svg {
@@ -275,6 +275,6 @@
 	}
 	.note {
 		margin: 0;
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 	}
 </style>

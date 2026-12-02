@@ -608,11 +608,11 @@
 
 <style>
 	h1 {
-		font-size: 1.3rem;
+		font-size: var(--fs-xl);
 		margin: 4px 0 2px;
 	}
 	.small {
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 	}
 	.head p {
 		margin: 0 0 12px;
@@ -683,7 +683,7 @@
 	.search {
 		width: 100%;
 		font: inherit;
-		font-size: 1rem;
+		font-size: var(--fs-md);
 		padding: 9px 12px;
 		border: 1px solid var(--border);
 		border-radius: 10px;
@@ -709,12 +709,12 @@
 		cursor: pointer;
 	}
 	.result span {
-		font-size: 0.8rem;
+		font-size: var(--fs-xs);
 	}
 	.name {
 		display: grid;
 		gap: 3px;
-		font-size: 0.82rem;
+		font-size: var(--fs-xs);
 		color: var(--text-2);
 		margin-bottom: 8px;
 	}

@@ -72,7 +72,7 @@
 		background: transparent;
 		color: var(--text-2);
 		font: inherit;
-		font-size: 0.8rem;
+		font-size: var(--fs-xs);
 		font-weight: 500;
 		white-space: nowrap;
 		cursor: pointer;

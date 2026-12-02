@@ -264,13 +264,13 @@
 	label {
 		display: grid;
 		gap: 3px;
-		font-size: 0.82rem;
+		font-size: var(--fs-xs);
 		color: var(--text-2);
 	}
 	input,
 	select {
 		font: inherit;
-		font-size: 0.95rem;
+		font-size: var(--fs-md);
 		color: var(--text);
 		background: var(--surface);
 		border: 1px solid var(--border);
@@ -295,28 +295,28 @@
 	.ro {
 		display: grid;
 		gap: 3px;
-		font-size: 0.82rem;
+		font-size: var(--fs-xs);
 		color: var(--text-2);
 	}
 	.ro strong {
 		color: var(--text);
-		font-size: 0.95rem;
+		font-size: var(--fs-md);
 		font-weight: 500;
 	}
 	h4 {
 		margin: 6px 0 0;
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 	}
 	.warn {
 		margin: 0;
 		padding: 8px 12px 8px 26px;
 		border: 1px solid var(--temp);
 		border-radius: 8px;
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 	}
 	.bad {
 		color: var(--temp);
-		font-size: 0.82rem;
+		font-size: var(--fs-xs);
 		margin: 0;
 	}
 	.links {
@@ -325,7 +325,7 @@
 		margin: 0;
 		display: grid;
 		gap: 4px;
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 	}
 	.links li {
 		display: grid;

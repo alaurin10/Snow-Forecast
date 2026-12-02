@@ -74,13 +74,13 @@
 	h3 {
 		margin: 0;
 		font-family: var(--font-num);
-		font-size: 1.15rem;
+		font-size: var(--fs-lg);
 		font-weight: 700;
 		letter-spacing: -0.01em;
 	}
 	.sub {
 		margin-top: 2px;
-		font-size: 0.82rem;
+		font-size: var(--fs-xs);
 		color: var(--text-2);
 	}
 	.close {

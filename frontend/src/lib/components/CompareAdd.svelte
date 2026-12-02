@@ -133,7 +133,7 @@
 		border: 0;
 		border-radius: 999px;
 		background: var(--surface-2);
-		font-size: 0.8rem;
+		font-size: var(--fs-xs);
 		font-weight: 600;
 		color: var(--text);
 		cursor: pointer;
@@ -147,11 +147,11 @@
 	}
 	.what {
 		margin: -4px 0 0;
-		font-size: 0.76rem;
+		font-size: var(--fs-xs);
 	}
 	.count {
 		margin: 0;
-		font-size: 0.8rem;
+		font-size: var(--fs-xs);
 		color: var(--text-2);
 	}
 	ul {
@@ -208,14 +208,14 @@
 		display: grid;
 	}
 	.text strong {
-		font-size: 0.92rem;
+		font-size: var(--fs-sm);
 		font-weight: 600;
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
 	.text small {
-		font-size: 0.76rem;
+		font-size: var(--fs-xs);
 		color: var(--text-3);
 		white-space: nowrap;
 		overflow: hidden;
@@ -223,12 +223,12 @@
 	}
 	.amt {
 		flex: 0 0 auto;
-		font-size: 0.84rem;
+		font-size: var(--fs-sm);
 		font-weight: 600;
 		color: var(--text-2);
 	}
 	.none {
 		padding: 10px;
-		font-size: 0.86rem;
+		font-size: var(--fs-sm);
 	}
 </style>

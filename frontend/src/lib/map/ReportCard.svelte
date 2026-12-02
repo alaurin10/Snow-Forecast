@@ -89,7 +89,7 @@
 		gap: 10px;
 	}
 	.where {
-		font-size: 0.78rem;
+		font-size: var(--fs-xs);
 	}
 	.kinds {
 		list-style: none;
@@ -98,7 +98,7 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 4px 12px;
-		font-size: 0.8rem;
+		font-size: var(--fs-xs);
 	}
 	.kinds li {
 		display: inline-flex;
@@ -112,7 +112,7 @@
 	}
 	.small {
 		margin: 0;
-		font-size: 0.72rem;
+		font-size: var(--fs-2xs);
 	}
 	a {
 		font-weight: 600;

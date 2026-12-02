@@ -54,7 +54,7 @@
 		padding: 3px 11px 3px 9px;
 		border-radius: 999px;
 		background: var(--surface-2);
-		font-size: 0.8rem;
+		font-size: var(--fs-xs);
 		font-weight: 600;
 	}
 	.bars {
@@ -91,12 +91,12 @@
 		border-radius: 3px;
 	}
 	.hword {
-		font-size: 1rem;
+		font-size: var(--fs-md);
 		color: var(--text-2);
 	}
 	.hword strong {
 		font-family: var(--font-num);
-		font-size: 2rem;
+		font-size: var(--fs-3xl);
 		font-weight: 700;
 		line-height: 1.1;
 		letter-spacing: -0.03em;
@@ -108,7 +108,7 @@
 	}
 	@media (max-width: 640px) {
 		.hword strong {
-			font-size: 1.75rem;
+			font-size: var(--fs-2xl);
 		}
 	}
 </style>

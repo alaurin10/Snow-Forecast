@@ -598,18 +598,18 @@
 		gap: 6px;
 		padding: 8px 12px 8px 8px;
 		border-radius: 18px;
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 	}
 	.foot .sub {
 		flex: 0 0 auto;
 		margin-right: 6px;
 	}
 	.foot .sub button {
-		font-size: 0.7rem;
+		font-size: var(--fs-2xs);
 		padding: 1px 7px;
 	}
 	.totals .one {
-		font-size: 0.82rem;
+		font-size: var(--fs-xs);
 	}
 	.ticks-ramp .cell.dark {
 		color: #fff;
@@ -650,7 +650,7 @@
 		-webkit-line-clamp: 2;
 		line-clamp: 2;
 		overflow: hidden;
-		font-size: 0.8rem;
+		font-size: var(--fs-xs);
 		line-height: 1.3;
 	}
 	.foot {
@@ -691,11 +691,11 @@
 		text-overflow: ellipsis;
 	}
 	.totals .seg button {
-		font-size: 0.78rem;
+		font-size: var(--fs-xs);
 		padding: 3px 9px;
 	}
 	.totals .span {
-		font-size: 0.75rem;
+		font-size: var(--fs-2xs);
 	}
 	.totals .seg button {
 		min-width: 44px;
@@ -763,7 +763,7 @@
 		position: absolute;
 		top: 0;
 		transform: translateX(-50%);
-		font-size: 0.68rem;
+		font-size: var(--fs-2xs);
 		color: var(--text-2);
 		border-left: 1px solid var(--border);
 		padding-left: 3px;
@@ -805,7 +805,7 @@
 	.time span {
 		position: relative;
 		color: var(--text-2);
-		font-size: 0.72rem;
+		font-size: var(--fs-2xs);
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -874,7 +874,7 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 4px 12px;
-		font-size: 0.7rem;
+		font-size: var(--fs-2xs);
 		color: var(--text-2);
 		padding-left: 4px;
 	}

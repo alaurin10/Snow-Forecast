@@ -186,7 +186,7 @@
 
 <style>
 	.small {
-		font-size: 0.8rem;
+		font-size: var(--fs-xs);
 		margin: 8px 0 0;
 	}
 	.touring thead th {
@@ -194,7 +194,7 @@
 	}
 	.md {
 		display: block;
-		font-size: 0.72rem;
+		font-size: var(--fs-2xs);
 		font-weight: 500;
 	}
 	.touring tbody th {
@@ -204,7 +204,7 @@
 	.group th {
 		padding-top: 14px;
 		border-bottom: 1px solid var(--border);
-		font-size: 0.72rem;
+		font-size: var(--fs-2xs);
 		font-weight: 600;
 		letter-spacing: 0.04em;
 		text-transform: uppercase;
@@ -230,7 +230,7 @@
 	}
 	.low {
 		margin-left: 5px;
-		font-size: 0.8rem;
+		font-size: var(--fs-xs);
 	}
 	.rf-good {
 		color: var(--snow);
@@ -243,7 +243,7 @@
 	/* Phones: a narrow label column that wraps, so three days show before scrolling. */
 	@media (max-width: 640px) {
 		.touring {
-			font-size: 0.8rem;
+			font-size: var(--fs-xs);
 		}
 		.touring th,
 		.touring td {

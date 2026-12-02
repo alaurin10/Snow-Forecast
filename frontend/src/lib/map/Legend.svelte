@@ -61,12 +61,12 @@
 		gap: 2px;
 		padding: 8px 10px;
 		border-radius: 12px;
-		font-size: 0.72rem;
+		font-size: var(--fs-2xs);
 		color: var(--text);
 		max-width: 132px;
 	}
 	strong {
-		font-size: 0.72rem;
+		font-size: var(--fs-2xs);
 		margin-bottom: 2px;
 	}
 	.row {

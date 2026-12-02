@@ -150,10 +150,10 @@
 	}
 	h3 {
 		margin: 16px 0 6px;
-		font-size: 0.95rem;
+		font-size: var(--fs-md);
 	}
 	.small {
-		font-size: 0.82rem;
+		font-size: var(--fs-xs);
 	}
 	.recent > p {
 		margin: 0;
@@ -181,7 +181,7 @@
 		font-weight: 600;
 	}
 	.meta {
-		font-size: 0.8rem;
+		font-size: var(--fs-xs);
 	}
 	.zone {
 		margin-top: 10px;
@@ -194,6 +194,6 @@
 	}
 	.center {
 		margin-top: 12px !important;
-		font-size: 0.88rem;
+		font-size: var(--fs-sm);
 	}
 </style>

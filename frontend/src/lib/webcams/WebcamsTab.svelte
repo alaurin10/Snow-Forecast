@@ -229,7 +229,7 @@
 	.none {
 		display: grid;
 		place-items: center;
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 	}
 	.play {
 		position: absolute;
@@ -265,13 +265,13 @@
 		margin: 0;
 		flex: 1;
 		min-width: 0;
-		font-size: 1rem;
+		font-size: var(--fs-md);
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
 	.site {
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 		white-space: nowrap;
 	}
 	.note {
