@@ -9,7 +9,7 @@
 	import { prefs } from '../lib/prefs.svelte';
 	import { converters, snow, snowNum } from '../lib/units';
 	import { dangerWord } from '../lib/conditions';
-	import { describeDays, dailyTotals } from '../lib/daybars';
+	import { describeDays, dailyTotals, WEEK_DAYS } from '../lib/daybars';
 	import type { OverviewRow } from '../lib/types.gen';
 	import ShareButton from '../lib/share/ShareButton.svelte';
 	import { paint } from '../lib/share/canvas';
@@ -39,8 +39,9 @@
 	});
 
 	const c = $derived(converters(prefs.units));
-	// The row's total is the sum of its bars, so the two always cover the same days.
-	const DAYS = 7;
+	// The row's total is the sum of its bars, so the two always cover the same days (the
+	// desktop rail shows the same number: weekTotal in daybars.ts).
+	const DAYS = WEEK_DAYS;
 	const href = (id: string) => resolve('/location/[id]', { id });
 	const today = new Date().toLocaleDateString('en-US', {
 		weekday: 'long',
@@ -165,12 +166,17 @@
 		<div class="storms" aria-label="Storms ahead">
 			{#each storms as s (s.key)}
 				<button class="storm glass" class:first={s.first} onclick={() => (openStorm = s.cycle)}>
+					<!-- The biggest amount leads, as a number; when, and who else, under it. -->
 					<span class="eyebrow">{s.soon}</span>
-					<strong>{s.when}</strong>
+					<span class="slead"
+						><b class="num">{snowNum(s.top[0].total_cm, prefs.units)}</b><small>{c.snowUnit}</small
+						><span class="sname">{s.top[0].name}</span></span
+					>
 					<span class="where"
-						>{#each s.top as l, i (l.id)}{i ? ' · ' : ''}{l.name}
-							<b class="num">{snowNum(l.total_cm, prefs.units)} {c.snowUnit}</b
-							>{/each}{#if s.more}<span class="faint"> · +{s.more} more</span>{/if}</span
+						>{s.when}{#each s.top.slice(1) as l (l.id)}&ensp;·&ensp;{l.name}
+							<b class="num">{snowNum(l.total_cm, prefs.units)}</b>{/each}{#if s.more}<span
+								class="faint">&ensp;·&ensp;+{s.more} more</span
+							>{/if}</span
 					>
 				</button>
 			{/each}
@@ -196,7 +202,8 @@
 					>{/each}
 			</span>
 			<span class="ltot">{DAYS} days, {c.snowUnit}</span>
-			{#if wide}<span class="l5">Next 5 days</span><span class="l5 l16">Days 11–16</span>{/if}
+			{#if wide}<span class="l5">Next 5 days</span><span class="l5 l16">Days 11–16, rough</span
+				>{/if}
 			<!-- The rows' star column, so the day letters sit over their bars. -->
 			{#if many}<span class="lstar"></span>{/if}
 		</div>
@@ -417,7 +424,32 @@
 	.storm.first .eyebrow {
 		color: var(--accent-ink);
 	}
+	.slead {
+		display: flex;
+		align-items: baseline;
+		gap: 4px;
+		min-width: 0;
+	}
+	.slead b {
+		font-family: var(--font-num);
+		font-size: var(--fs-xl);
+		font-weight: 700;
+		letter-spacing: -0.02em;
+		line-height: 1.15;
+	}
+	.slead small {
+		font-size: var(--fs-xs);
+		color: var(--text-2);
+	}
+	.sname {
+		margin-left: 6px;
+		font-weight: 600;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
 	.where {
+		font-size: var(--fs-xs);
 		color: var(--text-2);
 		white-space: nowrap;
 		overflow: hidden;
@@ -626,6 +658,14 @@
 		}
 		.l5 b {
 			font-weight: 600;
+		}
+		/* Days 11–16 are a rough guide: quieter than the next 5 days beside them. */
+		.l16 b {
+			font-weight: 500;
+			color: var(--text-2);
+		}
+		.lhead .l16 {
+			color: var(--text-3);
 		}
 		.l5 small {
 			font-size: var(--fs-2xs);
