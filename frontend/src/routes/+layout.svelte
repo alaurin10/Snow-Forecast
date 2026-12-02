@@ -28,6 +28,7 @@
 	import { darkPhase } from '../lib/sky';
 	import { colorMode, saveSkyDark } from '../lib/mode.svelte';
 	import { snowNum } from '../lib/units';
+	import { WEEK_DAYS, weekTotal } from '../lib/daybars';
 	import { getHealth, getOverview, getSnapshot, type Health } from '../lib/api';
 	import type { OverviewRow } from '../lib/types.gen';
 	import Sky from '../lib/components/Sky.svelte';
@@ -247,7 +248,7 @@
 			{#if located.length}
 				<div class="railhead">
 					<span>Locations</span><span class="unit"
-						>5 days, {prefs.units === 'imperial' ? 'in' : 'cm'}</span
+						>{WEEK_DAYS} days, {prefs.units === 'imperial' ? 'in' : 'cm'}</span
 					>
 				</div>
 				<!-- The open location is only highlighted: its sections are the page's own tabs,
@@ -255,6 +256,9 @@
 				<ul class="locs">
 					{#each located as r (r.id)}
 						{@const open = sections.id === r.id}
+						<!-- The overview's number for it (the sum of its week of bars), so the two
+						     lists never disagree side by side. -->
+						{@const week = r.periods?.length ? weekTotal(r.periods) : null}
 						<li class:open>
 							<a
 								class="loc"
@@ -262,8 +266,8 @@
 								aria-current={open ? 'page' : undefined}
 							>
 								<span class="lname">{r.name}</span>
-								<span class="ltot num" class:zero={!r.next5_cm}
-									>{r.next5_cm == null ? '–' : snowNum(r.next5_cm, prefs.units)}</span
+								<span class="ltot num" class:zero={!week}
+									>{week == null ? '–' : snowNum(week, prefs.units)}</span
 								>
 							</a>
 						</li>
@@ -335,9 +339,9 @@
 		{#if page.route.id !== '/map'}
 			<footer>
 				<span class="glass"
-					>Weather data by <a href="https://open-meteo.com/">Open-Meteo.com</a> (CC BY 4.0), NWS,
-					NRCS SNOTEL and <a href={resolve('/about')}>others</a>. Model snowfall is derived, not
-					measured; never a substitute for your avalanche center.</span
+					>Data: <a href="https://open-meteo.com/">Open-Meteo.com</a> (CC BY 4.0), NWS, NRCS SNOTEL
+					and <a href={resolve('/about')}>others</a>. Model snowfall is an estimate, never a
+					substitute for your avalanche center.</span
 				>
 			</footer>
 		{/if}
@@ -729,17 +733,19 @@
 	.withrail main {
 		padding: 4px 0 24px;
 	}
+	/* The credits and the one safety line: small, so they don't read as a card. */
 	footer {
 		max-width: 1280px;
 		margin: 0 auto;
 		padding: 8px 16px 120px;
-		font-size: var(--fs-xs);
+		font-size: var(--fs-2xs);
 		color: var(--text-2);
 	}
 	footer span {
 		display: inline-block;
-		padding: 8px 14px;
-		border-radius: 16px;
+		padding: 5px 12px;
+		border-radius: 12px;
+		box-shadow: none;
 	}
 	.withrail footer {
 		padding: 8px 0 28px;
