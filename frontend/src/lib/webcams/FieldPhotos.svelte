@@ -183,14 +183,14 @@
 		display: flex;
 		align-items: center;
 		gap: 12px;
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 		white-space: nowrap;
 	}
 	/* The gallery is for wide screens; on a phone a photo is one tap away. */
 	.gallery {
 		display: none;
 	}
-	@media (min-width: 720px) {
+	@media (min-width: 768px) {
 		.gallery {
 			display: inline-flex;
 		}
@@ -204,10 +204,10 @@
 		align-items: baseline;
 		gap: 2px 8px;
 		margin: 0 0 6px;
-		font-size: 0.9rem;
+		font-size: var(--fs-sm);
 	}
 	.line .faint {
-		font-size: 0.8rem;
+		font-size: var(--fs-xs);
 	}
 	.grid {
 		display: grid;
@@ -234,13 +234,13 @@
 	.zone summary {
 		cursor: pointer;
 		font-weight: 600;
-		font-size: 0.9rem;
+		font-size: var(--fs-sm);
 		margin-bottom: 8px;
 	}
 	.note {
 		margin: 14px 0 0;
 	}
 	.small {
-		font-size: 0.8rem;
+		font-size: var(--fs-xs);
 	}
 </style>

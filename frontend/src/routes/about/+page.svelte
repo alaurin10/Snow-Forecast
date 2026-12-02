@@ -196,7 +196,7 @@
 		display: inline-block;
 		margin-bottom: 6px;
 		text-decoration: none;
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 		font-weight: 500;
 		color: var(--text-2);
 	}
@@ -214,7 +214,6 @@
 		}
 	}
 	h2 {
-		font-size: 1rem;
 		margin: 0 0 6px;
 	}
 	h2 + p,
@@ -225,7 +224,7 @@
 		line-height: 1.5;
 	}
 	.small {
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 	}
 	ul.small {
 		padding-left: 18px;
@@ -237,7 +236,7 @@
 		margin: 0;
 		display: grid;
 		gap: 8px;
-		font-size: 0.88rem;
+		font-size: var(--fs-sm);
 	}
 	.sources li {
 		display: flex;

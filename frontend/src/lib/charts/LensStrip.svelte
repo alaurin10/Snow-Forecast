@@ -489,7 +489,7 @@
 		top: 3px;
 		text-align: center;
 		font-style: normal;
-		font-size: 0.66rem;
+		font-size: var(--fs-2xs);
 		font-weight: 700;
 		color: var(--text-2);
 		pointer-events: none;
@@ -558,7 +558,7 @@
 		color: var(--text-3);
 	}
 	.sday b {
-		font-size: 0.74rem;
+		font-size: var(--fs-2xs);
 		font-weight: 700;
 		color: var(--text-3);
 	}

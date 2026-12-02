@@ -28,8 +28,12 @@
 	const gaugeAt = $derived(check?.water ? (100 * check.water.observed) / scale : 0);
 </script>
 
-<section class="card" aria-labelledby="fc-h">
-	<h2 id="fc-h" class="eyebrow">How the forecast did · {when}</h2>
+<section class="card" class:pending={!check} aria-labelledby="fc-h">
+	<!-- With a verdict, the heading is a small label over it (like What happened); with
+	     nothing yet, it's the card's plain title over the one line why. -->
+	<h2 id="fc-h" class:eyebrow={!!check}>
+		How the forecast did{check ? ` · ${when}` : ''}
+	</h2>
 	{#if load === 'loading'}
 		<p class="muted small" aria-live="polite">Loading…</p>
 	{:else if load === 'error'}
@@ -90,12 +94,12 @@
 		margin: 0 0 6px;
 	}
 	.small {
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 		margin: 4px 0 0;
 	}
 	.idea {
 		margin: 0 0 14px;
-		font-size: 1.3rem;
+		font-size: var(--fs-xl);
 		font-weight: 700;
 		line-height: 1.25;
 	}
@@ -114,18 +118,18 @@
 		background: var(--surface-2);
 	}
 	.tile strong {
-		font-size: 1.7rem;
+		font-size: var(--fs-2xl);
 		font-weight: 700;
 		line-height: 1.15;
 		white-space: nowrap;
 	}
 	.tl {
-		font-size: 0.82rem;
+		font-size: var(--fs-xs);
 		font-weight: 600;
 		color: var(--text-2);
 	}
 	.sub {
-		font-size: 0.8rem;
+		font-size: var(--fs-xs);
 		color: var(--text-2);
 		white-space: nowrap;
 	}
@@ -138,13 +142,13 @@
 	}
 	h3 {
 		margin: 0;
-		font-size: 0.95rem;
+		font-size: var(--fs-md);
 	}
 	.key {
 		display: inline-flex;
 		align-items: center;
 		gap: 6px;
-		font-size: 0.78rem;
+		font-size: var(--fs-xs);
 		color: var(--text-2);
 	}
 	.key i {
@@ -165,7 +169,7 @@
 		grid-template-columns: 74px minmax(0, 1fr) 58px;
 		align-items: center;
 		gap: 12px;
-		font-size: 0.88rem;
+		font-size: var(--fs-sm);
 	}
 	.best {
 		font-weight: 700;

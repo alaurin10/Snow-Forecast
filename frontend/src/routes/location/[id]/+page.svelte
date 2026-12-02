@@ -85,7 +85,7 @@
 
 <style>
 	.nf {
-		font-size: 1.2rem;
+		font-size: var(--fs-lg);
 		margin: 0 0 6px;
 	}
 	.loading {

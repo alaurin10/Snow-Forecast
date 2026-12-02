@@ -81,6 +81,15 @@ export interface DayTotal {
  * 2 × `days` periods, paired in order. A forecast that starts in the evening pairs
  * each night with the next day, which is the snow you ski on that day.
  */
+/** Days in a week's total: the overview's bars and the desktop rail's number cover these. */
+export const WEEK_DAYS = 7;
+
+/** The snow (cm) over the first `days` calendar days: the sum of the overview's bars, so a
+ *  location's total is the same wherever its list is shown (overview, rail). */
+export function weekTotal(periods: OverviewPeriod[], days = WEEK_DAYS): number {
+	return dailyTotals(periods, days).reduce((a, d) => a + d.cm, 0);
+}
+
 export function dailyTotals(periods: OverviewPeriod[], days = 5): DayTotal[] {
 	const out: DayTotal[] = [];
 	for (let i = 0; i < days * 2 && i < periods.length; i += 2) {

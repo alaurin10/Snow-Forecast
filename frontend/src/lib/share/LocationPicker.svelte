@@ -89,7 +89,7 @@
 		border: 1px solid var(--border);
 		background: var(--surface-2);
 		color: var(--text);
-		font-size: 0.86rem;
+		font-size: var(--fs-sm);
 		font-weight: 500;
 		cursor: pointer;
 	}
@@ -119,7 +119,7 @@
 		justify-content: space-between;
 		align-items: center;
 		gap: 8px;
-		font-size: 0.8rem;
+		font-size: var(--fs-xs);
 	}
 	.acts {
 		display: flex;
@@ -131,7 +131,7 @@
 		background: none;
 		padding: 4px 6px;
 		color: var(--accent-ink, var(--accent));
-		font-size: 0.8rem;
+		font-size: var(--fs-xs);
 		font-weight: 600;
 		cursor: pointer;
 	}
@@ -156,7 +156,7 @@
 		border: 1px solid var(--border);
 		background: transparent;
 		color: var(--text-2);
-		font-size: 0.82rem;
+		font-size: var(--fs-xs);
 		cursor: pointer;
 		transition:
 			background-color var(--ease),
@@ -170,7 +170,7 @@
 	}
 	.chip .tot {
 		color: var(--text-3);
-		font-size: 0.76rem;
+		font-size: var(--fs-xs);
 		flex-shrink: 0;
 	}
 	.chip[aria-pressed='true'] {

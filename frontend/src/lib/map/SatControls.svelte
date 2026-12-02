@@ -174,7 +174,7 @@
 		gap: 6px;
 		padding: 6px 6px 6px 6px;
 		border-radius: 18px;
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 		color: var(--text);
 		background: color-mix(in srgb, var(--surface) 90%, transparent);
 	}
@@ -189,7 +189,7 @@
 		display: flex;
 	}
 	.seg button {
-		font-size: 0.78rem;
+		font-size: var(--fs-xs);
 		padding: 3px 8px;
 		flex: 0 0 auto;
 	}
@@ -198,7 +198,7 @@
 		display: flex;
 		align-items: center;
 		gap: 2px;
-		font-size: 0.78rem;
+		font-size: var(--fs-xs);
 		font-variant-numeric: tabular-nums;
 	}
 	.step button {
@@ -208,7 +208,7 @@
 		border-radius: 999px;
 		background: var(--surface-2);
 		color: var(--text);
-		font-size: 1.05rem;
+		font-size: var(--fs-md);
 		line-height: 1;
 		cursor: pointer;
 	}
@@ -231,7 +231,7 @@
 	.note {
 		margin: 0;
 		padding: 0 2px;
-		font-size: 0.8rem;
+		font-size: var(--fs-xs);
 		line-height: 1.3;
 		color: var(--text-2);
 		white-space: nowrap;
@@ -273,7 +273,7 @@
 	.foot {
 		margin: 0;
 		padding: 0 6px 4px;
-		font-size: 0.74rem;
+		font-size: var(--fs-2xs);
 		line-height: 1.35;
 		color: var(--text-2);
 	}

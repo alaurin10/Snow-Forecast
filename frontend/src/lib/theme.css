@@ -18,11 +18,15 @@
 	--surface-2: #e7edf5;
 	/* Frosted content panels. */
 	--panel: rgba(255, 255, 255, 0.72);
-	--panel-rim: rgba(255, 255, 255, 0.7);
+	/* A faint dark hairline, not a white rim: a white edge vanishes where a panel sits on the
+	   snowy ridgeline at the foot of the page. The white top highlight is in --shadow. */
+	--panel-rim: rgba(13, 27, 48, 0.08);
+	/* A panel's look as one solid colour: what a sticky cell covers scrolled cells with. */
+	--panel-solid: #f2f6fb;
 	--border: rgba(13, 27, 48, 0.12);
 	--text: #0d1b30;
-	--text-2: #3b475b;
-	--text-3: #4d596c;
+	--text-2: #2e3b50;
+	--text-3: #485466;
 	--grid: rgba(13, 27, 48, 0.09);
 	--night: rgba(30, 40, 90, 0.06);
 	--hover: rgba(255, 255, 255, 0.55);
@@ -39,21 +43,22 @@
 	--glass-shadow-sm: 0 4px 10px rgba(24, 44, 84, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.95);
 	--glass-active: rgba(255, 255, 255, 0.92);
 	--header-glass: rgba(240, 245, 251, 0.72);
-	--shadow: 0 8px 28px rgba(24, 44, 84, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+	--shadow: 0 8px 28px rgba(24, 44, 84, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.8);
 	--ens: rgba(59, 71, 91, 0.16);
 	--ens-line: #3b475b;
 	--cloud: 120 128 150; /* rgb triplet; the chart sets the alpha */
-	/* Snow ramp (day cells, calendar): more snow is darker. */
-	--c0: rgba(13, 27, 48, 0.055);
-	--c1: #d5e5fb;
-	--c2: #a9cbf5;
-	--c3: #6aa5ee;
+	/* Snow ramp (day cells, calendar): more snow is darker. The empty cell, the lightest
+	   snow and rain are three clearly different cells (theme.test.ts checks). */
+	--c0: rgba(13, 27, 48, 0.05);
+	--c1: #b0cdf6;
+	--c2: #8bbbf2;
+	--c3: #5b9cec;
 	--c4: #2f6fd0;
 	--c5: #173f86;
 	--c-ink-light: #0d1b30; /* text on c1–c3 */
 	--c-ink-dark: #ffffff; /* text on c4–c5 */
 	--rain-ink: #1d7a4c;
-	--rain-cell: rgba(38, 150, 95, 0.18);
+	--rain-cell: rgba(38, 150, 95, 0.3);
 	--rain-cell-ink: #14532d;
 
 	/* Theme family: Live Sky (default). */
@@ -74,6 +79,9 @@
 	--temp: #e5484d;
 	--level: #c2479f;
 	--wind: #14a3a3;
+	/* Snow ratio: its own indigo, so its key isn't the snow's blue beside it and its line
+	   stands out on the chart's blue zones. Dark mode has its own step. */
+	--ratio: #3c45b8;
 	--s1: #4a8fe7;
 	--s2: #dd6b20;
 	--s3: #14a3a3;
@@ -110,6 +118,19 @@
 	--radius-sm: 16px;
 	--blur-glass: blur(22px) saturate(1.7);
 	--blur-panel: blur(34px) saturate(1.6);
+	/* Type: one scale, in rem at the 15 px base; every font-size in the app is one of these
+	   (a few chart labels in SVG use px in the chart's own units). */
+	--fs-3xs: 0.62rem; /* 9.3 px: the tightest chart and map labels */
+	--fs-2xs: 0.72rem; /* 10.8 px: eyebrows, axis and legend notes */
+	--fs-xs: 0.8rem; /* 12 px: captions and secondary lines */
+	--fs-sm: 0.88rem; /* 13.2 px: controls and table text */
+	--fs-md: 1rem; /* 15 px: body */
+	--fs-lg: 1.15rem; /* 17 px: card titles */
+	--fs-xl: 1.35rem; /* 20 px: numbers in tiles */
+	--fs-2xl: 1.6rem; /* 24 px: big numbers */
+	--fs-3xl: 2rem; /* 30 px: phone page titles, a card's headline number */
+	--fs-4xl: 2.9rem; /* 43.5 px: desktop page titles */
+	--fs-5xl: 3.4rem; /* 51 px: the biggest numbers */
 	--font-ui: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 	--font-num: 'Manrope', var(--font-ui);
 	--spring: 340ms cubic-bezier(0.3, 1.35, 0.5, 1);
@@ -124,10 +145,11 @@
 	--surface-2: #2b3752;
 	--panel: rgba(26, 36, 58, 0.7);
 	--panel-rim: rgba(255, 255, 255, 0.14);
+	--panel-solid: #1f2a42;
 	--border: rgba(255, 255, 255, 0.14);
 	--text: #f3f6fc;
-	--text-2: #c9d1de;
-	--text-3: #b1bbcb;
+	--text-2: #d2d9e5;
+	--text-3: #a3afc2;
 	--grid: rgba(255, 255, 255, 0.11);
 	--night: rgba(0, 0, 10, 0.2);
 	--hover: rgba(255, 255, 255, 0.1);
@@ -148,19 +170,20 @@
 	--ens: rgba(201, 209, 222, 0.16);
 	--ens-line: #c9d1de;
 	--cloud: 176 188 210;
-	/* More snow is lighter in dark. */
+	/* More snow is lighter in dark, up to a clear light blue (not white). */
 	--c0: rgba(255, 255, 255, 0.07);
-	--c1: #1f3a66;
-	--c2: #2b5a9e;
-	--c3: #4a8fe7;
-	--c4: #8fbdf3;
-	--c5: #d3e6fc;
+	--c1: #26528f;
+	--c2: #3672c4;
+	--c3: #4f93ea;
+	--c4: #80b4f1;
+	--c5: #b4d5fb;
 	--c-ink-light: #ffffff; /* text on c1–c2 */
 	--c-ink-dark: #07101f; /* text on c3–c5 */
 	--rain-ink: #5fd39a;
-	--rain-cell: rgba(61, 182, 122, 0.28);
-	--rain-cell-ink: #c9f2dc;
+	--rain-cell: rgba(64, 196, 128, 0.42);
+	--rain-cell-ink: #e6fbef;
 	--cmp4: #34a99a;
+	--ratio: #c3c7ff;
 	--accent: #b9b4ff;
 	--accent-soft: rgba(185, 180, 255, 0.16);
 	--accent-ink: #d6d3ff;
@@ -261,13 +284,16 @@ body {
 	font-variant-numeric: tabular-nums;
 }
 
-/* Floating controls: clear glass that blurs the sky behind it. */
+/* Floating controls: clear glass that blurs the sky behind it.
+   Write backdrop-filter unprefixed only, everywhere: the build's CSS minifier (Lightning
+   CSS) adds -webkit-backdrop-filter for the Safari versions that need it. A hand-written
+   -webkit- line next to it makes the minifier keep only that one, which Chrome, Edge and
+   Firefox ignore, and the glass loses its blur (e2e/design.spec.ts checks). */
 .glass {
 	background: var(--glass);
 	border: 1px solid var(--glass-border);
 	box-shadow: var(--glass-shadow);
 	backdrop-filter: var(--blur-glass);
-	-webkit-backdrop-filter: var(--blur-glass);
 }
 
 /* Content panels: frosted, so numbers stay readable over any sky. */
@@ -277,7 +303,6 @@ body {
 	border-radius: var(--radius);
 	box-shadow: var(--shadow);
 	backdrop-filter: var(--blur-panel);
-	-webkit-backdrop-filter: var(--blur-panel);
 	padding: 16px 18px;
 	min-width: 0;
 }
@@ -298,19 +323,34 @@ body {
 	.card {
 		background: var(--surface);
 		backdrop-filter: none;
-		-webkit-backdrop-filter: none;
 	}
 }
 
+/* A card's title: the middle step between the page's title and its text. */
+/* A card with nothing to show yet ("fills in after a week"): its title and one quiet line,
+   at about half a full card's height, so waiting cards don't fill the page. */
+.card.pending {
+	padding: 12px 18px;
+}
+.card.pending h2 {
+	font-size: var(--fs-md);
+	margin: 0 0 2px;
+}
+.card.pending p {
+	margin: 0;
+}
+
 .card h2 {
-	font-size: 1rem;
-	font-weight: 600;
+	font-family: var(--font-num);
+	font-size: var(--fs-lg);
+	font-weight: 700;
+	letter-spacing: -0.01em;
 	margin: 0 0 10px;
 }
 
 /* A small uppercase label above a number. */
 .eyebrow {
-	font-size: 0.72rem;
+	font-size: var(--fs-2xs);
 	font-weight: 600;
 	letter-spacing: 0.05em;
 	text-transform: uppercase;
@@ -323,7 +363,7 @@ body {
 }
 .pagehead h1 {
 	font-family: var(--font-num);
-	font-size: 2.9rem;
+	font-size: var(--fs-4xl);
 	font-weight: 700;
 	letter-spacing: -0.03em;
 	line-height: 1.05;
@@ -338,7 +378,7 @@ body {
 		padding-top: 6px;
 	}
 	.pagehead h1 {
-		font-size: 1.9rem;
+		font-size: var(--fs-3xl);
 	}
 }
 
@@ -382,7 +422,7 @@ button {
 	background: transparent;
 	border-radius: 999px;
 	padding: 5px 12px;
-	font-size: 0.86rem;
+	font-size: var(--fs-sm);
 	font-weight: 500;
 	color: var(--text-2);
 	cursor: pointer;
@@ -420,7 +460,7 @@ details.how > summary {
 	gap: 6px;
 	list-style: none;
 	cursor: pointer;
-	font-size: 0.8rem;
+	font-size: var(--fs-xs);
 	font-weight: 600;
 	color: var(--text-2);
 }
@@ -444,7 +484,7 @@ details.how > summary:hover {
 }
 details.how > p {
 	margin: 8px 0 0;
-	font-size: 0.8rem;
+	font-size: var(--fs-xs);
 	color: var(--text-3);
 }
 
@@ -463,7 +503,7 @@ details.how > p {
 table.data {
 	border-collapse: collapse;
 	width: 100%;
-	font-size: 0.86rem;
+	font-size: var(--fs-sm);
 	font-variant-numeric: tabular-nums;
 }
 
@@ -475,12 +515,23 @@ table.data td {
 	border-bottom: 1px solid var(--grid);
 }
 
+/* The first column stays put while the rest scrolls sideways. It's clear (the panel shows
+   through, like every other cell) until the table is scrolled; only then does it take a
+   solid fill and an edge, to cover the cells sliding under it. */
 table.data th:first-child,
 table.data td:first-child {
 	text-align: left;
 	position: sticky;
 	left: 0;
-	background: var(--surface);
+	background: transparent;
+	transition:
+		background-color var(--ease),
+		box-shadow var(--ease);
+}
+[data-scrolled] > table.data th:first-child,
+[data-scrolled] > table.data td:first-child {
+	background: var(--panel-solid);
+	box-shadow: 1px 0 0 var(--grid);
 }
 
 table.data thead th {
@@ -501,7 +552,7 @@ table.data thead th {
 	border-radius: 999px;
 	padding: 6px 15px;
 	cursor: pointer;
-	font-size: 0.88rem;
+	font-size: var(--fs-sm);
 	font-weight: 500;
 	white-space: nowrap;
 	text-decoration: none;
@@ -536,7 +587,7 @@ table.data thead th {
 .btn.small {
 	min-height: 28px;
 	padding: 3px 11px;
-	font-size: 0.8rem;
+	font-size: var(--fs-xs);
 }
 
 /* Text inputs and selects share one look. */
@@ -564,7 +615,7 @@ textarea {
 	gap: 4px;
 	border-radius: 999px;
 	padding: 1px 8px;
-	font-size: 0.78rem;
+	font-size: var(--fs-xs);
 	font-weight: 600;
 	white-space: nowrap;
 	border: 1px solid transparent;
@@ -702,7 +753,7 @@ textarea {
 	border-radius: 11px;
 	background: transparent;
 	color: var(--text-2);
-	font-size: 0.8rem;
+	font-size: var(--fs-xs);
 	font-weight: 500;
 	cursor: pointer;
 	transition:
@@ -764,7 +815,7 @@ textarea {
 	gap: 6px;
 	min-height: 1.75rem;
 	font-family: var(--font-num);
-	font-size: 1.3rem;
+	font-size: var(--fs-xl);
 	font-weight: 650;
 	letter-spacing: -0.02em;
 	font-variant-numeric: tabular-nums;
@@ -773,13 +824,13 @@ textarea {
 	text-overflow: ellipsis;
 }
 .mp-stat .v small {
-	font-size: 0.8rem;
+	font-size: var(--fs-xs);
 	font-weight: 600;
 	letter-spacing: 0;
 	color: var(--text-2);
 }
 .mp-stat .sub {
-	font-size: 0.72rem;
+	font-size: var(--fs-2xs);
 	color: var(--text-3);
 	white-space: nowrap;
 	overflow: hidden;
@@ -804,7 +855,7 @@ textarea {
 	border-top: 0;
 }
 .mp-kv dt {
-	font-size: 0.8rem;
+	font-size: var(--fs-xs);
 	color: var(--text-2);
 	white-space: nowrap;
 }
@@ -812,7 +863,7 @@ textarea {
 	margin: 0;
 	text-align: right;
 	font-family: var(--font-num);
-	font-size: 0.86rem;
+	font-size: var(--fs-sm);
 	font-weight: 600;
 	font-variant-numeric: tabular-nums;
 	white-space: nowrap;
@@ -822,7 +873,7 @@ textarea {
 .mp-kv dd .faint {
 	font-family: var(--font-ui);
 	font-weight: 500;
-	font-size: 0.76rem;
+	font-size: var(--fs-xs);
 }
 
 /* A placeholder bar the size of what's coming, while it loads. */

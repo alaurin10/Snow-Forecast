@@ -138,7 +138,7 @@
 		margin: 0;
 		padding: 0;
 		list-style: none;
-		font-size: 0.84rem;
+		font-size: var(--fs-sm);
 		color: var(--text-2);
 	}
 	.mlist .num {
@@ -155,6 +155,6 @@
 	}
 	.note {
 		margin: 0;
-		font-size: 0.88rem;
+		font-size: var(--fs-sm);
 	}
 </style>

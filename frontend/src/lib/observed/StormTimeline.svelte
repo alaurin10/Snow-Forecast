@@ -44,7 +44,7 @@
 	}
 	.when {
 		padding-top: 1px;
-		font-size: 0.88rem;
+		font-size: var(--fs-sm);
 		font-weight: 600;
 		white-space: nowrap;
 	}
@@ -93,7 +93,7 @@
 		padding-bottom: 0;
 	}
 	strong {
-		font-size: 1rem;
+		font-size: var(--fs-md);
 		line-height: 1.3;
 	}
 	.chips {
@@ -105,7 +105,7 @@
 		padding: 4px 10px;
 		border-radius: 999px;
 		background: var(--surface-2);
-		font-size: 0.8rem;
+		font-size: var(--fs-xs);
 		font-weight: 600;
 		line-height: 1.2;
 		white-space: nowrap;

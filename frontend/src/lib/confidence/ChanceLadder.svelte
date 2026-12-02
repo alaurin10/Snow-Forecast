@@ -77,18 +77,18 @@
 		margin: 0 0 8px;
 	}
 	.small {
-		font-size: 0.82rem;
+		font-size: var(--fs-xs);
 		margin: 8px 0 0;
 	}
 	table {
 		width: 100%;
 		border-collapse: collapse;
-		font-size: 0.86rem;
+		font-size: var(--fs-sm);
 	}
 	thead th {
 		padding: 0 0 6px 10px;
 		text-align: left;
-		font-size: 0.78rem;
+		font-size: var(--fs-xs);
 		font-weight: 600;
 		color: var(--text-2);
 	}

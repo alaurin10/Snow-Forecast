@@ -118,7 +118,7 @@
 		margin: 0;
 	}
 	.meta {
-		font-size: 0.82rem;
+		font-size: var(--fs-xs);
 		color: var(--text-2);
 	}
 	.lead {
@@ -139,18 +139,18 @@
 	}
 	.big small {
 		margin-left: 6px;
-		font-size: 1.6rem;
+		font-size: var(--fs-2xl);
 		font-weight: 700;
 		letter-spacing: 0;
 	}
 	.label {
-		font-size: 1.1rem;
+		font-size: var(--fs-lg);
 		font-weight: 600;
 		color: var(--text-2);
 	}
 	.idea {
 		margin: 0;
-		font-size: 1.3rem;
+		font-size: var(--fs-xl);
 		font-weight: 700;
 		line-height: 1.25;
 	}
@@ -169,32 +169,32 @@
 		background: var(--surface-2);
 	}
 	.tile strong {
-		font-size: 1.45rem;
+		font-size: var(--fs-2xl);
 		font-weight: 700;
 		line-height: 1.15;
 		white-space: nowrap;
 	}
 	.tl {
-		font-size: 0.82rem;
+		font-size: var(--fs-xs);
 		font-weight: 600;
 		color: var(--text-2);
 	}
 	.sub {
-		font-size: 0.76rem;
+		font-size: var(--fs-xs);
 		color: var(--text-2);
 	}
 	@media (max-width: 640px) {
 		.big {
-			font-size: 3.4rem;
+			font-size: var(--fs-5xl);
 		}
 		.tile {
 			padding: 10px 12px;
 		}
 		.tile strong {
-			font-size: 1.2rem;
+			font-size: var(--fs-lg);
 		}
 		.idea {
-			font-size: 1.15rem;
+			font-size: var(--fs-lg);
 		}
 	}
 </style>

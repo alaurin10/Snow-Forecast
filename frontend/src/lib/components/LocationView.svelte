@@ -343,6 +343,7 @@
 {#snippet shareDaysBtn()}
 	{#if place && band}
 		<ShareButton
+			iconOnly
 			label="Share day by day"
 			filename={slug(`${place.name} day by day ${shareDays} days`)}
 			render={(shape) =>
@@ -520,7 +521,17 @@
 		<!-- eslint-disable svelte/no-navigation-without-resolve -->
 		<header class="lhead">
 			<div class="title">
-				<h1>{title}</h1>
+				<!-- Tablets have no rail: a back button beside the name, as on phones. -->
+				<div class="titlerow">
+					{#if viewport.tablet}
+						<a class="mback glass" href={backHref ?? resolve('/')} aria-label={backLabel}>
+							<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"
+								><path d="M15 5l-7 7 7 7" /></svg
+							>
+						</a>
+					{/if}
+					<h1>{title}</h1>
+				</div>
 				<div class="pills">
 					<span class="pill glass" title="{placeLine} · {sky.label} now">
 						<span
@@ -623,7 +634,7 @@
 							>{/if}</span
 					>
 				{:else}
-					<span class="big">Quiet</span>
+					<span class="big quiet">Quiet</span>
 					<span class="small muted">No storm of {snow(STORM_CM, units)}+ in sight</span>
 				{/if}
 			</div>
@@ -651,7 +662,7 @@
 					>
 					<span class="small muted">{avyCenter ?? 'Avalanche center'} · today’s highest</span>
 				{:else}
-					<span class="big">No rating</span>
+					<span class="big quiet">No rating</span>
 					<span class="small muted"
 						>{avyCenter
 							? `${avyCenter}${avy?.doc?.off_season ? ' · off season' : ''}`
@@ -666,14 +677,17 @@
 		<div class="alert"><strong>{a.event}</strong> {a.headline ?? ''}</div>
 	{/each}
 
-	<!-- The compact elevation picker (numbers only), once the page's own has scrolled away:
-	     at the top right of the page, or stacked in the empty margin on wide windows. It
-	     takes no room in the page; only the pill itself takes clicks. -->
+	<!-- Once the page's own elevation picker has scrolled away, a slim glass strip slides
+	     in at the top: the location's name and a compact picker (numbers only). The page
+	     scrolls under its edge, so nothing is half covered by a floating button. On wide
+	     windows only the picker shows, stacked in the empty margin beside the page. It
+	     takes no room in the page. -->
 	{#snippet elevBand()}
 		<div class="stuckmark" use:watchStuck aria-hidden="true"></div>
 		<div class="bandwrap">
 			<div class="band" class:shown={stuck} inert={!stuck}>
-				<div class="seg glass elevs" role="group" aria-label="Elevation, {c.heightUnit}">
+				<span class="bandname" aria-hidden="true">{title}</span>
+				<div class="seg elevs" role="group" aria-label="Elevation, {c.heightUnit}">
 					{#each snap!.bands as b (b.band)}
 						<button
 							class="num"
@@ -742,7 +756,7 @@
 							>
 							<span class="msub">{startsIn(dateOf(snap.now), storm.first)}</span>
 						{:else}
-							<span class="mnum">Quiet</span>
+							<span class="mnum quiet">Quiet</span>
 							<span class="faint msub">none in sight</span>
 						{/if}
 					</div>
@@ -799,10 +813,7 @@
 					<div class="cardhead">
 						<div>
 							<h2>Day by day</h2>
-							<p class="faint small hint">
-								Each cell shows the day, then the night. Point at a day to find it on the chart;
-								pick a snow cell for its details.
-							</p>
+							<p class="faint small hint">Day above, night below.</p>
 						</div>
 						{@render shareDaysBtn()}
 					</div>
@@ -876,7 +887,7 @@
 		gap: 8px;
 		padding: 6px 14px 6px 7px;
 		border-radius: 999px;
-		font-size: 0.88rem;
+		font-size: var(--fs-sm);
 		font-weight: 500;
 		white-space: nowrap;
 		max-width: 100%;
@@ -916,12 +927,21 @@
 		padding: 44px 4px 12px;
 	}
 	.lhead h1 {
-		font-size: 2.9rem;
+		font-size: var(--fs-4xl);
 		margin-bottom: 10px;
 	}
 	.title {
 		min-width: 0;
 		max-width: 100%;
+	}
+	.titlerow {
+		display: flex;
+		align-items: center;
+		gap: 14px;
+		margin-bottom: 10px;
+	}
+	.titlerow h1 {
+		margin-bottom: 0;
 	}
 	.pills {
 		display: flex;
@@ -929,14 +949,23 @@
 		gap: 6px;
 		min-width: 0;
 	}
+	/* Map and Compare are buttons: raised, with the accent on the icon, so they don't read as
+	   one more status pill beside the region and "Updated". */
 	.maplink {
 		flex: 0 0 auto;
 		padding-left: 12px;
 		color: var(--text);
+		font-weight: 600;
 		text-decoration: none;
+		background: var(--sel);
+		border-color: transparent;
+		box-shadow: var(--sel-shadow);
+	}
+	.maplink svg {
+		color: var(--accent);
 	}
 	.maplink:hover {
-		background-color: var(--hover);
+		background: color-mix(in srgb, var(--sel) 88%, var(--accent) 12%);
 	}
 	.maplink svg,
 	.mmap svg {
@@ -969,15 +998,25 @@
 		z-index: 30;
 		height: 0;
 	}
+	/* The strip: dense glass across the column, the name at the left, the picker at the
+	   right. */
 	.band {
 		position: absolute;
 		top: 0;
 		left: 0;
 		right: 0;
 		display: flex;
-		justify-content: flex-end;
-		/* Only the pill takes clicks; the rest is the page. */
-		pointer-events: none;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		height: 52px;
+		box-sizing: border-box;
+		padding: 0 6px 0 20px;
+		border-radius: 999px;
+		background: var(--header-glass);
+		border: 1px solid var(--glass-border);
+		box-shadow: var(--glass-shadow);
+		backdrop-filter: var(--blur-glass);
 		opacity: 0;
 		transform: translateY(-8px);
 		visibility: hidden;
@@ -995,35 +1034,59 @@
 			transform var(--ease),
 			visibility 0s;
 	}
+	.bandname {
+		min-width: 0;
+		font-family: var(--font-num);
+		font-weight: 700;
+		letter-spacing: -0.01em;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
 	.band .seg.elevs {
 		flex: 0 0 auto;
 		height: 40px;
 		box-sizing: border-box;
 		padding: 3px;
-		pointer-events: auto;
 	}
 	.band .seg.elevs button {
 		min-width: 56px;
 		padding: 6px 8px;
-		font-size: 0.84rem;
+		font-size: var(--fs-sm);
 	}
 	/* Phones: just under the status bar, where the page's picker was. */
 	@media (max-width: 640px) {
 		.bandwrap {
 			top: calc(env(safe-area-inset-top) + 8px);
 		}
+		.band {
+			padding-left: 16px;
+		}
 	}
-	/* Wide windows have an empty margin right of the page: the pill stands there,
-	   stacked, beside the page rather than over it. */
+	/* Wide windows have an empty margin right of the page: only the picker stands there,
+	   stacked, as glass, beside the page rather than over it. */
 	@media (min-width: 1620px) {
 		.band {
 			left: calc(100% + 16px);
 			right: auto;
+			height: auto;
+			padding: 0;
+			background: none;
+			border: 0;
+			box-shadow: none;
+			backdrop-filter: none;
+		}
+		.bandname {
+			display: none;
 		}
 		.band .seg.elevs {
 			flex-direction: column;
 			height: auto;
 			border-radius: 24px;
+			background: var(--glass);
+			border: 1px solid var(--glass-border);
+			box-shadow: var(--glass-shadow);
+			backdrop-filter: var(--blur-glass);
 		}
 		.band .seg.elevs button {
 			min-width: 64px;
@@ -1057,11 +1120,21 @@
 		min-width: 104px;
 		line-height: 1.2;
 	}
+	/* Tablets: a little tighter, so the tabs and the elevation share one row. */
+	@media (max-width: 1099px) {
+		.ltools .tabs button {
+			padding: 0 14px;
+		}
+		.seg.elev button {
+			min-width: 86px;
+			padding: 0 10px;
+		}
+	}
 	.bn {
-		font-size: 0.86rem;
+		font-size: var(--fs-sm);
 	}
 	.be {
-		font-size: 0.75rem;
+		font-size: var(--fs-2xs);
 		font-weight: 500;
 		color: var(--text-2);
 	}
@@ -1090,15 +1163,28 @@
 	}
 	.big {
 		font-family: var(--font-num);
-		font-size: 1.9rem;
+		font-size: var(--fs-3xl);
 		font-weight: 600;
 		line-height: 1.1;
 		letter-spacing: -0.03em;
 	}
+	/* A word where a number would be ("No rating", "Quiet"): smaller and quieter than the
+	   numbers beside it, on the same line height so the cells stay level. */
+	.big.quiet {
+		font-size: var(--fs-xl);
+		line-height: calc(var(--fs-3xl) * 1.1);
+		letter-spacing: -0.01em;
+		color: var(--text-2);
+	}
+	.mnum.quiet {
+		font-size: var(--fs-md);
+		line-height: calc(var(--fs-xl) * 1.15);
+		color: var(--text-2);
+	}
 	.big small,
 	.mnum small {
 		font-family: var(--font-ui);
-		font-size: 0.82rem;
+		font-size: var(--fs-xs);
 		font-weight: 500;
 		letter-spacing: 0;
 		margin-left: 3px;
@@ -1110,7 +1196,7 @@
 		min-height: 2.1rem;
 	}
 	.avyval .danger {
-		font-size: 0.95rem;
+		font-size: var(--fs-md);
 		padding: 3px 12px;
 	}
 	@media (max-width: 1099px) {
@@ -1128,7 +1214,7 @@
 		white-space: nowrap;
 	}
 	.small {
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 	}
 	.alert {
 		background: var(--warn-bg);
@@ -1137,7 +1223,7 @@
 		border-radius: 18px;
 		padding: 10px 16px;
 		margin: 0 0 12px;
-		font-size: 0.9rem;
+		font-size: var(--fs-sm);
 	}
 	.tabs {
 		display: inline-flex;
@@ -1149,7 +1235,6 @@
 		border: 1px solid var(--glass-border);
 		box-shadow: var(--glass-shadow);
 		backdrop-filter: var(--blur-glass);
-		-webkit-backdrop-filter: var(--blur-glass);
 		max-width: 100%;
 		overflow-x: auto;
 	}
@@ -1161,7 +1246,7 @@
 		color: var(--text-2);
 		border-radius: 999px;
 		white-space: nowrap;
-		font-size: 0.9rem;
+		font-size: var(--fs-sm);
 		font-weight: 500;
 		transition:
 			background-color var(--ease),
@@ -1208,7 +1293,7 @@
 		list-style: none;
 		display: grid;
 		gap: 10px;
-		font-size: 0.9rem;
+		font-size: var(--fs-sm);
 	}
 	.heads li {
 		display: grid;
@@ -1234,7 +1319,7 @@
 	}
 	.heads .new {
 		margin-left: 6px;
-		font-size: 0.66rem;
+		font-size: var(--fs-2xs);
 		font-weight: 700;
 		letter-spacing: 0.04em;
 		text-transform: uppercase;
@@ -1242,7 +1327,7 @@
 	}
 	.about h3 {
 		margin: 14px 0 6px;
-		font-size: 0.88rem;
+		font-size: var(--fs-sm);
 	}
 	.links {
 		margin: 0;
@@ -1251,7 +1336,7 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 6px;
-		font-size: 0.86rem;
+		font-size: var(--fs-sm);
 	}
 	.links a {
 		display: inline-flex;
@@ -1281,7 +1366,7 @@
 	.mhead h1 {
 		flex: 1 1 auto;
 		min-width: 0;
-		font-size: 1.6rem;
+		font-size: var(--fs-2xl);
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -1289,7 +1374,7 @@
 	/* A spot's name ("3.5 mi E of Mount Sproatt") is longer: two lines rather than cut. */
 	.mhead h1.long {
 		white-space: normal;
-		font-size: 1.35rem;
+		font-size: var(--fs-xl);
 		line-height: 1.1;
 		display: -webkit-box;
 		-webkit-line-clamp: 2;
@@ -1342,7 +1427,7 @@
 		border-color: var(--glass-border);
 		color: var(--text);
 		font: inherit;
-		font-size: 0.86rem;
+		font-size: var(--fs-sm);
 		font-weight: 500;
 		padding: 5px 12px 5px 5px;
 		cursor: pointer;
@@ -1365,7 +1450,7 @@
 		max-width: calc(100vw - 32px);
 		padding: 8px 12px;
 		border-radius: 14px;
-		font-size: 0.8rem;
+		font-size: var(--fs-xs);
 		font-weight: 500;
 		white-space: normal;
 		background-color: color-mix(in srgb, var(--surface) 94%, transparent);
@@ -1378,13 +1463,13 @@
 	.seg.elevs button {
 		min-width: 52px;
 		padding: 8px 6px;
-		font-size: 0.86rem;
+		font-size: var(--fs-sm);
 	}
 	/* The chosen elevation's name, above the selector (it scrolls away; the selector stays). */
 	.elevname {
 		margin: 0 6px 2px;
 		text-align: right;
-		font-size: 0.74rem;
+		font-size: var(--fs-2xs);
 		font-weight: 600;
 		color: var(--text-2);
 		white-space: nowrap;
@@ -1402,14 +1487,13 @@
 		background: none;
 		box-shadow: none;
 		backdrop-filter: none;
-		-webkit-backdrop-filter: none;
 	}
 	/* Never narrower than the name: with five tabs on a small phone, the row scrolls. */
 	.tabs.under button {
 		flex: 1 0 auto;
 		border-radius: 0;
 		padding: 12px 6px;
-		font-size: 0.88rem;
+		font-size: var(--fs-sm);
 	}
 	.tabs.under button[aria-selected='true'] {
 		background: none;
@@ -1431,20 +1515,20 @@
 		border-left: 1px solid var(--grid);
 	}
 	.mout .eyebrow {
-		font-size: 0.66rem;
+		font-size: var(--fs-2xs);
 	}
 	.mstorm .eyebrow {
 		color: var(--accent-ink);
 	}
 	.mnum {
 		font-family: var(--font-num);
-		font-size: 1.35rem;
+		font-size: var(--fs-xl);
 		font-weight: 600;
 		line-height: 1.15;
 		letter-spacing: -0.02em;
 	}
 	.msub {
-		font-size: 0.74rem;
+		font-size: var(--fs-2xs);
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -1461,7 +1545,7 @@
 	/* --- A spot --- */
 	.spotnote {
 		margin: 8px 2px 0;
-		font-size: 0.88rem;
+		font-size: var(--fs-sm);
 		color: var(--text-2);
 		display: flex;
 		flex-wrap: wrap;
@@ -1470,11 +1554,11 @@
 	}
 	.mhead + .spotnote {
 		margin: 2px 6px 6px;
-		font-size: 0.8rem;
+		font-size: var(--fs-xs);
 	}
 	.note1 {
 		flex: 1 0 100%;
-		font-size: 0.82rem;
+		font-size: var(--fs-xs);
 	}
 	/* A spot's one elevation, where a location's elevation picker is. */
 	.spotelev {
@@ -1489,7 +1573,7 @@
 		line-height: 1.2;
 	}
 	.spotelev .be {
-		font-size: 0.95rem;
+		font-size: var(--fs-md);
 		font-weight: 600;
 		color: var(--text);
 	}

@@ -67,7 +67,7 @@
 		gap: 4px 6px;
 	}
 	.signs li {
-		font-size: 0.78rem;
+		font-size: var(--fs-xs);
 		font-weight: 600;
 		padding: 2px 9px;
 		border-radius: 999px;
@@ -84,7 +84,7 @@
 	.text {
 		display: grid;
 		gap: 6px;
-		font-size: 0.9rem;
+		font-size: var(--fs-sm);
 		line-height: 1.45;
 	}
 	.text p {
@@ -107,7 +107,7 @@
 		background: none;
 		color: var(--accent);
 		font: inherit;
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 		font-weight: 600;
 		cursor: pointer;
 	}

@@ -226,9 +226,8 @@
 		background: color-mix(in srgb, var(--surface) 94%, transparent);
 		box-shadow: var(--glass-shadow);
 		backdrop-filter: var(--blur-glass);
-		-webkit-backdrop-filter: var(--blur-glass);
 		color: var(--text);
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 		overflow: hidden;
 		pointer-events: auto;
 	}
@@ -249,7 +248,7 @@
 		gap: 1px;
 	}
 	.kind {
-		font-size: 0.66rem;
+		font-size: var(--fs-2xs);
 		height: 1.2em;
 		line-height: 1.2;
 		white-space: nowrap;
@@ -258,7 +257,7 @@
 	}
 	.title {
 		font-family: var(--font-num);
-		font-size: 1.08rem;
+		font-size: var(--fs-lg);
 		font-weight: 700;
 		letter-spacing: -0.01em;
 		line-height: 1.3;
@@ -274,7 +273,7 @@
 		border-radius: 10px;
 		background: transparent;
 		color: var(--text-2);
-		font-size: 0.9rem;
+		font-size: var(--fs-sm);
 		cursor: pointer;
 	}
 	.x:hover {
@@ -308,7 +307,7 @@
 		background: transparent;
 		color: var(--text-2);
 		font: inherit;
-		font-size: 0.78rem;
+		font-size: var(--fs-xs);
 		font-weight: 500;
 		white-space: nowrap;
 		overflow: hidden;

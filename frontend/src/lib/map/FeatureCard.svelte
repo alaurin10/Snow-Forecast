@@ -291,7 +291,7 @@
 		background: transparent;
 		color: var(--accent-ink, var(--accent));
 		font: inherit;
-		font-size: 0.8rem;
+		font-size: var(--fs-xs);
 		font-weight: 600;
 		padding: 6px 12px;
 		cursor: pointer;
@@ -301,7 +301,7 @@
 	}
 	.small {
 		margin: 0;
-		font-size: 0.72rem;
+		font-size: var(--fs-2xs);
 	}
 	a {
 		font-weight: 600;

@@ -152,6 +152,12 @@
 	});
 	// The scales fit the window in view: as it moves, the axes re-fit to what it shows.
 	const axSteps = $derived(steps);
+	// No snow anywhere in the window: the plot says so, rather than leave an empty chart on
+	// a 0–0.2 in axis to be read (any rain still shows, on its own small scale).
+	const noSnow = $derived(
+		metric === 'precip' && steps.length > 0 && steps.every((st) => st.snow < 0.05)
+	);
+	const noSnowRain = $derived(noSnow && steps.some((st) => st.rain > 0.005));
 	/** Where a past step's values came from, for its readout (null for the forecast). */
 	const sourceOf = (st: Step, m: Metric): string | null => {
 		const src = band.past_src;
@@ -812,7 +818,7 @@
 				short: 'Snow ratio',
 				tiny: 'Ratio',
 				chip: s.kind === 'rain' || s.slr === null ? '–' : `${Math.round(s.slr)}:1`,
-				color: 'var(--snow)',
+				color: 'var(--ratio)',
 				value: s.kind === 'rain' ? 'Rain' : s.slr === null ? 'Too warm' : `${Math.round(s.slr)}:1`,
 				sub:
 					s.kind === 'rain'
@@ -1161,7 +1167,7 @@
 			</div>{/if}
 	</div>
 	<div class="readout">
-		<span class="faint">{resolution[SH]} · hover or use the arrow keys to read each period</span>
+		<span class="faint">{resolution[SH]}</span>
 		{#if s}<strong
 				>{when(s)}{#if certainty}<span class="zchip">{certainty}</span>{/if}</strong
 			>{/if}
@@ -1244,6 +1250,9 @@
 			{#each rainMarks as m (m.left)}<span class="rainlbl" style:left={m.left} style:top={m.top}
 					>{m.label}</span
 				>{/each}
+			{#if noSnow}<p class="nosnow">
+					No snow in these days{noSnowRain ? ': rain only' : ''}
+				</p>{/if}
 			{#if metric === 'slr'}
 				{#each ZONES as z (z.cls)}<span
 						class="zonename {z.cls}"
@@ -1311,21 +1320,21 @@
 			{#if caption}<p class="scap"><strong>{caption.label}</strong> · {caption.rest}</p>{/if}
 		</div>
 	{/if}
+	<!-- What the key above the plot doesn't already name: the other kinds of bar, zones and
+	     faint lines. -->
 	<div class="legend">
 		{#if showNight}<span><i class="sw night"></i>Night (shaded)</span>{/if}
 		{#if metric === 'precip'}
-			<span><i class="sw" style:background="var(--snow)"></i>Snow</span>
 			<span
 				><i class="sw" style:background="var(--snow-heavy)"></i>Heavy: {c.snowUnit === 'in'
-					? '6+ in'
-					: '15+ cm'} in one bar</span
+					? '6 in'
+					: '15 cm'} or more in {SH} hours</span
 			>
 			<span><i class="sw" style:background="var(--mix)"></i>Mixed</span>
 			<span
 				><i class="sw" style:background="var(--rain)"></i>Rain ({units === 'imperial' ? 'in' : 'mm'} of
 				water)</span
 			>
-			<span><i class="sw line-sw"></i>Total snow (right axis)</span>
 		{:else if metric === 'slr'}
 			<span><i class="sw z-dry-sw"></i>Dry powder</span>
 			<span><i class="sw z-light-sw"></i>Light</span>
@@ -1334,16 +1343,13 @@
 			<span>Faint line: the ratio if it snowed</span>
 			<span><i class="sw" style:background="var(--rain)"></i>Rain</span>
 		{:else if metric === 'temp'}
-			<span>{SH === 12 ? 'Day highs, night lows · ' : ''}Dashed: freezing</span>
+			{#if SH === 12}<span>Day highs, night lows</span>{/if}
 			{#if hasWetbulb}<span
 					>Dotted: wet-bulb (rain or snow? snow at or below about 0.5°C / 33°F)</span
 				>{/if}
-		{:else if metric === 'wind'}
-			<span>Solid: wind · Dashed: gusts</span>
 		{:else if metric === 'cloud'}
 			<span>Thicker band: more of the sky covered</span>
-		{:else}
-			<span>Solid: snow level · Dashed: freezing level</span>
+		{:else if metric === 'fl'}
 			<span>Faint dashed lines: this location's elevations</span>
 		{/if}
 		{#if metric === 'temp' || metric === 'fl'}<span
@@ -1503,7 +1509,7 @@
 	.fsfoot .seg button {
 		height: 44px;
 		padding: 0 14px;
-		font-size: 0.88rem;
+		font-size: var(--fs-sm);
 	}
 	.fsfoot .fsrange button {
 		flex: 1;
@@ -1516,7 +1522,7 @@
 		border-radius: 999px;
 		background: var(--surface-2);
 		color: var(--text);
-		font-size: 0.95rem;
+		font-size: var(--fs-md);
 		cursor: pointer;
 	}
 	.fstitle {
@@ -1527,10 +1533,10 @@
 	}
 	.fstitle strong {
 		font-family: var(--font-num);
-		font-size: 1rem;
+		font-size: var(--fs-md);
 	}
 	.fstitle span {
-		font-size: 0.72rem;
+		font-size: var(--fs-2xs);
 		color: var(--text-2);
 		white-space: nowrap;
 		overflow: hidden;
@@ -1558,7 +1564,7 @@
 		}
 		.fsfoot .seg button {
 			height: 34px;
-			font-size: 0.8rem;
+			font-size: var(--fs-xs);
 		}
 		.fsbody {
 			grid-row: 2;
@@ -1631,7 +1637,7 @@
 		display: none;
 	}
 	.fc.fullscreen .mval {
-		font-size: 0.98rem;
+		font-size: var(--fs-md);
 	}
 	.fc.fullscreen .mtxt.long,
 	.fc.fullscreen .msub {
@@ -1642,7 +1648,7 @@
 	}
 	/* Under the value, the first part of its detail: "94% chance", "gusts 25 mph". */
 	.mone {
-		font-size: 0.68rem;
+		font-size: var(--fs-2xs);
 		line-height: 1.2;
 		color: var(--text-2);
 		white-space: nowrap;
@@ -1687,7 +1693,7 @@
 		align-items: baseline;
 		gap: 8px;
 		min-width: 0;
-		font-size: 0.78rem;
+		font-size: var(--fs-xs);
 	}
 	.lname {
 		display: inline-flex;
@@ -1712,7 +1718,7 @@
 	}
 	.lval {
 		margin-left: auto;
-		font-size: 1rem;
+		font-size: var(--fs-md);
 		font-weight: 650;
 		white-space: nowrap;
 	}
@@ -1732,9 +1738,6 @@
 	}
 	h2 {
 		margin: 0;
-		font-family: var(--font-num);
-		font-size: 1.2rem;
-		font-weight: 600;
 	}
 	.readout {
 		height: 20px;
@@ -1742,7 +1745,7 @@
 		justify-content: space-between;
 		align-items: center;
 		gap: 12px;
-		font-size: 0.82rem;
+		font-size: var(--fs-xs);
 		white-space: nowrap;
 		overflow: hidden;
 	}
@@ -1796,7 +1799,7 @@
 		display: flex;
 		align-items: center;
 		gap: 8px;
-		font-size: 0.75rem;
+		font-size: var(--fs-2xs);
 		font-weight: 600;
 		color: var(--text-2);
 		white-space: nowrap;
@@ -1816,7 +1819,7 @@
 		flex-shrink: 0;
 	}
 	.mval {
-		font-size: 1.3rem;
+		font-size: var(--fs-xl);
 		font-weight: 600;
 		line-height: 1.1;
 		white-space: nowrap;
@@ -1826,7 +1829,7 @@
 		-webkit-box-orient: vertical;
 		-webkit-line-clamp: 2;
 		line-clamp: 2;
-		font-size: 0.75rem;
+		font-size: var(--fs-2xs);
 		line-height: 1.25;
 		color: var(--text-3);
 		overflow: hidden;
@@ -1838,7 +1841,7 @@
 		flex-wrap: wrap;
 		gap: 2px 14px;
 		padding-left: calc(var(--gut-l) + 8px);
-		font-size: 0.72rem;
+		font-size: var(--fs-2xs);
 		font-weight: 500;
 		line-height: 16px;
 		color: var(--text-2);
@@ -1902,7 +1905,7 @@
 		border-radius: 999px;
 		background: color-mix(in srgb, var(--text) 13%, transparent);
 		color: var(--text);
-		font-size: 0.68rem;
+		font-size: var(--fs-2xs);
 		font-weight: 600;
 		line-height: 16px;
 		vertical-align: 1px;
@@ -1916,7 +1919,7 @@
 		width: var(--gut-l);
 		height: var(--plot-h);
 		flex-shrink: 0;
-		font-size: 0.72rem;
+		font-size: var(--fs-2xs);
 		color: var(--text-3);
 		font-variant-numeric: tabular-nums;
 	}
@@ -1988,11 +1991,27 @@
 	.rainlbl {
 		position: absolute;
 		transform: translate(-50%, calc(-100% - 2px));
-		font-size: 0.66rem;
+		font-size: var(--fs-2xs);
 		font-weight: 600;
 		color: var(--rain);
 		pointer-events: none;
 		white-space: nowrap;
+	}
+	/* "No snow in these days", across the empty plot. */
+	.nosnow {
+		position: absolute;
+		top: 28%;
+		left: 50%;
+		transform: translateX(-50%);
+		margin: 0;
+		padding: 6px 14px;
+		border-radius: 999px;
+		background: var(--surface-2);
+		color: var(--text-2);
+		font-size: var(--fs-sm);
+		font-weight: 600;
+		white-space: nowrap;
+		pointer-events: none;
 	}
 	/* Snow ratio zones: deeper blue for drier snow. */
 	.zone {
@@ -2026,13 +2045,13 @@
 		position: absolute;
 		right: 8px;
 		transform: translateY(-50%);
-		font-size: 0.68rem;
+		font-size: var(--fs-2xs);
 		font-weight: 600;
 		color: var(--text-2);
 		pointer-events: none;
 	}
 	.m-slr {
-		stroke: var(--snow);
+		stroke: var(--ratio);
 	}
 	.line.faint {
 		stroke-width: 1.5;
@@ -2040,7 +2059,7 @@
 		opacity: 0.6;
 	}
 	.dot.m-slr {
-		border-color: var(--snow);
+		border-color: var(--ratio);
 	}
 	@media (max-width: 899px) {
 		.rainlbl {
@@ -2076,7 +2095,7 @@
 	}
 	.yaxis span small {
 		display: block;
-		font-size: 0.62rem;
+		font-size: var(--fs-3xs);
 		font-weight: 400;
 		color: var(--text-3);
 	}
@@ -2150,7 +2169,7 @@
 		position: absolute;
 		top: 6px;
 		right: 8px;
-		font-size: 0.7rem;
+		font-size: var(--fs-2xs);
 		font-weight: 600;
 		color: var(--text-2);
 		white-space: nowrap;
@@ -2277,7 +2296,7 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 6px 16px;
-		font-size: 0.75rem;
+		font-size: var(--fs-2xs);
 		color: var(--text-3);
 	}
 	.legend span {
@@ -2310,7 +2329,7 @@
 	}
 	.fc.phone .key {
 		order: 2;
-		font-size: 0.68rem;
+		font-size: var(--fs-2xs);
 	}
 	.fc.phone .plotrow {
 		order: 3;
@@ -2376,7 +2395,7 @@
 	}
 	.fc.phone .mlabel {
 		gap: 4px;
-		font-size: 0.68rem;
+		font-size: var(--fs-2xs);
 		font-weight: 500;
 	}
 	.fc.phone .mlabel i {
@@ -2384,7 +2403,7 @@
 		height: 6px;
 	}
 	.fc.phone .mval {
-		font-size: 0.9rem;
+		font-size: var(--fs-sm);
 	}
 	.mread {
 		display: grid;
@@ -2396,7 +2415,7 @@
 	}
 	.mwhen {
 		grid-area: when;
-		font-size: 0.78rem;
+		font-size: var(--fs-xs);
 		font-weight: 500;
 		color: var(--accent-ink);
 		white-space: nowrap;
@@ -2412,13 +2431,13 @@
 		overflow: hidden;
 	}
 	.mbig {
-		font-size: 1.85rem;
+		font-size: var(--fs-3xl);
 		font-weight: 600;
 		line-height: 1;
 		letter-spacing: -0.02em;
 	}
 	.mnote {
-		font-size: 0.78rem;
+		font-size: var(--fs-xs);
 		color: var(--text-3);
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -2428,18 +2447,18 @@
 		display: grid;
 		justify-items: end;
 		gap: 2px;
-		font-size: 0.7rem;
+		font-size: var(--fs-2xs);
 		color: var(--text-3);
 		white-space: nowrap;
 	}
 	.mcum strong {
-		font-size: 1rem;
+		font-size: var(--fs-md);
 		font-weight: 600;
 		color: var(--text);
 	}
 	.mcum small {
 		font-family: var(--font-ui);
-		font-size: 0.7rem;
+		font-size: var(--fs-2xs);
 		font-weight: 400;
 		color: var(--text-3);
 		margin-left: 4px;
@@ -2460,7 +2479,7 @@
 	.scap {
 		margin: 0;
 		text-align: center;
-		font-size: 0.78rem;
+		font-size: var(--fs-xs);
 		color: var(--text-3);
 		white-space: nowrap;
 		overflow: hidden;
@@ -2502,17 +2521,18 @@
 		border-radius: 999px;
 		background: var(--surface-2);
 		color: var(--text-2);
-		font-size: 0.86rem;
+		font-size: var(--fs-sm);
 		font-weight: 500;
 		cursor: pointer;
 		transition:
 			background-color var(--ease),
 			box-shadow var(--ease);
 	}
+	/* A switch, not a choice: on is tinted with the accent, so it doesn't look like a second
+	   chosen range beside the range control's raised one. */
 	.tltoggle[aria-pressed='true'] {
-		background: var(--sel);
-		box-shadow: var(--sel-shadow);
-		color: var(--text);
+		background: var(--accent-soft);
+		color: var(--accent-ink);
 	}
 	.dayshade {
 		position: absolute;
@@ -2533,7 +2553,7 @@
 		}
 		.mlabel {
 			gap: 5px;
-			font-size: 0.7rem;
+			font-size: var(--fs-2xs);
 		}
 		.mlabel i {
 			width: 8px;
@@ -2541,7 +2561,7 @@
 			border-radius: 2px;
 		}
 		.mval {
-			font-size: 1.05rem;
+			font-size: var(--fs-md);
 		}
 		.mtxt.long {
 			display: none;
@@ -2562,7 +2582,7 @@
 			--gut-r: 22px;
 		}
 		.yaxis {
-			font-size: 0.68rem;
+			font-size: var(--fs-2xs);
 		}
 		/* Cloud's lanes keep just their names here. */
 		.yaxis span small {

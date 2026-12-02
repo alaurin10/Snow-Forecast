@@ -81,7 +81,7 @@
 		gap: 10px;
 	}
 	.where {
-		font-size: 0.78rem;
+		font-size: var(--fs-xs);
 	}
 	dd {
 		margin: 0;
@@ -90,7 +90,7 @@
 		margin: 0;
 	}
 	figcaption {
-		font-size: 0.72rem;
+		font-size: var(--fs-2xs);
 		margin-bottom: 2px;
 	}
 	svg {
@@ -113,6 +113,6 @@
 	}
 	.small {
 		margin: 0;
-		font-size: 0.72rem;
+		font-size: var(--fs-2xs);
 	}
 </style>

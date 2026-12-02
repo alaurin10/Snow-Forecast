@@ -151,7 +151,7 @@
 		gap: 6px;
 		align-items: center;
 		margin-top: 6px;
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 	}
 	.scrim {
 		position: fixed;
@@ -192,11 +192,11 @@
 	}
 	h3 {
 		margin: 0;
-		font-size: 1.15rem;
+		font-size: var(--fs-lg);
 	}
 	h4 {
 		margin: 16px 0 6px;
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 		color: var(--text-2);
 	}
 	.close {
@@ -208,7 +208,7 @@
 		cursor: pointer;
 	}
 	.big {
-		font-size: 2.2rem;
+		font-size: var(--fs-3xl);
 		font-weight: 600;
 		margin: 10px 0 0;
 	}
@@ -217,7 +217,7 @@
 		grid-template-columns: auto 1fr;
 		gap: 6px 14px;
 		margin: 14px 0 0;
-		font-size: 0.9rem;
+		font-size: var(--fs-sm);
 	}
 	dt {
 		color: var(--text-2);
@@ -227,7 +227,7 @@
 		text-align: right;
 	}
 	.note {
-		font-size: 0.78rem;
+		font-size: var(--fs-xs);
 		margin: 10px 0 0;
 	}
 </style>

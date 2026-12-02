@@ -300,7 +300,7 @@
 			max(24px, calc(env(safe-area-inset-left) + 16px));
 	}
 	.count {
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 		color: #c3cad6;
 		font-variant-numeric: tabular-nums;
 	}
@@ -317,14 +317,14 @@
 		border-radius: 50%;
 		background: rgb(255 255 255 / 0.1);
 		color: inherit;
-		font-size: 1.1rem;
+		font-size: var(--fs-lg);
 		cursor: pointer;
 	}
 	/* The grid is for wide screens; phones flip with a swipe. */
 	.toggle {
 		display: none;
 	}
-	@media (min-width: 720px) {
+	@media (min-width: 768px) {
 		.toggle {
 			display: grid;
 		}
@@ -404,7 +404,7 @@
 		height: 64px;
 		border-radius: 10px;
 		background: rgb(0 0 0 / 0.45);
-		font-size: 2rem;
+		font-size: var(--fs-3xl);
 		line-height: 1;
 		transition: background 120ms;
 	}
@@ -452,15 +452,15 @@
 	}
 	.title a {
 		color: #9cc6ff;
-		font-size: 0.9rem;
+		font-size: var(--fs-sm);
 		white-space: nowrap;
 	}
 	.meta {
-		font-size: 0.82rem;
+		font-size: var(--fs-xs);
 		color: #c3cad6;
 	}
 	.caption {
-		font-size: 0.92rem;
+		font-size: var(--fs-sm);
 		line-height: 1.4;
 	}
 	/* Every photo at once: as many columns as fit, each photo big enough to judge. */
@@ -504,7 +504,7 @@
 		padding: 18px 10px 7px;
 		background: linear-gradient(transparent, rgb(0 0 0 / 0.7));
 		color: #fff;
-		font-size: 0.78rem;
+		font-size: var(--fs-xs);
 		text-align: left;
 		white-space: nowrap;
 		overflow: hidden;
@@ -514,7 +514,7 @@
 		.nav span {
 			width: 38px;
 			height: 56px;
-			font-size: 1.7rem;
+			font-size: var(--fs-2xl);
 		}
 	}
 </style>

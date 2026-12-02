@@ -83,7 +83,7 @@
 	figcaption {
 		display: grid;
 		justify-items: center;
-		font-size: 0.8rem;
+		font-size: var(--fs-xs);
 	}
 	.t {
 		font-weight: 600;
@@ -103,7 +103,7 @@
 	}
 	.label {
 		margin: 0;
-		font-size: 0.82rem;
+		font-size: var(--fs-xs);
 		text-align: center;
 	}
 </style>

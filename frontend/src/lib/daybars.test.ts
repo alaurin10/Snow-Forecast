@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dailyTotals, dayPairs, describeDays, precipKind } from './daybars';
+import { dailyTotals, dayPairs, describeDays, precipKind, weekTotal } from './daybars';
 import type { OverviewPeriod } from './types.gen';
 
 const p = (date: string, kind: string, snow_cm: number, ptype = 'snow'): OverviewPeriod => ({
@@ -80,6 +80,18 @@ describe('dailyTotals', () => {
 		const total = days.reduce((a, d) => a + d.cm, 0);
 		expect(total).toBe(ps.slice(0, 10).reduce((a, x) => a + (x.snow_cm ?? 0), 0));
 		expect(days[0].cm).toBe(3);
+	});
+});
+
+describe('weekTotal', () => {
+	it('is the sum of the first seven days’ bars, so the overview and the rail agree', () => {
+		const periods = Array.from({ length: 9 }, (_, d) => {
+			const date = `2026-11-${String(4 + d).padStart(2, '0')}`;
+			return [p(date, 'day', 1), p(date, 'night', 2)];
+		}).flat();
+		expect(weekTotal(periods)).toBe(21);
+		expect(weekTotal(periods)).toBe(dailyTotals(periods, 7).reduce((a, d) => a + d.cm, 0));
+		expect(weekTotal([])).toBe(0);
 	});
 });
 

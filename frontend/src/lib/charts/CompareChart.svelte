@@ -497,7 +497,7 @@
 		border-radius: 14px;
 		background: transparent;
 		color: var(--text-2);
-		font-size: 0.86rem;
+		font-size: var(--fs-sm);
 		font-weight: 500;
 		cursor: pointer;
 		white-space: nowrap;
@@ -549,7 +549,7 @@
 	.when {
 		min-width: 0;
 		height: 18px;
-		font-size: 0.8rem;
+		font-size: var(--fs-xs);
 		font-weight: 600;
 		color: var(--accent-ink);
 		white-space: nowrap;
@@ -599,7 +599,7 @@
 		gap: 6px;
 		border: 1.5px dashed var(--border);
 		color: var(--text-2);
-		font-size: 0.8rem;
+		font-size: var(--fs-xs);
 		font-weight: 600;
 	}
 	.read.add:hover {
@@ -619,7 +619,7 @@
 		align-items: center;
 		gap: 6px;
 		min-width: 0;
-		font-size: 0.74rem;
+		font-size: var(--fs-2xs);
 		font-weight: 600;
 		color: var(--text-2);
 		white-space: nowrap;
@@ -638,20 +638,20 @@
 	}
 	.rval {
 		flex: 0 0 auto;
-		font-size: 1.05rem;
+		font-size: var(--fs-md);
 		font-weight: 600;
 		line-height: 1.2;
 	}
 	.rdet {
 		min-width: 0;
-		font-size: 0.72rem;
+		font-size: var(--fs-2xs);
 		color: var(--text-3);
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
 	.where {
 		min-width: 0;
-		font-size: 0.7rem;
+		font-size: var(--fs-2xs);
 		color: var(--text-3);
 		white-space: nowrap;
 		overflow: hidden;
@@ -670,11 +670,11 @@
 		padding-left: 12px;
 	}
 	.phone .rval {
-		font-size: 0.98rem;
+		font-size: var(--fs-md);
 	}
 
 	.axes {
-		font-size: 0.75rem;
+		font-size: var(--fs-2xs);
 		font-weight: 600;
 		color: var(--text-2);
 		white-space: nowrap;
@@ -683,7 +683,7 @@
 		margin-bottom: -6px;
 	}
 	.phone .axes {
-		font-size: 0.7rem;
+		font-size: var(--fs-2xs);
 		font-weight: 500;
 		color: var(--text-3);
 		margin-bottom: -2px;
@@ -697,7 +697,7 @@
 		width: 46px;
 		height: var(--plot-h);
 		flex-shrink: 0;
-		font-size: 0.72rem;
+		font-size: var(--fs-2xs);
 		color: var(--text-3);
 		font-variant-numeric: tabular-nums;
 	}
@@ -772,7 +772,7 @@
 	}
 	.zonename {
 		position: absolute;
-		font-size: 0.68rem;
+		font-size: var(--fs-2xs);
 		font-weight: 600;
 		color: var(--text-2);
 		pointer-events: none;
@@ -820,7 +820,7 @@
 		margin: 0;
 		padding: 0 16px;
 		text-align: center;
-		font-size: 0.86rem;
+		font-size: var(--fs-sm);
 		color: var(--text-3);
 	}
 	.cursor {
@@ -863,7 +863,7 @@
 		transform: translateX(-50%);
 		display: grid;
 		justify-items: center;
-		font-size: 0.72rem;
+		font-size: var(--fs-2xs);
 		color: var(--text-3);
 		white-space: nowrap;
 	}
@@ -872,7 +872,7 @@
 		color: var(--text);
 	}
 	.xticks small {
-		font-size: 0.68rem;
+		font-size: var(--fs-2xs);
 		font-weight: 400;
 		color: var(--text-3);
 	}

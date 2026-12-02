@@ -74,7 +74,7 @@
 
 <style>
 	.small {
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 	}
 	/* Wide screens: the line keeps a chart's shape, not the card's. */
 	.plot {

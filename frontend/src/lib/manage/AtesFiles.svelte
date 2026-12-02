@@ -122,13 +122,13 @@
 	}
 	h2 {
 		margin: 0;
-		font-size: 1rem;
+		font-size: var(--fs-md);
 	}
 	p {
 		margin: 0;
 	}
 	.small {
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 	}
 	ul {
 		list-style: none;

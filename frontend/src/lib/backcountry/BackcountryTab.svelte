@@ -58,7 +58,7 @@
 </script>
 
 <div class="bc">
-	<section class="card">
+	<section class="card" class:pending={!avy?.doc}>
 		<DangerPyramid view={avy} tz={snap.location.tz} {today} load={avyLoad} />
 	</section>
 
@@ -154,7 +154,7 @@
 		margin: 0 0 10px;
 	}
 	.small {
-		font-size: 0.82rem;
+		font-size: var(--fs-xs);
 	}
 	.wind {
 		display: grid;
@@ -173,7 +173,7 @@
 	}
 	.big {
 		font-family: var(--font-num);
-		font-size: 1.5rem;
+		font-size: var(--fs-2xl);
 		font-weight: 600;
 		line-height: 1.15;
 		letter-spacing: -0.02em;

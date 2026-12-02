@@ -434,9 +434,8 @@
 		background: color-mix(in srgb, var(--surface) 94%, transparent);
 		box-shadow: var(--glass-shadow);
 		backdrop-filter: var(--blur-glass);
-		-webkit-backdrop-filter: var(--blur-glass);
 		color: var(--text);
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 		overflow: hidden;
 	}
 	header {
@@ -458,11 +457,11 @@
 		gap: 1px;
 	}
 	.names .eyebrow {
-		font-size: 0.66rem;
+		font-size: var(--fs-2xs);
 	}
 	.title {
 		font-family: var(--font-num);
-		font-size: 1.08rem;
+		font-size: var(--fs-lg);
 		font-weight: 700;
 		letter-spacing: -0.01em;
 	}
@@ -476,7 +475,7 @@
 		border-radius: 10px;
 		background: transparent;
 		color: var(--text-2);
-		font-size: 0.9rem;
+		font-size: var(--fs-sm);
 		cursor: pointer;
 	}
 	.hbtn:hover {
@@ -533,12 +532,12 @@
 		padding: 2px;
 	}
 	.shade button {
-		font-size: 0.72rem;
+		font-size: var(--fs-2xs);
 		padding: 2px 8px;
 	}
 	.about {
 		margin: 0 2px;
-		font-size: 0.75rem;
+		font-size: var(--fs-2xs);
 		line-height: 1.35;
 		color: var(--text-2);
 	}
@@ -600,10 +599,10 @@
 		}
 		.body :global(.mp-tiles button) {
 			height: 34px;
-			font-size: 0.78rem;
+			font-size: var(--fs-xs);
 		}
 		.body :global(.mp-tiles button > span) {
-			font-size: 0.76rem;
+			font-size: var(--fs-xs);
 		}
 	}
 	/* The narrowest phones: three across, so every word fits its tile. */

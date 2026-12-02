@@ -7,8 +7,10 @@
 		date: string;
 		/** "Today", "Thu" … */
 		label: string;
-		/** "Tod", "Th" … for phones. */
+		/** The weekday's letter ("T") and the day of the month ("5"), stacked on phones, as
+		 *  on a location's strip: two letters of fifteen days don't fit in 390 px. */
 		short: string;
+		num: string;
 		/** The day's snow (cm) for each drawn location, in colour order. */
 		bars: { id: string; name: string; slot: number; cm: number }[];
 	}
@@ -28,7 +30,6 @@
 		whole: boolean;
 		canPrev: boolean;
 		canNext: boolean;
-		range: number;
 		units: UnitSystem;
 		/** Centre the window on day `k`. */
 		onday: (k: number) => void;
@@ -37,7 +38,7 @@
 		onhome: () => void;
 	}
 
-	let { days, span, inView, whole, canPrev, canNext, range, units, onday, onstep, onhome }: Props =
+	let { days, span, inView, whole, canPrev, canNext, units, onday, onstep, onhome }: Props =
 		$props();
 
 	const phone = $derived(viewport.phone);
@@ -46,13 +47,7 @@
 	const max = $derived(Math.max(2.54, ...days.flatMap((d) => d.bars.map((b) => b.cm))));
 	const BAR = $derived(phone ? 22 : 28);
 	const h = (cm: number) => (cm < 0.25 ? 0 : Math.max(3, (cm / max) * BAR));
-	const note = $derived(
-		whole
-			? `Showing all ${days.length} days`
-			: range === 1
-				? 'Drag or tap a day to read it hour by hour'
-				: 'Drag the window or tap a day; ‹ › move one day'
-	);
+
 	const describe = (d: TimelineDay) =>
 		d.bars.length
 			? `${d.label}: ${d.bars.map((b) => `${b.name} ${snow(b.cm, units)}`).join(', ')}`
@@ -123,7 +118,11 @@
 					<span class="bars" style:height="{BAR}px">
 						{#each d.bars as b (b.id)}<i class="s{b.slot}" style:height="{h(b.cm)}px"></i>{/each}
 					</span>
-					<small>{phone ? d.short : d.label}</small>
+					{#if phone}
+						<small class="lt">{d.short}</small><b class="num">{d.num}</b>
+					{:else}
+						<small>{d.label}</small>
+					{/if}
 				</span>
 			{/each}
 		</div>
@@ -138,7 +137,9 @@
 			>
 		</button>
 	</div>
-	<p class="note">{note} <span class="faint">· bars: each line’s snow by day</span></p>
+	<p class="note">
+		{#if whole}Showing all {days.length} days ·{/if} Bars: each line’s snow by day
+	</p>
 </div>
 
 <style>
@@ -250,7 +251,7 @@
 		--k: var(--cmp4);
 	}
 	.day small {
-		font-size: 0.72rem;
+		font-size: var(--fs-2xs);
 		font-weight: 600;
 		color: var(--text-3);
 		white-space: nowrap;
@@ -268,16 +269,28 @@
 	.phone .track {
 		height: 52px;
 	}
-	.phone .day small {
-		font-size: 0.68rem;
+	.phone .day {
+		gap: 1px;
+		padding-bottom: 4px;
+	}
+	.phone .day small.lt {
+		font-size: var(--fs-3xs);
+		font-weight: 500;
+		line-height: 1;
+	}
+	.day b {
+		font-size: var(--fs-2xs);
+		font-weight: 700;
+		line-height: 1.1;
+		color: var(--text-3);
+	}
+	.day.in b {
+		color: var(--text);
 	}
 	.note {
 		margin: 0;
 		text-align: center;
-		font-size: 0.75rem;
+		font-size: var(--fs-2xs);
 		color: var(--text-3);
-	}
-	.phone .note .faint {
-		display: none;
 	}
 </style>

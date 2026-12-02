@@ -302,7 +302,7 @@
 		margin: 0;
 	}
 	.small {
-		font-size: 0.82rem;
+		font-size: var(--fs-xs);
 	}
 	.reads {
 		display: grid;
@@ -322,7 +322,7 @@
 		margin: 0;
 	}
 	.say {
-		font-size: 1rem;
+		font-size: var(--fs-md);
 		line-height: 1.45;
 	}
 	.foot {
@@ -375,7 +375,7 @@
 	}
 	.fsum {
 		flex: 0 1 auto;
-		font-size: 0.9rem;
+		font-size: var(--fs-sm);
 		color: var(--text-2);
 	}
 	.fold > summary:hover .ftitle {
@@ -410,10 +410,10 @@
 	}
 	.subhead h3 {
 		margin: 0;
-		font-size: 0.95rem;
+		font-size: var(--fs-md);
 	}
 	.lede {
-		font-size: 0.9rem;
+		font-size: var(--fs-sm);
 	}
 	@media (min-width: 768px) {
 		.reads,

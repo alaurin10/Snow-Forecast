@@ -58,14 +58,14 @@
 	}
 	h2 {
 		margin: 0;
-		font-size: 1.1rem;
+		font-size: var(--fs-lg);
 	}
 	p {
 		margin: 0;
 	}
 	label {
 		font-weight: 600;
-		font-size: 0.9rem;
+		font-size: var(--fs-sm);
 	}
 	input {
 		padding: 10px 12px;
@@ -76,7 +76,7 @@
 		font: inherit;
 	}
 	.small {
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 	}
 	.bad {
 		color: var(--temp);

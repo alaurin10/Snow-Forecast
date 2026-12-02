@@ -183,7 +183,7 @@
 
 <style>
 	.nf {
-		font-size: 1.2rem;
+		font-size: var(--fs-lg);
 		margin: 0 0 6px;
 	}
 	.loading {
@@ -228,7 +228,7 @@
 		gap: 6px;
 		padding: 6px 14px 6px 12px;
 		border-radius: 999px;
-		font-size: 0.88rem;
+		font-size: var(--fs-sm);
 		font-weight: 500;
 		color: var(--text);
 		text-decoration: none;

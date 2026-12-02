@@ -140,7 +140,7 @@
 		border: 0;
 		border-radius: 999px;
 		background: var(--surface-2);
-		font-size: 0.9rem;
+		font-size: var(--fs-sm);
 		font-weight: 600;
 		cursor: pointer;
 	}
@@ -184,11 +184,11 @@
 		cursor: default;
 	}
 	.open strong {
-		font-size: 0.95rem;
+		font-size: var(--fs-md);
 		font-weight: 600;
 	}
 	.open small {
-		font-size: 0.78rem;
+		font-size: var(--fs-xs);
 		color: var(--text-3);
 		white-space: nowrap;
 		overflow: hidden;
@@ -219,7 +219,7 @@
 		border: 0;
 		border-radius: 999px;
 		background: var(--surface-2);
-		font-size: 0.82rem;
+		font-size: var(--fs-xs);
 		font-weight: 600;
 		cursor: pointer;
 	}
@@ -237,7 +237,7 @@
 	.err {
 		flex-basis: 100%;
 		margin: 0;
-		font-size: 0.8rem;
+		font-size: var(--fs-xs);
 		color: var(--warn-ink);
 	}
 	.edit {
@@ -247,7 +247,7 @@
 		border: 0;
 		border-radius: 999px;
 		background: transparent;
-		font-size: 0.84rem;
+		font-size: var(--fs-sm);
 		font-weight: 600;
 		color: var(--text-2);
 		cursor: pointer;
@@ -260,6 +260,6 @@
 	.empty,
 	.note {
 		margin: 0;
-		font-size: 0.82rem;
+		font-size: var(--fs-xs);
 	}
 </style>

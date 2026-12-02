@@ -68,7 +68,9 @@
 			</thead>
 			<tbody>
 				<tr class="group"
-					><th colspan={cols} scope="colgroup">Sky at the summit, in daylight</th></tr
+					><th colspan={cols} scope="colgroup"
+						><span class="gl">Sky at the summit, in daylight</span></th
+					></tr
 				>
 				<tr>
 					<th scope="row">High cloud</th>
@@ -107,7 +109,10 @@
 					</tr>
 				{/if}
 
-				<tr class="group"><th colspan={cols} scope="colgroup">Wind and cold up high</th></tr>
+				<tr class="group"
+					><th colspan={cols} scope="colgroup"><span class="gl">Wind and cold up high</span></th
+					></tr
+				>
 				<tr>
 					<th scope="row">Ridge wind</th>
 					{#each days as d (d.date)}
@@ -134,7 +139,11 @@
 					{#each days as d (d.date)}<td class="num">{elevation(d.fl_max_m, units)}</td>{/each}
 				</tr>
 
-				<tr class="group"><th colspan={cols} scope="colgroup">Refreeze, the night before</th></tr>
+				<tr class="group"
+					><th colspan={cols} scope="colgroup"
+						><span class="gl">Refreeze, the night before</span></th
+					></tr
+				>
 				{#each ['summit', 'mid', 'base'] as b (b)}
 					<tr>
 						<th scope="row">{bandLabel(b)}</th>
@@ -150,7 +159,9 @@
 					</tr>
 				{/each}
 
-				<tr class="group"><th colspan={cols} scope="colgroup">Daylight</th></tr>
+				<tr class="group"
+					><th colspan={cols} scope="colgroup"><span class="gl">Daylight</span></th></tr
+				>
 				<tr>
 					<th scope="row">Sunrise</th>
 					{#each days as d (d.date)}<td class="num">{clock(sun(d.date)?.sunrise)}</td>{/each}
@@ -175,7 +186,7 @@
 
 <style>
 	.small {
-		font-size: 0.8rem;
+		font-size: var(--fs-xs);
 		margin: 8px 0 0;
 	}
 	.touring thead th {
@@ -183,7 +194,7 @@
 	}
 	.md {
 		display: block;
-		font-size: 0.72rem;
+		font-size: var(--fs-2xs);
 		font-weight: 500;
 	}
 	.touring tbody th {
@@ -193,12 +204,23 @@
 	.group th {
 		padding-top: 14px;
 		border-bottom: 1px solid var(--border);
-		font-size: 0.72rem;
+		font-size: var(--fs-2xs);
 		font-weight: 600;
 		letter-spacing: 0.04em;
 		text-transform: uppercase;
 		color: var(--text-3);
 		text-align: left;
+	}
+	/* A group's label spans the table, so the cell can't stay put while the table scrolls
+	   sideways; its words do instead, at the left edge. */
+	.touring tr.group th {
+		position: static;
+		background: none;
+		box-shadow: none;
+	}
+	.gl {
+		position: sticky;
+		left: 8px;
 	}
 	.touring tbody tr.group:first-child th {
 		padding-top: 4px;
@@ -208,7 +230,7 @@
 	}
 	.low {
 		margin-left: 5px;
-		font-size: 0.8rem;
+		font-size: var(--fs-xs);
 	}
 	.rf-good {
 		color: var(--snow);
@@ -221,7 +243,7 @@
 	/* Phones: a narrow label column that wraps, so three days show before scrolling. */
 	@media (max-width: 640px) {
 		.touring {
-			font-size: 0.8rem;
+			font-size: var(--fs-xs);
 		}
 		.touring th,
 		.touring td {

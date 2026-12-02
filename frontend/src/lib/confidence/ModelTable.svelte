@@ -108,7 +108,7 @@
 	}
 	.models thead th {
 		padding-bottom: 6px;
-		font-size: 0.78rem;
+		font-size: var(--fs-xs);
 	}
 	.models th:first-child {
 		padding-left: 0;
@@ -127,7 +127,7 @@
 	}
 	.md {
 		font-weight: 500;
-		font-size: 0.72rem;
+		font-size: var(--fs-2xs);
 	}
 	.key {
 		display: inline-block;
@@ -140,12 +140,12 @@
 		min-width: 40px;
 		height: 30px;
 		padding: 0 4px;
-		font-size: 0.82rem;
+		font-size: var(--fs-xs);
 		border-radius: 9px;
 	}
 	.ens td,
 	.ens th:first-child {
-		font-size: 0.74rem;
+		font-size: var(--fs-2xs);
 		color: var(--text-2);
 		padding-bottom: 6px;
 	}

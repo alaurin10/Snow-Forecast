@@ -6,7 +6,76 @@ Notable changes to Snow Watch. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- **The glass blurs again in Chrome, Edge and Firefox.** Since the move to Vite 8 the
+  build's CSS minifier kept only the `-webkit-` copy of each blur, which only Safari
+  reads, so every panel was a plain see-through fill: the ridgeline, stars and falling
+  snow showed through the numbers, most of all in dark mode. Blurs are now written once
+  and the minifier adds the Safari prefix; a browser test checks the panels blur.
+- **Nothing floats over the page's numbers on a location.** Once the page's own picker
+  scrolls away, a slim glass strip slides in at the top with the location's name and
+  the elevations, and the page scrolls under its edge. It used to be a lone pill that
+  sat on whatever was under it ("Now 41°F" on phones, the day table's last columns on
+  desktop). Windows wide enough to have a margin beside the page keep the pill standing
+  there, as before.
+- **Tables' first columns no longer show as a darker slab.** The column that stays put
+  while a table scrolls sideways is clear like the rest of the panel, and only takes a
+  solid fill and an edge while the table is scrolled. The Touring weather table's group
+  names (Sky at the summit, Daylight …) now stay in view as it scrolls.
+- **Phones: location names on the overview aren't cut short.** A long name takes a
+  second line ("Heather–Maple / Rainy Pass") instead of ending in "…".
+- **Phones: the Compare timeline's days read clearly**, as a weekday letter over the
+  date like a location's strip, instead of "T.. T.. Fr S..".
+
 ### Changed
+- **Clearer colours in light and dark.** The three text inks are now three steps you can
+  tell apart (secondary text is darker, faint text a little fainter), and each still
+  reads at 4.5:1 or better on a panel over every sky, a stormy night in Light mode
+  included. In the day cells and the calendar, an empty day, a little snow and rain are
+  now three clearly different cells (they were near-identical tints), and in dark mode
+  the snowiest days top out at a clear light blue instead of near-white. Rain days in the
+  calendar carry a small drop as well as the colour. `theme.test.ts` checks all of this
+  from the theme's tokens.
+- **Snow ratio has its own colour** (indigo), so its key isn't the snow's blue beside it
+  and its line stands out on the chart's blue zones, in the share image too.
+- **The chart's "heavy" legend says what it means**: "6 in or more in 6 hours" (or 3 or
+  12, with the range), instead of "6+ in in one bar". The overview's orange stays "6 in or
+  more in a day".
+- **Light mode: panels keep their edge on the snowy ridgeline** at the foot of the page,
+  with a faint dark hairline instead of a white rim.
+- **One type scale.** Text comes in ten sizes instead of 52, so labels meant to match do.
+  Card titles are a step bigger and bolder (in the numbers' typeface), between the page
+  title and the text.
+- **Waiting cards are small.** A card with nothing to show yet ("Starts after a day of
+  forecasts", no avalanche zone set) is its title and one line, about half the height it
+  was. "Snow by elevation" draws its chart from two stations; with one, the list opens.
+  "No rating" and "Quiet" in the outlook are smaller and muted, not set as big as a number.
+- **Fewer standing instructions.** "Hover or use the arrow keys…", "Point at a day to find
+  it on the chart…", "Drag the window or tap a day…" and the calendar's "Point at a day…"
+  are gone (the controls still work the same way); the day table says "Day above, night
+  below."
+- **Controls say what they are.** On a location, Map and Compare are raised buttons beside
+  the glass status pills, not one more pill. The chart's Timeline switch is tinted when on,
+  instead of looking like a second chosen range. The day table's rating is a small tag
+  after the date ("Nov 4 · Good" no longer reads as one date). Its Share is the icon
+  alone, beside the chart's labelled one. The chart's legend under the plot no longer
+  repeats what the key above it names.
+- "19.0 in in all" under the 30-day chart reads "19.0 in total".
+- **The desktop rail and the overview show the same number.** The rail listed each
+  location's next 5 days while the overview's rows add up 7 days, so Whistler read 20.7
+  in one and 25.9 beside it. The rail now shows the overview's week total too.
+- **Storm cards lead with the snow**: the biggest amount as a number and where, then when
+  and who else. The overview's days 11–16 column is labelled "rough" and set quieter
+  than the next 5 days beside it.
+- **The forecast chart says when there's no snow**: "No snow in these days" (or "…: rain
+  only") across the plot, instead of an empty chart on a 0–0.2 in axis.
+- **Settings balances its two columns**, with no hole beside the shorter card, and
+  "Install the app" is its own card instead of tucked under the forecast settings.
+- **Tablets: a back button beside the location's name**, as on phones (tablets have no
+  rail), and the section tabs and the elevation fit one row.
+- The footer's credits are a small single line rather than a card.
+- **The map's location popup follows the theme**: it was always white with an old
+  accent colour, in dark mode too.
 - **The forecast chart: the strip picks the days, the chart reads them.** The timeline
   under the chart is now a strip of every forecast day in miniature (its snow in 6-hour
   bars, over its date) with a window over the days shown, joined to the plot by a funnel.

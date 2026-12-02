@@ -181,7 +181,7 @@
 		gap: 8px;
 	}
 	.head {
-		font-size: 0.7rem;
+		font-size: var(--fs-2xs);
 		color: var(--text-3);
 		padding: 0 0 4px 82px;
 	}
@@ -227,16 +227,16 @@
 		display: grid;
 	}
 	.when strong {
-		font-size: 0.93rem;
+		font-size: var(--fs-md);
 		font-weight: 600;
 	}
 	small {
-		font-size: 0.72rem;
+		font-size: var(--fs-2xs);
 		color: var(--text-3);
 	}
 	.temps {
 		display: grid;
-		font-size: 0.93rem;
+		font-size: var(--fs-md);
 		white-space: nowrap;
 	}
 	.temps small {
@@ -245,7 +245,7 @@
 	}
 	.cell {
 		height: 34px;
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 	}
 	.halves {
 		display: flex;
@@ -271,11 +271,11 @@
 		display: flex;
 		justify-content: space-between;
 		align-items: center;
-		font-size: 0.78rem;
+		font-size: var(--fs-xs);
 		color: var(--accent-ink);
 	}
 	.hbig {
-		font-size: 1.6rem;
+		font-size: var(--fs-2xl);
 		font-weight: 600;
 		line-height: 1.05;
 		letter-spacing: -0.02em;
@@ -287,7 +287,7 @@
 		color: var(--text-2);
 	}
 	.hnote {
-		font-size: 0.78rem;
+		font-size: var(--fs-xs);
 		color: var(--text-2);
 		white-space: nowrap;
 		overflow: hidden;
@@ -305,7 +305,7 @@
 		margin-top: 6px;
 		padding-top: 8px;
 		border-top: 1px solid var(--border);
-		font-size: 0.82rem;
+		font-size: var(--fs-xs);
 		font-variant-numeric: tabular-nums;
 		white-space: nowrap;
 	}
@@ -317,7 +317,7 @@
 	}
 	.more {
 		margin-top: 4px;
-		font-size: 0.75rem;
+		font-size: var(--fs-2xs);
 		color: var(--text-3);
 	}
 	.hourly {
@@ -332,7 +332,7 @@
 		border: 1px solid var(--border);
 		background: var(--surface);
 		color: var(--accent-ink);
-		font-size: 0.88rem;
+		font-size: var(--fs-sm);
 		font-weight: 500;
 		cursor: pointer;
 	}

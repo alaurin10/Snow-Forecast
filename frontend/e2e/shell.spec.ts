@@ -52,7 +52,7 @@ test('sections are the page’s tabs on desktop, by click or 1–4', async ({ pa
 	expect(await rect(list)).toEqual(before);
 });
 
-test('desktop: once the controls scroll away, a compact pill keeps the elevation', async ({
+test('desktop: once the controls scroll away, a strip keeps the name and elevation', async ({
 	page
 }, info) => {
 	test.skip(info.project.name !== 'desktop', 'phones have their own sticky row');
@@ -73,8 +73,8 @@ test('desktop: once the controls scroll away, a compact pill keeps the elevation
 	const pill = (await compact.boundingBox())!;
 	expect(pill.y).toBeLessThan(30);
 	expect(pill.height).toBeLessThan(44);
-	// Only the pill: no name pill or band beside it.
-	await expect(page.locator('.bandwrap')).not.toContainText(/[A-Za-z]{3}/);
+	// The location's name beside it, so the strip says whose elevations these are.
+	await expect(page.locator('.bandwrap')).toContainText('Whistler');
 	// Numbers only, and in step with the header's picker.
 	await expect(compact.getByRole('button').first()).toHaveText(/^[\d,]+$/);
 	await compact.getByRole('button').last().click();
@@ -104,7 +104,7 @@ test('wide windows: the compact elevation stands stacked beside the page', async
 	expect(pill.height).toBeGreaterThan(pill.width);
 });
 
-test('phones: only the elevation sticks, as a compact pill', async ({ page }, info) => {
+test('phones: the name and elevation stick, as a slim strip', async ({ page }, info) => {
 	test.skip(info.project.name !== 'phone', 'the phone layout');
 	await page.goto('/location/whistler', { waitUntil: 'networkidle' });
 	const row = page.locator('.mrow');

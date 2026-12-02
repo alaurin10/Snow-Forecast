@@ -207,7 +207,10 @@
 											class:rainy={day.rainy}
 											onclick={() => (openDay = { id: g.r.id, name: g.r.name, date: d })}
 											aria-label={`${g.r.name}, ${dayName(d)}: ${snow(day.cm, prefs.units)}${day.rainy ? ', rain' : ''}. Details`}
-											>{show(day.cm) ? snowNum(day.cm, prefs.units) : ''}</button
+											>{#if show(day.cm)}{snowNum(day.cm, prefs.units)}{:else if day.rainy}<i
+													class="drop"
+													aria-hidden="true"
+												></i>{/if}</button
 										>
 									{:else}
 										<span></span>
@@ -223,7 +226,7 @@
 	<div class="legend mlegend">
 		{#each legend as l (l.b)}<span class="sw b{l.b}"></span><span>{l.text}</span>{/each}
 		<span class="faint">{c.snowUnit} per day</span>
-		<span class="sw b0 rainy"></span><span>rain</span>
+		<span class="sw b0 rainy"><i class="drop" aria-hidden="true"></i></span><span>rain</span>
 	</div>
 {:else}
 	<section class="card storms">
@@ -314,7 +317,10 @@
 														text: `${g.r.name}, ${dayName(d)}: ${snow(day.cm, prefs.units)} of snow${day.rainy ? ', rain' : ''}`
 													})}
 												onblur={() => (hover = null)}
-												>{show(day.cm) ? snowNum(day.cm, prefs.units) : ''}</button
+												>{#if show(day.cm)}{snowNum(day.cm, prefs.units)}{:else if day.rainy}<i
+														class="drop"
+														aria-hidden="true"
+													></i>{/if}</button
 											>
 										{/if}
 									</td>
@@ -329,10 +335,8 @@
 		<div class="legend">
 			{#each legend as l (l.b)}<span class="sw b{l.b}"></span><span>{l.text}</span>{/each}
 			<span class="faint">{c.snowUnit} of snow per day</span>
-			<span class="sw b0 rainy"></span><span>rain</span>
-			<span class="detail" aria-live="polite"
-				>{hover ? hover.text : 'Point at a day to see it here; pick it for its details.'}</span
-			>
+			<span class="sw b0 rainy"><i class="drop" aria-hidden="true"></i></span><span>rain</span>
+			<span class="detail" aria-live="polite">{hover ? hover.text : ''}</span>
 		</div>
 	</section>
 {/if}
@@ -365,7 +369,7 @@
 	}
 	h1 {
 		font-family: var(--font-num);
-		font-size: 2.9rem;
+		font-size: var(--fs-4xl);
 		font-weight: 700;
 		letter-spacing: -0.03em;
 		line-height: 1.05;
@@ -376,7 +380,7 @@
 		max-width: 100%;
 		padding: 6px 14px;
 		border-radius: 999px;
-		font-size: 0.88rem;
+		font-size: var(--fs-sm);
 		font-weight: 500;
 		white-space: nowrap;
 	}
@@ -393,7 +397,6 @@
 		color: var(--text-2);
 	}
 	h2 {
-		font-size: 1rem;
 		margin: 0 0 6px;
 	}
 	.storms {
@@ -419,7 +422,7 @@
 		border-radius: 12px;
 		background: none;
 		text-align: left;
-		font-size: 0.92rem;
+		font-size: var(--fs-sm);
 		cursor: pointer;
 	}
 	.srow:hover {
@@ -442,7 +445,7 @@
 	}
 	.storms p {
 		margin: 0;
-		font-size: 0.88rem;
+		font-size: var(--fs-sm);
 	}
 	.gridcard {
 		padding: 14px 6px 12px 14px;
@@ -478,14 +481,14 @@
 		display: block;
 		color: var(--text);
 		font-weight: 600;
-		font-size: 0.92rem;
+		font-size: var(--fs-sm);
 		text-decoration: none;
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
 	.date {
-		font-size: 0.75rem;
+		font-size: var(--fs-2xs);
 		font-weight: 600;
 		color: var(--text-2);
 		padding-bottom: 4px !important;
@@ -514,7 +517,7 @@
 		height: 44px;
 		border-radius: 12px;
 		font-family: var(--font-num);
-		font-size: 0.95rem;
+		font-size: var(--fs-md);
 		font-weight: 700;
 		text-decoration: none;
 		transition:
@@ -560,12 +563,12 @@
 		color: var(--c-ink-dark);
 	}
 	.tot {
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 		font-weight: 600;
 		padding: 0 12px !important;
 	}
 	th.tot {
-		font-size: 0.72rem;
+		font-size: var(--fs-2xs);
 		color: var(--text-3);
 		vertical-align: bottom;
 		padding-bottom: 4px !important;
@@ -576,7 +579,7 @@
 		align-items: center;
 		gap: 6px;
 		padding: 12px 12px 0 4px;
-		font-size: 0.75rem;
+		font-size: var(--fs-2xs);
 		color: var(--text-2);
 	}
 	.sw {
@@ -585,8 +588,25 @@
 		border-radius: 4px;
 	}
 	.sw.rainy {
+		display: inline-grid;
+		place-items: center;
 		margin-left: 10px;
 		background: var(--rain-cell);
+		color: var(--rain-cell-ink);
+	}
+	/* A rain day is a drop as well as a colour, so it never rests on colour alone. (mask
+	   unprefixed only: the minifier adds the prefix, see theme.css on backdrop-filter.) */
+	.drop {
+		display: block;
+		width: 8px;
+		height: 11px;
+		background: currentColor;
+		mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 11'%3E%3Cpath d='M4 0C4 0 0 4.6 0 7a4 4 0 0 0 8 0C8 4.6 4 0 4 0z'/%3E%3C/svg%3E")
+			center / contain no-repeat;
+	}
+	.sw .drop {
+		width: 6px;
+		height: 8px;
 	}
 	.detail {
 		margin-left: auto;
@@ -629,7 +649,6 @@
 		border: 1px solid var(--glass-border);
 		box-shadow: var(--glass-shadow-sm);
 		backdrop-filter: var(--blur-glass);
-		-webkit-backdrop-filter: var(--blur-glass);
 		min-width: 0;
 	}
 	.mstorms li.first .sbtn {
@@ -641,22 +660,22 @@
 		text-overflow: ellipsis;
 	}
 	.ms-when {
-		font-size: 0.72rem;
+		font-size: var(--fs-2xs);
 		font-weight: 600;
 		color: var(--accent-ink);
 	}
 	.ms-top {
-		font-size: 0.88rem;
+		font-size: var(--fs-sm);
 		font-weight: 600;
 	}
 	.ms-more {
-		font-size: 0.72rem;
+		font-size: var(--fs-2xs);
 		color: var(--text-2);
 		min-height: 1em;
 	}
 	.mnone {
 		margin: 0;
-		font-size: 0.88rem;
+		font-size: var(--fs-sm);
 	}
 	.mdgrid,
 	.mcells {
@@ -691,9 +710,8 @@
 		border-radius: var(--radius) var(--radius) 0 0;
 		background: var(--header-glass);
 		backdrop-filter: var(--blur-glass);
-		-webkit-backdrop-filter: var(--blur-glass);
 		border-bottom: 1px solid var(--border);
-		font-size: 0.7rem;
+		font-size: var(--fs-2xs);
 		font-weight: 500;
 		color: var(--text-2);
 		text-align: center;
@@ -726,7 +744,7 @@
 	.mname a {
 		min-width: 0;
 		color: var(--text);
-		font-size: 0.82rem;
+		font-size: var(--fs-xs);
 		font-weight: 600;
 		text-decoration: none;
 		white-space: nowrap;
@@ -735,7 +753,7 @@
 	}
 	.mname span {
 		flex: 0 0 auto;
-		font-size: 0.74rem;
+		font-size: var(--fs-2xs);
 		color: var(--text-2);
 	}
 	.mcells .heat {
@@ -744,7 +762,7 @@
 		cursor: pointer;
 		height: 24px;
 		border-radius: 8px;
-		font-size: 0.7rem;
+		font-size: var(--fs-2xs);
 	}
 	.mcells .heat.rainy {
 		background: var(--rain-cell);
@@ -762,7 +780,6 @@
 		border: 1px solid var(--panel-rim);
 		box-shadow: var(--shadow);
 		backdrop-filter: var(--blur-panel);
-		-webkit-backdrop-filter: var(--blur-panel);
 	}
 	/* Only sideways, and only when sixteen days don't fit; the page does the up and down. */
 	.mbody {
@@ -789,7 +806,7 @@
 			padding-top: 6px;
 		}
 		h1 {
-			font-size: 1.9rem;
+			font-size: var(--fs-3xl);
 		}
 	}
 	/* Wide screens: the grid fills the card and full names fit. */
@@ -807,7 +824,7 @@
 		}
 	}
 	/* Phones: names wrap onto two lines rather than cut to a few letters. */
-	@media (max-width: 600px) {
+	@media (max-width: 640px) {
 		.loc {
 			max-width: 96px;
 			min-width: 96px;
@@ -818,7 +835,7 @@
 			-webkit-box-orient: vertical;
 			-webkit-line-clamp: 2;
 			line-clamp: 2;
-			font-size: 0.8rem;
+			font-size: var(--fs-xs);
 			line-height: 1.2;
 		}
 		.tile {
@@ -842,7 +859,7 @@
 		margin: 12px 0 2px;
 		padding-top: 10px;
 		text-align: left;
-		font-size: 0.78rem;
+		font-size: var(--fs-xs);
 		font-weight: 700;
 		letter-spacing: 0.04em;
 		text-transform: uppercase;

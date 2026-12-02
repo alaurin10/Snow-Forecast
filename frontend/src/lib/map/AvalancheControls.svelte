@@ -170,7 +170,7 @@
 		gap: 6px;
 		padding: 8px 12px;
 		border-radius: 18px;
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 		color: var(--text);
 		background: color-mix(in srgb, var(--surface) 92%, transparent);
 	}
@@ -199,11 +199,11 @@
 		gap: 3px;
 	}
 	.lvl {
-		font-size: 0.7rem;
+		font-size: var(--fs-2xs);
 		font-weight: 650;
 		padding: 2px 6px;
 		border-radius: 6px;
-		color: #1f1b2e;
+		color: var(--d-ink); /* dark ink on the fixed light colour */
 		box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12);
 		font-variant-numeric: tabular-nums;
 	}
@@ -218,7 +218,7 @@
 		max-width: 100%;
 	}
 	.seg button {
-		font-size: 0.78rem;
+		font-size: var(--fs-xs);
 		padding: 3px 10px;
 		flex: 0 0 auto;
 	}
@@ -226,7 +226,7 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 6px;
-		font-size: 0.75rem;
+		font-size: var(--fs-2xs);
 	}
 	.key i,
 	.classes i {
@@ -239,7 +239,7 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 3px 10px;
-		font-size: 0.75rem;
+		font-size: var(--fs-2xs);
 	}
 	.classes span {
 		display: inline-flex;
@@ -249,18 +249,18 @@
 	}
 	.note {
 		margin: 0;
-		font-size: 0.8rem;
+		font-size: var(--fs-xs);
 		line-height: 1.3;
 		color: var(--text-2);
 	}
 	.cap {
 		margin: 0;
-		font-size: 0.75rem;
+		font-size: var(--fs-2xs);
 		line-height: 1.3;
 	}
 	.foot {
 		margin: 0;
-		font-size: 0.7rem;
+		font-size: var(--fs-2xs);
 		line-height: 1.3;
 	}
 	.spin {

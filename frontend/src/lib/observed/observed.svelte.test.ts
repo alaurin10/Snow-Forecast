@@ -326,7 +326,7 @@ describe('the last 30 days', () => {
 		});
 		// 15 cm, then two days of settling, then 12 cm: two bars, 27 cm in all.
 		expect(container.querySelectorAll('path.bar').length).toBe(2);
-		expect(container.textContent).toMatch(/27 cm in all/);
+		expect(container.textContent).toMatch(/27 cm total/);
 		// No temperatures reported: no temperature chart.
 		expect(container.textContent).not.toMatch(/Low and high temperature/);
 		expectMarksInside(container);
@@ -649,7 +649,8 @@ describe('observed tab', () => {
 		expect(headings[0]).toMatch(/^What happened · /);
 		expect(headings.slice(1)).toEqual([
 			'Storm timeline',
-			expect.stringMatching(/^How the forecast did · /),
+			// With no verdict yet the card is its plain title (the "since …" comes with one).
+			expect.stringMatching(/^How the forecast did/),
 			'The last 30 days',
 			'Forecast check, day by day',
 			'Snow by elevation'

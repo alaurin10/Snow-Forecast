@@ -331,7 +331,7 @@
 		display: inline-block;
 		margin-bottom: 6px;
 		text-decoration: none;
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 		font-weight: 500;
 		color: var(--text-2);
 	}
@@ -349,7 +349,7 @@
 		margin: 0 0 8px;
 	}
 	.small {
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 	}
 	.bar {
 		height: 10px;
@@ -373,25 +373,25 @@
 	}
 	.sub {
 		margin: 16px 0 8px;
-		font-size: 1rem;
+		font-size: var(--fs-md);
 	}
 	.warn {
 		color: var(--temp);
 	}
 	.err-line {
 		overflow-wrap: anywhere;
-		font-size: 0.8rem;
+		font-size: var(--fs-xs);
 	}
 	.err {
 		max-width: 260px;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-		font-size: 0.8rem;
+		font-size: var(--fs-xs);
 	}
 	.age {
 		white-space: nowrap;
-		font-size: 0.82rem;
+		font-size: var(--fs-xs);
 	}
 	th a {
 		color: var(--text);

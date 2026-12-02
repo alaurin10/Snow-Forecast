@@ -202,7 +202,7 @@
 		gap: 6px;
 		padding: 8px 12px 8px 8px;
 		border-radius: 18px;
-		font-size: 0.85rem;
+		font-size: var(--fs-sm);
 		color: var(--text);
 		/* Solid enough to read over a map in shadow. */
 		background: color-mix(in srgb, var(--surface) 90%, transparent);
@@ -219,7 +219,7 @@
 		scrollbar-width: none;
 	}
 	.seg button {
-		font-size: 0.78rem;
+		font-size: var(--fs-xs);
 		padding: 3px 10px;
 		flex: 0 0 auto;
 	}
@@ -227,7 +227,7 @@
 		margin-left: auto;
 		min-width: 0;
 		font: inherit;
-		font-size: 0.78rem;
+		font-size: var(--fs-xs);
 		color: var(--text);
 		background: var(--surface-2);
 		border: 0;
@@ -246,7 +246,7 @@
 	.note {
 		margin: 0;
 		padding: 0 4px;
-		font-size: 0.8rem;
+		font-size: var(--fs-xs);
 		line-height: 1.3;
 		color: var(--text-2);
 	}
@@ -267,7 +267,7 @@
 	.ends {
 		display: flex;
 		justify-content: space-between;
-		font-size: 0.68rem;
+		font-size: var(--fs-2xs);
 		color: var(--text-2);
 		line-height: 1;
 		white-space: nowrap;
@@ -282,7 +282,7 @@
 		white-space: nowrap;
 	}
 	.time span {
-		font-size: 0.72rem;
+		font-size: var(--fs-2xs);
 		color: var(--text-2);
 	}
 	.classes {
@@ -290,7 +290,7 @@
 		flex-wrap: wrap;
 		gap: 3px 10px;
 		padding-left: 4px;
-		font-size: 0.72rem;
+		font-size: var(--fs-2xs);
 	}
 	.classes span {
 		display: inline-flex;
@@ -307,7 +307,7 @@
 	.foot {
 		margin: 0;
 		padding-left: 4px;
-		font-size: 0.7rem;
+		font-size: var(--fs-2xs);
 		line-height: 1.3;
 		display: flex;
 		flex-wrap: wrap;

@@ -138,7 +138,7 @@
 		flex-wrap: wrap;
 		gap: 4px 12px;
 		margin-top: 4px;
-		font-size: 0.78rem;
+		font-size: var(--fs-xs);
 		color: var(--text-2);
 	}
 	.sw {

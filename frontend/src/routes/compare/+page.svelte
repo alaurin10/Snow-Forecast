@@ -199,7 +199,8 @@
 			return {
 				date,
 				label: k === 0 ? 'Today' : wd,
-				short: k === 0 ? 'Tod' : wd.slice(0, 2),
+				short: wd.slice(0, 1),
+				num: String(Number(date.slice(8, 10))),
 				bars: lines.map((l) => ({
 					id: l.id,
 					name: l.name,
@@ -509,7 +510,6 @@
 				whole={win.maxOff === 0}
 				canPrev={win.off > 0}
 				canNext={win.off < win.maxOff}
-				range={cmp.range}
 				units={prefs.units}
 				onday={centreOn}
 				onstep={stepDay}
@@ -656,7 +656,7 @@
 	}
 	h1 {
 		font-family: var(--font-num);
-		font-size: 2.9rem;
+		font-size: var(--fs-4xl);
 		font-weight: 700;
 		letter-spacing: -0.03em;
 		line-height: 1.05;
@@ -683,7 +683,7 @@
 		min-height: 40px;
 		padding: 0 14px;
 		border-radius: 999px;
-		font-size: 0.88rem;
+		font-size: var(--fs-sm);
 		font-weight: 600;
 		color: var(--text);
 		cursor: pointer;
@@ -728,7 +728,7 @@
 	}
 	.pick p {
 		margin: 0 0 6px;
-		font-size: 0.88rem;
+		font-size: var(--fs-sm);
 	}
 	/* The Compare button stays in reach while the list scrolls. */
 	.go {
@@ -769,14 +769,15 @@
 		border-radius: 999px;
 		background: var(--surface-2);
 		color: var(--text-2);
-		font-size: 0.84rem;
+		font-size: var(--fs-sm);
 		font-weight: 600;
 		cursor: pointer;
 	}
+	/* A switch, not a choice: on is tinted with the accent, so it doesn't look like a second
+	   chosen range beside the range control's raised one. */
 	.tltoggle[aria-pressed='true'] {
-		background: var(--sel);
-		box-shadow: var(--sel-shadow);
-		color: var(--text);
+		background: var(--accent-soft);
+		color: var(--accent-ink);
 	}
 	.tltoggle svg {
 		fill: none;
@@ -815,7 +816,7 @@
 		min-height: 40px;
 		padding: 0 14px;
 		border-radius: 999px;
-		font-size: 0.88rem;
+		font-size: var(--fs-sm);
 		font-weight: 600;
 		color: var(--text);
 		cursor: pointer;
@@ -834,21 +835,21 @@
 		gap: 8px;
 		padding: 3px 3px 3px 12px;
 		border-radius: 999px;
-		font-size: 0.8rem;
+		font-size: var(--fs-xs);
 	}
 	.totalbar .seg button {
 		min-height: 32px;
 		padding: 0 14px;
-		font-size: 0.8rem;
+		font-size: var(--fs-xs);
 	}
 	.zone {
 		margin: -8px 0 0;
 		text-align: center;
-		font-size: 0.76rem;
+		font-size: var(--fs-xs);
 	}
 	.callink {
 		margin: 12px 4px 0;
-		font-size: 0.84rem;
+		font-size: var(--fs-sm);
 	}
 	.callink a {
 		color: var(--accent-ink);
@@ -861,7 +862,7 @@
 		gap: 8px;
 	}
 	.saveform label {
-		font-size: 0.84rem;
+		font-size: var(--fs-sm);
 		font-weight: 600;
 	}
 	.saveform input {
@@ -875,7 +876,7 @@
 	}
 	.saveform p {
 		margin: 0;
-		font-size: 0.8rem;
+		font-size: var(--fs-xs);
 	}
 	.saveform .btn {
 		justify-self: end;
@@ -897,7 +898,7 @@
 		gap: 12px;
 		padding: 10px 12px 10px 16px;
 		border-radius: 18px;
-		font-size: 0.86rem;
+		font-size: var(--fs-sm);
 	}
 	@media (min-width: 1100px) {
 		.toast {
@@ -910,7 +911,7 @@
 			padding-top: 6px;
 		}
 		h1 {
-			font-size: 1.9rem;
+			font-size: var(--fs-3xl);
 		}
 		.linkbtn span {
 			display: none;
