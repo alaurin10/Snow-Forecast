@@ -4,6 +4,7 @@
   click opens the photo itself in a new tab.
 -->
 <script lang="ts">
+	import { fadein } from '../fadein';
 	import { safeHref, safeImage } from '../links';
 	import type { ObsPhoto } from '../types.gen';
 
@@ -41,7 +42,13 @@
 				}}
 			>
 				<!-- eslint-enable svelte/no-navigation-without-resolve -->
-				<img src={safeImage(ph.thumb)} alt="" loading="lazy" referrerpolicy="no-referrer" />
+				<img
+					src={safeImage(ph.thumb)}
+					alt=""
+					loading="lazy"
+					referrerpolicy="no-referrer"
+					use:fadein
+				/>
 				{#if more}<span class="more-pics">+{shown.length - MAX + 1}</span>{/if}
 			</a>
 		{/each}

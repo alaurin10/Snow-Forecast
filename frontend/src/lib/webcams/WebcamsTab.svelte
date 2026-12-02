@@ -7,6 +7,7 @@
   Below them, photos from recent field reports nearby (FieldPhotos).
 -->
 <script lang="ts">
+	import { fadein } from '../fadein';
 	import { safeHref, safeImage } from '../links';
 	import { centerObservations, embedFor, freshImage, playSrc } from '../webcams';
 	import type { NearbyOut, Webcam } from '../types.gen';
@@ -141,6 +142,7 @@
 								loading="lazy"
 								referrerpolicy="no-referrer"
 								onerror={() => failed(i)}
+								use:fadein
 							/>
 						{:else if !embed}
 							<div class="none faint">No picture right now</div>
