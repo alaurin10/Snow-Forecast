@@ -325,6 +325,55 @@ test('phones: Layers and the compass beside the tab bar, the other buttons on La
 	await expect(sheet).toHaveCount(0);
 });
 
+test('phones: the buttons stay on Layers even beside a long row of tabs', async ({
+	browser
+}, info) => {
+	test.skip(info.project.name !== 'phone', 'the buttons move on phones');
+	// Satellite, Terrain Off, Weather Off: the longest folded row, which used to push the
+	// buttons up above it, leaving a gap over Layers.
+	for (const width of [360, 390, 430]) {
+		const ctx = await browser.newContext({
+			viewport: { width, height: 800 },
+			isMobile: true,
+			hasTouch: true
+		});
+		await ctx.addInitScript(() => {
+			localStorage.setItem('sw.mapBase', 'satellite');
+			localStorage.setItem('sw.mapOverlay', 'none');
+			localStorage.setItem('sw.mapWeather', 'off');
+			localStorage.setItem('sw.dockOpen', 'none');
+		});
+		const page = await ctx.newPage();
+		await page.goto('/map', { waitUntil: 'networkidle' });
+		const tabsRow = page.getByRole('group', { name: 'Map controls' });
+		await expect(tabsRow.getByRole('button', { name: /^Base: Satellite/ })).toBeVisible();
+		const layers = page.getByRole('button', { name: 'Layers', exact: true });
+		const locate = page.getByRole('button', { name: 'Your location' });
+		// The row may slide; wait for it to settle.
+		await expect
+			.poll(async () => {
+				const t = (await tabsRow.boundingBox())!;
+				const l = (await locate.boundingBox())!;
+				return t.x + t.width <= l.x;
+			})
+			.toBe(true);
+		const lb = (await layers.boundingBox())!;
+		const cb = (await locate.boundingBox())!;
+		// The column right on Layers, no gap.
+		expect(Math.abs(cb.x - lb.x)).toBeLessThan(2);
+		expect(lb.y - (cb.y + cb.height)).toBeLessThan(12);
+		// Every tab in sight: none scrolled away, none off the screen.
+		const row = await tabsRow.evaluate((el) => ({
+			sw: el.scrollWidth,
+			cw: el.clientWidth,
+			left: el.getBoundingClientRect().left
+		}));
+		expect(row.sw).toBeLessThanOrEqual(row.cw + 1);
+		expect(row.left).toBeGreaterThanOrEqual(0);
+		await ctx.close();
+	}
+});
+
 test('phones: a swipe down puts the Layers sheet away; a short one does not', async ({
 	page
 }, info) => {
