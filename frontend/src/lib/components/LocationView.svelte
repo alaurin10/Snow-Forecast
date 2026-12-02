@@ -1149,7 +1149,6 @@
 		border: 1px solid var(--glass-border);
 		box-shadow: var(--glass-shadow);
 		backdrop-filter: var(--blur-glass);
-		-webkit-backdrop-filter: var(--blur-glass);
 		max-width: 100%;
 		overflow-x: auto;
 	}
@@ -1402,7 +1401,6 @@
 		background: none;
 		box-shadow: none;
 		backdrop-filter: none;
-		-webkit-backdrop-filter: none;
 	}
 	/* Never narrower than the name: with five tabs on a small phone, the row scrolls. */
 	.tabs.under button {

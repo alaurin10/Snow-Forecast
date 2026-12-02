@@ -3725,7 +3725,6 @@
 		border: 1px solid var(--glass-border);
 		box-shadow: var(--glass-shadow-sm);
 		backdrop-filter: var(--blur-glass);
-		-webkit-backdrop-filter: var(--blur-glass);
 	}
 	.map :global(.maplibregl-ctrl-top-left .maplibregl-ctrl-group button) {
 		width: 40px;
@@ -3970,7 +3969,6 @@
 		background: var(--glass);
 		box-shadow: var(--glass-shadow-sm);
 		backdrop-filter: var(--blur-glass);
-		-webkit-backdrop-filter: var(--blur-glass);
 		color: var(--text);
 		cursor: pointer;
 		transition:

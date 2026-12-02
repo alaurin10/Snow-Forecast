@@ -629,7 +629,6 @@
 		border: 1px solid var(--glass-border);
 		box-shadow: var(--glass-shadow-sm);
 		backdrop-filter: var(--blur-glass);
-		-webkit-backdrop-filter: var(--blur-glass);
 		min-width: 0;
 	}
 	.mstorms li.first .sbtn {
@@ -691,7 +690,6 @@
 		border-radius: var(--radius) var(--radius) 0 0;
 		background: var(--header-glass);
 		backdrop-filter: var(--blur-glass);
-		-webkit-backdrop-filter: var(--blur-glass);
 		border-bottom: 1px solid var(--border);
 		font-size: 0.7rem;
 		font-weight: 500;
@@ -762,7 +760,6 @@
 		border: 1px solid var(--panel-rim);
 		box-shadow: var(--shadow);
 		backdrop-filter: var(--blur-panel);
-		-webkit-backdrop-filter: var(--blur-panel);
 	}
 	/* Only sideways, and only when sixteen days don't fit; the page does the up and down. */
 	.mbody {

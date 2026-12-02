@@ -261,13 +261,16 @@ body {
 	font-variant-numeric: tabular-nums;
 }
 
-/* Floating controls: clear glass that blurs the sky behind it. */
+/* Floating controls: clear glass that blurs the sky behind it.
+   Write backdrop-filter unprefixed only, everywhere: the build's CSS minifier (Lightning
+   CSS) adds -webkit-backdrop-filter for the Safari versions that need it. A hand-written
+   -webkit- line next to it makes the minifier keep only that one, which Chrome, Edge and
+   Firefox ignore, and the glass loses its blur (e2e/design.spec.ts checks). */
 .glass {
 	background: var(--glass);
 	border: 1px solid var(--glass-border);
 	box-shadow: var(--glass-shadow);
 	backdrop-filter: var(--blur-glass);
-	-webkit-backdrop-filter: var(--blur-glass);
 }
 
 /* Content panels: frosted, so numbers stay readable over any sky. */
@@ -277,7 +280,6 @@ body {
 	border-radius: var(--radius);
 	box-shadow: var(--shadow);
 	backdrop-filter: var(--blur-panel);
-	-webkit-backdrop-filter: var(--blur-panel);
 	padding: 16px 18px;
 	min-width: 0;
 }
@@ -298,7 +300,6 @@ body {
 	.card {
 		background: var(--surface);
 		backdrop-filter: none;
-		-webkit-backdrop-filter: none;
 	}
 }
 

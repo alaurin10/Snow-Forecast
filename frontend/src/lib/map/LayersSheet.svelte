@@ -434,7 +434,6 @@
 		background: color-mix(in srgb, var(--surface) 94%, transparent);
 		box-shadow: var(--glass-shadow);
 		backdrop-filter: var(--blur-glass);
-		-webkit-backdrop-filter: var(--blur-glass);
 		color: var(--text);
 		font-size: 0.85rem;
 		overflow: hidden;
