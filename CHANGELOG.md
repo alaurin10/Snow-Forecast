@@ -7,6 +7,13 @@ Notable changes to Snow Watch. The format follows
 ## [Unreleased]
 
 ### Changed
+- **"3D view" now faces each location's front.** It used to keep the map's heading, so
+  a resort often opened looking at its back side. The heading is now worked out per
+  location: with ski runs nearby, the camera stands below them and looks up the way they
+  come down (like a trail map), centred on the runs and zoomed out a little for a big
+  resort; without runs, it faces the slopes round the location (a summit's big face,
+  not its gentle side). Between two like faces it looks at the sunlit, south-facing one.
+  It's worked out when a location's popup opens, so the flight still starts at once.
 - **A clearer Observed tab: what actually happened, as one page to scroll.** It leads
   with big numbers and a few words, not paragraphs: the storm's new snow at the snow
   station with its big idea ("Wet storm, then colder"), tiles for the snow on the

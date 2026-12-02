@@ -162,6 +162,14 @@
 		terrainClient
 	} from '../map/terrain/client';
 	import type { PointFacts } from '../map/terrain/messages';
+	import { ANALYSIS_ZOOM } from '../map/terrain/analysis';
+	import {
+		DEFAULT_BEARING,
+		nearbyRuns,
+		viewpoint,
+		VIEW_ZOOM,
+		type Viewpoint
+	} from '../map/viewpoint';
 	import TimelineControls from '../map/Timeline.svelte';
 	import LayersSheet from '../map/LayersSheet.svelte';
 	import Legend from '../map/Legend.svelte';
@@ -2848,17 +2856,52 @@
 			: null;
 	}
 
-	/** Fly to a location, tilted, in 3D: the quickest way to look at its terrain. */
-	function flyTo(id: string) {
+	/** Each location's 3D view (../map/viewpoint.ts), worked out once a session, from when
+	 *  its popup first opens, so it's usually ready by the time "3D view" is pressed. */
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a cache, never drawn
+	const viewpoints = new Map<string, Promise<Viewpoint | null>>();
+	function viewOf(r: { id: string; lat: number; lon: number }): Promise<Viewpoint | null> {
+		let v = viewpoints.get(r.id);
+		if (!v) {
+			const at: [number, number] = [r.lon, r.lat];
+			const c = terrainClient();
+			v = !c
+				? Promise.resolve(null)
+				: loadSki()
+						.then((fc) =>
+							viewpoint(at, nearbyRuns(fc, at), async (pts) =>
+								pts.length ? (await c.profile(pts, ANALYSIS_ZOOM)).elev : []
+							)
+						)
+						.catch((e) => {
+							console.error('3D view', e);
+							viewpoints.delete(r.id);
+							return null;
+						});
+			viewpoints.set(r.id, v);
+		}
+		return v;
+	}
+	/** The latest "3D view" press, so a slow answer for an earlier one is dropped. */
+	let flying = 0;
+	/** Fly to a location, tilted, in 3D, facing its runs or its slopes (../map/viewpoint.ts):
+	 *  the quickest way to look at its terrain. */
+	async function flyTo(id: string) {
 		const r = placedRow(id);
 		if (!map || !r) return;
 		prefs.setMapTerrain(true);
 		for (const p of popups) p.remove();
+		const mine = ++flying;
+		// Waits a moment at most: a heading that comes late isn't worth a stalled button.
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const late = new Promise<null>((res) => (timer = setTimeout(() => res(null), 1500)));
+		const v = await Promise.race([viewOf(r), late]).finally(() => clearTimeout(timer));
+		if (!map || mine !== flying) return;
 		map.flyTo({
-			center: [r.lon, r.lat],
-			zoom: 13.5,
+			center: v?.center ?? [r.lon, r.lat],
+			zoom: v?.zoom ?? VIEW_ZOOM,
 			pitch: 65,
-			bearing: map.getBearing() || -20,
+			bearing: v?.bearing ?? DEFAULT_BEARING,
 			duration: 2600
 			// Not "essential": MapLibre then jumps instead when the device asks for less motion.
 		});
@@ -2905,6 +2948,8 @@
 				else {
 					for (const other of popups) other.remove();
 					popup.setLngLat([r.lon!, r.lat!]).addTo(map!);
+					// Worked out now, so "3D view" can go at once.
+					void viewOf({ id: r.id, lat: r.lat!, lon: r.lon! });
 				}
 			};
 			pin.addEventListener('click', (e) => {
