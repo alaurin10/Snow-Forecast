@@ -3,7 +3,11 @@
      image is made before the Share tap because iOS only opens the share sheet straight
      from a tap. A bottom sheet on phones, a centred dialog on wider screens. -->
 <script lang="ts">
+	import { glide } from '../glide';
 	import { modal } from '../modal';
+	import { portal } from '../portal';
+	import { scrim, sheet } from '../motion';
+	import { swipeClose } from '../swipeclose';
 	import type { Snippet } from 'svelte';
 	import { ensureFonts, toBlob, type Shape } from './canvas';
 
@@ -38,6 +42,7 @@
 		}
 	};
 
+	let sheetEl = $state<HTMLElement>();
 	let fontsReady = $state(false);
 	let file = $state<File | null>(null);
 	let url = $state<string | null>(null);
@@ -119,16 +124,25 @@
 	}
 </script>
 
-<div class="modal" use:modal={{ onclose }}>
-	<div class="scrim" role="presentation" onclick={onclose}></div>
-	<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="share-title" tabindex="-1">
+<div class="modal" use:portal use:modal={{ onclose }}>
+	<div class="scrim" role="presentation" onclick={onclose} transition:scrim></div>
+	<div
+		class="sheet"
+		bind:this={sheetEl}
+		transition:sheet={{ wide: '(min-width: 768px)' }}
+		use:swipeClose={{ onclose, scroller: () => sheetEl, media: '(max-width: 767px)' }}
+		role="dialog"
+		aria-modal="true"
+		aria-labelledby="share-title"
+		tabindex="-1"
+	>
 		<header>
 			<h3 id="share-title">{title}</h3>
 			<button class="close" onclick={onclose} aria-label="Close">✕</button>
 		</header>
 
 		<div class="controls">
-			<div class="seg" role="group" aria-label="Image shape">
+			<div class="seg" role="group" use:glide aria-label="Image shape">
 				<button aria-pressed={shape === 'portrait'} onclick={() => setShape('portrait')}
 					>Portrait 3:4</button
 				>
@@ -143,7 +157,8 @@
 			{#if error}
 				<p class="muted">Couldn't make the image: {error}</p>
 			{:else if url}
-				<img src={url} alt="What will be shared" />
+				<!-- Each new image (another shape, more days) fades in over the last. -->
+				{#key url}<img src={url} alt="What will be shared" />{/key}
 			{:else}
 				<p class="muted">Making the image…</p>
 			{/if}
@@ -193,8 +208,26 @@
 		background: var(--surface);
 		color: var(--text);
 		border: 1px solid var(--border);
-		border-radius: 18px 18px 0 0;
+		border-radius: var(--radius) var(--radius) 0 0;
 		box-shadow: 0 -8px 30px rgb(0 0 0 / 0.2);
+		overscroll-behavior: contain;
+	}
+	@media (max-width: 767px) {
+		.sheet {
+			padding-top: 24px;
+		}
+		/* A handle: it can be pulled down. */
+		.sheet::before {
+			content: '';
+			position: absolute;
+			top: 8px;
+			left: 50%;
+			width: 36px;
+			height: 4px;
+			margin-left: -18px;
+			border-radius: 2px;
+			background: var(--border);
+		}
 	}
 	@media (min-width: 768px) {
 		.sheet {
@@ -243,11 +276,18 @@
 		padding: 10px;
 	}
 	.preview img {
+		animation: img-in 280ms var(--ease-out) backwards;
 		display: block;
 		max-width: 100%;
 		max-height: 52dvh;
 		border-radius: 10px;
 		box-shadow: 0 4px 18px rgb(0 0 0 / 0.15);
+	}
+	@keyframes img-in {
+		from {
+			opacity: 0;
+			transform: scale(0.97);
+		}
 	}
 	.preview.landscape img {
 		max-height: 40dvh;

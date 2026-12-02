@@ -62,6 +62,9 @@
 	import DaySheet from '../charts/DaySheet.svelte';
 	import type { LoadState } from '../load';
 	import { getMeta } from '../api';
+	import { glide } from '../glide';
+	import { scrollIntoViewMotion, pop } from '../motion';
+	import Roll from './Roll.svelte';
 	import { spotTitle } from '../spotname';
 
 	interface Props {
@@ -213,7 +216,7 @@
 	$effect(() => {
 		const t = tab;
 		if (lastTab && lastTab !== t && toolsEl && toolsEl.getBoundingClientRect().top < 0)
-			toolsEl.scrollIntoView({ block: 'start' });
+			scrollIntoViewMotion(toolsEl, { block: 'start' });
 		lastTab = t;
 	});
 	const MAP_ICON = 'M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14';
@@ -352,7 +355,7 @@
 				)}
 		>
 			{#snippet options()}
-				<div class="seg" role="group" aria-label="Days to share">
+				<div class="seg" role="group" aria-label="Days to share" use:glide>
 					{#each shareDayChoices as n (n)}
 						<button aria-pressed={shareDays === n} onclick={() => (shareDaysPick = n)}
 							>{n} days</button
@@ -494,7 +497,12 @@
 					<span class="ptemp num">{nowTemp}</span>
 				</button>
 				{#if wxOpen}
-					<span class="wxpop glass" id="wxpop" role="status">{wxLine}</span>
+					<span
+						class="wxpop glass"
+						id="wxpop"
+						role="status"
+						transition:pop={{ origin: 'top left', y: -4, scale: 0.9 }}>{wxLine}</span
+					>
 				{/if}
 			</span>
 			{#if spot}
@@ -504,7 +512,7 @@
 					>
 				</p>
 			{:else}
-				<div class="seg glass elevs" role="group" aria-label="Elevation, {c.heightUnit}">
+				<div class="seg glass elevs" role="group" use:glide aria-label="Elevation, {c.heightUnit}">
 					{#each snap.bands as b (b.band)}
 						<button
 							class="num"
@@ -586,7 +594,7 @@
 					>
 				</p>
 			{:else}
-				<div class="seg glass elev" role="group" aria-label="Elevation">
+				<div class="seg glass elev" role="group" aria-label="Elevation" use:glide>
 					{#each snap.bands as b (b.band)}
 						<button aria-pressed={band.band === b.band} onclick={() => setBand(b.band)}
 							><span class="bn">{b.label}</span><span class="be num"
@@ -602,7 +610,11 @@
 		<section class="card outlook" aria-label="Outlook">
 			<div>
 				<span class="eyebrow">Next 5 days</span>
-				<span class="big num">{snowNum(next5?.snow_cm, units)}<small>{c.snowUnit}</small></span>
+				<span class="big num"
+					><Roll value={next5?.snow_cm} format={(v) => snowNum(v, units)} fromZero /><small
+						>{c.snowUnit}</small
+					></span
+				>
 				{#if next5?.ens}
 					<span class="small muted"
 						>{snowNum(next5.ens.p10, units)}–{snowNum(next5.ens.p90, units)}
@@ -617,7 +629,11 @@
 			<div class="stormcell">
 				<span class="eyebrow">Next storm</span>
 				{#if storm}
-					<span class="big num">{snowNum(storm.total_cm, units)}<small>{c.snowUnit}</small></span>
+					<span class="big num"
+						><Roll value={storm.total_cm} format={(v) => snowNum(v, units)} fromZero /><small
+							>{c.snowUnit}</small
+						></span
+					>
 					<span class="small"
 						><strong
 							><span class="nw">{periodName(storm.first)}</span
@@ -684,7 +700,7 @@
 		<div class="stuckmark" use:watchStuck aria-hidden="true"></div>
 		<div class="bandwrap">
 			<div class="band" class:shown={stuck} inert={!stuck}>
-				<div class="seg glass elevs" role="group" aria-label="Elevation, {c.heightUnit}">
+				<div class="seg glass elevs" role="group" use:glide aria-label="Elevation, {c.heightUnit}">
 					{#each snap!.bands as b (b.band)}
 						<button
 							class="num"
@@ -699,7 +715,13 @@
 		</div>
 	{/snippet}
 	{#snippet sectionTabs()}
-		<div class="tabs" class:under={phone} role="tablist" aria-label="Sections">
+		<div
+			class="tabs"
+			class:under={phone}
+			role="tablist"
+			aria-label="Sections"
+			use:glide={phone ? 'line' : 'pill'}
+		>
 			{#each tabs as t, i (t)}
 				<button
 					role="tab"
@@ -734,7 +756,10 @@
 				<section class="card mout" aria-label="Outlook">
 					<div>
 						<span class="eyebrow">Next 5 days</span>
-						<span class="mnum num">{snowNum(next5?.snow_cm, units)}<small>{c.snowUnit}</small></span
+						<span class="mnum num"
+							><Roll value={next5?.snow_cm} format={(v) => snowNum(v, units)} fromZero /><small
+								>{c.snowUnit}</small
+							></span
 						>
 						{#if next5?.ens}
 							<span class="faint msub"
@@ -749,7 +774,9 @@
 						<span class="eyebrow">Next storm</span>
 						{#if storm}
 							<span class="mnum num"
-								>{snowNum(storm.total_cm, units)}<small>{c.snowUnit}</small></span
+								><Roll value={storm.total_cm} format={(v) => snowNum(v, units)} fromZero /><small
+									>{c.snowUnit}</small
+								></span
 							>
 							<span class="msub">{startsIn(dateOf(snap.now), storm.first)}</span>
 						{:else}
@@ -1355,6 +1382,27 @@
 		display: grid;
 		place-items: center;
 		color: var(--text);
+	}
+	/* Round buttons and the weather pill give a little under a tap. */
+	.mback,
+	.mmap,
+	.wxpill {
+		transition: transform 200ms var(--ease-spring);
+	}
+	.mback:active,
+	.mmap:active,
+	.wxpill:active {
+		transform: scale(0.92);
+		transition-duration: 60ms;
+	}
+	.maplink {
+		transition:
+			transform 200ms var(--ease-spring),
+			background-color var(--ease);
+	}
+	.maplink:active {
+		transform: scale(0.96);
+		transition-duration: 60ms;
 	}
 	.mback svg {
 		fill: none;

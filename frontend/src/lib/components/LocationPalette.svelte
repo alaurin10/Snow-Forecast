@@ -4,6 +4,8 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { modal } from '../modal';
+	import { pop, scrim } from '../motion';
+	import { getSnapshot } from '../api';
 	import { recentSpots, spotSearch } from '../recentSpots';
 	import { favourites, regionGroup } from '../locgroups.svelte';
 
@@ -51,6 +53,10 @@
 		void at;
 		list?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
 	});
+	// Pointed at: start loading its forecast, so it's there by the click.
+	const prefetch = (item: Item) => {
+		if (!item.key.startsWith('spot:')) getSnapshot(item.key).catch(() => {});
+	};
 	const open = (item: Item) => {
 		onclose();
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved above
@@ -66,8 +72,15 @@
 </script>
 
 <div class="wrap" use:modal={{ onclose }}>
-	<button class="scrim" aria-label="Close" tabindex="-1" onclick={onclose}></button>
-	<div class="sheet glass" role="dialog" aria-modal="true" aria-label="Jump to a location">
+	<button class="scrim" aria-label="Close" tabindex="-1" onclick={onclose} transition:scrim
+	></button>
+	<div
+		class="sheet glass"
+		role="dialog"
+		aria-modal="true"
+		aria-label="Jump to a location"
+		transition:pop={{ origin: 'top center', y: -8, scale: 0.96 }}
+	>
 		<label class="field">
 			<span class="sr-only">Jump to a location</span>
 			<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"
@@ -86,7 +99,15 @@
 			{#each shown as l, i (l.key)}
 				<li role="option" aria-selected={i === at}>
 					<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved above -->
-					<a href={l.href} class:on={i === at} onclick={onclose} onmouseenter={() => (at = i)}>
+					<a
+						href={l.href}
+						class:on={i === at}
+						onclick={onclose}
+						onmouseenter={() => {
+							at = i;
+							prefetch(l);
+						}}
+					>
 						<strong>{l.name}</strong><span class="faint">{l.region}</span>
 					</a>
 					<!-- eslint-enable svelte/no-navigation-without-resolve -->
@@ -163,6 +184,11 @@
 		border-radius: 14px;
 		color: var(--text);
 		text-decoration: none;
+	}
+	a {
+		transition:
+			background-color 120ms ease,
+			box-shadow 120ms ease;
 	}
 	a.on {
 		background: var(--sel);

@@ -5,6 +5,7 @@
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { lift } from '../motion';
 
 	interface Props {
 		open: boolean;
@@ -17,7 +18,7 @@
 </script>
 
 {#if open}
-	<div class="item" onpointerdown={ontouch} role="presentation">
+	<div class="item" onpointerdown={ontouch} role="presentation" transition:lift>
 		{@render children()}
 	</div>
 {/if}

@@ -17,18 +17,21 @@ const cold = snap.bands[2].periods.find(
 ) as PeriodOut;
 
 afterEach(cleanup);
+// The sheet moves itself to the end of <body> (portal.ts), clear of any card around it.
+const sheet = () => document.body.querySelector<HTMLElement>('[role="dialog"]')!;
 
 describe('period sheet', () => {
 	it('shows the temperature-based depth and its ratio, and the 7:1 snowfall', () => {
 		expect(snap.depth_method).toBe('slr');
 		expect(cold).toBeTruthy();
-		const { container, getByText } = render(PeriodSheet, {
+		const { getByText } = render(PeriodSheet, {
 			period: cold,
 			bandLabel: 'Summit',
 			units: 'metric',
 			depthMethod: 'slr',
 			onclose: () => {}
 		});
+		const container = sheet();
 		const big = container.querySelector('.big')?.textContent ?? '';
 		expect(big).toContain(String(Math.round(cold.snow_cm ?? 0)));
 		expect(container.textContent).toContain(`at ${cold.slr}:1`);
@@ -39,13 +42,14 @@ describe('period sheet', () => {
 
 	it('says 7:1 when that is the headline', () => {
 		const raw = { ...cold, snow_cm: cold.snow_cm_raw };
-		const { container, getByText } = render(PeriodSheet, {
+		const { getByText } = render(PeriodSheet, {
 			period: raw,
 			bandLabel: 'Summit',
 			units: 'metric',
 			depthMethod: 'raw',
 			onclose: () => {}
 		});
+		const container = sheet();
 		expect(container.textContent).toContain('at 7:1');
 		expect(getByText(`With the snow ratio (${cold.slr}:1)`)).toBeTruthy();
 		expect(container.textContent).toMatch(/uses a fixed 7:1/);

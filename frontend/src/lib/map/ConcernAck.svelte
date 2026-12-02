@@ -5,6 +5,8 @@
   means Cancel.
 -->
 <script lang="ts">
+	import { pop } from '../motion';
+
 	interface Props {
 		caption: string;
 		onaccept: () => void;
@@ -48,6 +50,7 @@
 	tabindex="-1"
 	bind:this={box}
 	{onkeydown}
+	transition:pop={{ base: 'translateX(-50%)', origin: 'top center', y: -6 }}
 >
 	<h3 id="ack-title">Concern index (experimental)</h3>
 	<div id="ack-body">

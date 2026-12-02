@@ -12,8 +12,10 @@
   its own. Motion follows the app's setting: with motion off, photos just change.
 -->
 <script lang="ts">
+	import { fadein } from '../fadein';
 	import { modal } from '../modal';
 	import { portal } from '../portal';
+	import { scrim } from '../motion';
 	import { safeHref, safeImage } from '../links';
 	import type { UnitSystem } from '../units';
 	import { reportFrom, reportWhen, type ViewerPhoto } from '../webcams';
@@ -157,6 +159,7 @@
 		aria-roledescription="photo viewer"
 		tabindex="-1"
 		style:--fade={fade}
+		transition:scrim={{ duration: 220 }}
 	>
 		<header>
 			<span class="count" aria-live="polite"
@@ -202,6 +205,7 @@
 								alt={p.photo.caption || `Photo from “${p.report.title || 'a field report'}”`}
 								loading="lazy"
 								referrerpolicy="no-referrer"
+								use:fadein
 							/>
 							<span class="label"
 								>{p.report.title || 'Field report'} · {reportWhen(p.report, tz)}</span
@@ -286,6 +290,15 @@
 		background: rgb(6 9 15 / var(--fade, 1));
 		color: #f3f5f8;
 		outline: none;
+	}
+	/* Opening, the photo settles in from a little smaller as the dark comes up. */
+	.stage {
+		animation: viewer-in 320ms var(--ease-out) backwards;
+	}
+	@keyframes viewer-in {
+		from {
+			transform: scale(0.96);
+		}
 	}
 	.viewer.grid-mode {
 		grid-template-rows: auto minmax(0, 1fr);
