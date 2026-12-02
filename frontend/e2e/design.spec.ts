@@ -26,21 +26,25 @@ test('a sticky first column is clear until its table scrolls', async ({ page }, 
 	expect(await first.evaluate((e) => getComputedStyle(e).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
 });
 
-test('desktop: the stuck strip carries the name, and the page scrolls under it', async ({
-	page
-}, info) => {
-	test.skip(info.project.name !== 'desktop', 'desktop layout');
+test('the stuck elevation pill covers little, and blurs what it covers', async ({ page }) => {
 	await page.goto('/location/whistler', { waitUntil: 'networkidle' });
-	const strip = page.locator('.bandwrap .band');
-	await expect(strip).toBeHidden();
-	await page.mouse.wheel(0, 1200);
-	await expect(strip).toBeVisible();
-	await expect(strip).toContainText('Whistler');
-	const box = (await strip.boundingBox())!;
-	const main = (await page.locator('main').boundingBox())!;
-	// Across the page's column, not a button floating over part of it.
-	expect(box.width).toBeGreaterThan(main.width * 0.9);
-	expect(await strip.evaluate((e) => getComputedStyle(e).backdropFilter)).toContain('blur');
+	const pill = page.locator('.bandwrap').getByRole('group');
+	await page.evaluate(() => window.scrollTo(0, 1200));
+	await expect(pill).toBeVisible();
+	const box = (await pill.boundingBox())!;
+	const vp = page.viewportSize()!;
+	// Small: a picker, not a bar across the page.
+	expect(box.width).toBeLessThan(Math.min(260, vp.width * 0.7));
+	expect(box.height).toBeLessThan(44);
+	// Its numbers read over anything: a dense fill and a blur, not clear glass.
+	const look = await pill.evaluate((e) => {
+		const s = getComputedStyle(e);
+		return { blur: s.backdropFilter, bg: s.backgroundColor };
+	});
+	expect(look.blur).toContain('blur');
+	// rgba(r, g, b, a) or color(srgb r g b / a); no alpha at all means opaque.
+	const alpha = Number(/(?:,|\/)\s*([\d.]+)\)$/.exec(look.bg)?.[1] ?? 1);
+	expect(alpha).toBeGreaterThan(0.8);
 });
 
 test('phones: location names on the overview are never cut short', async ({ page }, info) => {
