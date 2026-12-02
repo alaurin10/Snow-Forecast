@@ -96,7 +96,7 @@
 	}
 	/* Phones: a tab with something chosen shows just that ("Satellite", "Snow total"),
 	   so Base, Terrain and Weather fit one row; an Off tab keeps its name. */
-	@media (max-width: 559px) {
+	@media (max-width: 640px) {
 		button {
 			gap: 4px;
 			padding: 0 10px;
@@ -109,7 +109,7 @@
 	.icon {
 		display: none;
 	}
-	@media (max-width: 559px) {
+	@media (max-width: 640px) {
 		.icon {
 			display: block;
 		}

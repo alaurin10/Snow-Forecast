@@ -716,7 +716,7 @@
 		flex: 1;
 		text-align: center;
 		font: 600 0.62rem/1.6 var(--font-num, sans-serif);
-		color: #1f1b2e;
+		color: var(--d-ink); /* dark ink on the fixed light colour */
 	}
 	.player {
 		display: flex;
@@ -895,7 +895,7 @@
 		box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.08);
 	}
 	/* Phones: keep the key to one line; the amounts are in the info panel. */
-	@media (max-width: 480px) {
+	@media (max-width: 640px) {
 		.key .top {
 			display: none;
 		}

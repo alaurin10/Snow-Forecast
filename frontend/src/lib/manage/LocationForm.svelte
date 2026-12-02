@@ -256,7 +256,7 @@
 		display: grid;
 		gap: 10px;
 	}
-	@media (min-width: 700px) {
+	@media (min-width: 768px) {
 		.grid2 {
 			grid-template-columns: 1fr 1fr;
 		}
@@ -360,7 +360,7 @@
 		grid-column: 2;
 		grid-row: 1;
 	}
-	@media (min-width: 700px) {
+	@media (min-width: 768px) {
 		.cam {
 			grid-template-columns: 1fr 1.5fr 1.5fr auto;
 		}

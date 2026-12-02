@@ -202,7 +202,7 @@
 		gap: 14px 28px;
 	}
 	/* Wide: the ratings on the left, the problems beside them. */
-	@media (min-width: 1000px) {
+	@media (min-width: 900px) {
 		.bulletin:has(.probwrap) {
 			grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
 			align-items: start;

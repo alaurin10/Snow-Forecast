@@ -324,7 +324,7 @@
 	.toggle {
 		display: none;
 	}
-	@media (min-width: 720px) {
+	@media (min-width: 768px) {
 		.toggle {
 			display: grid;
 		}

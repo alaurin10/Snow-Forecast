@@ -672,7 +672,7 @@
 		flex-wrap: wrap;
 		gap: 6px;
 	}
-	@media (min-width: 800px) {
+	@media (min-width: 768px) {
 		.row {
 			grid-template-columns: auto minmax(0, 1fr) auto;
 		}

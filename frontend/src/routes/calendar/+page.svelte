@@ -824,7 +824,7 @@
 		}
 	}
 	/* Phones: names wrap onto two lines rather than cut to a few letters. */
-	@media (max-width: 600px) {
+	@media (max-width: 640px) {
 		.loc {
 			max-width: 96px;
 			min-width: 96px;

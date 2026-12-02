@@ -190,7 +190,7 @@
 	.gallery {
 		display: none;
 	}
-	@media (min-width: 720px) {
+	@media (min-width: 768px) {
 		.gallery {
 			display: inline-flex;
 		}
