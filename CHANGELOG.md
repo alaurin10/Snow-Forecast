@@ -7,6 +7,25 @@ Notable changes to Snow Watch. The format follows
 ## [Unreleased]
 
 ### Changed
+- **The forecast chart: the strip picks the days, the chart reads them.** The timeline
+  under the chart is now a strip of every forecast day in miniature (its snow in 6-hour
+  bars, over its date) with a window over the days shown, joined to the plot by a funnel.
+  Drag the window to move it (a flick coasts), drag a handle beside it to show more or
+  fewer days, or tap a day; it follows the finger and settles on midnight. Any number of
+  days from 1 to 15, at the step size that suits it; the range buttons glide the window.
+  The handles sit outside the window, so even a one-day window drags. Dragging on the
+  chart now only moves the reading line through the days shown, and the line glides from
+  bar to bar. The ‹ › buttons and the "Drag the window…" caption are gone; the caption
+  under the strip names the days, their snow and the bar size.
+- **No words on the chart's data.** A key row above the plot names what's drawn and its
+  units, so the axes carry only numbers, in narrow columns (left tinted like the bars,
+  right like the total line). "Less certain" and "Rough trend" are a shade and a tick on
+  the plot, with a chip beside the time in the readout. Day names sit in one row under
+  the plot, one line each ("Thu 3", "Th 3", "T 3" or "3", the same for every day), held at
+  the plot's edge and dropped rather than overlapping; the day read is tinted.
+- **The cloud cover and chance of precipitation panel under the chart is gone**, on
+  phones, desktops and full screen. The chance stays in the readout and cloud cover has
+  its own view.
 - **Tidier map buttons on phones and tablets.** Locate, 3D and More now sit right on
   Layers, beside the row of map tabs, with no gap between. An open control reads
   outwards from its tab: the tab, then its row of types, then its details on top.

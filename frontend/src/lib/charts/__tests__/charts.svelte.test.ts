@@ -67,6 +67,30 @@ describe.each([
 		expectInViewBox(container);
 	});
 
+	it('forecast chart keeps words off the plot', () => {
+		const { container } = render(ForecastChart, {
+			props: { band, bands: snap.bands, units: 'imperial', range: 15 }
+		});
+		// The key row names what's drawn, with its units; the axes carry numbers only.
+		const key = container.querySelector('.key')!.textContent!;
+		for (const w of ['Snow (in)', 'Total (in)', 'Less certain']) expect(key).toContain(w);
+		const ticks = [...container.querySelectorAll('.plotrow .yaxis span')].map(
+			(e) => e.textContent!
+		);
+		expect(ticks.length).toBeGreaterThan(4);
+		for (const t of ticks) expect(t).toMatch(/^[\d.]+$/);
+		// The zones are a shade and a tick, without words; no cloud and chance panel.
+		const zones = [...container.querySelectorAll('.conf')];
+		expect(zones.length).toBeGreaterThan(0);
+		for (const z of zones) expect(z.textContent).toBe('');
+		expect(container.querySelector('.lower')).toBeNull();
+		// The strip picks the days, with a caption of what's shown.
+		expect(
+			container.querySelector('[role="slider"][aria-label="Days the chart shows"]')
+		).not.toBeNull();
+		expect(container.querySelector('.scap')!.textContent).toMatch(/ in · 12-hour bars$/);
+	});
+
 	it('model agreement keeps marks in bounds', () => {
 		const { container } = render(ModelAgreement, {
 			props: { daily: snap.daily, models: snap.models, units: 'imperial', width: 360 }

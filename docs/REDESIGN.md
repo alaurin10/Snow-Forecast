@@ -29,9 +29,15 @@ were rejected; this document overrides it wherever they differ.
 - **Keep every chart stat.** All six metrics stay: snow and rain, temperature (with model
   spread and 32°F line), wind (with gusts), cloud cover (low/mid/high lanes), freezing
   level (with spread and base/mid/summit lines), snow ratio (with its four zones). Keep
-  the running snow-total line and right axis, the lower cloud-cover and
-  chance-of-precipitation panel, the 1/3/5/10/15-day ranges, the phone overview strip,
-  the "Less certain" marker, and the period readout.
+  the running snow-total line and right axis, the 1/3/5/10/15-day ranges, the strip under
+  the chart (5.1), the "Less certain" marker, and the period readout. (The lower
+  cloud-cover and chance-of-precipitation panel was dropped by the owner: chance stays in
+  the readout and cloud cover has its own metric.)
+- **No words on the data.** Axis numbers sit in narrow columns beside the plot, with the
+  units in a key row above it (left numbers tinted like the bars, right ones like the
+  total line); "Less certain" is a shade and a tick on the plot and a chip in the readout;
+  day names have their own row under the plot. Nothing on the chart changes size as the
+  window moves.
 - **Desktop is not a dashboard.** No three-column workspace, no merged "board", no storm
   timeline page. Keep Forecast / Models / Backcountry / Observed as tabs.
 - **No big total.** No oversized "next 5 days" number on any page and nothing that floats
@@ -40,8 +46,9 @@ were rejected; this document overrides it wherever they differ.
   navigation, the location list and the section tabs move to a left rail, so the content
   column carries only the elevation control and the chart's range control.
 - **Phone chart is complete.** Six metric chips, the 1/3/5/10-day range selector, Share,
-  and the day-scrubbing strip are all required.
-- **Keep and improve the day-scrubbing strip** (today's phone overview strip; see 5.1).
+  and the strip under the chart are all required.
+- **The strip picks the days; the chart reads them** (see 5.1). Dragging on the plot only
+  moves the reading line within the days shown.
 - **Calendar keeps its current layout** (storms ahead, locations × 10 days, totals,
   legend) in the new style (see 6.5).
 - **Learn from the phone.** Desktop components are the phone components given more room:
@@ -153,28 +160,36 @@ Files: `routes/+page.svelte`, `routes/location/[id]/+page.svelte`, `lib/componen
   numbers on one row; underline section tabs; chart card; outlook 3-up; day by day; heads
   up; about; links). No hero number.
 - **Chart card**, top to bottom: readout (period, value of the chosen metric, its detail,
-  and "snow by then X of Y in" for snow); plot 200 px with axis labels inside the plot and
-  the running-total line; 34 px cloud/chance strip; day labels; **day-scrubbing strip**;
-  six metric chips in a 3 × 2 grid (label with colour key, value at the scrubbed step);
-  range selector (1/3/5/10 days) with Share. Frost panel, 26 px radius.
+  "Less certain" chip when the period is that far out, and "snow by then X of Y in" for
+  snow); key row; plot 220 px with numbers-only axes beside it and the running-total line;
+  day names; funnel and **strip** (5.1) with its caption; six metric chips in a 3 × 2 grid
+  (label with colour key, value at the read step); range selector (1/3/5/10/15 days) with
+  the strip toggle, full screen and Share. Frost panel, 26 px radius.
 
-### 5.1 Day-scrubbing strip (phone and desktop)
+### 5.1 The strip under the chart (phone and desktop) — `LensStrip.svelte`
 
-A glass well spanning the chart card, one column per forecast day (10), each with a small
-daily snow bar and its day label (desktop also shows the amount). A raised capsule marks
-the days the chart shows and slides with the spring easing.
+A well spanning the chart card: every forecast day in miniature, its snow in 6-hour bars
+over its date (wide screens also print each day's total), the part of today already gone
+hatched. A window outlines the days the chart shows; a funnel joins its edges to the
+plot's. The strip picks what the chart shows; the chart only reads it.
 
-- **Every range scrubs except 10 days.** 1 day shows that calendar day hour by hour (any of
-  the 10 days); 3 and 5 days show that many days from the chosen start at 6-hour steps; 10
-  days selects the whole strip.
-- **Choosing a range keeps the window where it is while the timeline is shown**, so you
-  can look at the same days at another resolution. With the timeline hidden there is no
-  way to move the window, so it always starts at Today, and hiding the timeline moves it
-  back to Today.
-- Move it by dragging, tapping a day (centres the window on it), or the ‹ › buttons beside
-  it (44 px targets) that step one day. `role="slider"`, arrow keys step one day.
-- Bars inside the window use the snow colour; outside they are muted. A one-line caption
-  under it says what it does.
+- **Drag the window** to move it; a flick coasts. **Drag a handle** beside it to show more
+  or fewer days. **Tap a day** to centre the window on it. Whatever the gesture, it
+  follows the finger and then settles on midnight (or on now, for today), so the chart
+  always shows whole days.
+- The handles sit outside the window, and the window always offers at least a 44 px grab
+  area, so pressing a one-day window moves it rather than resizing it. Windows 88 px and
+  wider also resize from their inner 8 px.
+- Any whole number of days from 1 to 15; the step size follows (hourly for a day, 3 hours
+  to 3 days, 6 hours to 5, then 12). The range buttons are shortcuts and glide the
+  window; a span between them leaves none pressed.
+- **Choosing a range keeps the window where it is while the strip is shown.** With the
+  strip hidden there is no way to move the window, so it always starts now.
+- `role="slider"`: ← → move a day, + − change the length, Home goes back to now.
+- When the window moves, the period read keeps its place on the chart and the readout
+  follows the days sliding under it.
+- Bars inside the window use their colour (snow, mixed, rain); outside they are muted.
+  The caption under the strip names the days, their snow and the bar size.
 - **Show or hide:** a "Timeline" toggle (icon button on phone, labelled capsule on desktop)
   next to the range control. It is shown by default; the choice is saved per device in
   `prefs.svelte.ts` (`showTimeline`). Hiding it collapses the space.
@@ -213,11 +228,11 @@ Below ~1180 px the rail collapses to icons; on tablet it becomes the phone tab b
      at the hovered step, one-line detail (chance and running total; models' range;
      gusts; low/mid/high cloud; freezing-level range and position vs base/summit; snow
      ratio word). Clicking a card charts that metric.
-   - Axis titles left/right and the hovered period in the centre.
+   - Key row (what's drawn, its units, the "Less certain" shade) and the hovered period.
    - Plot 310 px tall with left axis, right axis (snow total, precip only), night shading,
      bars from the baseline, rain labels, crosshair and a dot on the line.
-   - Lower panel 64 px: cloud cover area and chance-of-precipitation bars.
-   - Day labels under the plot, weekends in the accent. Legend for the current metric.
+   - Day names under the plot, the hovered day in the accent; then the strip (5.1).
+     Legend for the current metric.
 5. **Day by day card:** one row per day, the phone row widened: day + date + rating ·
    icon · high/low · day and night heat cells · then eight right-aligned columns, each
    showing day over night: snow ratio, snow level, chance, precipitation (in of water),

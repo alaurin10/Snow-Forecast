@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { availableRanges, buildSteps, niceAxis, pairedAxes } from './forecast';
+import { availableRanges, buildSteps, niceAxis, pairedAxes, STEP, stepHours } from './forecast';
 import type { HourlyOut } from '../types.gen';
 
 // 48 hours from Thu 1 PM; snow on Friday, rain for the first two hours.
@@ -52,6 +52,21 @@ describe('availableRanges', () => {
 		expect(availableRanges(377)).toEqual([1, 3, 5, 10, 15]);
 		expect(availableRanges(350)).toEqual([1, 3, 5, 10, 15]);
 		expect(availableRanges(340)).toEqual([1, 3, 5, 10]);
+	});
+});
+
+describe('stepHours', () => {
+	it('matches the range buttons and fills the days between', () => {
+		for (const r of [1, 3, 5, 10, 15]) expect(stepHours(r)).toBe(STEP[r]);
+		expect([2, 4, 6, 7, 12].map(stepHours)).toEqual([3, 6, 12, 12, 12]);
+	});
+	it('builds a window of any whole number of days at its step size', () => {
+		// Two days: 3-hour steps from 3 PM (the first clean boundary after 1 PM), 16 of them
+		// once the data is long enough; here the 48 hours fit 15.
+		const two = buildSteps(hourly(), 2);
+		expect(two[0].hours).toBe(3);
+		expect(two[0].t).toContain('T15:00');
+		expect(two.length).toBe(15);
 	});
 });
 
