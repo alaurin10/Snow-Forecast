@@ -653,6 +653,30 @@
 		}
 	}
 	@media (max-width: 640px) {
+		/* The name is what you scan for: a little less room for the bars and gaps, and a
+		   long name takes a second line rather than being cut short. */
+		.lhead,
+		.lrow {
+			gap: 10px;
+		}
+		.ldays,
+		.lbars {
+			flex-basis: 100px;
+		}
+		.ltot {
+			white-space: nowrap;
+		}
+		.lrow {
+			padding-block: 8px;
+		}
+		.lname strong {
+			white-space: normal;
+			line-height: 1.2;
+			display: -webkit-box;
+			-webkit-box-orient: vertical;
+			-webkit-line-clamp: 2;
+			line-clamp: 2;
+		}
 		.head {
 			padding-top: 6px;
 		}

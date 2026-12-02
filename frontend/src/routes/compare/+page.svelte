@@ -199,7 +199,8 @@
 			return {
 				date,
 				label: k === 0 ? 'Today' : wd,
-				short: k === 0 ? 'Tod' : wd.slice(0, 2),
+				short: wd.slice(0, 1),
+				num: String(Number(date.slice(8, 10))),
 				bars: lines.map((l) => ({
 					id: l.id,
 					name: l.name,

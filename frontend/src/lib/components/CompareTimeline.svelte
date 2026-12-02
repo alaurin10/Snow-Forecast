@@ -7,8 +7,10 @@
 		date: string;
 		/** "Today", "Thu" … */
 		label: string;
-		/** "Tod", "Th" … for phones. */
+		/** The weekday's letter ("T") and the day of the month ("5"), stacked on phones, as
+		 *  on a location's strip: two letters of fifteen days don't fit in 390 px. */
 		short: string;
+		num: string;
 		/** The day's snow (cm) for each drawn location, in colour order. */
 		bars: { id: string; name: string; slot: number; cm: number }[];
 	}
@@ -123,7 +125,11 @@
 					<span class="bars" style:height="{BAR}px">
 						{#each d.bars as b (b.id)}<i class="s{b.slot}" style:height="{h(b.cm)}px"></i>{/each}
 					</span>
-					<small>{phone ? d.short : d.label}</small>
+					{#if phone}
+						<small class="lt">{d.short}</small><b class="num">{d.num}</b>
+					{:else}
+						<small>{d.label}</small>
+					{/if}
 				</span>
 			{/each}
 		</div>
@@ -268,8 +274,23 @@
 	.phone .track {
 		height: 52px;
 	}
-	.phone .day small {
-		font-size: 0.68rem;
+	.phone .day {
+		gap: 1px;
+		padding-bottom: 4px;
+	}
+	.phone .day small.lt {
+		font-size: 0.6rem;
+		font-weight: 500;
+		line-height: 1;
+	}
+	.day b {
+		font-size: 0.74rem;
+		font-weight: 700;
+		line-height: 1.1;
+		color: var(--text-3);
+	}
+	.day.in b {
+		color: var(--text);
 	}
 	.note {
 		margin: 0;
