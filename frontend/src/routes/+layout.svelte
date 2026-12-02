@@ -16,7 +16,7 @@
 	import '../lib/theme.css';
 	import favicon from '../lib/assets/favicon.svg';
 	import { page } from '$app/state';
-	import { goto } from '$app/navigation';
+	import { goto, onNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { prefs } from '../lib/prefs.svelte';
 	import { session } from '../lib/session.svelte';
@@ -30,6 +30,8 @@
 	import { snowNum } from '../lib/units';
 	import { WEEK_DAYS, weekTotal } from '../lib/daybars';
 	import { getHealth, getOverview, getSnapshot, type Health } from '../lib/api';
+	import { rise, still } from '../lib/motion';
+	import { glide } from '../lib/glide';
 	import type { OverviewRow } from '../lib/types.gen';
 	import Sky from '../lib/components/Sky.svelte';
 	import LocationPalette from '../lib/components/LocationPalette.svelte';
@@ -164,6 +166,36 @@
 		return () => window.removeEventListener('scroll', on);
 	});
 
+	// Between pages, the old one fades into the new (theme.css, "Between pages"), where the
+	// browser can. Not within a page (a changed ?query, the map's own links), not on Back
+	// (a phone's swipe back already animates), and not when things should stay still.
+	onNavigate((nav) => {
+		type Fade = { ready: Promise<void>; finished: Promise<void> };
+		const doc = document as Document & {
+			startViewTransition?: (cb: () => Promise<void>) => Fade;
+		};
+		if (!doc.startViewTransition || still() || !nav.from || !nav.to || nav.type === 'popstate')
+			return;
+		const same =
+			nav.from.route.id === nav.to.route.id &&
+			JSON.stringify(nav.from.params) === JSON.stringify(nav.to.params);
+		if (same) return;
+		return new Promise<void>((done) => {
+			const fade = doc.startViewTransition!(async () => {
+				done();
+				await nav.complete;
+			});
+			// A fade the browser skips (the page took too long, or another one started) is
+			// no error: the new page just appears.
+			fade.ready.catch(() => {});
+			fade.finished.catch(() => {});
+		});
+	});
+
+	// A location's forecast starts loading when it's pointed at, so it's there by the time
+	// the click lands (the page then uses the same copy).
+	const prefetch = (id: string) => void getSnapshot(id).catch(() => {});
+
 	function onkey(e: KeyboardEvent) {
 		if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
 			e.preventDefault();
@@ -232,7 +264,7 @@
 					>
 				</button>
 			</div>
-			<nav class="railnav" aria-label="Main">
+			<nav class="railnav" aria-label="Main" use:glide>
 				{#each tabs as t (t.href)}
 					<a
 						href={resolve(t.href)}
@@ -264,6 +296,8 @@
 								class="loc"
 								href={resolve('/location/[id]', { id: r.id })}
 								aria-current={open ? 'page' : undefined}
+								onpointerenter={() => prefetch(r.id)}
+								onfocus={() => prefetch(r.id)}
 							>
 								<span class="lname">{r.name}</span>
 								<span class="ltot num" class:zero={!week}
@@ -309,6 +343,7 @@
 				class:glass={notice !== 'stale'}
 				class:warn={notice === 'stale'}
 				role="status"
+				transition:rise={{ y: -14, base: 'translateX(-50%)' }}
 			>
 				<span class="btxt">
 					{#if notice === 'update'}
@@ -349,7 +384,7 @@
 </div>
 
 {#if !viewport.desktop}
-	<nav class="tabbar glass" class:compact={compactBar} aria-label="Main">
+	<nav class="tabbar glass" class:compact={compactBar} aria-label="Main" use:glide>
 		{#each tabs as t (t.href)}
 			<a
 				href={resolve(t.href)}
