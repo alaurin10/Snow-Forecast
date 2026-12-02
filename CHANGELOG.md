@@ -6,6 +6,27 @@ Notable changes to Snow Watch. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- **The glass blurs again in Chrome, Edge and Firefox.** Since the move to Vite 8 the
+  build's CSS minifier kept only the `-webkit-` copy of each blur, which only Safari
+  reads, so every panel was a plain see-through fill: the ridgeline, stars and falling
+  snow showed through the numbers, most of all in dark mode. Blurs are now written once
+  and the minifier adds the Safari prefix; a browser test checks the panels blur.
+- **Nothing floats over the page's numbers on a location.** Once the page's own picker
+  scrolls away, a slim glass strip slides in at the top with the location's name and
+  the elevations, and the page scrolls under its edge. It used to be a lone pill that
+  sat on whatever was under it ("Now 41°F" on phones, the day table's last columns on
+  desktop). Windows wide enough to have a margin beside the page keep the pill standing
+  there, as before.
+- **Tables' first columns no longer show as a darker slab.** The column that stays put
+  while a table scrolls sideways is clear like the rest of the panel, and only takes a
+  solid fill and an edge while the table is scrolled. The Touring weather table's group
+  names (Sky at the summit, Daylight …) now stay in view as it scrolls.
+- **Phones: location names on the overview aren't cut short.** A long name takes a
+  second line ("Heather–Maple / Rainy Pass") instead of ending in "…".
+- **Phones: the Compare timeline's days read clearly**, as a weekday letter over the
+  date like a location's strip, instead of "T.. T.. Fr S..".
+
 ### Changed
 - **The forecast chart: the strip picks the days, the chart reads them.** The timeline
   under the chart is now a strip of every forecast day in miniature (its snow in 6-hour
