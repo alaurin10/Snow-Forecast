@@ -330,6 +330,116 @@ test('phones: Layers and the compass beside the tab bar, the other buttons on La
 	await expect(sheet).toHaveCount(0);
 });
 
+test('phones: the buttons stay on Layers even beside a long row of tabs', async ({
+	browser
+}, info) => {
+	test.skip(info.project.name !== 'phone', 'the buttons move on phones');
+	// Three maps loaded in turn: slow on a busy machine.
+	test.slow();
+	// Satellite, Terrain Off, Weather Off: the longest folded row, which used to push the
+	// buttons up above it, leaving a gap over Layers.
+	for (const width of [360, 390, 430]) {
+		const ctx = await browser.newContext({
+			viewport: { width, height: 800 },
+			isMobile: true,
+			hasTouch: true
+		});
+		await ctx.addInitScript(() => {
+			localStorage.setItem('sw.mapBase', 'satellite');
+			localStorage.setItem('sw.mapOverlay', 'none');
+			localStorage.setItem('sw.mapWeather', 'off');
+			localStorage.setItem('sw.dockOpen', 'none');
+		});
+		const page = await ctx.newPage();
+		await page.goto('/map', { waitUntil: 'networkidle' });
+		const tabsRow = page.getByRole('group', { name: 'Map controls' });
+		await expect(tabsRow.getByRole('button', { name: /^Base: Satellite/ })).toBeVisible();
+		const layers = page.getByRole('button', { name: 'Layers', exact: true });
+		const locate = page.getByRole('button', { name: 'Your location' });
+		// The row may slide; wait for it to settle.
+		await expect
+			.poll(async () => {
+				const t = (await tabsRow.boundingBox())!;
+				const l = (await locate.boundingBox())!;
+				return t.x + t.width <= l.x;
+			})
+			.toBe(true);
+		const lb = (await layers.boundingBox())!;
+		const cb = (await locate.boundingBox())!;
+		// The column right on Layers, no gap.
+		expect(Math.abs(cb.x - lb.x)).toBeLessThan(2);
+		expect(lb.y - (cb.y + cb.height)).toBeLessThan(12);
+		// Every tab in sight: none scrolled away, none off the screen.
+		const row = await tabsRow.evaluate((el) => ({
+			sw: el.scrollWidth,
+			cw: el.clientWidth,
+			left: el.getBoundingClientRect().left
+		}));
+		expect(row.sw).toBeLessThanOrEqual(row.cw + 1);
+		expect(row.left).toBeGreaterThanOrEqual(0);
+		await ctx.close();
+	}
+});
+
+test('phones: the row of tabs never passes over the buttons, even as a label grows', async ({
+	page
+}, info) => {
+	test.skip(info.project.name !== 'phone', 'the buttons move on phones');
+	await page.setViewportSize({ width: 360, height: 800 });
+	await page.addInitScript(() => {
+		localStorage.setItem('sw.mapBase', 'satellite');
+		localStorage.setItem('sw.mapOverlay', 'none');
+		localStorage.setItem('sw.mapWeather', 'radar');
+		localStorage.setItem('sw.dockOpen', 'none');
+	});
+	await page.goto('/map', { waitUntil: 'networkidle' });
+	// What's painted, frame by frame: a rAF sample runs before the page's ResizeObserver
+	// (which places the row), so in a frame where the row resizes, a sample from an observer
+	// made after the page's (it runs after the page's and its microtasks) replaces it.
+	await page.evaluate(() => {
+		const frames = new Map<number, number>();
+		(window as unknown as { __frames: Map<number, number> }).__frames = frames;
+		let id = 0;
+		const sample = () => {
+			const row = document.querySelector('.docktabs')!.getBoundingClientRect();
+			let worst = -Infinity;
+			for (const e of document.querySelectorAll('.tools .tool, .o-fold')) {
+				const c = e.getBoundingClientRect();
+				if (!c.width || getComputedStyle(e).visibility === 'hidden') continue;
+				if (c.bottom > row.top && c.top < row.bottom) worst = Math.max(worst, row.right - c.left);
+			}
+			frames.set(id, worst);
+		};
+		const t0 = performance.now();
+		const tick = () => {
+			id++;
+			sample();
+			if (performance.now() - t0 < 4000) requestAnimationFrame(tick);
+		};
+		requestAnimationFrame(tick);
+		new ResizeObserver(sample).observe(document.querySelector('.docktabs')!);
+	});
+	// Radar to Off: "Weather Off" is wider, so the row has to move.
+	const layers = page.getByRole('button', { name: 'Layers', exact: true });
+	await layers.click();
+	await page
+		.getByRole('dialog', { name: 'Map layers' })
+		.getByRole('group', { name: 'Weather' })
+		.getByRole('button')
+		.first()
+		.click();
+	await layers.click();
+	await expect(
+		page.getByRole('group', { name: 'Map controls' }).getByRole('button', { name: /^Weather: off/ })
+	).toBeVisible();
+	await page.waitForTimeout(1000);
+	const worst = await page.evaluate(() =>
+		Math.max(...(window as unknown as { __frames: Map<number, number> }).__frames.values())
+	);
+	// The row's right edge stays at least the slot's 6 px short of the buttons.
+	expect(worst).toBeLessThanOrEqual(-5);
+});
+
 test('phones: a swipe down puts the Layers sheet away; a short one does not', async ({
 	page
 }, info) => {

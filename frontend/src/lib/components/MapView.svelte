@@ -207,6 +207,7 @@
 	import Measure from '../map/Measure.svelte';
 	import DockItem from '../map/DockItem.svelte';
 	import DockTabs from '../map/DockTabs.svelte';
+	import { CHEVRON_PX, placeTabs } from '../map/tabslot';
 	import CompassDial from '../map/CompassDial.svelte';
 	import { headingName } from '../map/compass';
 	import { hscroll } from '../hscroll';
@@ -1519,14 +1520,38 @@
 	}
 	/** The row of tabs leaves room beside it, above Layers, for the column (or its button). */
 	let slotFree = $state(true);
+	/** The row slides left (px) or drops its ^ to leave that room (tabslot.ts). */
+	let tabShift = $state(0);
+	let tabsTight = $state(false);
 	$effect(() => {
 		const d = dock;
 		const w = wrap;
 		if (!d || !w || viewport.desktop || typeof ResizeObserver === 'undefined') return;
 		const check = () => {
-			const tabs = d.querySelector('.docktabs')?.getBoundingClientRect();
+			const row = d.querySelector<HTMLElement>('.docktabs');
 			const layers = w.querySelector('.o-layers')?.getBoundingClientRect();
-			slotFree = !tabs || !layers || tabs.right + 6 <= layers.left;
+			if (!row || !layers) {
+				slotFree = true;
+				tabShift = 0;
+				tabsTight = false;
+				return;
+			}
+			const dr = d.getBoundingClientRect();
+			// The ^ that tight hides (the folded tabs'); the row's full width counts them
+			// back in, so the answer doesn't depend on whether they're hidden now.
+			const chevrons = row.querySelectorAll('button:not([aria-pressed="true"])').length;
+			const border = row.offsetWidth - row.clientWidth;
+			const width = row.scrollWidth + border + (tabsTight ? chevrons * CHEVRON_PX : 0);
+			const slot = placeTabs({
+				dockLeft: dr.left,
+				dockRight: dr.right,
+				layersLeft: layers.left,
+				width,
+				chevrons
+			});
+			slotFree = slot.slotted;
+			tabShift = slot.shift;
+			tabsTight = slot.tight;
 		};
 		const ro = new ResizeObserver(check);
 		const tabs = d.querySelector('.docktabs');
@@ -3181,6 +3206,8 @@
 							/></svg
 						>
 					</button>
+					<!-- Picking a tool puts the buttons away too (not just this menu): fanned out,
+					     they would sit over the panel the tool opens (Measure's Done). -->
 					{#if moreOpen}
 						<div
 							class="moremenu glass"
@@ -3193,7 +3220,7 @@
 								aria-pressed={measuring}
 								aria-label="Measure"
 								onclick={() => {
-									moreOpen = false;
+									foldTools();
 									if (measuring) stopMeasure();
 									else startMeasure();
 								}}
@@ -3208,7 +3235,7 @@
 							<button
 								aria-label="Offline maps"
 								onclick={() => {
-									moreOpen = false;
+									foldTools();
 									togglePanel('offline');
 								}}
 							>
@@ -3220,7 +3247,7 @@
 							<button
 								aria-label="About this map"
 								onclick={() => {
-									moreOpen = false;
+									foldTools();
 									togglePanel('info');
 								}}
 							>
@@ -3526,7 +3553,13 @@
 				{/each}
 			</div>
 		{/snippet}
-		<div class="dock" bind:this={dock} bind:clientHeight={dockH}>
+		<div
+			class="dock"
+			class:tight={tabsTight}
+			bind:this={dock}
+			bind:clientHeight={dockH}
+			style:--tabs-shift="{tabShift}px"
+		>
 			{#if measuring}
 				<DockItem open={openDock === 'measure'} ontouch={() => (dockOpen = 'measure')}>
 					<Measure
@@ -3801,9 +3834,16 @@
 		max-width: 640px;
 		pointer-events: auto;
 	}
-	/* The row of tabs no wider than the dock: on the narrowest phones it scrolls. */
+	/* The row of tabs no wider than the dock: on the narrowest phones it scrolls. On phones
+	   and tablets it moves left, or drops the folded tabs' ^, rather than crowd the map's
+	   buttons off Layers (tabslot.ts). At once, not animated: a label that grows grows at
+	   once, and a slide after it would pass over the buttons on its way. */
 	.dock > :global(.docktabs) {
 		max-width: 100%;
+		translate: var(--tabs-shift, 0px) 0;
+	}
+	.dock.tight :global(.docktabs button:not([aria-pressed='true']) > svg:last-child) {
+		display: none;
 	}
 	/* An open control's types, None first: one row, sideways-scrolling if it must. */
 	.types {

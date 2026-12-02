@@ -10,6 +10,14 @@ Notable changes to Snow Watch. The format follows
 - **Popups opened from inside a panel cover the whole screen.** The share sheet opened
   from "Day by day", and the chart's period details, were boxed into that panel: only it
   was dimmed and the popup sat off-centre. Popups now always open over the whole page.
+- **Phones: the map's buttons always sit right on Layers.** A long row of tabs
+  ("Satellite · Terrain Off · Weather Off") used to push Locate, 3D and More up above
+  it, leaving a gap over Layers. The row now stays centred when it fits, moves left just
+  far enough when it doesn't, and on the narrowest phones drops the folded tabs' small ^;
+  the buttons only stand above it if even that can't make room. It never passes over the
+  buttons, not even for a frame as a label changes. Picking a tool from More (Measure,
+  Offline maps, About) now puts the fanned-out buttons away too, so they don't sit on the
+  panel it opens.
 - **The glass blurs again in Chrome, Edge and Firefox.** Since the move to Vite 8 the
   build's CSS minifier kept only the `-webkit-` copy of each blur, which only Safari
   reads, so every panel was a plain see-through fill: the ridgeline, stars and falling
