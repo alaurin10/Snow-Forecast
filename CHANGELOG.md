@@ -7,6 +7,9 @@ Notable changes to Snow Watch. The format follows
 ## [Unreleased]
 
 ### Fixed
+- **Popups opened from inside a panel cover the whole screen.** The share sheet opened
+  from "Day by day", and the chart's period details, were boxed into that panel: only it
+  was dimmed and the popup sat off-centre. Popups now always open over the whole page.
 - **The glass blurs again in Chrome, Edge and Firefox.** Since the move to Vite 8 the
   build's CSS minifier kept only the `-webkit-` copy of each blur, which only Safari
   reads, so every panel was a plain see-through fill: the ridgeline, stars and falling
@@ -25,6 +28,22 @@ Notable changes to Snow Watch. The format follows
   date like a location's strip, instead of "T.. T.. Fr S..".
 
 ### Changed
+- **The app moves more smoothly.** Popups, menus and panels grow or slide in and out
+  instead of appearing at once. On phones a sheet slides up from the bottom, and a swipe
+  down puts it away. The chosen tab or option is marked by one pill that slides to your
+  choice. Pages fade into each other, panels rise into place as they arrive, and buttons
+  give a little as you press them. Fine print opens and closes smoothly, and photos fade
+  in as they load.
+- **With Motion on Full, the overview and calendar come alive as they load.** The day
+  bars grow, the totals count up, and the calendar's tiles fill in with a wave. A
+  location's snow totals count up too.
+- **Re-sorting the overview glides each row to its new place**, and so does moving a
+  Compare group or a location in Manage.
+- **All of this follows Settings → Motion** and your device's reduce-motion setting. Off
+  (or reduce-motion) stops it all; Subtle keeps the gentle moves but skips the counting
+  and growing.
+- **Falling rain and snow take less work to draw**, at most 60 frames a second, so
+  pages stay smooth and use less battery on fast screens.
 - **Clearer colours in light and dark.** The three text inks are now three steps you can
   tell apart (secondary text is darker, faint text a little fainter), and each still
   reads at 4.5:1 or better on a panel over every sky, a stormy night in Light mode
