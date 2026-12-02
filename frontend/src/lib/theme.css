@@ -18,13 +18,15 @@
 	--surface-2: #e7edf5;
 	/* Frosted content panels. */
 	--panel: rgba(255, 255, 255, 0.72);
-	--panel-rim: rgba(255, 255, 255, 0.7);
+	/* A faint dark hairline, not a white rim: a white edge vanishes where a panel sits on the
+	   snowy ridgeline at the foot of the page. The white top highlight is in --shadow. */
+	--panel-rim: rgba(13, 27, 48, 0.08);
 	/* A panel's look as one solid colour: what a sticky cell covers scrolled cells with. */
 	--panel-solid: #f2f6fb;
 	--border: rgba(13, 27, 48, 0.12);
 	--text: #0d1b30;
-	--text-2: #3b475b;
-	--text-3: #4d596c;
+	--text-2: #2e3b50;
+	--text-3: #485466;
 	--grid: rgba(13, 27, 48, 0.09);
 	--night: rgba(30, 40, 90, 0.06);
 	--hover: rgba(255, 255, 255, 0.55);
@@ -41,21 +43,22 @@
 	--glass-shadow-sm: 0 4px 10px rgba(24, 44, 84, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.95);
 	--glass-active: rgba(255, 255, 255, 0.92);
 	--header-glass: rgba(240, 245, 251, 0.72);
-	--shadow: 0 8px 28px rgba(24, 44, 84, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+	--shadow: 0 8px 28px rgba(24, 44, 84, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.8);
 	--ens: rgba(59, 71, 91, 0.16);
 	--ens-line: #3b475b;
 	--cloud: 120 128 150; /* rgb triplet; the chart sets the alpha */
-	/* Snow ramp (day cells, calendar): more snow is darker. */
-	--c0: rgba(13, 27, 48, 0.055);
-	--c1: #d5e5fb;
-	--c2: #a9cbf5;
-	--c3: #6aa5ee;
+	/* Snow ramp (day cells, calendar): more snow is darker. The empty cell, the lightest
+	   snow and rain are three clearly different cells (theme.test.ts checks). */
+	--c0: rgba(13, 27, 48, 0.05);
+	--c1: #b0cdf6;
+	--c2: #8bbbf2;
+	--c3: #5b9cec;
 	--c4: #2f6fd0;
 	--c5: #173f86;
 	--c-ink-light: #0d1b30; /* text on c1–c3 */
 	--c-ink-dark: #ffffff; /* text on c4–c5 */
 	--rain-ink: #1d7a4c;
-	--rain-cell: rgba(38, 150, 95, 0.18);
+	--rain-cell: rgba(38, 150, 95, 0.3);
 	--rain-cell-ink: #14532d;
 
 	/* Theme family: Live Sky (default). */
@@ -76,6 +79,9 @@
 	--temp: #e5484d;
 	--level: #c2479f;
 	--wind: #14a3a3;
+	/* Snow ratio: its own indigo, so its key isn't the snow's blue beside it and its line
+	   stands out on the chart's blue zones. Dark mode has its own step. */
+	--ratio: #3c45b8;
 	--s1: #4a8fe7;
 	--s2: #dd6b20;
 	--s3: #14a3a3;
@@ -129,8 +135,8 @@
 	--panel-solid: #1f2a42;
 	--border: rgba(255, 255, 255, 0.14);
 	--text: #f3f6fc;
-	--text-2: #c9d1de;
-	--text-3: #b1bbcb;
+	--text-2: #d2d9e5;
+	--text-3: #a3afc2;
 	--grid: rgba(255, 255, 255, 0.11);
 	--night: rgba(0, 0, 10, 0.2);
 	--hover: rgba(255, 255, 255, 0.1);
@@ -151,19 +157,20 @@
 	--ens: rgba(201, 209, 222, 0.16);
 	--ens-line: #c9d1de;
 	--cloud: 176 188 210;
-	/* More snow is lighter in dark. */
+	/* More snow is lighter in dark, up to a clear light blue (not white). */
 	--c0: rgba(255, 255, 255, 0.07);
-	--c1: #1f3a66;
-	--c2: #2b5a9e;
-	--c3: #4a8fe7;
-	--c4: #8fbdf3;
-	--c5: #d3e6fc;
+	--c1: #26528f;
+	--c2: #3672c4;
+	--c3: #4f93ea;
+	--c4: #80b4f1;
+	--c5: #b4d5fb;
 	--c-ink-light: #ffffff; /* text on c1–c2 */
 	--c-ink-dark: #07101f; /* text on c3–c5 */
 	--rain-ink: #5fd39a;
-	--rain-cell: rgba(61, 182, 122, 0.28);
-	--rain-cell-ink: #c9f2dc;
+	--rain-cell: rgba(64, 196, 128, 0.42);
+	--rain-cell-ink: #e6fbef;
 	--cmp4: #34a99a;
+	--ratio: #c3c7ff;
 	--accent: #b9b4ff;
 	--accent-soft: rgba(185, 180, 255, 0.16);
 	--accent-ink: #d6d3ff;

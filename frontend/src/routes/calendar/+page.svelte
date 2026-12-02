@@ -207,7 +207,10 @@
 											class:rainy={day.rainy}
 											onclick={() => (openDay = { id: g.r.id, name: g.r.name, date: d })}
 											aria-label={`${g.r.name}, ${dayName(d)}: ${snow(day.cm, prefs.units)}${day.rainy ? ', rain' : ''}. Details`}
-											>{show(day.cm) ? snowNum(day.cm, prefs.units) : ''}</button
+											>{#if show(day.cm)}{snowNum(day.cm, prefs.units)}{:else if day.rainy}<i
+													class="drop"
+													aria-hidden="true"
+												></i>{/if}</button
 										>
 									{:else}
 										<span></span>
@@ -223,7 +226,7 @@
 	<div class="legend mlegend">
 		{#each legend as l (l.b)}<span class="sw b{l.b}"></span><span>{l.text}</span>{/each}
 		<span class="faint">{c.snowUnit} per day</span>
-		<span class="sw b0 rainy"></span><span>rain</span>
+		<span class="sw b0 rainy"><i class="drop" aria-hidden="true"></i></span><span>rain</span>
 	</div>
 {:else}
 	<section class="card storms">
@@ -314,7 +317,10 @@
 														text: `${g.r.name}, ${dayName(d)}: ${snow(day.cm, prefs.units)} of snow${day.rainy ? ', rain' : ''}`
 													})}
 												onblur={() => (hover = null)}
-												>{show(day.cm) ? snowNum(day.cm, prefs.units) : ''}</button
+												>{#if show(day.cm)}{snowNum(day.cm, prefs.units)}{:else if day.rainy}<i
+														class="drop"
+														aria-hidden="true"
+													></i>{/if}</button
 											>
 										{/if}
 									</td>
@@ -329,7 +335,7 @@
 		<div class="legend">
 			{#each legend as l (l.b)}<span class="sw b{l.b}"></span><span>{l.text}</span>{/each}
 			<span class="faint">{c.snowUnit} of snow per day</span>
-			<span class="sw b0 rainy"></span><span>rain</span>
+			<span class="sw b0 rainy"><i class="drop" aria-hidden="true"></i></span><span>rain</span>
 			<span class="detail" aria-live="polite"
 				>{hover ? hover.text : 'Point at a day to see it here; pick it for its details.'}</span
 			>
@@ -585,8 +591,25 @@
 		border-radius: 4px;
 	}
 	.sw.rainy {
+		display: inline-grid;
+		place-items: center;
 		margin-left: 10px;
 		background: var(--rain-cell);
+		color: var(--rain-cell-ink);
+	}
+	/* A rain day is a drop as well as a colour, so it never rests on colour alone. (mask
+	   unprefixed only: the minifier adds the prefix, see theme.css on backdrop-filter.) */
+	.drop {
+		display: block;
+		width: 8px;
+		height: 11px;
+		background: currentColor;
+		mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 11'%3E%3Cpath d='M4 0C4 0 0 4.6 0 7a4 4 0 0 0 8 0C8 4.6 4 0 4 0z'/%3E%3C/svg%3E")
+			center / contain no-repeat;
+	}
+	.sw .drop {
+		width: 6px;
+		height: 8px;
 	}
 	.detail {
 		margin-left: auto;
