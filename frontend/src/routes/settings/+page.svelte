@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { glide } from '../../lib/glide';
 	import { resolve } from '$app/paths';
 	import { getHealth, getMe, getMeta, getRuns, type Health } from '../../lib/api';
 	import { friendlyError } from '../../lib/errors';
@@ -115,7 +116,7 @@
 		<h2 id="look-title">Appearance</h2>
 		<div class="row">
 			<span>Mode</span>
-			<div class="seg" role="group" aria-label="Mode">
+			<div class="seg" role="group" use:glide aria-label="Mode">
 				{#each themes as [t, label] (t)}
 					<button aria-pressed={prefs.theme === t} onclick={() => prefs.setTheme(t)}>{label}</button
 					>
@@ -160,7 +161,7 @@
 		{/if}
 		<div class="row">
 			<span>Motion</span>
-			<div class="seg" role="group" aria-label="Motion">
+			<div class="seg" role="group" use:glide aria-label="Motion">
 				{#each motions as [m, label] (m)}
 					<button aria-pressed={prefs.motion === m} onclick={() => prefs.setMotion(m)}
 						>{label}</button
@@ -179,7 +180,7 @@
 		<h2 id="forecast-title">Forecast</h2>
 		<div class="row">
 			<span>Units</span>
-			<div class="seg" role="group" aria-label="Units">
+			<div class="seg" role="group" use:glide aria-label="Units">
 				<button aria-pressed={prefs.units === 'imperial'} onclick={() => prefs.setUnits('imperial')}
 					>in, °F, ft</button
 				>
@@ -190,7 +191,7 @@
 		</div>
 		<div class="row">
 			<span>Default elevation</span>
-			<div class="seg" role="group" aria-label="Default elevation">
+			<div class="seg" role="group" use:glide aria-label="Default elevation">
 				{#each bands as [b, label] (b)}
 					<button aria-pressed={prefs.band === b} onclick={() => prefs.setBand(b)}>{label}</button>
 				{/each}
@@ -198,7 +199,12 @@
 		</div>
 		<div class="row">
 			<span>Snow total on charts</span>
-			<div class="seg" role="group" aria-label="Snow total on the forecast and Compare charts">
+			<div
+				class="seg"
+				role="group"
+				use:glide
+				aria-label="Snow total on the forecast and Compare charts"
+			>
 				<button aria-pressed={prefs.snowTotal === 'run'} onclick={() => prefs.setSnowTotal('run')}
 					>From now</button
 				>
@@ -216,7 +222,12 @@
 		</p>
 		<div class="row">
 			<span>Timeline</span>
-			<div class="seg" role="group" aria-label="Timeline under the forecast and Compare charts">
+			<div
+				class="seg"
+				role="group"
+				use:glide
+				aria-label="Timeline under the forecast and Compare charts"
+			>
 				<button
 					aria-pressed={prefs.showTimeline === 'on'}
 					onclick={() => prefs.setShowTimeline(true)}>Show</button

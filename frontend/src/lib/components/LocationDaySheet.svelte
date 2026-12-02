@@ -2,6 +2,7 @@
      snow, the high and low, and the day hour by hour, with an elevation switch. It loads
      the location's forecast itself, so you stay on the page you came from. -->
 <script lang="ts">
+	import { glide } from '../glide';
 	import { resolve } from '$app/paths';
 	import { getSnapshot } from '../api';
 	import { friendlyError } from '../errors';
@@ -72,7 +73,7 @@
 		<p class="muted" aria-live="polite">Loading…</p>
 	{:else}
 		{#if snap.bands.length > 1}
-			<div class="seg elev" role="group" aria-label="Elevation">
+			<div class="seg elev" role="group" use:glide aria-label="Elevation">
 				{#each snap.bands as b (b.band)}
 					<button aria-pressed={band.band === b.band} onclick={() => (pick = b.band)}
 						>{b.label}</button

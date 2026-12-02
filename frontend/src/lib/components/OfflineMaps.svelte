@@ -1,6 +1,7 @@
 <script lang="ts">
 	// Save the map around each forecast location for use with no signal.
 	import { onMount } from 'svelte';
+	import { pop } from '../motion';
 	import {
 		available,
 		downloadArea,
@@ -99,7 +100,12 @@
 
 <svelte:window onkeydown={(e) => e.key === 'Escape' && onclose()} />
 
-<div class="offline" role="dialog" aria-label="Offline maps">
+<div
+	class="offline"
+	role="dialog"
+	aria-label="Offline maps"
+	transition:pop={{ origin: 'top left', scale: 0.95 }}
+>
 	<div class="head">
 		<strong>Offline maps</strong>
 		<button class="close" onclick={onclose}>Close</button>

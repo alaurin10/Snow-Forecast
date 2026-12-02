@@ -4,6 +4,8 @@
      name in this browser, kept up to date as you change it. One band for every location,
      with each one's real elevation shown; up to four locations, each one a line. -->
 <script lang="ts">
+	import { glide } from '../../lib/glide';
+	import { rise } from '../../lib/motion';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -450,7 +452,7 @@
 			>{urlName ? 'Save group' : 'Save as group'}</button
 		>
 	{/if}
-	<div class="seg glass bands" role="group" aria-label="Elevation">
+	<div class="seg glass bands" role="group" use:glide aria-label="Elevation">
 		{#each BANDS as b (b)}
 			<button aria-pressed={cmp.band === b} onclick={() => commit({ ...cmp, band: b })}
 				>{BAND_NAMES[b]}</button
@@ -517,7 +519,7 @@
 			/>
 		{/if}
 		<div class="rangebar">
-			<div class="seg" role="group" aria-label="Time range">
+			<div class="seg" role="group" use:glide aria-label="Time range">
 				{#each COMPARE_RANGES as r (r)}
 					<button
 						aria-pressed={cmp.range === r}
@@ -559,7 +561,7 @@
 		{#if cmp.metric === 'snow' && prefs.showTimeline === 'on'}
 			<div class="totalbar glass">
 				<span class="faint" id="snow-total">Snow total</span>
-				<div class="seg" role="group" aria-labelledby="snow-total">
+				<div class="seg" role="group" use:glide aria-labelledby="snow-total">
 					<button aria-pressed={prefs.snowTotal === 'run'} onclick={() => prefs.setSnowTotal('run')}
 						>From now</button
 					>
@@ -632,7 +634,7 @@
 {/if}
 
 {#if note}
-	<div class="toast glass" role="status">
+	<div class="toast glass" role="status" transition:rise={{ y: 16, base: 'translateX(-50%)' }}>
 		<span>{note.text}</span>
 		{#if note.action}
 			<button

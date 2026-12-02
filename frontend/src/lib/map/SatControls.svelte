@@ -5,6 +5,7 @@
   first), and an (i) for the longer story (how the view is made, a cloudy newest pass).
 -->
 <script lang="ts">
+	import { glide } from '../glide';
 	import type { SatLocation, SatOut } from '../types.gen';
 	import type { SatBands } from '../prefs.svelte';
 	import {
@@ -81,7 +82,7 @@
 
 <section class="sat glass" aria-label="Recent satellite">
 	<div class="row">
-		<div class="seg" role="group" aria-label="Colours">
+		<div class="seg" role="group" use:glide aria-label="Colours">
 			<button aria-pressed={bands === 'natural'} onclick={() => onbands('natural')}>Natural</button>
 			<button
 				aria-pressed={bands === 'snow'}

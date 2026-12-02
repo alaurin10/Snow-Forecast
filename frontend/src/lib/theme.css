@@ -135,6 +135,10 @@
 	--font-num: 'Manrope', var(--font-ui);
 	--spring: 340ms cubic-bezier(0.3, 1.35, 0.5, 1);
 	--ease: 200ms ease;
+	/* Curves for things that move (lib/motion.ts has the same ones for JS): a quick start
+	   and a long soft landing, and one that lands a touch past the mark and settles. */
+	--ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+	--ease-spring: cubic-bezier(0.3, 1.3, 0.5, 1);
 }
 
 /* Dark: smoked glass over a blue-slate sky, never near-black. */
@@ -241,7 +245,10 @@
 	--focus: #ff9d96;
 }
 
-/* Motion: the device's setting or the Motion preference turns it off. */
+/* Motion: the device's setting or the Motion preference turns it off. (Svelte's
+   transitions don't go through CSS: lib/motion.ts checks the same two things.)
+   Anything with glass on it fades itself, never a box around it: a fading box cuts the
+   glass inside off from the sky, so its blur vanishes until the fade ends. */
 @media (prefers-reduced-motion: reduce) {
 	*,
 	*::before,
@@ -249,12 +256,133 @@
 		animation: none !important;
 		transition: none !important;
 	}
+	::view-transition-group(*),
+	::view-transition-old(*),
+	::view-transition-new(*) {
+		animation: none !important;
+	}
 }
 :root[data-motion='off'] *,
 :root[data-motion='off'] *::before,
 :root[data-motion='off'] *::after {
 	animation: none !important;
 	transition: none !important;
+}
+
+/* Between pages: the old one fades into the new (the layout starts it; the sky and the
+   rail are the same in both, so only what changed moves). Quick, so it never feels like
+   waiting. */
+::view-transition-old(root) {
+	animation-duration: 160ms;
+	animation-timing-function: ease-in;
+}
+::view-transition-new(root) {
+	animation-duration: 260ms;
+	animation-timing-function: var(--ease-out);
+}
+
+/* Panels rise into place as they arrive: on a new page, a new section, or once their
+   data is in. Each fades itself (see above), a little after the one before. "backwards"
+   only: once in place a card keeps no transform, which would trap anything fixed inside
+   it. */
+@keyframes card-in {
+	from {
+		opacity: 0;
+		transform: translateY(14px);
+	}
+}
+@media (prefers-reduced-motion: no-preference) {
+	:root:not([data-motion='off']) .card {
+		animation: card-in 480ms var(--ease-out) backwards;
+	}
+	:root:not([data-motion='off']) .card:nth-child(2) {
+		animation-delay: 45ms;
+	}
+	:root:not([data-motion='off']) .card:nth-child(3) {
+		animation-delay: 90ms;
+	}
+	:root:not([data-motion='off']) .card:nth-child(4) {
+		animation-delay: 135ms;
+	}
+	:root:not([data-motion='off']) .card:nth-child(n + 5) {
+		animation-delay: 180ms;
+	}
+}
+
+/* A tap shows as the control itself responding (below and in each component), not the
+   browser's grey box. */
+html {
+	-webkit-tap-highlight-color: transparent;
+}
+
+/* Sliding marker (lib/glide.ts): one raised pill that slides to the chosen option of a
+   segmented control or a row of tabs, landing with a little give. The options keep their
+   size and place; the chosen one hands its own raised look to the marker. */
+[data-glide] {
+	isolation: isolate;
+}
+[data-glide]::before {
+	content: '';
+	position: absolute;
+	left: 0;
+	top: 0;
+	z-index: -1;
+	width: var(--glide-w, 0);
+	height: var(--glide-h, 0);
+	transform: translate(var(--glide-x, 0), var(--glide-y, 0));
+	opacity: var(--glide-o, 0);
+	border-radius: var(--glide-r, 999px);
+	background: var(--glide-bg, var(--sel));
+	box-shadow: var(--glide-shadow, var(--sel-shadow));
+	pointer-events: none;
+	transition:
+		transform 420ms var(--ease-spring),
+		width 420ms var(--ease-spring),
+		height 420ms var(--ease-spring),
+		opacity 180ms ease;
+}
+[data-glide][data-glide-jump]::before {
+	transition: opacity 180ms ease;
+}
+[data-glide]
+	> :is([aria-pressed='true'], [aria-selected='true'], [aria-current='page']):not(:disabled) {
+	background: transparent !important;
+	box-shadow: none !important;
+}
+/* An underline under the chosen tab (the phone's section tabs). */
+[data-glide='line']::before {
+	top: auto;
+	bottom: 0;
+	height: 2px;
+	transform: translateX(var(--glide-x, 0));
+	border-radius: 2px;
+	background: var(--accent);
+	box-shadow: none;
+}
+
+/* Fine print opens and closes smoothly where the browser can animate to "auto". */
+@supports selector(::details-content) {
+	details {
+		interpolate-size: allow-keywords;
+	}
+	details::details-content {
+		block-size: 0;
+		overflow-y: clip;
+		transition:
+			block-size 320ms var(--ease-out),
+			content-visibility 320ms allow-discrete;
+	}
+	details[open]::details-content {
+		block-size: auto;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		details::details-content {
+			transition: none !important;
+		}
+	}
+	:root[data-motion='off'] details::details-content {
+		transition: none !important;
+	}
 }
 
 *,
@@ -566,7 +694,8 @@ table.data thead th {
 }
 
 .btn:active {
-	transform: scale(0.97);
+	transform: scale(0.96);
+	transition-duration: 60ms;
 }
 
 .btn.primary {

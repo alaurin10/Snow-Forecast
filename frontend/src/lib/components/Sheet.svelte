@@ -1,8 +1,13 @@
 <!-- A popup: a bottom sheet on phones, a centred panel on wider screens. It keeps you
-     where you are; the page behind is dimmed and inert until it closes. -->
+     where you are; the page behind is dimmed and inert until it closes. On phones it
+     slides up from the bottom and a swipe down puts it away (from its header, or anywhere
+     once its content is at the top). -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { modal } from '../modal';
+	import { portal } from '../portal';
+	import { scrim, sheet } from '../motion';
+	import { swipeClose } from '../swipeclose';
 
 	interface Props {
 		title: string;
@@ -15,12 +20,16 @@
 
 	let { title, sub = '', width = 600, onclose, children }: Props = $props();
 	const id = `sheet-${Math.random().toString(36).slice(2, 8)}`;
+	let el = $state<HTMLElement>();
 </script>
 
-<div class="modal" use:modal={{ onclose }}>
-	<div class="scrim" role="presentation" onclick={onclose}></div>
+<div class="modal" use:portal use:modal={{ onclose }}>
+	<div class="scrim" role="presentation" onclick={onclose} transition:scrim></div>
 	<div
 		class="sheet"
+		bind:this={el}
+		transition:sheet
+		use:swipeClose={{ onclose, scroller: () => el, media: '(max-width: 640px)' }}
 		role="dialog"
 		aria-modal="true"
 		aria-labelledby={id}
@@ -64,6 +73,24 @@
 		border: 1px solid var(--panel-rim);
 		border-radius: var(--radius) var(--radius) 0 0;
 		box-shadow: 0 -10px 40px rgb(0 0 0 / 0.3);
+		overscroll-behavior: contain;
+	}
+	/* Phones: a handle at the top says it can be pulled down. */
+	@media (max-width: 640px) {
+		.sheet {
+			padding-top: 22px;
+		}
+		.sheet::before {
+			content: '';
+			position: absolute;
+			top: 8px;
+			left: 50%;
+			width: 36px;
+			height: 4px;
+			margin-left: -18px;
+			border-radius: 2px;
+			background: var(--border);
+		}
 	}
 	header {
 		display: flex;
@@ -91,9 +118,16 @@
 		background: var(--surface-2);
 		border-radius: 999px;
 		cursor: pointer;
+		transition:
+			transform 180ms var(--ease-spring),
+			background-color var(--ease);
 	}
 	.close:hover {
 		background: var(--hover);
+	}
+	.close:active {
+		transform: scale(0.9);
+		transition-duration: 60ms;
 	}
 	@media (min-width: 641px) {
 		.sheet {

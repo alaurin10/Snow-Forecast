@@ -6,6 +6,7 @@
   estimate, with its fixed caption, its key and what went into it today.
 -->
 <script lang="ts">
+	import { glide } from '../glide';
 	import type { ZoneFeature } from '../types.gen';
 	import { elevation, type UnitSystem } from '../units';
 	import { dangerWord } from '../conditions';
@@ -111,7 +112,7 @@
 			{#if problemsWhy}
 				<p class="note">{problemsWhy}</p>
 			{:else}
-				<div class="seg" role="group" aria-label="Problem">
+				<div class="seg" role="group" use:glide aria-label="Problem">
 					{#if problems.length > 1}
 						<button aria-pressed={pick === 'all'} onclick={() => (pick = 'all')}>All</button>
 					{/if}
@@ -126,7 +127,7 @@
 				</div>
 				<div class="row">
 					<span class="key"><i style:background={MATCH_COLOR}></i>Steeper than</span>
-					<div class="seg small" role="group" aria-label="Slopes steeper than">
+					<div class="seg small" role="group" use:glide aria-label="Slopes steeper than">
 						{#each [25, 30, 35] as d (d)}
 							<button aria-pressed={slopeMin === d} onclick={() => (slopeMin = d)}>{d}°</button>
 						{/each}

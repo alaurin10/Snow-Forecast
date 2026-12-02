@@ -4,6 +4,7 @@
   Pointing at any chart marks the same day on all three.
 -->
 <script lang="ts">
+	import { glide } from '../glide';
 	import { converters, type UnitSystem } from '../units';
 	import DailySeries from '../charts/DailySeries.svelte';
 	import DailyBars from '../charts/DailyBars.svelte';
@@ -33,7 +34,7 @@
 	<div class="cardhead">
 		<h2 id="pack-h">The last {days.length} days</h2>
 		{#if read.hasDepth}
-			<div class="seg" role="group" aria-label="Snowpack chart">
+			<div class="seg" role="group" use:glide aria-label="Snowpack chart">
 				<button aria-pressed={view === 'depth'} onclick={() => (view = 'depth')}>Depth</button>
 				<button aria-pressed={view === 'water'} onclick={() => (view = 'water')}>Snow water</button>
 			</div>

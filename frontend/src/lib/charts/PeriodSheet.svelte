@@ -1,6 +1,10 @@
-<!-- The details of one period: a bottom sheet on phones, a side panel on desktop. -->
+<!-- The details of one period: a bottom sheet on phones (swipe it down to put it away),
+     a side panel on desktop that slides in from the right. -->
 <script lang="ts">
 	import { modal } from '../modal';
+	import { portal } from '../portal';
+	import { scrim, sheet } from '../motion';
+	import { swipeClose } from '../swipeclose';
 	import { getMeta } from '../api';
 	import type { DayOut, PeriodOut } from '../types.gen';
 	import { elevation, snow, speed, temperature, water, type UnitSystem } from '../units';
@@ -34,6 +38,8 @@
 	// The other way of turning the same snow water into depth, for the details.
 	const other = $derived(bySlr ? p.snow_cm_raw : p.snow_cm_slr);
 
+	let sheetEl = $state<HTMLElement>();
+
 	const basis = $derived(
 		p.basis === 'ensemble'
 			? 'Ensemble mean (too few models run this far)'
@@ -41,9 +47,18 @@
 	);
 </script>
 
-<div class="modal" use:modal={{ onclose }}>
-	<div class="scrim" role="presentation" onclick={onclose}></div>
-	<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" tabindex="-1">
+<div class="modal" use:portal use:modal={{ onclose }}>
+	<div class="scrim" role="presentation" onclick={onclose} transition:scrim></div>
+	<div
+		class="sheet"
+		bind:this={sheetEl}
+		transition:sheet={{ wide: '(min-width: 768px)', wideFrom: 'right' }}
+		use:swipeClose={{ onclose, scroller: () => sheetEl, media: '(max-width: 767px)' }}
+		role="dialog"
+		aria-modal="true"
+		aria-labelledby="sheet-title"
+		tabindex="-1"
+	>
 		<header>
 			<div>
 				<h3 id="sheet-title">{p.label}</h3>
@@ -171,17 +186,38 @@
 		right: 0;
 		bottom: 0;
 		max-height: 82vh;
-		border-radius: 16px 16px 0 0;
+		border-radius: var(--radius) var(--radius) 0 0;
 		box-shadow: 0 -8px 30px rgb(0 0 0 / 0.2);
+		overscroll-behavior: contain;
 	}
+	@media (max-width: 767px) {
+		.sheet {
+			padding-top: 24px;
+		}
+		/* A handle: it can be pulled down. */
+		.sheet::before {
+			content: '';
+			position: absolute;
+			top: 8px;
+			left: 50%;
+			width: 36px;
+			height: 4px;
+			margin-left: -18px;
+			border-radius: 2px;
+			background: var(--border);
+		}
+	}
+	/* Wider: a panel floating at the right, like the app's other panels. */
 	@media (min-width: 768px) {
 		.sheet {
 			left: auto;
-			top: 0;
-			bottom: 0;
+			top: 12px;
+			right: 12px;
+			bottom: 12px;
 			width: 380px;
 			max-height: none;
-			border-radius: 0;
+			border-radius: var(--radius);
+			box-shadow: 0 16px 48px rgb(0 0 0 / 0.24);
 		}
 	}
 	header {

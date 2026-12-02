@@ -8,6 +8,7 @@
   for whichever is showing.
 -->
 <script lang="ts">
+	import { glide } from '../glide';
 	import { elevation, type UnitSystem } from '../units';
 	import { prefs, type MapWeather } from '../prefs.svelte';
 	import { RAMPS, rampTop, TOTAL, totalTick, type Frame, type RampStep } from '../radar';
@@ -311,7 +312,7 @@
 			{:else if pick}
 				<div class="totals">
 					{#if view.picks.length > 1}
-						<div class="seg" role="group" aria-label="Window">
+						<div class="seg" role="group" use:glide aria-label="Window">
 							{#each view.picks as p (p.id)}
 								<button
 									aria-pressed={p.id === pick.id}
@@ -490,7 +491,7 @@
 	</div>
 	<div class="foot">
 		{#if weather === 'wind'}
-			<div class="seg sub" role="group" aria-label="Wind">
+			<div class="seg sub" role="group" use:glide aria-label="Wind">
 				<button aria-pressed={prefs.mapWind === 'gust'} onclick={() => prefs.setMapWind('gust')}
 					>Gusts</button
 				>

@@ -10,8 +10,10 @@
      day in miniature with a window over them, to drag, stretch or tap. The chart only
      reads them: dragging on it moves the reading line, never the days. -->
 <script lang="ts">
+	import { glide } from '../glide';
 	import { untrack } from 'svelte';
 	import { modal } from '../modal';
+	import { pop } from '../motion';
 	import { portal } from '../portal';
 	import ForecastChart from './ForecastChart.svelte';
 	import type { BandOut } from '../types.gen';
@@ -1140,7 +1142,7 @@
 			{/if}
 		</div>
 		{#if !pastDays}<div class="controls">
-				<div class="seg" role="group" aria-label="Time range">
+				<div class="seg" role="group" use:glide aria-label="Time range">
 					{#each ranges as r (r)}
 						<!-- Five ranges (to 15 days, milestone 4B) fit a phone only as "15d". -->
 						<button
@@ -1361,7 +1363,7 @@
 </div>
 
 {#if expanded}
-	<div class="fsx" use:portal use:modal={{ onclose: closeFull }}>
+	<div class="fsx" use:portal use:modal={{ onclose: closeFull }} transition:pop={{ scale: 0.97 }}>
 		<header class="fsbar">
 			<button class="fsclose" onclick={closeFull} aria-label="Close the full screen chart">✕</button
 			>
@@ -1420,12 +1422,12 @@
 		</div>
 		<!-- Under the thumb: the range and the view. -->
 		<footer class="fsfoot">
-			<div class="seg fsrange" role="group" aria-label="Time range">
+			<div class="seg fsrange" role="group" use:glide aria-label="Time range">
 				{#each ranges as r (r)}
 					<button aria-pressed={R === r} onclick={() => pickRange(r)}>{r}d</button>
 				{/each}
 			</div>
-			<div class="seg" role="group" aria-label="View">
+			<div class="seg" role="group" use:glide aria-label="View">
 				<button aria-pressed={fsView === 'chart'} onclick={() => (fsView = 'chart')}>Chart</button>
 				<button
 					aria-pressed={fsView === 'all'}

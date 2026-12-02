@@ -7,6 +7,7 @@
   says both ("Weather: Radar & forecast").
 -->
 <script lang="ts">
+	import { glide } from '../glide';
 	interface Tab {
 		id: string;
 		title: string;
@@ -27,7 +28,7 @@
 	let { tabs, open, onpick }: Props = $props();
 </script>
 
-<div class="docktabs glass" role="group" aria-label="Map controls">
+<div class="docktabs glass" role="group" aria-label="Map controls" use:glide>
 	{#each tabs as t (t.id)}
 		{@const isOpen = open === t.id}
 		<button
@@ -43,8 +44,13 @@
 				>{/if}<span>{t.title}</span>{#if t.value && !isOpen}<b class:off={t.value === 'Off'}
 					>{t.value}</b
 				>{/if}
-			<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"
-				><path d={open === t.id ? 'M6 9l6 6 6-6' : 'M6 15l6-6 6 6'} /></svg
+			<svg
+				class="chev"
+				class:down={open === t.id}
+				viewBox="0 0 24 24"
+				width="13"
+				height="13"
+				aria-hidden="true"><path d="M6 15l6-6 6 6" /></svg
 			>
 		</button>
 	{/each}
@@ -116,6 +122,13 @@
 	}
 	.icon {
 		display: none;
+	}
+	/* Up when folded (it opens upward), down when open: it turns rather than swapping. */
+	.chev {
+		transition: transform 300ms var(--ease-spring);
+	}
+	.chev.down {
+		transform: rotate(180deg);
 	}
 	@media (max-width: 640px) {
 		.icon {

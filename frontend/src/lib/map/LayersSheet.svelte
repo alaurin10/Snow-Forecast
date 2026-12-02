@@ -12,6 +12,7 @@
   puts it away, as well as its ✕.
 -->
 <script lang="ts">
+	import { glide } from '../glide';
 	import {
 		prefs,
 		type MapBase,
@@ -20,6 +21,7 @@
 		type MapWeather
 	} from '../prefs.svelte';
 	import { swipeClose } from '../swipeclose';
+	import { panel } from '../motion';
 
 	interface Props {
 		/** Slope and aspect need the terrain worker (missing on old browsers). */
@@ -295,6 +297,7 @@
 	aria-label="Map layers"
 	id="map-layers"
 	use:swipeClose={{ onclose, scroller: () => body, media: '(max-width: 1099px)' }}
+	transition:panel
 >
 	<header>
 		<span class="grab" aria-hidden="true"></span>
@@ -310,7 +313,7 @@
 			<div class="shead">
 				<h4 class="eyebrow">Base map</h4>
 				{@render infoButton('base', 'base maps')}
-				<div class="seg shade" role="group" aria-label="Hill shading">
+				<div class="seg shade" role="group" use:glide aria-label="Hill shading">
 					{#each SHADES as s (s)}
 						<button
 							aria-pressed={prefs.mapShade === s}
@@ -338,7 +341,7 @@
 				<h4 class="eyebrow">Weather</h4>
 				{@render infoButton('weather', 'the weather layers')}
 				{#if prefs.mapWeather === 'radar'}
-					<div class="seg shade" role="group" aria-label="Where no radar sees">
+					<div class="seg shade" role="group" use:glide aria-label="Where no radar sees">
 						<button
 							aria-pressed={prefs.mapRadarGaps === 'on'}
 							title="Fill radar's blind spots from the forecast, hatched"

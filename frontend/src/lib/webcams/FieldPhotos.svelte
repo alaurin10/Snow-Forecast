@@ -8,6 +8,7 @@
   in words is on the Backcountry tab.
 -->
 <script lang="ts">
+	import { fadein } from '../fadein';
 	import { safeHref, safeImage } from '../links';
 	import type { NearbyOut, NearbyReport } from '../types.gen';
 	import type { UnitSystem } from '../units';
@@ -99,6 +100,7 @@
 								alt={ph.caption || `Photo from “${r.report.title || 'a field report'}”`}
 								loading="lazy"
 								referrerpolicy="no-referrer"
+								use:fadein
 							/>
 						</a>
 					{/if}

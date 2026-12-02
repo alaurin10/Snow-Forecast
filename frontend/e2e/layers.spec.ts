@@ -3,6 +3,7 @@
 // phones one control at the foot of the map is open at a time; and the forecast chart
 // opens full screen on phones.
 import { expect, test } from '@playwright/test';
+import { settle } from './settle';
 
 test('Layers fits a small phone without scrolling, and its tiles keep their place', async ({
 	browser
@@ -24,12 +25,14 @@ test('Layers fits a small phone without scrolling, and its tiles keep their plac
 
 	// Choosing tiles moves nothing.
 	const tiles = sheet.getByRole('group', { name: 'Weather' }).getByRole('button');
+	await settle(page);
 	const before = await tiles.evaluateAll((els) =>
 		els.map((e) => e.getBoundingClientRect()).map((r) => [r.x, r.y, r.width, r.height].join())
 	);
 	await sheet.getByRole('button', { name: 'Snow total' }).click();
 	await sheet.getByRole('button', { name: 'Observed snow' }).click();
 	await sheet.getByRole('button', { name: 'Glaciers and cliffs' }).click();
+	await settle(page);
 	const after = await tiles.evaluateAll((els) =>
 		els.map((e) => e.getBoundingClientRect()).map((r) => [r.x, r.y, r.width, r.height].join())
 	);
@@ -172,6 +175,7 @@ test('phones: the forecast chart opens truly full screen, with an "All" view, an
 	await expect(full).toBeVisible();
 	// The whole window (not trapped in the page's card), and nothing to scroll.
 	const vp = page.viewportSize()!;
+	await settle(page);
 	const box = (await page.locator('.fsx').boundingBox())!;
 	expect(box).toMatchObject({ x: 0, y: 0, width: vp.width, height: vp.height });
 	const { sh, ch } = await full.evaluate((e) => ({ sh: e.scrollHeight, ch: e.clientHeight }));
@@ -319,6 +323,7 @@ test('phones: Layers and the compass beside the tab bar, the other buttons on La
 	await layersBtn.click();
 	const sheet = page.getByRole('dialog', { name: 'Map layers' });
 	await expect(sheet).toBeVisible();
+	await settle(page);
 	const sb = (await sheet.boundingBox())!;
 	expect(sb.y + sb.height).toBeLessThanOrEqual(layers.y);
 	await layersBtn.click();

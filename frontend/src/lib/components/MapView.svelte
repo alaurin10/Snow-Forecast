@@ -12,6 +12,8 @@
   switch on 3D terrain.
 -->
 <script lang="ts">
+	import { glide } from '../glide';
+	import { pop, rise } from '../motion';
 	import 'maplibre-gl/dist/maplibre-gl.css';
 	import maplibreWorker from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 	import type {
@@ -3207,7 +3209,13 @@
 					<!-- Picking a tool puts the buttons away too (not just this menu): fanned out,
 					     they would sit over the panel the tool opens (Measure's Done). -->
 					{#if moreOpen}
-						<div class="moremenu glass" id="map-more" role="group" aria-label="More map tools">
+						<div
+							class="moremenu glass"
+							id="map-more"
+							role="group"
+							aria-label="More map tools"
+							transition:pop={{ origin: 'bottom right', scale: 0.9 }}
+						>
 							<button
 								aria-pressed={measuring}
 								aria-label="Measure"
@@ -3395,13 +3403,13 @@
 
 		<div class="top">
 			{#if glLost}
-				<p class="note glass gl-lost" role="alert">
+				<p class="note glass gl-lost" role="alert" transition:rise={{ y: -8 }}>
 					The map ran out of graphics memory and stopped drawing.
 					<button class="reload" onclick={() => location.reload()}>Reload map</button>
 				</p>
 			{/if}
 			{#if locState === 'locating' || locState === 'denied' || locState === 'unavailable' || offline || (on && tooClose)}
-				<p class="note glass" role="status">
+				<p class="note glass" role="status" transition:rise={{ y: -8 }}>
 					{#if on && tooClose && !offline && locState !== 'locating' && locState !== 'denied' && locState !== 'unavailable'}
 						Zoom out to see {WEATHER_WORDS[weather]}.
 					{/if}
@@ -3421,7 +3429,13 @@
 		</div>
 
 		{#if panel === 'info'}
-			<div class="info" role="dialog" aria-label="About this map" id="map-info">
+			<div
+				class="info"
+				role="dialog"
+				aria-label="About this map"
+				id="map-info"
+				transition:pop={{ origin: 'top left', scale: 0.95 }}
+			>
 				<p class="item">
 					<span class="pin" aria-hidden="true">1.2</span> Next 5 days of snow ({unit}). Tap one for
 					details.
@@ -3519,6 +3533,7 @@
 			<div
 				class="types seg glass"
 				role="group"
+				use:glide
 				aria-label={name}
 				use:hscroll
 				use:showPressed={value}
@@ -4036,7 +4051,7 @@
 		cursor: pointer;
 		transition:
 			background-color var(--ease),
-			transform 160ms ease;
+			transform 260ms var(--ease-spring);
 	}
 	/* Only where there's a pointer to hover: on touch a tapped button would keep it. */
 	@media (hover: hover) {
@@ -4045,7 +4060,8 @@
 		}
 	}
 	.tool:active {
-		transform: scale(0.94);
+		transform: scale(0.92);
+		transition-duration: 60ms;
 	}
 	.tool.three {
 		font: 700 0.8rem/1 var(--font-num, sans-serif);

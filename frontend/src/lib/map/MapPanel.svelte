@@ -9,6 +9,8 @@
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { panel } from '../motion';
+	import { glide } from '../glide';
 
 	interface Props {
 		/** What it is, small above the title: "Snow station", "Glacier" … */
@@ -109,13 +111,12 @@
 		}
 		if (mode !== 'sheet') return;
 		const h = dragH ?? 0;
+		// Pulled well below the peek: put away, from where the finger left it (it fades
+		// out from there rather than jumping back up first).
+		if (dy > 24 && h < max * PEEK * 0.6) return onclose();
 		dragH = null;
 		if (dy < -24) full = true;
-		else if (dy > 24) {
-			// Pulled well below the peek: put away.
-			if (h < max * PEEK * 0.6) return onclose();
-			full = false;
-		}
+		else if (dy > 24) full = false;
 	}
 	function cancel() {
 		g = null;
@@ -165,6 +166,7 @@
 	aria-label={title}
 	data-map-panel
 	bind:this={el}
+	transition:panel={{ origin: 'top right' }}
 	onwheel={wheel}
 	style:--peek={PEEK}
 	style:--full={FULL}
@@ -197,7 +199,7 @@
 		</header>
 	</div>
 	{#if chips.length > 1}
-		<div class="chips" role="group" aria-label="Here">
+		<div class="chips" role="group" aria-label="Here" use:glide>
 			{#each chips as c, i (i)}
 				<button class="chip" aria-pressed={i === active} onclick={() => onchip?.(i)} title={c}
 					>{c}</button

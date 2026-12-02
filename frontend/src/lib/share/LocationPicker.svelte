@@ -1,6 +1,7 @@
 <!-- Which locations go in a share image: a "Locations 8 of 13" button that opens a set of
      toggle chips, each with its total, up to `max` picked. -->
 <script lang="ts">
+	import { reveal } from '../motion';
 	interface Item {
 		id: string;
 		name: string;
@@ -47,7 +48,7 @@
 </button>
 
 {#if open}
-	<div class="panel" id="share-locations">
+	<div class="panel" id="share-locations" transition:reveal>
 		<div class="bar">
 			<span class="muted">
 				{#if full}Up to {max} fit in one image.{:else}Pick up to {max}.{/if}
