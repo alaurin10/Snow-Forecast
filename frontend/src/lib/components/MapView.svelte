@@ -3204,13 +3204,15 @@
 							/></svg
 						>
 					</button>
+					<!-- Picking a tool puts the buttons away too (not just this menu): fanned out,
+					     they would sit over the panel the tool opens (Measure's Done). -->
 					{#if moreOpen}
 						<div class="moremenu glass" id="map-more" role="group" aria-label="More map tools">
 							<button
 								aria-pressed={measuring}
 								aria-label="Measure"
 								onclick={() => {
-									moreOpen = false;
+									foldTools();
 									if (measuring) stopMeasure();
 									else startMeasure();
 								}}
@@ -3225,7 +3227,7 @@
 							<button
 								aria-label="Offline maps"
 								onclick={() => {
-									moreOpen = false;
+									foldTools();
 									togglePanel('offline');
 								}}
 							>
@@ -3237,7 +3239,7 @@
 							<button
 								aria-label="About this map"
 								onclick={() => {
-									moreOpen = false;
+									foldTools();
 									togglePanel('info');
 								}}
 							>

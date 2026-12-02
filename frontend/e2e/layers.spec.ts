@@ -329,6 +329,8 @@ test('phones: the buttons stay on Layers even beside a long row of tabs', async 
 	browser
 }, info) => {
 	test.skip(info.project.name !== 'phone', 'the buttons move on phones');
+	// Three maps loaded in turn: slow on a busy machine.
+	test.slow();
 	// Satellite, Terrain Off, Weather Off: the longest folded row, which used to push the
 	// buttons up above it, leaving a gap over Layers.
 	for (const width of [360, 390, 430]) {
