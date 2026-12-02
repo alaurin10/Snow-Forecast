@@ -34,7 +34,10 @@ test('measure opens its panel, and a GPX track opens in it', async ({ page }) =>
 	const uploads: string[] = [];
 	page.on('request', (r) => r.method() !== 'GET' && uploads.push(r.url()));
 	await page.goto('/map', { waitUntil: 'networkidle' });
-	// Phones and tablets: Measure is in the More menu.
+	// Phones and tablets: Measure is in the More menu, its column folded while a control
+	// (Weather, at first) is open.
+	const fold = page.getByRole('button', { name: 'Map buttons' });
+	if (await fold.isVisible()) await fold.click();
 	const more = page.getByRole('button', { name: 'More map tools' });
 	if (await more.isVisible()) await more.click();
 	await page.getByRole('button', { name: 'Measure' }).click();

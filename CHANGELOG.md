@@ -7,6 +7,16 @@ Notable changes to Snow Watch. The format follows
 ## [Unreleased]
 
 ### Changed
+- **Tidier map buttons on phones and tablets.** Locate, 3D and More now sit right on
+  Layers, beside the row of map tabs, with no gap between. An open control reads
+  outwards from its tab: the tab, then its row of types, then its details on top.
+  While a control is open the column folds into one button where it stood, so the
+  control has the width; a tap fans the buttons out over it, and they stay out while
+  you use them. A round compass in the corner across from Layers, always there, turns
+  with the map, names the way it faces ("W") and puts north up again on a tap; it
+  replaces MapLibre's compass on these screens. The map's buttons there are round now,
+  like the tab bar and the compass, and a tapped one no longer keeps its hover tint.
+  Desktop keeps its buttons as they were.
 - **"3D view" now faces each location's front.** It used to keep the map's heading, so
   a resort often opened looking at its back side. The heading is now worked out per
   location: with ski runs nearby, the camera stands below them and looks up the way they
