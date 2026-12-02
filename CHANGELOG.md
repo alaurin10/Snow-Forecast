@@ -61,6 +61,19 @@ Notable changes to Snow Watch. The format follows
   alone, beside the chart's labelled one. The chart's legend under the plot no longer
   repeats what the key above it names.
 - "19.0 in in all" under the 30-day chart reads "19.0 in total".
+- **The desktop rail and the overview show the same number.** The rail listed each
+  location's next 5 days while the overview's rows add up 7 days, so Whistler read 20.7
+  in one and 25.9 beside it. The rail now shows the overview's week total too.
+- **Storm cards lead with the snow**: the biggest amount as a number and where, then when
+  and who else. The overview's days 11–16 column is labelled "rough" and set quieter
+  than the next 5 days beside it.
+- **The forecast chart says when there's no snow**: "No snow in these days" (or "…: rain
+  only") across the plot, instead of an empty chart on a 0–0.2 in axis.
+- **Settings balances its two columns**, with no hole beside the shorter card, and
+  "Install the app" is its own card instead of tucked under the forecast settings.
+- **Tablets: a back button beside the location's name**, as on phones (tablets have no
+  rail), and the section tabs and the elevation fit one row.
+- The footer's credits are a small single line rather than a card.
 - **The forecast chart: the strip picks the days, the chart reads them.** The timeline
   under the chart is now a strip of every forecast day in miniature (its snow in 6-hour
   bars, over its date) with a window over the days shown, joined to the plot by a funnel.

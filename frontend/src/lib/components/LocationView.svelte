@@ -521,7 +521,17 @@
 		<!-- eslint-disable svelte/no-navigation-without-resolve -->
 		<header class="lhead">
 			<div class="title">
-				<h1>{title}</h1>
+				<!-- Tablets have no rail: a back button beside the name, as on phones. -->
+				<div class="titlerow">
+					{#if viewport.tablet}
+						<a class="mback glass" href={backHref ?? resolve('/')} aria-label={backLabel}>
+							<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"
+								><path d="M15 5l-7 7 7 7" /></svg
+							>
+						</a>
+					{/if}
+					<h1>{title}</h1>
+				</div>
 				<div class="pills">
 					<span class="pill glass" title="{placeLine} · {sky.label} now">
 						<span
@@ -924,6 +934,15 @@
 		min-width: 0;
 		max-width: 100%;
 	}
+	.titlerow {
+		display: flex;
+		align-items: center;
+		gap: 14px;
+		margin-bottom: 10px;
+	}
+	.titlerow h1 {
+		margin-bottom: 0;
+	}
 	.pills {
 		display: flex;
 		flex-wrap: wrap;
@@ -1100,6 +1119,16 @@
 		border-radius: 999px;
 		min-width: 104px;
 		line-height: 1.2;
+	}
+	/* Tablets: a little tighter, so the tabs and the elevation share one row. */
+	@media (max-width: 1099px) {
+		.ltools .tabs button {
+			padding: 0 14px;
+		}
+		.seg.elev button {
+			min-width: 86px;
+			padding: 0 10px;
+		}
 	}
 	.bn {
 		font-size: var(--fs-sm);

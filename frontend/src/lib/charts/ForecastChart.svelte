@@ -152,6 +152,12 @@
 	});
 	// The scales fit the window in view: as it moves, the axes re-fit to what it shows.
 	const axSteps = $derived(steps);
+	// No snow anywhere in the window: the plot says so, rather than leave an empty chart on
+	// a 0–0.2 in axis to be read (any rain still shows, on its own small scale).
+	const noSnow = $derived(
+		metric === 'precip' && steps.length > 0 && steps.every((st) => st.snow < 0.05)
+	);
+	const noSnowRain = $derived(noSnow && steps.some((st) => st.rain > 0.005));
 	/** Where a past step's values came from, for its readout (null for the forecast). */
 	const sourceOf = (st: Step, m: Metric): string | null => {
 		const src = band.past_src;
@@ -1244,6 +1250,9 @@
 			{#each rainMarks as m (m.left)}<span class="rainlbl" style:left={m.left} style:top={m.top}
 					>{m.label}</span
 				>{/each}
+			{#if noSnow}<p class="nosnow">
+					No snow in these days{noSnowRain ? ': rain only' : ''}
+				</p>{/if}
 			{#if metric === 'slr'}
 				{#each ZONES as z (z.cls)}<span
 						class="zonename {z.cls}"
@@ -1987,6 +1996,22 @@
 		color: var(--rain);
 		pointer-events: none;
 		white-space: nowrap;
+	}
+	/* "No snow in these days", across the empty plot. */
+	.nosnow {
+		position: absolute;
+		top: 28%;
+		left: 50%;
+		transform: translateX(-50%);
+		margin: 0;
+		padding: 6px 14px;
+		border-radius: 999px;
+		background: var(--surface-2);
+		color: var(--text-2);
+		font-size: var(--fs-sm);
+		font-weight: 600;
+		white-space: nowrap;
+		pointer-events: none;
 	}
 	/* Snow ratio zones: deeper blue for drier snow. */
 	.zone {

@@ -231,15 +231,18 @@
 			The strip of days under the forecast and Compare charts. Drag it or tap a day to move the
 			chart through the forecast. Each chart’s Timeline button shows or hides it too.
 		</p>
-		<h3>Put it on your home screen</h3>
+	</section>
+
+	<AlertsSettings />
+
+	<section class="card" aria-labelledby="install-title">
+		<h2 id="install-title">Install the app</h2>
 		<p class="muted small">
 			<strong>iPhone:</strong> open this site in Safari, tap Share, then “Add to Home Screen”.<br />
 			<strong>Android:</strong> in Chrome, open the ⋮ menu and choose “Install app”.<br />
 			It then opens like an app and shows the last forecast even without signal.
 		</p>
 	</section>
-
-	<AlertsSettings />
 
 	<section class="card">
 		<h2>Status</h2>
@@ -321,13 +324,20 @@
 		gap: 8px;
 		flex-wrap: wrap;
 	}
+	/* Two columns that balance their heights (CSS columns, not grid rows, which leave a
+	   hole beside the shorter card), read down the first column and then the second. */
 	@media (min-width: 900px) {
 		.grid {
-			grid-template-columns: repeat(2, minmax(0, 1fr));
-			align-items: start;
+			display: block;
+			columns: 2;
+			column-gap: 12px;
+		}
+		.grid > :global(*) {
+			break-inside: avoid;
+			margin: 0 0 12px;
 		}
 		.wide {
-			grid-column: 1 / -1;
+			column-span: all;
 		}
 	}
 	.row {
@@ -337,11 +347,6 @@
 		gap: 10px;
 		flex-wrap: wrap;
 		margin: 0 0 10px;
-	}
-	h3 {
-		font-size: var(--fs-sm);
-		color: var(--text-2);
-		margin: 16px 0 6px;
 	}
 	.small {
 		font-size: var(--fs-sm);
