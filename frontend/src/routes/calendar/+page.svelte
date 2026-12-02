@@ -21,6 +21,14 @@
 	let error = $state<string | null>(null);
 	let retry = $state(0);
 
+	// The tiles fill in once, in a wave from the top left, as the grid first arrives.
+	let filled = $state(false);
+	$effect(() => {
+		if (!rows || filled) return;
+		const t = setTimeout(() => (filled = true), 1400);
+		return () => clearTimeout(t);
+	});
+
 	$effect(() => {
 		void retry; // the Try again button runs this again
 		error = null;
@@ -189,21 +197,22 @@
 			</div>
 		</div>
 		<div class="mbody" onscroll={followDates}>
-			<ul class="mrows">
+			<ul class="mrows" class:filled>
 				{#each groups as grp (grp.label)}
 					{#if grp.label}<li class="ghead"><h2>{grp.label}</h2></li>{/if}
-					{#each grp.rows as g (g.r.id)}
+					{#each grp.rows as g, ri (g.r.id)}
 						<li>
 							<div class="mname">
 								<a href={resolve('/location/[id]', { id: g.r.id })}>{g.r.name}</a>
 								<span class="num">{snow(g.total, prefs.units)}</span>
 							</div>
 							<div class="mcells" style:--n={dates.length}>
-								{#each dates as d (d)}
+								{#each dates as d, j (d)}
 									{@const day = g.days.get(d)}
 									{#if day}
 										<button
 											class="heat b{bucket(day.cm)}"
+											style:--wave={Math.min(ri, 10) + j}
 											class:rainy={day.rainy}
 											onclick={() => (openDay = { id: g.r.id, name: g.r.name, date: d })}
 											aria-label={`${g.r.name}, ${dayName(d)}: ${snow(day.cm, prefs.units)}${day.rainy ? ', rain' : ''}. Details`}
@@ -269,7 +278,7 @@
 			</div>
 		{/if}
 		<div class="scroller" use:hscroll>
-			<table class="cal">
+			<table class="cal" class:filled>
 				<thead>
 					<tr>
 						<th class="loc"><span class="sr">Location</span></th>
@@ -289,17 +298,18 @@
 						{#if grp.label}<tr class="ghead"
 								><th colspan={dates.length + 2} scope="colgroup">{grp.label}</th></tr
 							>{/if}
-						{#each grp.rows as g (g.r.id)}
+						{#each grp.rows as g, ri (g.r.id)}
 							<tr class:hot={hover?.id === g.r.id}>
 								<th class="loc" scope="row"
 									><a href={resolve('/location/[id]', { id: g.r.id })}>{g.r.name}</a></th
 								>
-								{#each dates as d (d)}
+								{#each dates as d, j (d)}
 									{@const day = g.days.get(d)}
 									<td>
 										{#if day}
 											<button
 												class="tile b{bucket(day.cm)}"
+												style:--wave={Math.min(ri, 10) + j}
 												class:rainy={day.rainy}
 												onclick={() => (openDay = { id: g.r.id, name: g.r.name, date: d })}
 												aria-label={`${g.r.name}, ${dayName(d)}: ${snow(day.cm, prefs.units)}${day.rainy ? ', rain' : ''}. Details`}
@@ -424,8 +434,10 @@
 		text-align: left;
 		font-size: var(--fs-sm);
 		cursor: pointer;
+		transition: background-color var(--ease);
 	}
-	.srow:hover {
+	.srow:hover,
+	.srow:active {
 		background: var(--hover);
 	}
 	.storms li:first-child {
@@ -521,7 +533,7 @@
 		font-weight: 700;
 		text-decoration: none;
 		transition:
-			transform 160ms ease,
+			transform 220ms var(--ease-spring),
 			box-shadow 160ms ease;
 	}
 	.tile:hover,
@@ -530,6 +542,23 @@
 		box-shadow:
 			0 0 0 2px var(--accent),
 			0 4px 14px rgb(0 0 0 / 0.16);
+	}
+	.tile:active,
+	.heat:active {
+		transform: scale(0.92);
+		transition-duration: 60ms;
+	}
+	/* Motion Full: the grid fills in as it arrives, a diagonal wave of tiles. */
+	:global(:root:not([data-motion])) .cal:not(.filled) .tile,
+	:global(:root:not([data-motion])) .mrows:not(.filled) .heat {
+		animation: tile-in 420ms var(--ease-out) backwards;
+		animation-delay: calc(var(--wave, 0) * 22ms + 80ms);
+	}
+	@keyframes tile-in {
+		from {
+			opacity: 0;
+			transform: scale(0.6);
+		}
 	}
 	.tile.rainy {
 		background: var(--rain-cell);
@@ -650,6 +679,11 @@
 		box-shadow: var(--glass-shadow-sm);
 		backdrop-filter: var(--blur-glass);
 		min-width: 0;
+		transition: transform 240ms var(--ease-spring);
+	}
+	.sbtn:active {
+		transform: scale(0.97);
+		transition-duration: 60ms;
 	}
 	.mstorms li.first .sbtn {
 		background-image: linear-gradient(0deg, var(--accent-soft), var(--accent-soft));
@@ -760,6 +794,7 @@
 		border: 0;
 		padding: 0;
 		cursor: pointer;
+		transition: transform 220ms var(--ease-spring);
 		height: 24px;
 		border-radius: 8px;
 		font-size: var(--fs-2xs);

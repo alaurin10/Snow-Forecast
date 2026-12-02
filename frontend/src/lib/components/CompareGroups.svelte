@@ -1,6 +1,7 @@
 <!-- Compare: your saved groups (kept in this browser). Open one, start a new comparison,
      or, in Edit, rename, reorder and delete them (the page offers an undo for a delete). -->
 <script lang="ts">
+	import { reorder } from '../motion';
 	import { MAX_NAME, type Group } from '../compare';
 
 	interface Props {
@@ -56,7 +57,7 @@
 	{#if groups.length}
 		<ul>
 			{#each groups as g, i (g.name)}
-				<li>
+				<li animate:reorder={{ bg: 'var(--surface)' }}>
 					{#if renaming === g.name}
 						<form class="rename" onsubmit={saveRename}>
 							<input

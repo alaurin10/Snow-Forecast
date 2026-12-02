@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { glide } from '../../lib/glide';
+	import { reorder } from '../../lib/motion';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { replaceState } from '$app/navigation';
@@ -42,6 +44,14 @@
 
 	let me = $state<Me | null>(null);
 	let locs = $state<Location[]>([]);
+	// The rows rise in with the page once; after that a moved row just glides (a row the
+	// list moves would otherwise rise in all over again).
+	let settled = $state(false);
+	$effect(() => {
+		if (!locs.length || settled) return;
+		const t = setTimeout(() => (settled = true), 900);
+		return () => clearTimeout(t);
+	});
 	let budget = $state<BudgetOut | null>(null);
 	let lookups = $state<LookupStatus | null>(null);
 	let mode = $state<Mode>('list');
@@ -508,7 +518,7 @@
 		<label class="name"
 			>Name <input bind:value={zoneName} placeholder="e.g. Maple Pass loop" /></label
 		>
-		<div class="seg pinseg" role="group" aria-label="Pin to place">
+		<div class="seg pinseg" role="group" use:glide aria-label="Pin to place">
 			<button aria-pressed={activePin === 'base'} onclick={() => (activePin = 'base')}
 				>Trailhead{pins.base ? ' ✓' : ''}</button
 			>
@@ -565,9 +575,9 @@
 				>At the limit of {budget?.max_locations} active locations; pause one first.</span
 			>{/if}
 	</div>
-	<ul class="list">
+	<ul class="list" class:settled>
 		{#each locs as l, i (l.id)}
-			<li class="card row" class:paused={!l.active}>
+			<li class="card row" class:paused={!l.active} animate:reorder>
 				<div class="order">
 					<button
 						class="btn small"
@@ -657,6 +667,9 @@
 	}
 	.row.paused {
 		opacity: 0.65;
+	}
+	.list.settled .row {
+		animation: none;
 	}
 	.order {
 		display: grid;

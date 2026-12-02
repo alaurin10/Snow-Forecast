@@ -5,7 +5,7 @@
 	import ErrorNote from '../lib/components/ErrorNote.svelte';
 	import { friendlyError } from '../lib/errors';
 	import { resolve } from '$app/paths';
-	import { getOverview } from '../lib/api';
+	import { getOverview, getSnapshot } from '../lib/api';
 	import { prefs } from '../lib/prefs.svelte';
 	import { converters, snow, snowNum } from '../lib/units';
 	import { dangerWord } from '../lib/conditions';
@@ -23,12 +23,23 @@
 	import { forgetSpots, recentSpots, spotSearch, type RecentSpot } from '../lib/recentSpots';
 	import { elevation } from '../lib/units';
 	import { MANY, favourites, filterRows, groupRows } from '../lib/locgroups.svelte';
+	import { reorder } from '../lib/motion';
+	import Roll from '../lib/components/Roll.svelte';
 
 	let rows = $state<OverviewRow[] | null>(null);
 	// Spots opened lately in this browser (points tapped on the map for a full forecast).
 	let spots = $derived<RecentSpot[]>(recentSpots());
 	let error = $state<string | null>(null);
 	let retry = $state(0);
+
+	// The bars grow in once, as the list first arrives. After that they stay put: re-sorting
+	// moves rows, and a moved row would otherwise start its bars over.
+	let grown = $state(false);
+	$effect(() => {
+		if (!rows || grown) return;
+		const t = setTimeout(() => (grown = true), 1400);
+		return () => clearTimeout(t);
+	});
 
 	$effect(() => {
 		void retry; // the Try again button runs this again
@@ -90,6 +101,9 @@
 	const dayLabels = $derived(list.find((x) => x.days.length)?.days ?? []);
 	const barH = (cm: number, tall: number) =>
 		cm > 0.1 ? Math.max(3, Math.round((cm / barMax) * tall)) : 0;
+	// A location's forecast starts loading when its row is pointed at or touched, so the
+	// page is there by the time the tap lands.
+	const prefetch = (id: string) => void getSnapshot(id).catch(() => {});
 	// A storm, and a day picked from it, open in popups over the overview.
 	let openStorm = $state<StormCycle | null>(null);
 	let openDay = $state<{ id: string; name: string; date: string } | null>(null);
@@ -164,8 +178,13 @@
 {:else}
 	{#if storms.length}
 		<div class="storms" aria-label="Storms ahead">
-			{#each storms as s (s.key)}
-				<button class="storm glass" class:first={s.first} onclick={() => (openStorm = s.cycle)}>
+			{#each storms as s, i (s.key)}
+				<button
+					class="storm glass"
+					class:first={s.first}
+					style:--i={i}
+					onclick={() => (openStorm = s.cycle)}
+				>
 					<!-- The biggest amount leads, as a number; when, and who else, under it. -->
 					<span class="eyebrow">{s.soon}</span>
 					<span class="slead"
@@ -217,12 +236,18 @@
 				/>
 			</div>
 		{/if}
-		<ul class="list">
+		<ul class="list" class:grown>
 			{#each groups as g (g.label)}
 				{#if g.label}<li class="ghead"><h2>{g.label}</h2></li>{/if}
-				{#each g.rows as { r, days, total } (r.id)}
-					<li class:starred={many}>
-						<a class="lrow" href={href(r.id)}>
+				{#each g.rows as { r, days, total }, row (r.id)}
+					<li class:starred={many} animate:reorder>
+						<a
+							class="lrow"
+							href={href(r.id)}
+							style:--row={Math.min(row, 8)}
+							onpointerenter={() => prefetch(r.id)}
+							ontouchstart={() => prefetch(r.id)}
+						>
 							<span class="lname">
 								<strong>{r.name}</strong>
 								{#if r.alerts?.length}
@@ -251,15 +276,23 @@
 									role="img"
 									aria-label={`${r.name}, snow by day: ${describeDays(days, (cm) => snow(cm, prefs.units))}`}
 								>
-									{#each days as d (d.date)}<span class="bar"
-											><i class={d.kind} style:height="{barH(d.cm, wide ? 40 : 34)}px"
+									{#each days as d, j (d.date)}<span class="bar"
+											><i
+												class={d.kind}
+												style:height="{barH(d.cm, wide ? 40 : 34)}px"
+												style:--col={j}
 											></i>{#if wide}<small class="num" class:zero={d.cm < 0.1}
 													>{d.cm >= 0.1 ? snowNum(d.cm, prefs.units) : '–'}</small
 												>{/if}</span
 										>{/each}
 								</span>
 								<span class="ltotal num" class:zero={Number(snowNum(total, prefs.units)) === 0}
-									>{snowNum(total, prefs.units)}</span
+									><Roll
+										value={total}
+										format={(v) => snowNum(v, prefs.units)}
+										fromZero
+										delay={Math.min(row, 8) * 35 + 60}
+									/></span
 								>
 								{#if wide}
 									<span class="l5 num"
@@ -418,6 +451,25 @@
 		font-size: var(--fs-sm);
 		min-width: 0;
 	}
+	/* The storms arrive one after another, lift a little under a pointer, and give under a
+	   tap. */
+	.storm {
+		animation: card-in 480ms var(--ease-out) backwards;
+		animation-delay: calc(var(--i, 0) * 60ms);
+		transition:
+			transform 280ms var(--ease-spring),
+			box-shadow 280ms ease;
+	}
+	@media (hover: hover) {
+		.storm:hover {
+			transform: translateY(-2px);
+			box-shadow: var(--glass-shadow);
+		}
+	}
+	.storm:active {
+		transform: scale(0.97);
+		transition-duration: 80ms;
+	}
 	.storm.first {
 		background-image: linear-gradient(0deg, var(--accent-soft), var(--accent-soft));
 	}
@@ -531,10 +583,16 @@
 		border-radius: 16px;
 		color: inherit;
 		text-decoration: none;
-		transition: background-color var(--ease);
+		transition:
+			background-color var(--ease),
+			transform 240ms var(--ease-spring);
 	}
 	.lrow:hover {
 		background: var(--hover);
+	}
+	.lrow:active {
+		background: var(--hover);
+		transform: scale(0.99);
 	}
 	.lname {
 		flex: 1 1 auto;
@@ -574,6 +632,18 @@
 		margin: 0 2px;
 		border-radius: 3px 3px 0 0;
 		background: var(--snow);
+		transform-origin: 50% 100%;
+	}
+	/* Motion Full: the bars grow up from the baseline as the page arrives, a wave across
+	   each row and down the list (the totals count up with them). */
+	:global(:root:not([data-motion])) .list:not(.grown) .bar i {
+		animation: bar-grow 640ms var(--ease-out) backwards;
+		animation-delay: calc(var(--row, 0) * 35ms + var(--col, 0) * 30ms + 60ms);
+	}
+	@keyframes bar-grow {
+		from {
+			transform: scaleY(0);
+		}
 	}
 	.bar i.heavy {
 		background: var(--snow-heavy);
@@ -813,6 +883,12 @@
 	}
 	.star.on {
 		color: var(--accent);
+		animation: star-pop 420ms var(--ease-spring);
+	}
+	@keyframes star-pop {
+		40% {
+			transform: scale(1.35) rotate(-12deg);
+		}
 	}
 	.nomatch {
 		padding: 10px 4px;
