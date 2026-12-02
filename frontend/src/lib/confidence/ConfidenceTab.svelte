@@ -7,6 +7,7 @@
   it has done here.
 -->
 <script lang="ts">
+	import { glide } from '../glide';
 	import type { BandOut, Snapshot, TrendOut, VerificationOut } from '../types.gen';
 	import type { LoadState } from '../load';
 	import {
@@ -199,7 +200,7 @@
 					</p>
 					<div class="subhead">
 						<h3>Each model, day by day</h3>
-						<div class="seg" role="group" aria-label="Chart">
+						<div class="seg" role="group" use:glide aria-label="Chart">
 							<button aria-pressed={view === 'days'} onclick={() => (view = 'days')}
 								>Each day</button
 							>

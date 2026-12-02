@@ -7,6 +7,7 @@
   scores are on the Confidence tab.
 -->
 <script lang="ts">
+	import { glide } from '../glide';
 	import { scaleBand, scaleLinear } from 'd3-scale';
 	import type { VerificationOut } from '../types.gen';
 	import { depthRow, waterRow } from '../scores';
@@ -140,7 +141,7 @@
 	<div class="cardhead">
 		<h2 id="check-h">Forecast check, day by day</h2>
 		{#if data?.ready && hasSnow && hasWater}
-			<div class="seg" role="group" aria-label="What to check">
+			<div class="seg" role="group" use:glide aria-label="What to check">
 				<button aria-pressed={view === 'snow'} onclick={() => (choice = 'snow')}>New snow</button>
 				<button aria-pressed={view === 'water'} onclick={() => (choice = 'water')}
 					>Precipitation</button

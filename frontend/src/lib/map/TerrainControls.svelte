@@ -5,6 +5,7 @@
   and new snow come from, and whose forecast that is.
 -->
 <script lang="ts">
+	import { glide } from '../glide';
 	import { snow, speed, type UnitSystem } from '../units';
 	import type { AreaState } from './layers/analysis';
 	import { SUN_CLASSES } from './terrain/shade';
@@ -79,7 +80,7 @@
 <section class="terrain glass" aria-label={overlay === 'sun' ? 'Sun and shade' : 'Wind effect'}>
 	{#if overlay === 'sun'}
 		<div class="row">
-			<div class="seg" role="group" aria-label="Show">
+			<div class="seg" role="group" use:glide aria-label="Show">
 				<button aria-pressed={sunMode === 'shade'} onclick={() => (sunMode = 'shade')}>Shade</button
 				>
 				<button aria-pressed={sunMode === 'hours'} onclick={() => (sunMode = 'hours')}
@@ -135,7 +136,7 @@
 		</p>
 	{:else}
 		<div class="row">
-			<div class="seg" role="group" aria-label="Wind and new snow from">
+			<div class="seg" role="group" use:glide aria-label="Wind and new snow from">
 				{#each WIND_WINDOWS as w (w.id)}
 					<button aria-pressed={windWindow === w.id} onclick={() => (windWindow = w.id)}
 						>{w.label}</button
