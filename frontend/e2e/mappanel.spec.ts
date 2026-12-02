@@ -4,6 +4,7 @@
 // the map itself doesn't move. The fixtures (e2e/serve.sh) put a station 0.02° east of
 // Rainy Pass and a glacier just south of it.
 import { expect, test, type Page } from '@playwright/test';
+import { settle } from './settle';
 
 /** Pixels per degree of longitude at the zoom a location opens at (11.5, 512 px tiles). */
 const PX_LON = (512 * 2 ** 11.5) / 360;
@@ -26,8 +27,9 @@ async function pin(page: Page) {
 
 async function panelBox(page: Page) {
 	const panel = page.locator('[data-map-panel]');
-	// The phone sheet eases to its height.
+	// The phone sheet eases to its height; a panel grows into place.
 	await page.waitForTimeout(400);
+	await settle(page);
 	const b = (await panel.boundingBox())!;
 	return { x: Math.round(b.x), y: Math.round(b.y), width: Math.round(b.width), h: b.height };
 }

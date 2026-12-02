@@ -1,6 +1,7 @@
 // Compare: picking up to four locations by hand, each one a line; groups kept in the
 // browser and moved by link; and the page's layout on a phone (docs/COMPARE-PLAN.md).
 import { expect, test, type Page } from '@playwright/test';
+import { settle } from './settle';
 
 /** Page errors, collected while a test runs. */
 function watch(page: Page): string[] {
@@ -320,10 +321,12 @@ test('the Timeline button hides the timeline, leaving the chart its height', asy
 		waitUntil: 'networkidle'
 	});
 	const plot = page.locator('.plot');
+	await settle(page);
 	const h = (await plot.boundingBox())!.height;
 	const toggle = page.getByRole('button', { name: 'Hide the timeline' });
 	await toggle.click();
 	await expect(page.locator('.ct')).toHaveCount(0);
+	await settle(page);
 	expect((await plot.boundingBox())!.height).toBe(h);
 	// The forecast chart shares the setting.
 	expect(await page.evaluate(() => localStorage.getItem('sw.showTimeline'))).toBe('off');
