@@ -19,6 +19,8 @@
 	/* Frosted content panels. */
 	--panel: rgba(255, 255, 255, 0.72);
 	--panel-rim: rgba(255, 255, 255, 0.7);
+	/* A panel's look as one solid colour: what a sticky cell covers scrolled cells with. */
+	--panel-solid: #f2f6fb;
 	--border: rgba(13, 27, 48, 0.12);
 	--text: #0d1b30;
 	--text-2: #3b475b;
@@ -124,6 +126,7 @@
 	--surface-2: #2b3752;
 	--panel: rgba(26, 36, 58, 0.7);
 	--panel-rim: rgba(255, 255, 255, 0.14);
+	--panel-solid: #1f2a42;
 	--border: rgba(255, 255, 255, 0.14);
 	--text: #f3f6fc;
 	--text-2: #c9d1de;
@@ -476,12 +479,23 @@ table.data td {
 	border-bottom: 1px solid var(--grid);
 }
 
+/* The first column stays put while the rest scrolls sideways. It's clear (the panel shows
+   through, like every other cell) until the table is scrolled; only then does it take a
+   solid fill and an edge, to cover the cells sliding under it. */
 table.data th:first-child,
 table.data td:first-child {
 	text-align: left;
 	position: sticky;
 	left: 0;
-	background: var(--surface);
+	background: transparent;
+	transition:
+		background-color var(--ease),
+		box-shadow var(--ease);
+}
+[data-scrolled] > table.data th:first-child,
+[data-scrolled] > table.data td:first-child {
+	background: var(--panel-solid);
+	box-shadow: 1px 0 0 var(--grid);
 }
 
 table.data thead th {
