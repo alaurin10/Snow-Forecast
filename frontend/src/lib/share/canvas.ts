@@ -37,6 +37,7 @@ export interface Palette {
 	temp: string;
 	level: string;
 	wind: string;
+	ratio: string;
 	cloud: string;
 }
 
@@ -70,6 +71,7 @@ export function palette(): Palette {
 		temp: v('--temp', '#e5484d'),
 		level: v('--level', '#c2479f'),
 		wind: v('--wind', '#14a3a3'),
+		ratio: v('--ratio', '#3c45b8'),
 		cloud: `rgb(${v('--cloud', '140 147 168').split(/\s+/).join(', ')})`
 	};
 }

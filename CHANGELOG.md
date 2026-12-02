@@ -28,6 +28,21 @@ Notable changes to Snow Watch. The format follows
   date like a location's strip, instead of "T.. T.. Fr S..".
 
 ### Changed
+- **Clearer colours in light and dark.** The three text inks are now three steps you can
+  tell apart (secondary text is darker, faint text a little fainter), and each still
+  reads at 4.5:1 or better on a panel over every sky, a stormy night in Light mode
+  included. In the day cells and the calendar, an empty day, a little snow and rain are
+  now three clearly different cells (they were near-identical tints), and in dark mode
+  the snowiest days top out at a clear light blue instead of near-white. Rain days in the
+  calendar carry a small drop as well as the colour. `theme.test.ts` checks all of this
+  from the theme's tokens.
+- **Snow ratio has its own colour** (indigo), so its key isn't the snow's blue beside it
+  and its line stands out on the chart's blue zones, in the share image too.
+- **The chart's "heavy" legend says what it means**: "6 in or more in 6 hours" (or 3 or
+  12, with the range), instead of "6+ in in one bar". The overview's orange stays "6 in or
+  more in a day".
+- **Light mode: panels keep their edge on the snowy ridgeline** at the foot of the page,
+  with a faint dark hairline instead of a white rim.
 - **The forecast chart: the strip picks the days, the chart reads them.** The timeline
   under the chart is now a strip of every forecast day in miniature (its snow in 6-hour
   bars, over its date) with a window over the days shown, joined to the plot by a funnel.

@@ -812,7 +812,7 @@
 				short: 'Snow ratio',
 				tiny: 'Ratio',
 				chip: s.kind === 'rain' || s.slr === null ? '–' : `${Math.round(s.slr)}:1`,
-				color: 'var(--snow)',
+				color: 'var(--ratio)',
 				value: s.kind === 'rain' ? 'Rain' : s.slr === null ? 'Too warm' : `${Math.round(s.slr)}:1`,
 				sub:
 					s.kind === 'rain'
@@ -1317,8 +1317,8 @@
 			<span><i class="sw" style:background="var(--snow)"></i>Snow</span>
 			<span
 				><i class="sw" style:background="var(--snow-heavy)"></i>Heavy: {c.snowUnit === 'in'
-					? '6+ in'
-					: '15+ cm'} in one bar</span
+					? '6 in'
+					: '15 cm'} or more in {SH} hours</span
 			>
 			<span><i class="sw" style:background="var(--mix)"></i>Mixed</span>
 			<span
@@ -2032,7 +2032,7 @@
 		pointer-events: none;
 	}
 	.m-slr {
-		stroke: var(--snow);
+		stroke: var(--ratio);
 	}
 	.line.faint {
 		stroke-width: 1.5;
@@ -2040,7 +2040,7 @@
 		opacity: 0.6;
 	}
 	.dot.m-slr {
-		border-color: var(--snow);
+		border-color: var(--ratio);
 	}
 	@media (max-width: 899px) {
 		.rainlbl {

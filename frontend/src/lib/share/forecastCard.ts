@@ -218,7 +218,7 @@ function stats(d: ForecastShare, steps: Step[], p: Palette): Stat[] {
 			label: 'Average while snowing',
 			value: w > 0 ? `${Math.round(sum / w)}:1` : '–',
 			sub: w > 0 ? slrWord(sum / w) : 'no snow',
-			color: p.snow
+			color: p.ratio
 		},
 		{
 			label: 'Driest snow',
@@ -242,7 +242,10 @@ function legendItems(d: ForecastShare, p: Palette): LegendItem[] {
 		case 'precip':
 			return [
 				{ label: 'Snow', color: p.snow },
-				{ label: `Heavy: ${c.snowUnit === 'in' ? '6+ in' : '15+ cm'} in one bar`, color: p.heavy },
+				{
+					label: `Heavy: ${c.snowUnit === 'in' ? '6 in' : '15 cm'} or more in ${stepHours(d.range)} hours`,
+					color: p.heavy
+				},
 				{ label: 'Mixed', color: p.mix },
 				{ label: `Rain (${c.waterUnit} of water)`, color: p.rain },
 				{ label: 'Running total', color: p.text, line: 'solid' },
@@ -276,8 +279,8 @@ function legendItems(d: ForecastShare, p: Palette): LegendItem[] {
 			];
 		default:
 			return [
-				{ label: 'Snow ratio while snowing', color: p.snow, line: 'solid' },
-				{ label: 'If it snowed', color: p.snow, line: 'dashed', alpha: 0.5 },
+				{ label: 'Snow ratio while snowing', color: p.ratio, line: 'solid' },
+				{ label: 'If it snowed', color: p.ratio, line: 'dashed', alpha: 0.5 },
 				night
 			];
 	}
@@ -539,11 +542,11 @@ function drawChart(ctx: Ctx, r: Rect, d: ForecastShare, steps: Step[], p: Palett
 	} else {
 		// Snow ratio: solid while snow falls, faint and dashed when it is only "if it snowed".
 		const all = steps.map((s, k) => pt(xAt(k), s.slr, yAt));
-		line(ctx, all, p.snow, 3, [8, 7], 0.45);
+		line(ctx, all, p.ratio, 3, [8, 7], 0.45);
 		line(
 			ctx,
 			steps.map((s, k) => (s.snow > 0.05 ? all[k] : null)),
-			p.snow,
+			p.ratio,
 			5
 		);
 	}
