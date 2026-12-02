@@ -89,23 +89,31 @@ test('the dock always has Terrain and Weather, and None turns either off from th
 	const tabs = page.getByRole('group', { name: 'Map controls' });
 	const terrain = tabs.getByRole('button', { name: /^Terrain: / });
 	const weather = tabs.getByRole('button', { name: /^Weather: / });
+	// A folded tab says what it shows; the open one names its control, and its choice is
+	// raised in its row of types just above (so the tab doesn't say it twice).
 	await expect(terrain).toContainText('Off');
-	await expect(weather).toContainText('Radar');
+	await expect(weather).toHaveText(/^\s*Weather\s*$/);
 	// Weather: its types, None first; None turns it off and the tab stays.
 	const wtypes = page.getByRole('group', { name: 'Weather type' });
+	await expect(wtypes.getByRole('button', { name: 'Radar & forecast' })).toHaveAttribute(
+		'aria-pressed',
+		'true'
+	);
 	await expect(wtypes.getByRole('button').first()).toHaveText('None');
 	await wtypes.getByRole('button', { name: 'No weather layer' }).click();
-	await expect(weather).toContainText('Off');
+	await expect(weather).toHaveAttribute('aria-label', 'Weather: off');
 	await expect(page.getByRole('region', { name: 'Precipitation' })).toHaveCount(0);
 	await expect(weather).toBeVisible();
 	// Terrain: pick a type there; its tab says so.
 	await terrain.click();
 	const ttypes = page.getByRole('group', { name: 'Terrain type' });
 	await ttypes.getByRole('button', { name: 'Elevation bands' }).click();
-	await expect(terrain).toContainText('Elevation');
+	await expect(terrain).toHaveAttribute('aria-label', /^Terrain: Elevation bands/);
 	expect(await page.evaluate(() => localStorage.getItem('sw.mapOverlay'))).toBe('bands');
-	// Back on: the weather's controls return under its types.
+	// Back on: the weather's controls return under its types, and Terrain, folded, says
+	// what it shows.
 	await weather.click();
+	await expect(terrain).toContainText('Elevation');
 	await wtypes.getByRole('button', { name: 'Snow total' }).click();
 	await expect(page.getByRole('region', { name: 'Precipitation' })).toBeVisible();
 	// Folded: just the row of tabs.
