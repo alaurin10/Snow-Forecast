@@ -14,7 +14,9 @@ Notable changes to Snow Watch. The format follows
   control has the width; a tap fans the buttons out over it, and they stay out while
   you use them. A round compass in the corner across from Layers, always there, turns
   with the map, names the way it faces ("W") and puts north up again on a tap; it
-  replaces MapLibre's compass on these screens. Desktop is unchanged.
+  replaces MapLibre's compass on these screens. The map's buttons there are round now,
+  like the tab bar and the compass, and a tapped one no longer keeps its hover tint.
+  Desktop keeps its buttons as they were.
 - **A clearer Observed tab: what actually happened, as one page to scroll.** It leads
   with big numbers and a few words, not paragraphs: the storm's new snow at the snow
   station with its big idea ("Wet storm, then colder"), tiles for the snow on the

@@ -3789,10 +3789,11 @@
 		.wrap.slotted {
 			--tools-foot: calc(var(--tool-foot) + var(--tool) + 8px);
 		}
+		/* Round, like the tab bar's pill and the compass. */
 		.wrap .tool {
 			width: var(--tool);
 			height: var(--tool);
-			border-radius: 16px;
+			border-radius: 50%;
 		}
 		.wrap .tool svg {
 			width: 22px;
@@ -3844,7 +3845,6 @@
 		}
 		.o-compass {
 			left: var(--tool-right);
-			border-radius: 50% !important;
 			padding: 3px;
 		}
 		.o-fold {
@@ -3932,8 +3932,11 @@
 			background-color var(--ease),
 			transform 160ms ease;
 	}
-	.tool:hover {
-		background-color: var(--hover);
+	/* Only where there's a pointer to hover: on touch a tapped button would keep it. */
+	@media (hover: hover) {
+		.tool:hover {
+			background-color: var(--hover);
+		}
 	}
 	.tool:active {
 		transform: scale(0.94);
