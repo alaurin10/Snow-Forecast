@@ -197,6 +197,8 @@
 	import Measure from '../map/Measure.svelte';
 	import DockItem from '../map/DockItem.svelte';
 	import DockTabs from '../map/DockTabs.svelte';
+	import CompassDial from '../map/CompassDial.svelte';
+	import { headingName } from '../map/compass';
 	import { hscroll } from '../hscroll';
 	import StationCard from '../map/StationCard.svelte';
 	import ReportCard from '../map/ReportCard.svelte';
@@ -318,9 +320,8 @@
 	const layersOpen = $derived(panel === 'layers');
 	/** Phones and tablets: the More menu (measure, offline maps, about) is open. */
 	let moreOpen = $state(false);
-	/** Heights of the controls at the foot and of the map's buttons, which sit on them. */
+	/** Height of the controls at the foot: on phones the map's buttons may sit on them. */
 	let dockH = $state(0);
-	let toolsH = $state(0);
 	function togglePanel(p: 'info' | 'offline' | 'layers') {
 		panel = panel === p ? 'none' : p;
 		closeTap();
@@ -1449,9 +1450,9 @@
 	// ---- The controls at the foot of the map (every screen) ------------------------------
 	// One row of tabs, Base, Terrain and Weather always there (Measure when in use),
 	// each saying what it shows; at most one open above it, so they never stack up over
-	// the map. An open one starts with a row of its types, None first, then that type's
-	// own controls. A tap on the open tab folds it, leaving only the row. The open tab is
-	// remembered in this browser.
+	// the map. An open one is that type's own controls over a row of its types (None
+	// first), so the types sit next to the tab they belong to. A tap on the open tab folds
+	// it, leaving only the row. The open tab is remembered in this browser.
 	let dockOpen = $state<string | null>(
 		(() => {
 			try {
@@ -1490,6 +1491,42 @@
 	const openDock = $derived(
 		dockOpen === 'none' ? null : dockOpen && docked.includes(dockOpen) ? dockOpen : 'weather'
 	);
+
+	// ---- The map's buttons on phones and tablets ------------------------------------------
+	// Layers beside the tab bar, the compass in the corner across from it, and Locate, 3D
+	// and More in a column on Layers, beside the row of tabs (when that row leaves room).
+	// While a control is open, its card would push the column up over the map, so the
+	// column folds into one button where it stood; a tap fans it out over the card until
+	// it's folded again or the control closes. Desktops keep their column at the top left.
+	const toolsFolded = $derived(radar && !viewport.desktop && openDock !== null);
+	let toolsFanned = $state(false);
+	$effect(() => {
+		if (!toolsFolded) toolsFanned = false;
+	});
+	function foldTools() {
+		toolsFanned = false;
+		moreOpen = false;
+	}
+	/** The row of tabs leaves room beside it, above Layers, for the column (or its button). */
+	let slotFree = $state(true);
+	$effect(() => {
+		const d = dock;
+		const w = wrap;
+		if (!d || !w || viewport.desktop || typeof ResizeObserver === 'undefined') return;
+		const check = () => {
+			const tabs = d.querySelector('.docktabs')?.getBoundingClientRect();
+			const layers = w.querySelector('.o-layers')?.getBoundingClientRect();
+			slotFree = !tabs || !layers || tabs.right + 6 <= layers.left;
+		};
+		const ro = new ResizeObserver(check);
+		const tabs = d.querySelector('.docktabs');
+		if (tabs) ro.observe(tabs);
+		ro.observe(w);
+		check();
+		return () => ro.disconnect();
+	});
+	/** The way the map faces, for the compass (whole degrees: it redraws no more than that). */
+	let bearing = $state(0);
 	/** A sideways-scrolling row keeps its chosen button in view. */
 	// eslint-disable-next-line @typescript-eslint/no-unused-vars -- the action reruns on it
 	function showPressed(node: HTMLElement, value: string) {
@@ -2640,6 +2677,10 @@
 				const id = (e.target as HTMLElement).closest<HTMLElement>('[data-fly]')?.dataset.fly;
 				if (id) flyTo(id);
 			});
+			map.on('rotate', () => {
+				const b = Math.round(map!.getBearing());
+				if (b !== bearing) bearing = b;
+			});
 			// Tilting by hand switches 3D on: a tilted flat map is just a stretched map.
 			map.on('pitchend', () => {
 				if (radar && map!.getPitch() > 10 && prefs.mapTerrain !== 'on') prefs.setMapTerrain(true);
@@ -2975,11 +3016,13 @@
 			? prefs.setMapOverlay('none')
 			: moreOpen
 				? (moreOpen = false)
-				: targets.length
-					? closeTap()
-					: panel !== 'none'
-						? (panel = 'none')
-						: measuring && stopMeasure())}
+				: toolsFanned
+					? (toolsFanned = false)
+					: targets.length
+						? closeTap()
+						: panel !== 'none'
+							? (panel = 'none')
+							: measuring && stopMeasure())}
 />
 
 <div
@@ -2989,17 +3032,19 @@
 	class:dark
 	bind:this={wrap}
 	class:sheet={!!target && !viewport.desktop}
+	class:slotted={slotFree}
+	class:folded={toolsFolded && !toolsFanned}
+	class:fanned={toolsFolded && toolsFanned}
 	style:--fill-top="{fillTop}px"
 	style:--map-inset="{inset}px"
 	style:--dock-lift="{dockH + 10}px"
-	style:--tools-h="{toolsH}px"
 	style:--map-drop="{radar && viewport.desktop && railUi.folded ? RAIL_FOLDED_DROP : 0}px"
 	style:--map-panel="{radar && viewport.desktop && target ? 370 : 0}px"
 >
 	<div class="map" bind:this={el} role="region" aria-label="Map of locations"></div>
 
 	{#if radar}
-		<div class="tools" bind:clientHeight={toolsH}>
+		<div class="tools" id="map-tools">
 			{#if canLocate}
 				<button
 					class="tool o-locate"
@@ -3153,9 +3198,33 @@
 			</button>
 		{/snippet}
 		<!-- Phones and tablets: Layers, the most used, on its own beside the tab bar, the
-		     easiest place to reach; it stays there while Layers is open, to close it. -->
+		     easiest place to reach; it stays there while Layers is open, to close it. The
+		     compass across from it, always there; and, while a control is open, the button
+		     the column above Layers folds into. -->
 		{#if !viewport.desktop}
 			{@render layersButton()}
+			<button
+				class="tool o-compass"
+				onclick={() => map?.resetNorthPitch()}
+				title="Facing {headingName(bearing)}: tap for north up"
+				aria-label="Compass: facing {headingName(bearing)}. Reset to north"
+			>
+				<CompassDial {bearing} />
+			</button>
+			{#if toolsFolded}
+				<button
+					class="tool o-fold"
+					aria-expanded={toolsFanned}
+					aria-controls="map-tools"
+					onclick={() => (toolsFanned ? foldTools() : (toolsFanned = true))}
+					title={toolsFanned ? 'Hide the map buttons' : 'Location, 3D and more'}
+					aria-label="Map buttons"
+				>
+					<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
+						><path d={toolsFanned ? 'M6 6l12 12M18 6L6 18' : 'M7 13l5-5 5 5M7 18l5-5 5 5'} /></svg
+					>
+				</button>
+			{/if}
 		{/if}
 
 		{#if layersOpen}
@@ -3418,13 +3487,6 @@
 				</DockItem>
 			{/if}
 			<DockItem open={openDock === 'base'} ontouch={() => (dockOpen = 'base')}>
-				{@render typeRow(
-					'Base map type',
-					BASE_TYPES,
-					prefs.mapBase,
-					(id) => prefs.setMapBase(id),
-					false
-				)}
 				{#if recent && !offline}
 					<SatControls
 						data={satData}
@@ -3437,15 +3499,15 @@
 						onbands={(b) => prefs.setSatBands(b)}
 					/>
 				{/if}
+				{@render typeRow(
+					'Base map type',
+					BASE_TYPES,
+					prefs.mapBase,
+					(id) => prefs.setMapBase(id),
+					false
+				)}
 			</DockItem>
 			<DockItem open={openDock === 'terrain'} ontouch={() => (dockOpen = 'terrain')}>
-				{@render typeRow(
-					'Terrain type',
-					TERRAIN_TYPES,
-					prefs.mapOverlay,
-					(id) => prefs.setMapOverlay(id),
-					!analysis
-				)}
 				{#if avyOverlay && analysis}
 					<AvalancheControls
 						overlay={overlayMode === 'concern' ? 'concern' : 'problems'}
@@ -3481,15 +3543,15 @@
 						{pointTried}
 					/>
 				{/if}
+				{@render typeRow(
+					'Terrain type',
+					TERRAIN_TYPES,
+					prefs.mapOverlay,
+					(id) => prefs.setMapOverlay(id),
+					!analysis
+				)}
 			</DockItem>
 			<DockItem open={openDock === 'weather'} ontouch={() => (dockOpen = 'weather')}>
-				{@render typeRow(
-					'Weather type',
-					WEATHER_TYPES,
-					weather,
-					(id) => prefs.setMapWeather(id),
-					false
-				)}
 				{#if on}
 					<TimelineControls
 						{view}
@@ -3515,6 +3577,13 @@
 						{loadError}
 					/>
 				{/if}
+				{@render typeRow(
+					'Weather type',
+					WEATHER_TYPES,
+					weather,
+					(id) => prefs.setMapWeather(id),
+					false
+				)}
 			</DockItem>
 			<DockTabs tabs={dockTabs} open={openDock} onpick={(id) => (dockOpen = id ?? 'none')} />
 		</div>
@@ -3698,17 +3767,27 @@
 		display: grid;
 		gap: 8px;
 	}
-	/* Phones and tablets: the map's buttons at the bottom right, under the thumb, bigger,
-	   and centred in the gap between the tab bar (--tabbar-compact wide on the map,
-	   centred) and the edge. Layers, the most used, is level with the tab bar, the easiest place to reach;
-	   it stays put whatever opens above it. The rest stand in a column above it, above
-	   the row of tabs at the foot (so the row has the width for Base, Terrain and
-	   Weather) and any of those controls that is open. The compass on top, the zoom buttons left to pinch and double tap.
-	   The column is out of the way while the map panel is up. */
+	/* Phones and tablets: the map's buttons at the foot, under the thumb, bigger, and
+	   centred in the gaps between the tab bar (--tabbar-compact wide on the map, centred)
+	   and the edges. Layers, the most used, level with the tab bar on the right; the
+	   compass across from it on the left. Both stay put whatever opens above them.
+	   Locate, 3D and More stand in a column on Layers, beside the row of tabs at the foot
+	   (.slotted: when the row leaves room; else above it). While a control is open the
+	   column folds into one button where it stood (.folded), which fans it out over the
+	   control's card (.fanned). The zoom buttons are left to pinch and double tap, and
+	   MapLibre's compass gives way to ours. Everything is out of the way while the map
+	   panel is up. */
 	@media (max-width: 1099px) {
 		.wrap {
 			--tool: 48px;
 			--tool-right: clamp(4px, calc((100vw - var(--tabbar-compact)) / 4 - var(--tool) / 2), 40px);
+			--tool-foot: calc(14px + env(safe-area-inset-bottom) + (56px - var(--tool)) / 2);
+			/* Where the column (or its folded button) stands: above the row of tabs and any
+			   control open over it, or, with room beside the row, right on Layers. */
+			--tools-foot: calc(84px + env(safe-area-inset-bottom) + var(--dock-lift, 0px));
+		}
+		.wrap.slotted {
+			--tools-foot: calc(var(--tool-foot) + var(--tool) + 8px);
 		}
 		.wrap .tool {
 			width: var(--tool);
@@ -3726,7 +3805,7 @@
 			top: auto;
 			left: auto;
 			right: var(--tool-right);
-			bottom: calc(84px + env(safe-area-inset-bottom) + var(--dock-lift, 0px));
+			bottom: var(--tools-foot);
 			display: flex;
 			flex-direction: column;
 			transition: bottom var(--ease-slide);
@@ -3740,38 +3819,46 @@
 		.tools .o-locate {
 			order: 3;
 		}
-		.o-layers {
+		.wrap.folded .tools {
+			visibility: hidden;
+		}
+		/* Fanned out over the open control: above its card, and solid, to read over it. */
+		.wrap.fanned .tools {
+			z-index: 1002;
+			bottom: calc(var(--tools-foot) + var(--tool) + 8px);
+		}
+		.wrap.fanned .tools > .tool:not(.active),
+		.wrap.fanned .tools > .morewrap > .tool:not(.active) {
+			background: var(--surface);
+			box-shadow: var(--glass-shadow);
+		}
+		.o-layers,
+		.o-compass,
+		.o-fold {
 			position: absolute;
 			z-index: 1000;
-			right: var(--tool-right);
-			bottom: calc(14px + env(safe-area-inset-bottom) + (56px - var(--tool)) / 2);
+			bottom: var(--tool-foot);
 		}
-		.map :global(.maplibregl-ctrl-top-left) {
-			top: auto;
-			left: auto;
+		.o-layers {
 			right: var(--tool-right);
-			bottom: calc(
-				84px + env(safe-area-inset-bottom) + var(--dock-lift, 0px) + 8px + var(--tools-h, 0px)
-			);
+		}
+		.o-compass {
+			left: var(--tool-right);
+			border-radius: 50% !important;
+			padding: 3px;
+		}
+		.o-fold {
+			z-index: 1002;
+			right: var(--tool-right);
+			bottom: var(--tools-foot);
 			transition: bottom var(--ease-slide);
 		}
-		.map :global(.maplibregl-ctrl-top-left .maplibregl-ctrl-group) {
-			margin: 0;
-			border-radius: 16px;
-		}
-		.map :global(.maplibregl-ctrl-top-left .maplibregl-ctrl-group button) {
-			width: var(--tool);
-			height: var(--tool);
-		}
-		.map :global(.maplibregl-ctrl-zoom-in),
-		.map :global(.maplibregl-ctrl-zoom-out) {
-			display: none !important;
-		}
-		.map :global(.maplibregl-ctrl-top-left .maplibregl-ctrl-group button + button) {
-			border-top: 0;
+		.map :global(.maplibregl-ctrl-top-left) {
+			display: none;
 		}
 		.wrap.sheet .tools,
-		.wrap.sheet .map :global(.maplibregl-ctrl-top-left) {
+		.wrap.sheet .o-compass,
+		.wrap.sheet .o-fold {
 			visibility: hidden;
 		}
 		.wrap .top,

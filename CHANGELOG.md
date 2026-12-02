@@ -7,6 +7,14 @@ Notable changes to Snow Watch. The format follows
 ## [Unreleased]
 
 ### Changed
+- **Tidier map buttons on phones and tablets.** Locate, 3D and More now sit right on
+  Layers, beside the row of map tabs, with no gap between. An open control reads
+  outwards from its tab: the tab, then its row of types, then its details on top.
+  While a control is open the column folds into one button where it stood, so the
+  control has the width; a tap fans the buttons out over it, and they stay out while
+  you use them. A round compass in the corner across from Layers, always there, turns
+  with the map, names the way it faces ("W") and puts north up again on a tap; it
+  replaces MapLibre's compass on these screens. Desktop is unchanged.
 - **A clearer Observed tab: what actually happened, as one page to scroll.** It leads
   with big numbers and a few words, not paragraphs: the storm's new snow at the snow
   station with its big idea ("Wet storm, then colder"), tiles for the snow on the

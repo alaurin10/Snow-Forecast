@@ -159,6 +159,9 @@ test('a location’s Map button opens the map on it', async ({ page }) => {
 	// the default 5 s was a coin toss.
 	await expect(popup).toContainText('Whistler', { timeout: 15_000 });
 	await expect(popup.getByRole('link', { name: 'Open forecast →' })).toBeVisible();
+	// Phones: the map's buttons fold while a control (Weather, at first) is open.
+	const fold = page.getByRole('button', { name: 'Map buttons' });
+	if (await fold.isVisible()) await fold.click();
 	await expect(page.getByRole('button', { name: '3D terrain' })).toHaveAttribute(
 		'aria-pressed',
 		'false'
