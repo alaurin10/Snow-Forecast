@@ -200,7 +200,10 @@ test('the map stays within its memory budget on a phone', solo, async ({ baseURL
 		await heap();
 		steps.days11_16 = sample();
 
-		// 3D, then a short pan (SwiftShader makes every 3D frame slow).
+		// 3D, then a short pan (SwiftShader makes every 3D frame slow). The map's buttons
+		// are folded while a control (the weather's) is open.
+		const fold = page.getByRole('button', { name: 'Map buttons' });
+		if (await fold.isVisible()) await fold.click();
 		await page.getByRole('button', { name: '3D terrain' }).click();
 		await expect(page.getByRole('button', { name: '3D terrain' })).toHaveAttribute(
 			'aria-pressed',

@@ -210,7 +210,7 @@ test('phones: the forecast chart opens truly full screen, with an "All" view, an
 	await expect(page.getByRole('button', { name: 'Full screen chart' })).toBeFocused();
 });
 
-test('phones: Layers sits beside the tab bar, the other map buttons over it rise over an open control', async ({
+test('phones: Layers and the compass beside the tab bar, the other buttons on Layers fold while a control is open', async ({
 	page
 }, info) => {
 	test.skip(info.project.name !== 'phone', 'the buttons move on phones and tablets');
@@ -220,8 +220,8 @@ test('phones: Layers sits beside the tab bar, the other map buttons over it rise
 	const locateBtn = page.getByRole('button', { name: 'Your location' });
 	const tabsRow = page.getByRole('group', { name: 'Map controls' });
 	const weather = tabsRow.getByRole('button', { name: /^Weather: / });
-	// Everything folded: Layers level with the tab bar and centred in the gap beside it;
-	// the column's lowest button above the row of tabs, which has the dock's width.
+	// Everything folded: Layers level with the tab bar and centred in the gap beside it,
+	// the compass across from it; the column on Layers, beside the row of tabs.
 	if ((await weather.getAttribute('aria-pressed')) === 'true') await weather.click();
 	await expect(weather).toHaveAttribute('aria-pressed', 'false');
 	await page.waitForTimeout(500);
@@ -235,12 +235,32 @@ test('phones: Layers sits beside the tab bar, the other map buttons over it rise
 	expect(Math.abs(gapL - gapR)).toBeLessThan(4);
 	const locate = (await locateBtn.boundingBox())!;
 	const tabs = (await tabsRow.boundingBox())!;
-	expect(locate.y + locate.height).toBeLessThanOrEqual(tabs.y);
-	expect(tabs.y - (locate.y + locate.height)).toBeLessThan(20);
 	expect(Math.abs(locate.x - layers.x)).toBeLessThan(2);
-	// No zoom buttons (pinch, double tap); the compass stays.
+	expect(locate.y + locate.height).toBeLessThanOrEqual(layers.y);
+	expect(layers.y - (locate.y + locate.height)).toBeLessThan(12);
+	expect(locate.x).toBeGreaterThanOrEqual(tabs.x + tabs.width);
+	expect(locate.y).toBeLessThan(tabs.y + tabs.height);
+	expect(locate.y + locate.height).toBeGreaterThan(tabs.y);
+	// The compass mirrors Layers; MapLibre's own (and its zoom buttons: pinch, double tap)
+	// gives way to it. Turned, it says so; a tap puts north up again.
+	const compass = page.getByRole('button', { name: /^Compass: / });
+	const cb = (await compass.boundingBox())!;
+	expect(Math.abs(cb.y + cb.height / 2 - (bar.y + bar.height / 2))).toBeLessThan(3);
+	expect(cb.x + cb.width).toBeLessThan(bar.x);
+	expect(Math.abs(cb.x - (vp.width - (layers.x + layers.width)))).toBeLessThan(2);
 	await expect(page.getByRole('button', { name: 'Zoom in' })).toBeHidden();
-	await expect(page.locator('.maplibregl-ctrl-compass')).toBeVisible();
+	await expect(page.locator('.maplibregl-ctrl-compass')).toBeHidden();
+	await expect(compass).toHaveAttribute('aria-label', /facing north\./);
+	await page.locator('.maplibregl-canvas').focus();
+	// Shift+Arrow turns it 15° a press (each eases, so one at a time).
+	for (let i = 0; i < 6; i++) {
+		await page.keyboard.press('Shift+ArrowLeft');
+		await page.waitForTimeout(350);
+	}
+	// About west; a busy machine may cut an ease short, so just not north any more.
+	await expect(compass).not.toHaveAttribute('aria-label', /facing north\./);
+	await compass.click();
+	await expect(compass).toHaveAttribute('aria-label', /facing north\./);
 	// The rarer tools behind More; a tap on the map closes it.
 	await expect(page.getByRole('button', { name: 'Offline maps' })).toHaveCount(0);
 	await page.getByRole('button', { name: 'More map tools' }).click();
@@ -252,19 +272,40 @@ test('phones: Layers sits beside the tab bar, the other map buttons over it rise
 	expect(mb.y + mb.height).toBeLessThanOrEqual((await tabsRow.boundingBox())!.y);
 	await page.mouse.click(60, 200);
 	await expect(menu).toHaveCount(0);
-	// The weather's controls opened: the column rises above the whole of them; Layers
-	// stays where it was.
+	// The weather's controls opened: the column folds into one button where Locate stood;
+	// it fans the column out over them until folded again. Layers stays where it was.
 	await weather.click();
 	const panel = page.getByRole('group', { name: 'Weather type' });
 	await expect(panel).toBeVisible();
+	const fold = page.getByRole('button', { name: 'Map buttons' });
+	await expect(locateBtn).toBeHidden();
+	await expect(fold).toHaveAttribute('aria-expanded', 'false');
+	const fb = (await fold.boundingBox())!;
+	expect(Math.abs(fb.x - locate.x)).toBeLessThan(2);
+	expect(Math.abs(fb.y - locate.y)).toBeLessThan(2);
+	await fold.click();
+	await expect(fold).toHaveAttribute('aria-expanded', 'true');
+	await expect(locateBtn).toBeVisible();
+	// (It slides up into place.)
 	await expect
 		.poll(async () => {
 			const b = (await locateBtn.boundingBox())!;
-			const p = (await panel.boundingBox())!;
-			return b.y + b.height <= p.y;
+			return b.y + b.height <= fb.y;
 		})
 		.toBe(true);
+	// Its buttons don't fold it: 3D just changes the map.
+	await page.getByRole('button', { name: '3D terrain' }).click();
+	await expect(locateBtn).toBeVisible();
+	await page.getByRole('button', { name: '3D terrain' }).click();
+	await fold.click();
+	await expect(locateBtn).toBeHidden();
 	expect((await layersBtn.boundingBox())!.y).toBeCloseTo(layers.y, 0);
+	// Folding the control brings the column back.
+	await weather.click();
+	await expect(fold).toHaveCount(0);
+	await expect(locateBtn).toBeVisible();
+	await weather.click();
+	await expect(panel).toBeVisible();
 
 	// Layers open: its button stays in reach, under the sheet, and closes it again.
 	await layersBtn.click();

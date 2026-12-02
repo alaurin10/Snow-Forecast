@@ -46,12 +46,19 @@ test('the desktop map fills the window and the rail folds', async ({ page }, inf
 test('the map opens flat, even after 3D was on', async ({ page }) => {
 	// Two map loads: slow on a busy machine.
 	test.slow();
+	// Phones: the map's buttons fold while a control (Weather, at first) is open.
+	const unfold = async () => {
+		const fold = page.getByRole('button', { name: 'Map buttons' });
+		if (await fold.isVisible()) await fold.click();
+	};
 	await page.goto('/map', { waitUntil: 'networkidle' });
+	await unfold();
 	const three = page.getByRole('button', { name: '3D terrain' });
 	await expect(three).toHaveAttribute('aria-pressed', 'false');
 	await three.click();
 	await expect(three).toHaveAttribute('aria-pressed', 'true');
 	await page.reload({ waitUntil: 'networkidle' });
+	await unfold();
 	await expect(page.getByRole('button', { name: '3D terrain' })).toHaveAttribute(
 		'aria-pressed',
 		'false'
