@@ -326,9 +326,25 @@ body {
 	}
 }
 
+/* A card's title: the middle step between the page's title and its text. */
+/* A card with nothing to show yet ("fills in after a week"): its title and one quiet line,
+   at about half a full card's height, so waiting cards don't fill the page. */
+.card.pending {
+	padding: 12px 18px;
+}
+.card.pending h2 {
+	font-size: var(--fs-md);
+	margin: 0 0 2px;
+}
+.card.pending p {
+	margin: 0;
+}
+
 .card h2 {
+	font-family: var(--font-num);
 	font-size: var(--fs-lg);
-	font-weight: 600;
+	font-weight: 700;
+	letter-spacing: -0.01em;
 	margin: 0 0 10px;
 }
 

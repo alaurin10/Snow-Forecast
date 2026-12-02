@@ -58,7 +58,7 @@
 </script>
 
 <div class="bc">
-	<section class="card">
+	<section class="card" class:pending={!avy?.doc}>
 		<DangerPyramid view={avy} tz={snap.location.tz} {today} load={avyLoad} />
 	</section>
 

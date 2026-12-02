@@ -31,8 +31,9 @@
 	const rows = $derived(
 		[...stations].sort((a, b) => (b.station.elev_m ?? -Infinity) - (a.station.elev_m ?? -Infinity))
 	);
+	// A profile takes two stations at least; one is a dot that says nothing (its list opens).
 	const charted = $derived(
-		stations.filter((s) => s.station.elev_m !== null && s.station.depth_cm !== null).length
+		stations.filter((s) => s.station.elev_m !== null && s.station.depth_cm !== null).length >= 2
 	);
 	const deepest = $derived(Math.max(1, ...stations.map((s) => s.station.depth_cm ?? 0)));
 	const away = (km: number) =>

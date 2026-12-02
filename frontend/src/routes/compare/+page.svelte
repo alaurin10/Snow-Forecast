@@ -510,7 +510,6 @@
 				whole={win.maxOff === 0}
 				canPrev={win.off > 0}
 				canNext={win.off < win.maxOff}
-				range={cmp.range}
 				units={prefs.units}
 				onday={centreOn}
 				onstep={stepDay}
@@ -774,10 +773,11 @@
 		font-weight: 600;
 		cursor: pointer;
 	}
+	/* A switch, not a choice: on is tinted with the accent, so it doesn't look like a second
+	   chosen range beside the range control's raised one. */
 	.tltoggle[aria-pressed='true'] {
-		background: var(--sel);
-		box-shadow: var(--sel-shadow);
-		color: var(--text);
+		background: var(--accent-soft);
+		color: var(--accent-ink);
 	}
 	.tltoggle svg {
 		fill: none;

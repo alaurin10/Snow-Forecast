@@ -1161,7 +1161,7 @@
 			</div>{/if}
 	</div>
 	<div class="readout">
-		<span class="faint">{resolution[SH]} · hover or use the arrow keys to read each period</span>
+		<span class="faint">{resolution[SH]}</span>
 		{#if s}<strong
 				>{when(s)}{#if certainty}<span class="zchip">{certainty}</span>{/if}</strong
 			>{/if}
@@ -1311,10 +1311,11 @@
 			{#if caption}<p class="scap"><strong>{caption.label}</strong> · {caption.rest}</p>{/if}
 		</div>
 	{/if}
+	<!-- What the key above the plot doesn't already name: the other kinds of bar, zones and
+	     faint lines. -->
 	<div class="legend">
 		{#if showNight}<span><i class="sw night"></i>Night (shaded)</span>{/if}
 		{#if metric === 'precip'}
-			<span><i class="sw" style:background="var(--snow)"></i>Snow</span>
 			<span
 				><i class="sw" style:background="var(--snow-heavy)"></i>Heavy: {c.snowUnit === 'in'
 					? '6 in'
@@ -1325,7 +1326,6 @@
 				><i class="sw" style:background="var(--rain)"></i>Rain ({units === 'imperial' ? 'in' : 'mm'} of
 				water)</span
 			>
-			<span><i class="sw line-sw"></i>Total snow (right axis)</span>
 		{:else if metric === 'slr'}
 			<span><i class="sw z-dry-sw"></i>Dry powder</span>
 			<span><i class="sw z-light-sw"></i>Light</span>
@@ -1334,16 +1334,13 @@
 			<span>Faint line: the ratio if it snowed</span>
 			<span><i class="sw" style:background="var(--rain)"></i>Rain</span>
 		{:else if metric === 'temp'}
-			<span>{SH === 12 ? 'Day highs, night lows · ' : ''}Dashed: freezing</span>
+			{#if SH === 12}<span>Day highs, night lows</span>{/if}
 			{#if hasWetbulb}<span
 					>Dotted: wet-bulb (rain or snow? snow at or below about 0.5°C / 33°F)</span
 				>{/if}
-		{:else if metric === 'wind'}
-			<span>Solid: wind · Dashed: gusts</span>
 		{:else if metric === 'cloud'}
 			<span>Thicker band: more of the sky covered</span>
-		{:else}
-			<span>Solid: snow level · Dashed: freezing level</span>
+		{:else if metric === 'fl'}
 			<span>Faint dashed lines: this location's elevations</span>
 		{/if}
 		{#if metric === 'temp' || metric === 'fl'}<span
@@ -1732,9 +1729,6 @@
 	}
 	h2 {
 		margin: 0;
-		font-family: var(--font-num);
-		font-size: 1.2rem;
-		font-weight: 600;
 	}
 	.readout {
 		height: 20px;
@@ -2509,10 +2503,11 @@
 			background-color var(--ease),
 			box-shadow var(--ease);
 	}
+	/* A switch, not a choice: on is tinted with the accent, so it doesn't look like a second
+	   chosen range beside the range control's raised one. */
 	.tltoggle[aria-pressed='true'] {
-		background: var(--sel);
-		box-shadow: var(--sel-shadow);
-		color: var(--text);
+		background: var(--accent-soft);
+		color: var(--accent-ink);
 	}
 	.dayshade {
 		position: absolute;

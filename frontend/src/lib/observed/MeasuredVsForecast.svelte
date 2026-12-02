@@ -136,7 +136,7 @@
 	{/each}
 {/snippet}
 
-<section class="card" aria-labelledby="check-h">
+<section class="card" class:pending={load !== 'ready' || !data?.ready} aria-labelledby="check-h">
 	<div class="cardhead">
 		<h2 id="check-h">Forecast check, day by day</h2>
 		{#if data?.ready && hasSnow && hasWater}

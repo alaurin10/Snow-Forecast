@@ -54,7 +54,7 @@
 		index !== null && dates[index]
 			? `${monthDay(dates[index])}: ${values[index] === null ? '–' : `${values[index]!.toFixed(digits)} ${unit}`}`
 			: any
-				? `${total.toFixed(digits)} ${unit} in all`
+				? `${total.toFixed(digits)} ${unit} total`
 				: 'no data'
 	);
 </script>

@@ -43,6 +43,24 @@ Notable changes to Snow Watch. The format follows
   more in a day".
 - **Light mode: panels keep their edge on the snowy ridgeline** at the foot of the page,
   with a faint dark hairline instead of a white rim.
+- **One type scale.** Text comes in ten sizes instead of 52, so labels meant to match do.
+  Card titles are a step bigger and bolder (in the numbers' typeface), between the page
+  title and the text.
+- **Waiting cards are small.** A card with nothing to show yet ("Starts after a day of
+  forecasts", no avalanche zone set) is its title and one line, about half the height it
+  was. "Snow by elevation" draws its chart from two stations; with one, the list opens.
+  "No rating" and "Quiet" in the outlook are smaller and muted, not set as big as a number.
+- **Fewer standing instructions.** "Hover or use the arrow keys…", "Point at a day to find
+  it on the chart…", "Drag the window or tap a day…" and the calendar's "Point at a day…"
+  are gone (the controls still work the same way); the day table says "Day above, night
+  below."
+- **Controls say what they are.** On a location, Map and Compare are raised buttons beside
+  the glass status pills, not one more pill. The chart's Timeline switch is tinted when on,
+  instead of looking like a second chosen range. The day table's rating is a small tag
+  after the date ("Nov 4 · Good" no longer reads as one date). Its Share is the icon
+  alone, beside the chart's labelled one. The chart's legend under the plot no longer
+  repeats what the key above it names.
+- "19.0 in in all" under the 30-day chart reads "19.0 in total".
 - **The forecast chart: the strip picks the days, the chart reads them.** The timeline
   under the chart is now a strip of every forecast day in miniature (its snow in 6-hour
   bars, over its date) with a window over the days shown, joined to the plot by a funnel.

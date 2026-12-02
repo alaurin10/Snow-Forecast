@@ -214,7 +214,6 @@
 		}
 	}
 	h2 {
-		font-size: 1rem;
 		margin: 0 0 6px;
 	}
 	h2 + p,

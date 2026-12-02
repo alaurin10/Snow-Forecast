@@ -343,6 +343,7 @@
 {#snippet shareDaysBtn()}
 	{#if place && band}
 		<ShareButton
+			iconOnly
 			label="Share day by day"
 			filename={slug(`${place.name} day by day ${shareDays} days`)}
 			render={(shape) =>
@@ -623,7 +624,7 @@
 							>{/if}</span
 					>
 				{:else}
-					<span class="big">Quiet</span>
+					<span class="big quiet">Quiet</span>
 					<span class="small muted">No storm of {snow(STORM_CM, units)}+ in sight</span>
 				{/if}
 			</div>
@@ -651,7 +652,7 @@
 					>
 					<span class="small muted">{avyCenter ?? 'Avalanche center'} · today’s highest</span>
 				{:else}
-					<span class="big">No rating</span>
+					<span class="big quiet">No rating</span>
 					<span class="small muted"
 						>{avyCenter
 							? `${avyCenter}${avy?.doc?.off_season ? ' · off season' : ''}`
@@ -745,7 +746,7 @@
 							>
 							<span class="msub">{startsIn(dateOf(snap.now), storm.first)}</span>
 						{:else}
-							<span class="mnum">Quiet</span>
+							<span class="mnum quiet">Quiet</span>
 							<span class="faint msub">none in sight</span>
 						{/if}
 					</div>
@@ -802,10 +803,7 @@
 					<div class="cardhead">
 						<div>
 							<h2>Day by day</h2>
-							<p class="faint small hint">
-								Each cell shows the day, then the night. Point at a day to find it on the chart;
-								pick a snow cell for its details.
-							</p>
+							<p class="faint small hint">Day above, night below.</p>
 						</div>
 						{@render shareDaysBtn()}
 					</div>
@@ -932,14 +930,23 @@
 		gap: 6px;
 		min-width: 0;
 	}
+	/* Map and Compare are buttons: raised, with the accent on the icon, so they don't read as
+	   one more status pill beside the region and "Updated". */
 	.maplink {
 		flex: 0 0 auto;
 		padding-left: 12px;
 		color: var(--text);
+		font-weight: 600;
 		text-decoration: none;
+		background: var(--sel);
+		border-color: transparent;
+		box-shadow: var(--sel-shadow);
+	}
+	.maplink svg {
+		color: var(--accent);
 	}
 	.maplink:hover {
-		background-color: var(--hover);
+		background: color-mix(in srgb, var(--sel) 88%, var(--accent) 12%);
 	}
 	.maplink svg,
 	.mmap svg {
@@ -1131,6 +1138,19 @@
 		font-weight: 600;
 		line-height: 1.1;
 		letter-spacing: -0.03em;
+	}
+	/* A word where a number would be ("No rating", "Quiet"): smaller and quieter than the
+	   numbers beside it, on the same line height so the cells stay level. */
+	.big.quiet {
+		font-size: var(--fs-xl);
+		line-height: calc(var(--fs-3xl) * 1.1);
+		letter-spacing: -0.01em;
+		color: var(--text-2);
+	}
+	.mnum.quiet {
+		font-size: var(--fs-md);
+		line-height: calc(var(--fs-xl) * 1.15);
+		color: var(--text-2);
 	}
 	.big small,
 	.mnum small {

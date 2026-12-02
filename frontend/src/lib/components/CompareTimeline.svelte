@@ -30,7 +30,6 @@
 		whole: boolean;
 		canPrev: boolean;
 		canNext: boolean;
-		range: number;
 		units: UnitSystem;
 		/** Centre the window on day `k`. */
 		onday: (k: number) => void;
@@ -39,7 +38,7 @@
 		onhome: () => void;
 	}
 
-	let { days, span, inView, whole, canPrev, canNext, range, units, onday, onstep, onhome }: Props =
+	let { days, span, inView, whole, canPrev, canNext, units, onday, onstep, onhome }: Props =
 		$props();
 
 	const phone = $derived(viewport.phone);
@@ -48,13 +47,7 @@
 	const max = $derived(Math.max(2.54, ...days.flatMap((d) => d.bars.map((b) => b.cm))));
 	const BAR = $derived(phone ? 22 : 28);
 	const h = (cm: number) => (cm < 0.25 ? 0 : Math.max(3, (cm / max) * BAR));
-	const note = $derived(
-		whole
-			? `Showing all ${days.length} days`
-			: range === 1
-				? 'Drag or tap a day to read it hour by hour'
-				: 'Drag the window or tap a day; ‹ › move one day'
-	);
+
 	const describe = (d: TimelineDay) =>
 		d.bars.length
 			? `${d.label}: ${d.bars.map((b) => `${b.name} ${snow(b.cm, units)}`).join(', ')}`
@@ -144,7 +137,9 @@
 			>
 		</button>
 	</div>
-	<p class="note">{note} <span class="faint">· bars: each line’s snow by day</span></p>
+	<p class="note">
+		{#if whole}Showing all {days.length} days ·{/if} Bars: each line’s snow by day
+	</p>
 </div>
 
 <style>
@@ -297,8 +292,5 @@
 		text-align: center;
 		font-size: var(--fs-2xs);
 		color: var(--text-3);
-	}
-	.phone .note .faint {
-		display: none;
 	}
 </style>

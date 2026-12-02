@@ -28,8 +28,12 @@
 	const gaugeAt = $derived(check?.water ? (100 * check.water.observed) / scale : 0);
 </script>
 
-<section class="card" aria-labelledby="fc-h">
-	<h2 id="fc-h" class="eyebrow">How the forecast did · {when}</h2>
+<section class="card" class:pending={!check} aria-labelledby="fc-h">
+	<!-- With a verdict, the heading is a small label over it (like What happened); with
+	     nothing yet, it's the card's plain title over the one line why. -->
+	<h2 id="fc-h" class:eyebrow={!!check}>
+		How the forecast did{check ? ` · ${when}` : ''}
+	</h2>
 	{#if load === 'loading'}
 		<p class="muted small" aria-live="polite">Loading…</p>
 	{:else if load === 'error'}

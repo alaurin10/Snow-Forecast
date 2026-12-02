@@ -140,7 +140,7 @@
 				<span role="cell" class="day">
 					<strong>{r.name}</strong>
 					<small
-						>{r.md}{#if r.rating}&ensp;<b class={RATE_CLASS[r.rating] ?? 'poor'}>{r.rating}</b
+						>{r.md}{#if r.rating}<b class={RATE_CLASS[r.rating] ?? 'poor'}>{r.rating}</b
 							>{/if}</small
 					>
 					{#if r.ice}<small class="ice">{r.ice}</small>{/if}
@@ -240,12 +240,22 @@
 		color: var(--ice-ink);
 		font-weight: 600;
 	}
+	/* The day's rating as a small outlined tag, so "Nov 4 Good" doesn't read as one date.
+	   Neutral, not the snow ramp: the snow cells beside it already use that. */
 	.day b {
+		display: inline-block;
+		margin-left: 6px;
+		padding: 0 6px;
+		border: 1px solid var(--border);
+		border-radius: 999px;
+		font-size: var(--fs-2xs);
 		font-weight: 600;
+		line-height: 1.45;
 		color: var(--text-3);
 	}
 	.day b.great {
-		color: var(--accent);
+		border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+		color: var(--accent-ink);
 	}
 	.day b.good {
 		color: var(--text);

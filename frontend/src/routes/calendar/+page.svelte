@@ -336,9 +336,7 @@
 			{#each legend as l (l.b)}<span class="sw b{l.b}"></span><span>{l.text}</span>{/each}
 			<span class="faint">{c.snowUnit} of snow per day</span>
 			<span class="sw b0 rainy"><i class="drop" aria-hidden="true"></i></span><span>rain</span>
-			<span class="detail" aria-live="polite"
-				>{hover ? hover.text : 'Point at a day to see it here; pick it for its details.'}</span
-			>
+			<span class="detail" aria-live="polite">{hover ? hover.text : ''}</span>
 		</div>
 	</section>
 {/if}
@@ -399,7 +397,6 @@
 		color: var(--text-2);
 	}
 	h2 {
-		font-size: 1rem;
 		margin: 0 0 6px;
 	}
 	.storms {
