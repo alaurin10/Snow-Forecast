@@ -287,6 +287,32 @@ def parse_ca(product: Mapping[str, Any]) -> AvalancheDoc:
     )
 
 
+def carry_today(
+    new: AvalancheDoc, old: AvalancheDoc | None, now: datetime, tz: ZoneInfo
+) -> AvalancheDoc:
+    """Keep today's rating from the earlier bulletin until midnight.
+
+    Centers publish tomorrow's bulletin in the evening, and it rates tomorrow onwards
+    only. The rating published for today still stands for the rest of today, so it's
+    carried over (as published) when the new bulletin has none for today; `view` drops
+    it at midnight like any past day.
+    """
+    today = now.astimezone(tz).date().isoformat()
+    if old is None or old.off_season or new.off_season:
+        return new
+    if any(d.date == today and _rated(d) for d in new.days):
+        return new
+    kept = next((d for d in old.days if d.date == today and _rated(d)), None)
+    if kept is None:
+        return new
+    days = [kept, *(d for d in new.days if d.date != today)]
+    return new.model_copy(update={"days": sorted(days, key=lambda d: d.date)})
+
+
+def _rated(d: AvyDay) -> bool:
+    return any(lvl is not None for lvl in (d.alpine, d.treeline, d.below))
+
+
 # --- what may be shown ---------------------------------------------------------
 
 
@@ -359,6 +385,8 @@ def refresh(
     `memo` keeps the answers for the zones map, which needs many of the same.
     """
     out = RefreshResult()
+    now = datetime.now(UTC)
+    stored = latest(conn)
     locs = [loc for loc in locations if loc.active and loc.avy is not None]
     us = [
         loc
@@ -388,8 +416,9 @@ def refresh(
         if products[key] is None and (zone not in layer or has_forecast(conn, loc.id)):
             continue
         try:
-            doc = parse_us(products[key], layer.get(zone), zone, safe_zone(loc.tz))
-            save(conn, loc.id, doc)
+            tz = safe_zone(loc.tz)
+            doc = parse_us(products[key], layer.get(zone), zone, tz)
+            save(conn, loc.id, carry_today(doc, stored.get(loc.id), now, tz))
             out.saved += 1
         except Exception as e:  # one odd product must not stop the others
             log.exception("avalanche forecast for %s failed", loc.id)
@@ -408,7 +437,9 @@ def refresh(
                     area = find_ca_area(areas, mid.lat, mid.lon)
                     if area is None or area not in by_area:
                         continue
-                    save(conn, loc.id, parse_ca(by_area[area]))
+                    doc = parse_ca(by_area[area])
+                    tz = safe_zone(loc.tz)
+                    save(conn, loc.id, carry_today(doc, stored.get(loc.id), now, tz))
                     out.saved += 1
                 except Exception as e:
                     log.exception("avalanche forecast for %s failed", loc.id)
