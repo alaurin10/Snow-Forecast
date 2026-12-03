@@ -225,6 +225,9 @@ test('phones: the forecast chart opens truly full screen, with an "All" view, an
 test('phones: Layers and the compass beside the tab bar, the other buttons on Layers fold while a control is open', async ({
 	page
 }, info) => {
+	// Many steps, each waiting for the map (a turn, an ease back to north, menus): about
+	// 15 s on its own, past 30 s on a shared CI machine.
+	test.slow();
 	test.skip(info.project.name !== 'phone', 'the buttons move on phones and tablets');
 	await page.goto('/map', { waitUntil: 'networkidle' });
 	const vp = page.viewportSize()!;

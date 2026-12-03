@@ -39,8 +39,8 @@ Notable changes to Snow Watch. The format follows
 - **The app moves more smoothly.** Popups, menus and panels grow or slide in and out
   instead of appearing at once. On phones a sheet slides up from the bottom, and a swipe
   down puts it away. The chosen tab or option is marked by one pill that slides to your
-  choice. Pages fade into each other, panels rise into place as they arrive, and buttons
-  give a little as you press them. Fine print opens and closes smoothly, and photos fade
+  choice. Panels rise into place as a page opens, and buttons give a little as you press
+  them. Fine print opens and closes smoothly, and photos fade
   in as they load.
 - **With Motion on Full, the overview and calendar come alive as they load.** The day
   bars grow, the totals count up, and the calendar's tiles fill in with a wave. A
