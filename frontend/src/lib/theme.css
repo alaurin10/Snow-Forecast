@@ -256,29 +256,12 @@
 		animation: none !important;
 		transition: none !important;
 	}
-	::view-transition-group(*),
-	::view-transition-old(*),
-	::view-transition-new(*) {
-		animation: none !important;
-	}
 }
 :root[data-motion='off'] *,
 :root[data-motion='off'] *::before,
 :root[data-motion='off'] *::after {
 	animation: none !important;
 	transition: none !important;
-}
-
-/* Between pages: the old one fades into the new (the layout starts it; the sky and the
-   rail are the same in both, so only what changed moves). Quick, so it never feels like
-   waiting. */
-::view-transition-old(root) {
-	animation-duration: 160ms;
-	animation-timing-function: ease-in;
-}
-::view-transition-new(root) {
-	animation-duration: 260ms;
-	animation-timing-function: var(--ease-out);
 }
 
 /* Panels rise into place as they arrive: on a new page, a new section, or once their
