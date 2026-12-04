@@ -23,3 +23,17 @@ def product_request(center_id: str, zone_id: str) -> Request:
         f"{BASE}/product",
         {"type": "forecast", "center_id": center_id, "zone_id": zone_id},
     )
+
+
+def products_request(center_id: str, date_start: str, date_end: str) -> Request:
+    """The center's products published between two dates (YYYY-MM-DD): the archive."""
+    return Request(
+        "avalanche_us_products",
+        SOURCE,
+        f"{BASE}/products",
+        {"avalanche_center_id": center_id, "date_start": date_start, "date_end": date_end},
+    )
+
+
+def product_by_id_request(product_id: str) -> Request:
+    return Request("avalanche_us_product_id", SOURCE, f"{BASE}/product/{product_id}")
