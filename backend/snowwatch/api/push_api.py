@@ -7,9 +7,11 @@ server holds at most PUSH_MAX_SUBSCRIPTIONS of them.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 from fastapi import APIRouter, HTTPException, Request
 
-from snowwatch import push
+from snowwatch import briefing, push
 from snowwatch.api.admin import RW
 from snowwatch.api.ratelimit import RateLimiter
 from snowwatch.push import AlertPrefs, Endpoint, PushOut, SubscribeIn
@@ -66,18 +68,10 @@ def make_push_router() -> APIRouter:
         if sub is None:
             raise HTTPException(404, "this device isn't subscribed")
         sender = getattr(request.app.state, "push_sender", push.webpush_sender)
-        ok = push.send(
-            conn,
-            settings,
-            sub,
-            {
-                "title": "Snow Watch alerts are on",
-                "body": "You'll hear about powder days and storms here.",
-                "url": "/settings",
-                "tag": "test",
-            },
-            sender,
-        )
+        # What the next briefing would say now, or when it comes if there's no news.
+        flags = request.app.state.forecast_config.flags
+        world = briefing.load_world(conn, flags, datetime.now(UTC), only=sub.locations)
+        ok = push.send(conn, settings, sub, briefing.preview(conn, world, sub), sender)
         return PushOut(ok=ok, sent=int(ok), detail=None if ok else "the push service refused it")
 
     return router

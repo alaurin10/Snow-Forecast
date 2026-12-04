@@ -10,7 +10,6 @@ import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from zoneinfo import ZoneInfo
 
 import httpx
 from apscheduler.events import EVENT_JOB_ERROR, EVENT_JOB_EXECUTED, JobEvent
@@ -18,7 +17,7 @@ from apscheduler.schedulers.blocking import BlockingScheduler
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 
-from snowwatch import avalanche, avalanche_zones, jobs, modelwatch, push
+from snowwatch import avalanche, avalanche_zones, briefing, jobs, modelwatch, push
 from snowwatch.config import ForecastConfig
 from snowwatch.http import Fetcher, fetcher_for, prune_raw
 from snowwatch.locations import service
@@ -43,6 +42,8 @@ RUN_TIME_BUDGET_S = 20 * 60
 AVALANCHE_EVERY_S = 3 * 3600
 # Queued Manage jobs are looked for between a run's locations this often.
 JOBS_BETWEEN_S = 10.0
+# Push alerts: each device's daily briefing is looked for this often (briefing.py).
+BRIEFING_MINUTES = 5
 
 
 def http_ping(url: str) -> None:
@@ -69,6 +70,7 @@ class Worker:
         }
         self.sat_lock = threading.Lock()
         self.calib_lock = threading.Lock()
+        self.briefing_lock = threading.Lock()
         self._calib_tried: set[str] = set()  # new locations tried since the worker started
         self._nwac_warned = False
         self._ping = ping
@@ -145,11 +147,9 @@ class Worker:
                 fetcher.local_seconds,
                 fetcher.fallbacks,
             )
-            avalanche_alerts: push.Found | None = None
             if only is None or time.monotonic() - self._avalanche_at >= AVALANCHE_EVERY_S:
                 self._avalanche_at = time.monotonic()
-                avalanche_alerts = self._avalanche(conn, fetcher)
-            self._notify(conn, run_id, avalanche_alerts)
+                self._avalanche(conn, fetcher)
 
     def watch_models(self) -> None:
         """Read each model's latest run (modelwatch), keep it in `model_runs`, and with
@@ -206,52 +206,32 @@ class Worker:
         )
         self.full_run(ensembles=None, only=due)
 
-    def _notify(
-        self, conn: sqlite3.Connection, run_id: int, extra: push.Found | None = None
-    ) -> None:
-        """One push digest for this run's new alerts (plus `extra`). Never fails the run."""
-        if not push.enabled(self.settings):
+    def briefings(self) -> None:
+        """Send the push briefings that are due (one a day per device, at its own time).
+        Reads the latest forecasts, so it doesn't wait for a run. Never raises."""
+        if not push.enabled(self.settings) or not self.briefing_lock.acquire(blocking=False):
             return
         try:
-            snaps = []
-            names = {loc.id: loc.name for loc in list_locations(conn)}
-            for loc_id, name in names.items():
-                snap = repo.latest_snapshot(conn, loc_id)
-                if snap is not None and snap.run_id == run_id:
-                    snaps.append((loc_id, name, snap))
-            found = push.alertable_flags(conn, run_id, snaps)
-            for loc_id, (name, alerts) in (extra or {}).items():
-                found.setdefault(loc_id, (name, []))[1].extend(alerts)
-            sent = push.notify(conn, self.settings, found)
+            sent = briefing.run(connect(self.settings.database), self.settings, self.cfg.flags)
             if sent:
-                log.info("sent %d push alerts", sent)
+                log.info("sent %d push briefings", sent)
         except Exception:
-            log.exception("push alerts failed")
+            log.exception("push briefings failed")
+        finally:
+            self.briefing_lock.release()
 
-    def _avalanche(self, conn: sqlite3.Connection, fetcher: Fetcher) -> push.Found:
-        """Avalanche forecasts. Returns new High or Extreme ratings to alert, for the
-        caller to send. A failure is logged and never fails the run."""
-        found: push.Found = {}
+    def _avalanche(self, conn: sqlite3.Connection, fetcher: Fetcher) -> None:
+        """Avalanche forecasts. A failure is logged and never fails the run."""
         try:
             locs = list_locations(conn)
             memo: avalanche.Memo = {}
             res = avalanche.refresh(conn, fetcher, locs, memo)
             log.info("avalanche forecasts: %d saved, %d errors", res.saved, len(res.errors))
             self._avalanche_zones(fetcher, locs, memo)
-            if push.enabled(self.settings):
-                views = avalanche.views(conn, {loc.id: loc.tz or "UTC" for loc in locs})
-                levels = {}
-                for loc in locs:
-                    v = views.get(loc.id)
-                    today = datetime.now(ZoneInfo(loc.tz or "UTC")).date().isoformat()
-                    if v is not None and v.status == "current":
-                        levels[loc.id] = (loc.name, v.today_max, today)
-                found = push.avalanche_alerts(conn, levels)
             repo.save_source_status(conn, fetcher.sources)
             fetcher.sources.clear()
         except Exception:
             log.exception("avalanche refresh failed")
-        return found
 
     def _avalanche_zones(
         self, fetcher: Fetcher, locs: list[Location], memo: avalanche.Memo
@@ -272,13 +252,7 @@ class Worker:
 
     def refresh_avalanche(self) -> None:
         with self.lock, self._fetcher() as fetcher:
-            conn = connect(self.settings.database)
-            found = self._avalanche(conn, fetcher)
-            if found:
-                try:
-                    push.notify(conn, self.settings, found)
-                except Exception:
-                    log.exception("push alerts failed")
+            self._avalanche(connect(self.settings.database), fetcher)
 
     def sync_webcams(self) -> None:
         """Apply config/webcams.yaml where it changed (see sync_webcams_yaml) and refresh
@@ -337,7 +311,7 @@ class Worker:
             try:
                 if job["kind"] == "pull" and job["location_id"]:
                     with self._fetcher() as fetcher:
-                        run_id, results = run_all(
+                        _, results = run_all(
                             conn,
                             fetcher,
                             self.cfg,
@@ -351,8 +325,7 @@ class Worker:
                     failed = [e for r in results if not r.ok for e in r.errors]
                     error = "; ".join(failed) or None
                     with self._fetcher() as fetcher:
-                        avalanche_alerts = self._avalanche(conn, fetcher)
-                    self._notify(conn, run_id, avalanche_alerts)
+                        self._avalanche(conn, fetcher)
                 elif job["kind"] == "catalog" and job.get("arg"):
                     error = self._add_from_catalog(conn, job["arg"])
                 elif job["kind"] == "lookups":
@@ -819,6 +792,9 @@ def build_scheduler(worker: Worker) -> BlockingScheduler:
             **opts,
         )
     sched.add_job(worker.process_jobs, IntervalTrigger(seconds=15), id="jobs", **opts)
+    sched.add_job(
+        worker.briefings, IntervalTrigger(minutes=BRIEFING_MINUTES), id="briefings", **opts
+    )
     sched.add_job(
         worker.heartbeat,
         IntervalTrigger(seconds=30),

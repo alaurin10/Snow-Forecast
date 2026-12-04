@@ -28,7 +28,7 @@ EXPECTED = {
     "catalog_ski_areas",
     "snotel_stations",
     "avy_zones",
-    "push_log",
+    "push_told",
     "webcams_applied",
     "model_runs",
     "schema_migrations",
@@ -53,9 +53,10 @@ def test_migrate_creates_every_table_once(tmp_path: Path) -> None:
         "013_job_arg",
         "014_calibration",
         "015_past_check",
+        "016_push_briefing",
     ]
     assert table_names(conn) >= EXPECTED
-    assert not table_names(conn) & {"alerts", "obs_hourly"}
+    assert not table_names(conn) & {"alerts", "obs_hourly", "push_log"}
     assert migrate(conn) == []
 
 

@@ -8,7 +8,7 @@
 - runs, jobs: finished ones older than HISTORY_DAYS go, unless a stored forecast
   still refers to the run.
 - flag_log: flags last raised more than HISTORY_DAYS ago.
-- push_log: alerted events last seen more than HISTORY_DAYS ago.
+- push_told: what push briefings told, a week after the event's last day.
 - obs_daily: observations older than FORECAST_DAYS.
 - ensemble_shadow: comparisons older than HISTORY_DAYS.
 
@@ -29,6 +29,7 @@ FULL_DETAIL_DAYS = 14
 SCORED_LEAD_DAYS = 2
 THIN_AFTER_H = 48
 THIN_GAP_H = 6
+TOLD_KEEP_DAYS = 7  # push_told: an event needs only its last day or two to be matched
 
 
 def runs_to_drop(runs: list[tuple[int, datetime]], tz: ZoneInfo, cutoff: datetime) -> list[int]:
@@ -108,8 +109,9 @@ def prune(conn: sqlite3.Connection, *, now: datetime | None = None) -> dict[str,
             "OR (type != 'avalanche_danger' AND last_run < ?)",
             (history_day, first_recent_run or 0),
         ).rowcount
-        out["push_log"] = conn.execute(
-            "DELETE FROM push_log WHERE last_seen_at < ?", (history,)
+        out["push_told"] = conn.execute(
+            "DELETE FROM push_told WHERE last_day < ?",
+            ((now - timedelta(days=TOLD_KEEP_DAYS)).date().isoformat(),),
         ).rowcount
         out["api_usage"] = conn.execute(
             "DELETE FROM api_usage WHERE day < ?", (history_day,)
