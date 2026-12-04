@@ -36,13 +36,15 @@ snow stations measured, and the official avalanche rating.
   it found: where each model stands, the chance of each amount, how the forecast moved
   over the last runs, and how it has done here.
 - **Resort days**: a Powder / Great / Good / Fair / Poor rating with its reasons.
-- **Observed**: what actually happened, as one page. The storm's new snow at the snow
-  station as one big number with its big idea ("Wet storm, then colder"), the last seven
-  days beside what was forecast, the storm day by day, the snow now at each elevation
-  (an estimate from the last two days' snow, rain, warmth and wind), how the forecast and
-  each model did, then hour by hour, the station's month, the stations around it by
-  elevation and recent field reports (NWAC's observations and Avalanche Canada's Mountain
-  Information Network), whose photos also show on the Webcams tab.
+- **Observed**: what actually happened, as one page. Where the resort has weather
+  stations on the mountain, what each measured over the last week, by elevation, leads.
+  The storm's new snow at the snow station as one big number with its big idea ("Wet
+  storm, then colder"), the last seven days beside what was forecast, the storm day by
+  day, the snow now at each elevation (an estimate from the last two days' snow, rain,
+  warmth and wind), how the forecast and each model did, then hour by hour, the
+  station's month, the stations around it by elevation and recent field reports (NWAC's
+  observations and Avalanche Canada's Mountain Information Network), whose photos also
+  show on the Webcams tab.
 - **Works like an app**: installs to the home screen, works offline with the last
   forecast and saved map areas, an optional daily alert briefing for powder days
   and storms.

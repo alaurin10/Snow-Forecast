@@ -7,6 +7,19 @@ Notable changes to Snow Watch. The format follows
 ## [Unreleased]
 
 ### Fixed
+- **Observed: the resort's own weather leads, and a station off the mountain says so.**
+  The tab took everything from one snow station, which can be in another valley and far
+  below the lifts: Whistler's, at Callaghan Creek (1,017 m, 14 km away), called last
+  week's storm "Rain" while the Roundhouse recorded snow every day and a metre on the
+  ground. Where a resort has weather stations on the mountain (Whistler: Environment
+  Canada's at the Roundhouse and at Nesters, in `config/resort-stations.yaml`), a new
+  **On the mountain** card now leads with what each measured over its last seven days,
+  by elevation, and the storm timeline follows the one that measures snow, saying which
+  and how high. A snow station that isn't on the mountain (more than 10 km away, or well
+  outside the resort's elevations) is headed "At the nearest snow station" with where it
+  is and how much lower. Days a station hasn't published show as a dash, never a zero.
+  Research and next steps (resort snow reports, NWAC's stations at the Washington
+  resorts) in `docs/OBSERVED-PLAN.md`.
 - **Avalanche zones stay coloured in the evening.** Centers publish tomorrow's bulletin
   in the evening, rating only tomorrow onwards, so the map's zones (and a location's
   rating) went grey until midnight. Today's rating from the earlier bulletin is now kept,
