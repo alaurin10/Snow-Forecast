@@ -80,6 +80,7 @@ from snowwatch.doc import (
     EnsStats,
     HourlyOut,
     LocationMeta,
+    MountainStation,
     OutlookDay,
     OutlookLevels,
     OutlookSteps,
@@ -121,6 +122,8 @@ class ForecastInputs:
     ensemble_bands: dict[str, list[PointData]] = field(default_factory=dict)
     alerts: list[Alert] = field(default_factory=list)
     snotel: Snotel | None = None
+    # Weather stations on the mountain itself, by elevation (docs/OBSERVED-PLAN.md).
+    on_mountain: list[MountainStation] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     station: PointData | None = None  # each model at the snow station (scorecard only)
     # The past days (docs/PAST-DAY-PLAN.md): the snow station's hourly readings, keyed by
@@ -676,6 +679,7 @@ def build_snapshot(
         sun=_sun(inputs.blend[1], tz),
         alerts=inputs.alerts,
         snotel=inputs.snotel,
+        on_mountain=inputs.on_mountain,
         ridge=ridge,
         backcountry=backcountry,
         days=days,

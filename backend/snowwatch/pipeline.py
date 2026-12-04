@@ -31,7 +31,7 @@ from snowwatch.inputs import inputs_from_responses
 from snowwatch.locations import service
 from snowwatch.models import Location
 from snowwatch.modelwatch import runs_for
-from snowwatch.sources import bc_asws, nws, snotel
+from snowwatch.sources import bc_asws, eccc, nws, snotel
 from snowwatch.sources.base import Request, fetch
 from snowwatch.sources.openmeteo import (
     blend_request,
@@ -133,9 +133,16 @@ class RunMemo:
     are fetched every run."""
 
     def __init__(
-        self, *, snotel_daily_s: float = 6 * 3600, clock: Callable[[], float] = time.monotonic
+        self,
+        *,
+        snotel_daily_s: float = 6 * 3600,
+        mountain_s: float = 3 * 3600,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self.snotel_daily_s = snotel_daily_s
+        # Environment Canada's daily records (stations on the mountain): a day's record
+        # lands a day or two late, at no fixed hour.
+        self.mountain_s = mountain_s
         self.clock = clock
         self._items: dict[str, tuple[float, Any]] = {}
         self._lock = threading.Lock()
@@ -291,6 +298,7 @@ def _fetch_location(
             if stations:
                 got.stations = stations
                 station = _station_in(stations, loc.snotel)
+    _fetch_mountain(loc, fetcher, cfg, now, out, errors, key, memo)
     if loc.snotel and station:
         lat, lon = station.get("latitude"), station.get("longitude")
         elev_ft = station.get("elevation")
@@ -305,6 +313,37 @@ def _fetch_location(
             if data is not None:
                 out["station_past"] = data
     return got
+
+
+MOUNTAIN_DAYS = 21  # days of each mountain station's record asked for
+
+
+def _fetch_mountain(
+    loc: Location,
+    fetcher: Fetcher,
+    cfg: ForecastConfig,
+    now: datetime,
+    out: dict[str, Any],
+    errors: list[str],
+    key: Callable[[str], str],
+    memo: RunMemo | None,
+) -> None:
+    """The weather stations on the mountain (config/resort-stations.yaml), as
+    `mtn_<band>` responses. Each fails on its own."""
+    today = now.date()
+    for ref in cfg.mountain_stations.get(loc.id, []):
+        req = eccc.daily_request(ref.id, today - timedelta(days=MOUNTAIN_DAYS), today)
+        name = f"mtn_{ref.band}"
+        memo_key = f"eccc_daily/{ref.id}/{today.isoformat()}"
+        data = memo.get(memo_key, memo.mountain_s) if memo is not None else None
+        if data is not None:
+            fetcher.cache(req.source, key(name), data)  # for `rebuild`
+        else:
+            data = _try(fetcher, req, key(name), errors, label=f"{name} ({ref.id})")
+            if data is not None and memo is not None:
+                memo.put(memo_key, data)
+        if data is not None:
+            out[name] = data
 
 
 def _save_fetched(conn: sqlite3.Connection, loc: Location, got: _Fetched, now: datetime) -> None:

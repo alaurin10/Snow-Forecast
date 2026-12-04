@@ -59,6 +59,13 @@ def test_full_run_stores_every_location(seeded: sqlite3.Connection) -> None:
     assert snap.clouds is not None and snap.clouds.model == "gfs_seamless"
     ca = repo.latest_snapshot(seeded, "whistler")
     assert ca is not None and ca.clouds is not None and ca.clouds.model == "gem_seamless"
+    # Whistler's weather stations on the mountain (config/resort-stations.yaml).
+    assert [(s.band, s.name) for s in ca.on_mountain] == [
+        ("base", "Whistler - Nesters"),
+        ("mid", "Whistler Roundhouse"),
+    ]
+    assert {"eccc/1108906", "eccc/1100875"} <= set(calls)
+    assert snap.on_mountain == []
 
 
 def test_clouds_failing_is_only_a_warning(seeded: sqlite3.Connection) -> None:

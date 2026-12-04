@@ -229,6 +229,33 @@ class Snotel(BaseModel):
     distance_km: float | None = None  # from the mid band
 
 
+class MountainDay(BaseModel):
+    """One day at a weather station on the mountain, as its observer recorded it."""
+
+    date: str  # the local day
+    new_snow_cm: float | None  # snowfall that day
+    rain_mm: float | None
+    precip_mm: float | None  # all the water: rain and melted snow
+    depth_cm: float | None  # snow on the ground
+    tmin_c: float | None
+    tmax_c: float | None
+
+
+class MountainStation(BaseModel):
+    """A weather station on the mountain itself, at one of the location's elevations
+    (config/resort-stations.yaml; docs/OBSERVED-PLAN.md). Unlike the snow station, which
+    can be in another valley, this one speaks for that elevation of the resort."""
+
+    band: str  # base, mid or summit
+    id: str
+    name: str
+    network: str  # "Environment Canada"
+    elev_m: float | None
+    distance_km: float | None = None  # from the band's own point
+    url: str | None = None
+    daily: list[MountainDay]  # oldest first; the newest days can be missing (published late)
+
+
 class Flag(BaseModel):
     """Something worth a look (see docs/ARCHITECTURE.md). The browser words it in your units."""
 
@@ -500,6 +527,8 @@ class Snapshot(BaseModel):
     sun: list[SunDay]
     alerts: list[Alert] = []
     snotel: Snotel | None = None
+    # Weather stations on the mountain, by elevation (base first); empty where none is set.
+    on_mountain: list[MountainStation] = []
     ridge: RidgeOut | None = None
     backcountry: BackcountryOut | None = None
     days: list[DayOut] = []

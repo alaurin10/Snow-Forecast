@@ -12,9 +12,10 @@ from snowwatch.analysis.build import ForecastInputs
 from snowwatch.analysis.series import parse_point, parse_points
 from snowwatch.capture import load_fixture
 from snowwatch.config import ForecastConfig
+from snowwatch.doc import MountainStation
 from snowwatch.geo import haversine_km
 from snowwatch.models import Location
-from snowwatch.sources import bc_asws, snotel
+from snowwatch.sources import bc_asws, eccc, snotel
 from snowwatch.sources.nws import parse_alerts
 from snowwatch.sources.snotel import parse_snotel
 
@@ -72,6 +73,7 @@ def inputs_from_responses(
     inputs.station_hours = _station_hours(loc, responses, station, blend[1].tz)
     if isinstance(responses.get("station_past"), dict):
         inputs.station_past = parse_point(responses["station_past"])
+    inputs.on_mountain = mountain_stations(loc, responses, cfg)
     if inputs.snotel is not None and station and station.get("latitude") is not None:
         mid = loc.band("mid")
         inputs.snotel.distance_km = round(
@@ -79,6 +81,37 @@ def inputs_from_responses(
             1,
         )
     return inputs
+
+
+def mountain_stations(
+    loc: Location, responses: Mapping[str, Any], cfg: ForecastConfig
+) -> list[MountainStation]:
+    """The stations on the mountain (config/resort-stations.yaml) that answered, base
+    first. One with no recorded days is left out."""
+    out = []
+    for ref in sorted(
+        cfg.mountain_stations.get(loc.id, []), key=lambda r: ("base", "mid", "summit").index(r.band)
+    ):
+        days, meta = eccc.parse_daily(responses.get(f"mtn_{ref.band}"))
+        if not days:
+            continue
+        band = loc.band(ref.band)
+        lat, lon = meta.get("lat"), meta.get("lon")
+        out.append(
+            MountainStation(
+                band=ref.band,
+                id=ref.id,
+                name=eccc.nice_name(meta.get("name")) or ref.id,
+                network=eccc.NETWORK,
+                elev_m=ref.elev_m,
+                distance_km=None
+                if lat is None or lon is None
+                else round(haversine_km(band.lat, band.lon, float(lat), float(lon)), 1),
+                url=eccc.station_url(meta.get("stn_id")),
+                daily=days,
+            )
+        )
+    return out
 
 
 def _station_hours(

@@ -68,6 +68,7 @@ def fixture_snapshot(loc_id: str) -> Snapshot:
 
 
 BC_DATA = "https://www.env.gov.bc.ca/wsd/data_searches/snow/asws/data/"
+ECCC_DAILY = "https://api.weather.gc.ca/collections/climate-daily/items"
 
 
 def synthetic_clouds(params: dict[str, str]) -> dict[str, Any]:
@@ -146,6 +147,14 @@ def fixture_transport(*, fail: tuple[str, ...] = (), log: list[str] | None = Non
             if any(f in "bc_asws" for f in fail):
                 return httpx.Response(500)
             return httpx.Response(200, text=(FIXTURES.parent / "bc" / name).read_text())
+        if url == ECCC_DAILY:  # stations on the mountain: saved daily records
+            sid = req.url.params.get("CLIMATE_IDENTIFIER", "")
+            if log is not None:
+                log.append(f"eccc/{sid}")
+            path = FIXTURES.parent / "eccc" / f"{sid}.json"
+            if any(f in "eccc" for f in fail) or not path.exists():
+                return httpx.Response(500 if path.exists() else 404)
+            return httpx.Response(200, text=path.read_text())
         params = dict(lean_params(req.url.params))
         if "cloud_cover_850hPa" in params.get("hourly", "").split(","):
             if log is not None:

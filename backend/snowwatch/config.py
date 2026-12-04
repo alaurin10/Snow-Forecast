@@ -167,6 +167,16 @@ class SpotConfig(BaseModel):
     cache_entries: int = Field(300, ge=1, le=5000)
 
 
+class MountainRef(BaseModel):
+    """A weather station on the mountain, for one of a location's elevations
+    (config/resort-stations.yaml)."""
+
+    band: Literal["base", "mid", "summit"]
+    network: Literal["eccc"]  # Environment Canada's daily climate records
+    id: str = Field(pattern=r"^[0-9A-Z]{4,10}$")  # ECCC's climate identifier
+    elev_m: float = Field(ge=-500, le=9000)  # ECCC's daily records don't carry it
+
+
 class ForecastConfig(BaseModel):
     models: ModelSets
     ensembles: list[str]
@@ -201,6 +211,9 @@ class ForecastConfig(BaseModel):
     # with the location's snow station. On only where scripts/backtest_past.py showed
     # it beats the model alone.
     past_station: bool = False
+    # Weather stations on the mountain itself, by location id: from resort-stations.yaml
+    # beside forecast.yaml (docs/OBSERVED-PLAN.md).
+    mountain_stations: dict[str, list[MountainRef]] = {}
 
     @field_validator("slr_bands")
     @classmethod
@@ -228,7 +241,11 @@ class ForecastConfig(BaseModel):
 
 def load_forecast_config(path: Path | None = None) -> ForecastConfig:
     path = path or get_settings().config_dir / "forecast.yaml"
-    return ForecastConfig.model_validate(yaml.safe_load(path.read_text()))
+    raw = yaml.safe_load(path.read_text())
+    stations = path.parent / "resort-stations.yaml"
+    if stations.exists() and "mountain_stations" not in raw:
+        raw["mountain_stations"] = yaml.safe_load(stations.read_text()) or {}
+    return ForecastConfig.model_validate(raw)
 
 
 @lru_cache
