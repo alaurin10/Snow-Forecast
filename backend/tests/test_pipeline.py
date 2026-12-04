@@ -6,13 +6,13 @@ from pathlib import Path
 
 import pytest
 
-from snowwatch import jobs
+from snowwatch import jobs, mountain
 from snowwatch.http import Fetcher
 from snowwatch.locations import service
 from snowwatch.pipeline import run_all
 from snowwatch.store import repo
 from snowwatch.store.backup import backup
-from tests.helpers import SEED, captured_at, config, fixture_transport
+from tests.helpers import SEED, captured_at, config, fixture_transport, lookup_rows
 
 
 def fetcher(**kw) -> Fetcher:  # type: ignore[no-untyped-def]
@@ -29,7 +29,11 @@ def run(conn: sqlite3.Connection, f: Fetcher, **kw):  # type: ignore[no-untyped-
     return run_all(conn, f, config(), now=captured_at(), spacing_s=0, sleep=lambda s: None, **kw)
 
 
-def test_full_run_stores_every_location(seeded: sqlite3.Connection) -> None:
+def test_full_run_stores_every_location(
+    seeded: sqlite3.Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The station lists the lookups keep on a running server (helpers.lookup_rows).
+    monkeypatch.setattr(mountain, "nearby_rows", lambda conn, loc: lookup_rows())
     calls: list[str] = []
     run_id, results = run(seeded, fetcher(log=calls), ensembles=True)
     assert [r.ok for r in results] == [True] * 6
@@ -59,13 +63,19 @@ def test_full_run_stores_every_location(seeded: sqlite3.Connection) -> None:
     assert snap.clouds is not None and snap.clouds.model == "gfs_seamless"
     ca = repo.latest_snapshot(seeded, "whistler")
     assert ca is not None and ca.clouds is not None and ca.clouds.model == "gem_seamless"
-    # Whistler's weather stations on the mountain (config/resort-stations.yaml).
+    # Weather stations on the mountain, found in each network's list (mountain.py).
     assert [(s.band, s.name) for s in ca.on_mountain] == [
-        ("base", "Whistler - Nesters"),
         ("mid", "Whistler Roundhouse"),
+        ("base", "Whistler - Nesters"),
     ]
-    assert {"eccc/1108906", "eccc/1100875"} <= set(calls)
-    assert snap.on_mountain == []
+    assert {"eccc/stations", "eccc/1108906", "eccc/1100875"} <= set(calls)
+    # Crystal's snow station, Morse Lake, is on the mountain: its own records, not asked
+    # for again. Snoqualmie also has Hyak's cooperative observer at its base.
+    assert [(s.name, s.snow_method) for s in snap.on_mountain] == [("Morse Lake", "sensor")]
+    assert not [c for c in calls if "SNTL" in c and "21C17S" in c]
+    snoq = repo.latest_snapshot(seeded, "snoqualmie")
+    assert snoq is not None and "Hyak" in [s.name for s in snoq.on_mountain]
+    assert "acis/USC00453859" in calls
 
 
 def test_clouds_failing_is_only_a_warning(seeded: sqlite3.Connection) -> None:

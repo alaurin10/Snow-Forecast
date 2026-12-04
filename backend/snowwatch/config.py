@@ -172,7 +172,8 @@ class MountainRef(BaseModel):
     (config/resort-stations.yaml)."""
 
     band: Literal["base", "mid", "summit"]
-    network: Literal["eccc"]  # Environment Canada's daily climate records
+    # Environment Canada's daily climate records: the one network listed by hand.
+    network: Literal["eccc"]
     id: str = Field(pattern=r"^[0-9A-Z]{4,10}$")  # ECCC's climate identifier
     elev_m: float = Field(ge=-500, le=9000)  # ECCC's daily records don't carry it
 

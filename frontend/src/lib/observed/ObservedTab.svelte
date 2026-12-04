@@ -65,9 +65,17 @@
 	const storm = $derived(read ? stormOf(read.days, today) : null);
 	const mountain = $derived(snap.on_mountain ?? []);
 	const fit = $derived(station ? stationFit(station, snap.bands, units) : undefined);
+	// The snow station is one of the mountain's own: its card (hourly depth, what fell) leads,
+	// and the others follow as "More stations on the mountain".
+	const ownLeads = $derived(!!station && !!read && mountain.some((m) => m.id === station.triplet));
+	const others = $derived(ownLeads ? mountain.filter((m) => m.id !== station?.triplet) : mountain);
 	// The storm timeline: from a station on the mountain that measures snow, else the
-	// snow station, always saying which and how high.
-	const follow = $derived(timelineStation(mountain));
+	// snow station, always saying which and how high. The snow station's own days carry
+	// its water too, so where it's the one chosen, they're used.
+	const follow = $derived.by(() => {
+		const st = timelineStation(mountain);
+		return st && ownLeads && st.id === station?.triplet ? null : st;
+	});
 	const steps = $derived.by(() => {
 		if (follow) {
 			const days = mountainDays(follow);
@@ -112,8 +120,8 @@
 </script>
 
 <div class="stackcol">
-	{#if mountain.length}
-		<OnMountain stations={mountain} bands={snap.bands} {today} {units} />
+	{#if others.length && !ownLeads}
+		<OnMountain stations={others} bands={snap.bands} {today} {units} />
 	{:else if station && read}
 		<WhatHappened {station} {read} {forecasts} {today} {units} {fit} />
 	{:else}
@@ -141,7 +149,15 @@
 		<SnowNow bands={snap.bands} report={latest} {units} />
 	</div>
 
-	{#if mountain.length && station && read}
+	{#if ownLeads && others.length}
+		<OnMountain
+			stations={others}
+			bands={snap.bands}
+			{today}
+			{units}
+			title="More stations on the mountain"
+		/>
+	{:else if others.length && station && read}
 		<WhatHappened {station} {read} {forecasts} {today} {units} {fit} />
 	{/if}
 

@@ -1,8 +1,10 @@
 # Snow Watch: an Observed tab about the resort
 
-Status: **milestone 1 built** (3 Dec 2026): weather stations on the mountain, by elevation,
-lead the tab where a resort has them (Whistler); a snow station off the mountain says so
-and where it is. Milestones 2–4 are research and proposals, waiting on the owner's
+Status: **milestones 1 and 1b built** (3 Dec 2026): every location finds the weather
+stations on its own mountain, in four keyless networks, and the Observed tab leads with
+what they measured, by elevation; a snow station off the mountain says so and where it
+is. Five of the six seeded locations have at least one; Sunshine has none. The options
+beyond stations are under "Beyond weather stations"; milestones 2–4 wait on the owner's
 decisions (see "Decisions needed").
 
 ## The problem
@@ -76,8 +78,68 @@ How each location's snow station sits against its resort:
     Roundhouse. It can rain there while it snows higher up." Where the resort has
     stations of its own, this card moves below them.
 
-What it doesn't do yet: real-time numbers (ECCC's daily record is a day or two late),
-and anything for resorts without an ECCC station on the hill.
+What it didn't do: anything for resorts without an ECCC station on the hill. 1b fixes that.
+
+## Milestone 1b: stations on every mountain (built)
+
+`backend/snowwatch/mountain.py` looks for stations each run, instead of a hand-made list:
+
+| Network | Found through | What a day holds | Real time? |
+|---|---|---|---|
+| NRCS SNOTEL | the `snotel_stations` lookup table | new snow = next morning's depth gain; precipitation = the gauge's catch; low/high | daily, as of midnight |
+| BC snow pillows | the same table (BC rows) | depth gain if the pillow has a depth sensor; water = what the snowpack gained; low/high | hourly CSVs, sliced to days |
+| ECCC climate stations (Canada) | `climate-stations` by bbox, active in the last 45 days | an observer's snowfall, rain, snow on the ground, or an automatic station's precipitation; low/high | 1–2 days late |
+| NOAA cooperative observers and CoCoRaHS (US) | ACIS `StnMeta` by bbox, reporting snowfall in the last 45 days, SNOTEL skipped | snowfall, depth, precipitation (inches → metric; "T" = 0, "A" totals dropped) | next morning |
+
+- **On the mountain**: within 10 km of the resort and between 200 m below its base and
+  200 m above its summit. No elevation, no place: a station that can't be placed never
+  counts.
+- **Choosing**: up to four, highest first. For each band, the station closest to its
+  elevation (within 250 m it's named after the band, otherwise by its elevation alone),
+  then the nearest. Two stations within 1.5 km and 50 m of each other (an airport's manual
+  and automatic records) count once. `config/resort-stations.yaml` still adds a station by
+  hand, always kept.
+- **Fetching**: the station lists are kept 24 h, ECCC and ACIS records 3 h, SNOTEL's 6 h;
+  the location's own snow station's response is reused, not asked twice. Each station
+  fails on its own. The snapshot's `on_mountain` holds each station's `snow_method`
+  (`observer` or `sensor`) so the tab can word what it measured.
+- **The tab**: where the snow station is itself one of the mountain's stations (Crystal,
+  Snoqualmie, Rainy Pass), its card leads (it has hourly detail) and the others follow
+  as "More stations on the mountain". Otherwise "On the mountain" leads. A sensor's
+  quiet day is "no new snow", never "dry", and its card says depth gain reads low as the
+  snow settles. An observer's water on a day with no snowfall is rain; a dusting with
+  water is "rain or snow".
+
+Live, 3 Dec 2026:
+
+| Location (base / mid / summit) | Stations found | Notes |
+|---|---|---|
+| Crystal (1,341 / 1,800 / 2,095 m) | Corral Pass 1,771 m, Morse Lake 1,646 m (its snow station), Cayuse Pass 1,603 m: all SNOTEL | 36 cm in a week at Morse Lake; nothing at the summit or base |
+| Snoqualmie (914 / 1,150 / 1,652 m) | Olallie Meadows 1,222 m (SNOTEL, its snow station), Hyak 777 m (COOP observer) | Hyak, at the base: no snow on the ground, 0.8 in of rain on 1 Dec |
+| Rainy Pass (1,480 / 1,890 / 2,124 m) | Rainy Pass 1,487 m (SNOTEL, its snow station) | nothing higher |
+| Whistler (675 / 1,850 / 2,182 m) | Whistler Roundhouse 1,835 m, Whistler – Nesters 659 m (ECCC) | as milestone 1, now found without the YAML |
+| Revelstoke (512 / 1,500 / 2,225 m) | Mount Revelstoke 1,850 m (BC pillow: snow water and temperature, no depth sensor), Revelstoke A 445 m (ECCC) | 8, 28 and 9 mm of water on days below freezing |
+| Sunshine (1,658 / 2,160 / 2,730 m) | none | nothing reporting within 10 km in any keyless network |
+
+## Beyond weather stations
+
+Stations on the mountain are the best evidence where they exist: a measurement, at a
+known spot and height, that the tab can name. But they're sparse: one or two per
+resort, rarely at the summit, and none at Sunshine. Other ways to know what fell, by
+whether they need a key or a site's permission:
+
+| Option | What it gives | Coverage | Key or permission? | Verdict |
+|---|---|---|---|---|
+| **Stations on the mountain** (built) | measured snowfall / depth gain, water, temperature | 5 of 6 locations | none | lead with them |
+| **Gridded snow analysis**: NOHRSC SNODAS (US and southern Canada, 1 km, daily) and ECCC CaLDAS (Canada, 2.5 km), both already drawn on the map | snow depth and snow water at each band's own point and elevation, every day, so a change in depth by band | every location, Sunshine included | none (SNODAS via NSIDC, CaLDAS via GeoMet) | **next step**: a third row, labelled "Analysis" (a model blended with stations, not a measurement), especially where there's no station; SNODAS reads low in Canada, so prefer CaLDAS there |
+| NOHRSC National Snowfall Analysis | 24 / 48 / 72 h snowfall, gridded from observers and radar | US only, coarse | none | a cross-check for the US resorts |
+| Resort webcams with a snow stake | the resort's own plot, as a picture | most resorts (Snow Watch already shows webcams) | none to show; reading the number would need image recognition | show the stake cam beside the stations; don't read it automatically |
+| Field reports: NWAC observations, Avalanche Canada's MIN (in use) | what people saw, with photos | wherever someone posted | MIN open; NWAC needs its agreement for the observations page | in use; keep |
+| CoCoRaHS and NWS storm reports (IEM) | volunteers' daily snowfall; spotters' storm totals | scattered, mostly valleys | none | CoCoRaHS already comes through ACIS; storm reports add little |
+| **Resort snow reports** | the resort's own overnight / 24 h / 7-day snow and base | every resort | the site's terms of use (usually forbid automated reading) | milestone 2, blocked on terms |
+| **NWAC's weather stations** | hourly base / mid / summit at Crystal and Alpental | Washington | NWAC's agreement (its key is its own) | milestone 3, blocked on permission |
+| Synoptic / MesoWest | resort and avalanche-program stations | many | API key | ruled out (rule 5) |
+| Parks Canada SWOB stations | stations in the national parks (near Sunshine) | Rockies | "All rights reserved" in ECCC's partner data | ruled out without Parks Canada's permission |
 
 ## Sources surveyed
 
@@ -128,8 +190,9 @@ now" is, and it would never replace a measurement.
 - Whistler's three bands share one coordinate (50.06, −122.95, by the Roundhouse), so
   "distance from the base" is distance from the Roundhouse. The village is about
   50.116, −122.957. Other seeded locations do the same.
-- Sunshine has nothing measured near it: Floe Lake is over the divide. The tab now says
-  so; a real fix needs milestone 2 or a Parks Canada / Alberta source.
+- Sunshine has nothing measured near it: Floe Lake is over the divide, and no keyless
+  network reports within 10 km. The tab says so; the gridded analysis (CaLDAS) is the
+  keyless fix, milestone 2 or a Parks Canada / Alberta source the measured one.
 
 ## Decisions needed
 
@@ -137,3 +200,6 @@ now" is, and it would never replace a measurement.
    about their terms?
 2. **NWAC stations**: ask NWAC for permission, as for the observations page?
 3. **Band coordinates**: move each band to its own point (village, mid-station, peak)?
+   Discovery measures distance from the band points, so this would sharpen it too.
+4. **Gridded analysis by elevation** (SNODAS / CaLDAS): add it as a labelled "Analysis"
+   row, at every band, for every location? It's keyless and already fetched for the map.

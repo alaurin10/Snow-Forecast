@@ -11,15 +11,22 @@ Notable changes to Snow Watch. The format follows
   The tab took everything from one snow station, which can be in another valley and far
   below the lifts: Whistler's, at Callaghan Creek (1,017 m, 14 km away), called last
   week's storm "Rain" while the Roundhouse recorded snow every day and a metre on the
-  ground. Where a resort has weather stations on the mountain (Whistler: Environment
-  Canada's at the Roundhouse and at Nesters, in `config/resort-stations.yaml`), a new
-  **On the mountain** card now leads with what each measured over its last seven days,
-  by elevation, and the storm timeline follows the one that measures snow, saying which
-  and how high. A snow station that isn't on the mountain (more than 10 km away, or well
-  outside the resort's elevations) is headed "At the nearest snow station" with where it
-  is and how much lower. Days a station hasn't published show as a dash, never a zero.
-  Research and next steps (resort snow reports, NWAC's stations at the Washington
-  resorts) in `docs/OBSERVED-PLAN.md`.
+  ground. Every location now finds the weather stations on its own mountain, each run,
+  in the networks Snow Watch reads without a key: SNOTEL and BC snow pillows,
+  Environment Canada's climate stations and NOAA's cooperative observers (through ACIS).
+  A station counts when it's within 10 km and between 200 m below the base and 200 m
+  above the summit; up to four are kept, the closest in height to each elevation first.
+  A new **On the mountain** card leads with what each measured over its last seven days,
+  highest first (Whistler: the Roundhouse and Nesters; Snoqualmie: Olallie Meadows and
+  Hyak). Where the snow station is itself on the mountain, its card leads and the
+  others follow as "More stations on the mountain". The storm timeline follows a station
+  on the mountain that measures snow, saying which and how high. A snow station that
+  isn't on the mountain is headed "At the nearest snow station" with where it is and how
+  much lower. A depth sensor's new snow is how much deeper the snow got, and the card
+  says settling makes it read low. Days a station hasn't published show as a dash, never
+  a zero. `config/resort-stations.yaml` now only adds stations by hand. Research and the
+  options beyond stations (gridded snow analysis, resort snow reports, NWAC's stations)
+  in `docs/OBSERVED-PLAN.md`.
 - **Avalanche zones stay coloured in the evening, even after a restart.** Keeping today's
   rating relied on the server still holding the earlier bulletin when the evening one
   arrived, so a restart or a fresh install, or the evening the previous fix went live,

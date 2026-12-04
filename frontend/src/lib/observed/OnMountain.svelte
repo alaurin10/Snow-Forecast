@@ -1,8 +1,8 @@
 <!--
-  The top of the Observed tab where the resort has weather stations of its own: what
-  each measured over its last seven days, highest first, by the elevation it stands at.
-  Measured on the mountain, as the station's observer recorded it; a day with no record
-  shows a dash, never a zero.
+  The weather stations on the mountain (found by the backend in SNOTEL, BC snow pillows,
+  Environment Canada and NOAA's cooperative observers): what each measured over its last
+  seven days, highest first, at the elevation it stands at. A day with no record shows a
+  dash, never a zero.
 -->
 <script lang="ts">
 	import type { BandOut, MountainStation } from '../types.gen';
@@ -18,20 +18,29 @@
 		/** The location's date today (YYYY-MM-DD). */
 		today: string;
 		units: UnitSystem;
+		/** The heading; "More stations on the mountain" below the snow station's card. */
+		title?: string;
 	}
 
-	let { stations, bands, today, units }: Props = $props();
-	const order = ['summit', 'mid', 'base'];
+	let { stations, bands, today, units, title = 'On the mountain' }: Props = $props();
 	const rows = $derived(
 		[...stations]
-			.sort((a, b) => order.indexOf(a.band) - order.indexOf(b.band))
+			.sort((a, b) => (b.elev_m ?? 0) - (a.elev_m ?? 0))
 			.map((st) => ({
 				st,
 				read: mountainRead(st, today, units),
-				label: bands.find((b) => b.band === st.band)?.label ?? st.band
+				// The band it's near, by its label; none when it's between them.
+				label: st.band ? (bands.find((b) => b.band === st.band)?.label ?? null) : null
 			}))
 	);
-	const networks = $derived([...new Set(stations.map((s) => s.network))].join(' and '));
+	const nets = (sensor: boolean) =>
+		[
+			...new Set(
+				stations.filter((s) => (s.snow_method === 'sensor') === sensor).map((s) => s.network)
+			)
+		].join(' and ');
+	const daily = $derived(nets(false));
+	const sensors = $derived(nets(true));
 	// Days a station hasn't published yet, by station: "Wed at Whistler Roundhouse".
 	const pending = $derived(
 		rows
@@ -39,18 +48,29 @@
 			.map((r) => `${r.read.pending} at ${r.st.name}`)
 			.join(', ') || null
 	);
+	const note = $derived(
+		[
+			daily && `Recorded once a day by ${daily}.`,
+			sensors &&
+				`${sensors} measure the snowpack every hour: new snow there is how much deeper it got by the next morning, which settling makes read low.`,
+			pending && `${pending} not published yet.`,
+			`New snow in ${units === 'imperial' ? 'inches' : 'cm'}, water with its unit; a dash is a day with no record.`
+		]
+			.filter(Boolean)
+			.join(' ')
+	);
 </script>
 
 <section class="card" aria-labelledby="mtn-h">
 	<div class="head">
-		<h2 id="mtn-h">On the mountain · last 7 days</h2>
+		<h2 id="mtn-h">{title} · last 7 days</h2>
 		<span class="tag">Measured</span>
 	</div>
 	<ul class="stations">
 		{#each rows as { st, read, label } (st.id)}
 			<li>
 				<span class="where">
-					{label} · {st.name} · {elevation(st.elev_m, units)}
+					{label ? `${label} · ` : ''}{st.name} · {elevation(st.elev_m, units)}
 				</span>
 				<strong>{read.headline}</strong>
 				{#if read.depth}
@@ -83,12 +103,7 @@
 			</li>
 		{/each}
 	</ul>
-	<p class="muted small note">
-		Recorded once a day by {networks}{pending ? `; ${pending} not published yet` : ''}. New snow in {units ===
-		'imperial'
-			? 'inches'
-			: 'cm'}, rain with its unit; a dash is a day with no record.
-	</p>
+	<p class="muted small note">{note}</p>
 </section>
 
 <style>

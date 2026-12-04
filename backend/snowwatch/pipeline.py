@@ -20,7 +20,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from snowwatch import budget
+from snowwatch import budget, mountain
 from snowwatch import ensembles as ens
 from snowwatch.analysis.build import build_snapshot
 from snowwatch.analysis.flags import flag_key
@@ -31,7 +31,7 @@ from snowwatch.inputs import inputs_from_responses
 from snowwatch.locations import service
 from snowwatch.models import Location
 from snowwatch.modelwatch import runs_for
-from snowwatch.sources import bc_asws, eccc, nws, snotel
+from snowwatch.sources import acis, bc_asws, eccc, nws, snotel
 from snowwatch.sources.base import Request, fetch
 from snowwatch.sources.openmeteo import (
     blend_request,
@@ -137,12 +137,15 @@ class RunMemo:
         *,
         snotel_daily_s: float = 6 * 3600,
         mountain_s: float = 3 * 3600,
+        discovery_s: float = 24 * 3600,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self.snotel_daily_s = snotel_daily_s
         # Environment Canada's daily records (stations on the mountain): a day's record
         # lands a day or two late, at no fixed hour.
         self.mountain_s = mountain_s
+        # The station lists stations on the mountain are found in: they change rarely.
+        self.discovery_s = discovery_s
         self.clock = clock
         self._items: dict[str, tuple[float, Any]] = {}
         self._lock = threading.Lock()
@@ -166,6 +169,7 @@ class _Known:
     cached: dict[str, Any]  # ensembles by system, no older than ensemble_max_age_h
     station: dict[str, Any] | None  # its snow station's metadata, if known
     fetched: dict[str, datetime] = field(default_factory=dict)  # when each was cached
+    nearby: list[dict[str, Any]] = field(default_factory=list)  # SNOTEL / BC rows near it
 
 
 @dataclass
@@ -183,7 +187,12 @@ class _Fetched:
 def _known(conn: sqlite3.Connection, loc: Location, cfg: ForecastConfig, now: datetime) -> _Known:
     cached = repo.cached_ensembles(conn, loc.id, now=now, max_age_h=cfg.ensemble_max_age_h)
     station = repo.station_meta(conn, loc.snotel) if loc.snotel else None
-    return _Known(cached, station, repo.cached_ensemble_times(conn, loc.id))
+    return _Known(
+        cached,
+        station,
+        repo.cached_ensemble_times(conn, loc.id),
+        mountain.nearby_rows(conn, loc),
+    )
 
 
 def _station_in(stations: Any, triplet: str) -> dict[str, Any] | None:
@@ -298,7 +307,7 @@ def _fetch_location(
             if stations:
                 got.stations = stations
                 station = _station_in(stations, loc.snotel)
-    _fetch_mountain(loc, fetcher, cfg, now, out, errors, key, memo)
+    _fetch_mountain(loc, fetcher, cfg, known, now, out, errors, key, memo, bc)
     if loc.snotel and station:
         lat, lon = station.get("latitude"), station.get("longitude")
         elev_ft = station.get("elevation")
@@ -318,30 +327,108 @@ def _fetch_location(
 MOUNTAIN_DAYS = 21  # days of each mountain station's record asked for
 
 
+def _memoized(
+    fetcher: Fetcher,
+    req: Request,
+    name: str,
+    memo_key: str,
+    max_age_s: float | None,
+    errors: list[str],
+    key: Callable[[str], str],
+    memo: RunMemo | None,
+    label: str | None = None,
+) -> Any | None:
+    """An optional request, kept between runs for `max_age_s`."""
+    data = memo.get(memo_key, max_age_s) if memo is not None and max_age_s else None
+    if data is not None:
+        fetcher.cache(req.source, key(name), data)  # for `rebuild`
+        return data
+    data = _try(fetcher, req, key(name), errors, label=label or name)
+    if data is not None and memo is not None:
+        memo.put(memo_key, data)
+    return data
+
+
 def _fetch_mountain(
     loc: Location,
     fetcher: Fetcher,
     cfg: ForecastConfig,
+    known: _Known,
     now: datetime,
     out: dict[str, Any],
     errors: list[str],
     key: Callable[[str], str],
     memo: RunMemo | None,
+    bc: Mapping[str, Mapping[str, bc_asws.Series]] | None,
 ) -> None:
-    """The weather stations on the mountain (config/resort-stations.yaml), as
-    `mtn_<band>` responses. Each fails on its own."""
+    """The weather stations on the mountain (snowwatch/mountain.py): the ones chosen as
+    `mtn_index`, and each one's last three weeks as `mtn_<network>_<id>`. Each fails on
+    its own."""
     today = now.date()
-    for ref in cfg.mountain_stations.get(loc.id, []):
-        req = eccc.daily_request(ref.id, today - timedelta(days=MOUNTAIN_DAYS), today)
-        name = f"mtn_{ref.band}"
-        memo_key = f"eccc_daily/{ref.id}/{today.isoformat()}"
-        data = memo.get(memo_key, memo.mountain_s) if memo is not None else None
-        if data is not None:
-            fetcher.cache(req.source, key(name), data)  # for `rebuild`
+    since = today - timedelta(days=mountain.ACTIVE_DAYS)
+    cands = [mountain.listed(loc, ref) for ref in cfg.mountain_stations.get(loc.id, [])]
+    cands += mountain.table_candidates(known.nearby)
+    find_s = memo.discovery_s if memo is not None else None
+    if loc.country == "CA":
+        req = mountain.eccc_stations_request(loc)
+        blob = _memoized(
+            fetcher, req, "mtn_find", f"eccc_stations/{loc.id}/{today}", find_s, errors, key, memo
+        )
+        cands += mountain.eccc_candidates(blob, since)
+    else:
+        req = acis.meta_request(mountain.box(loc), since, today)
+        blob = _memoized(
+            fetcher, req, "mtn_find", f"acis_meta/{loc.id}/{today}", find_s, errors, key, memo
+        )
+        cands += mountain.acis_candidates(acis.parse_meta(blob, since))
+    picks = mountain.choose(loc, cands)
+    index = [c.as_dict() for c in picks]
+    fetcher.cache("mountain", key("mtn_index"), index)
+    out["mtn_index"] = index
+    begin = today - timedelta(days=MOUNTAIN_DAYS)
+    for c in picks:
+        name = c.key()
+        label = f"{name} ({c.name})"
+        data: Any | None = None
+        if c.id == loc.snotel and ("bc_asws" in out or "snotel_daily" in out):
+            data = out.get("bc_asws", out.get("snotel_daily"))  # the snow station's own
+        elif c.network == "bc":
+            sid = bc_asws.station_id(c.id)
+            if bc and any(sid in series for series in bc.values()):
+                data = bc_asws.station_slice(bc, sid, now - timedelta(days=MOUNTAIN_DAYS + 1))
+                fetcher.cache(bc_asws.SOURCE, key(name), data)
+            else:
+                errors.append(f"{label}: no BC snow-pillow data this run")
+        elif c.network == "snotel":
+            req = dataclasses.replace(snotel.daily_request(c.id, begin, today), name=name)
+            data = _memoized(
+                fetcher,
+                req,
+                name,
+                f"mtn_snotel/{c.id}/{today}",
+                memo.snotel_daily_s if memo is not None else None,
+                errors,
+                key,
+                memo,
+                label,
+            )
         else:
-            data = _try(fetcher, req, key(name), errors, label=f"{name} ({ref.id})")
-            if data is not None and memo is not None:
-                memo.put(memo_key, data)
+            req = (
+                eccc.daily_request(c.id, begin, today)
+                if c.network == "eccc"
+                else acis.daily_request(c.id, begin, today)
+            )
+            data = _memoized(
+                fetcher,
+                req,
+                name,
+                f"{c.network}_daily/{c.id}/{today}",
+                memo.mountain_s if memo is not None else None,
+                errors,
+                key,
+                memo,
+                label,
+            )
         if data is not None:
             out[name] = data
 
@@ -688,7 +775,15 @@ def run_all(
                 log.exception("between locations")
 
     try:
-        bc = fetch_bc(fetcher, [loc.snotel for loc in locs if bc_asws.is_bc(loc.snotel)])
+        bc = fetch_bc(
+            fetcher,
+            [loc.snotel for loc in locs if bc_asws.is_bc(loc.snotel)]
+            + [
+                t
+                for loc in locs
+                for t in mountain.bc_on_mountain(loc, mountain.nearby_rows(conn, loc))
+            ],
+        )
         if spacing_s > 0 or workers <= 1 or len(locs) <= 1:
             fell_back = fetcher.fallbacks
             for i, loc in enumerate(locs):

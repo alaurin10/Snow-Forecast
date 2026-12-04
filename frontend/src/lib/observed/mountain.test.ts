@@ -82,6 +82,14 @@ describe('a day at a station on the mountain', () => {
 		expect(mountainKind(day('d', { precip_mm: 4, tmin_c: -0.5, tmax_c: 4 }))).toBeNull();
 		expect(mountainKind(day('d', { precip_mm: 0.2, tmin_c: 2, tmax_c: 5 }))).toBe('dry');
 	});
+
+	it('takes an observer’s water on a day with no snowfall as rain, not a sensor’s', () => {
+		const d = day('d', { new_snow_cm: 0, precip_mm: 20 }); // Hyak, 1 Dec 2026
+		expect(mountainKind(d, true)).toBe('rain');
+		expect(mountainKind(d)).toBeNull(); // a depth sensor: rain or snow that settled
+		// A dusting with the water: some of it was snow.
+		expect(mountainKind(day('d', { new_snow_cm: 0.3, precip_mm: 1.3 }), true)).toBeNull();
+	});
 });
 
 describe('a station on the mountain’s week', () => {

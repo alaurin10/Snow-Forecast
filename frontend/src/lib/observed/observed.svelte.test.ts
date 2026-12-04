@@ -6,7 +6,14 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/svelte';
 import crystal from '../fixtures/crystal.json';
 import whistler from '../fixtures/whistler.json';
-import type { BandOut, NearbyOut, Snapshot, Snotel, VerificationOut } from '../types.gen';
+import type {
+	BandOut,
+	MountainStation,
+	NearbyOut,
+	Snapshot,
+	Snotel,
+	VerificationOut
+} from '../types.gen';
 import { expectMarksInside } from '../charts/__tests__/marks';
 import { stationRead, stormOf, stormSteps } from './read';
 import WhatHappened from './WhatHappened.svelte';
@@ -19,7 +26,7 @@ import NearbyStations from './NearbyStations.svelte';
 import FieldReports from './FieldReports.svelte';
 import ObservedTab from './ObservedTab.svelte';
 import OnMountain from './OnMountain.svelte';
-import { roundhouse } from '../fixtures/mountain';
+import { day, roundhouse } from '../fixtures/mountain';
 import { stationFit } from './mountain';
 
 afterEach(cleanup);
@@ -749,9 +756,77 @@ describe('on the mountain', () => {
 		]);
 		expect(cells[0].querySelector('.sr-only')?.textContent).toBe('Wed: 31 cm of snow');
 		expect(container.querySelector('.note')?.textContent).toMatch(
-			/Recorded once a day by Environment Canada; Wed at Whistler Roundhouse not published yet\./
+			/Recorded once a day by Environment Canada\. Wed at Whistler Roundhouse not published yet\./
 		);
 		expect(container.querySelector('a.src')?.getAttribute('href')).toMatch(/StationID=924$/);
+	});
+});
+
+describe('on the mountain, by depth sensor and between bands', () => {
+	const sensor = (): MountainStation => ({
+		band: 'mid',
+		id: '1085:WA:SNTL',
+		name: 'Corral Pass',
+		network: 'NRCS SNOTEL',
+		elev_m: 1820,
+		snow_method: 'sensor',
+		distance_km: 4,
+		url: null,
+		daily: [
+			day('2026-11-01', { new_snow_cm: 12, precip_mm: 15, depth_cm: 30, tmax_c: -1 }),
+			day('2026-11-02', { new_snow_cm: 0, depth_cm: 40, tmax_c: 2 })
+		]
+	});
+	const hyak = (): MountainStation => ({
+		band: null,
+		id: 'USC00453859',
+		name: 'Hyak',
+		network: 'NOAA cooperative observers',
+		elev_m: 1100,
+		snow_method: 'observer',
+		distance_km: 4.5,
+		url: null,
+		daily: [day('2026-11-02', { new_snow_cm: 5, precip_mm: 6, depth_cm: 10 })]
+	});
+
+	it('says how a sensor measures new snow, and names a station between bands by its height', () => {
+		const { container } = render(OnMountain, {
+			stations: [hyak(), sensor()],
+			bands: us.bands,
+			today: '2026-11-03',
+			units: 'metric'
+		});
+		const where = [...container.querySelectorAll('.where')].map((w) => w.textContent?.trim());
+		expect(where).toEqual(['Mid-mountain · Corral Pass · 1,820 m', 'Hyak · 1,100 m']);
+		const cells = [...container.querySelectorAll('.stations > li')][0].querySelectorAll('.week li');
+		// A sensor's day with no gain and no gauge: no new snow, not "dry".
+		expect(cells[6].querySelector('.sr-only')?.textContent).toBe('Mon: no new snow');
+		const note = container.querySelector('.note')?.textContent ?? '';
+		expect(note).toMatch(
+			/^Recorded once a day by NOAA cooperative observers\. NRCS SNOTEL measure/
+		);
+		expect(note).toContain('settling makes read low');
+	});
+
+	it('leads with the snow station’s card when it is on the mountain, then the others', () => {
+		const own: MountainStation = { ...sensor(), id: us.snotel!.triplet, name: 'Morse Lake' };
+		const { container } = render(ObservedTab, {
+			snap: { ...us, on_mountain: [own, hyak()] },
+			scores: null,
+			nearby: nearby(),
+			units: 'metric',
+			width: 380
+		});
+		const headings = [...container.querySelectorAll('h2')].map((h) => h.textContent?.trim());
+		expect(headings[0]).toMatch(/^What happened/);
+		expect(headings).toContain('More stations on the mountain · last 7 days');
+		const more = container.querySelector('[aria-labelledby="mtn-h"]')!;
+		expect(more.textContent).toContain('Hyak');
+		expect(more.textContent).not.toContain('Morse Lake');
+		// The timeline follows the mid station, the snow station itself: from its own days.
+		expect(container.querySelector('[aria-labelledby="storm-h"] .where')?.textContent).toBe(
+			'At Morse Lake · 1,650 m'
+		);
 	});
 });
 

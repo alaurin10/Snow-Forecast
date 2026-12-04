@@ -230,28 +230,34 @@ class Snotel(BaseModel):
 
 
 class MountainDay(BaseModel):
-    """One day at a weather station on the mountain, as its observer recorded it."""
+    """One day at a weather station on the mountain, as it recorded it (an observer's
+    board and gauge, or a snowpack sensor's change by the next morning)."""
 
     date: str  # the local day
-    new_snow_cm: float | None  # snowfall that day
+    new_snow_cm: float | None  # snowfall that day (a sensor's: how much deeper it got)
     rain_mm: float | None
-    precip_mm: float | None  # all the water: rain and melted snow
+    # All the water: rain and melted snow (a pillow with no gauge: what the snowpack gained)
+    precip_mm: float | None
     depth_cm: float | None  # snow on the ground
     tmin_c: float | None
     tmax_c: float | None
 
 
 class MountainStation(BaseModel):
-    """A weather station on the mountain itself, at one of the location's elevations
-    (config/resort-stations.yaml; docs/OBSERVED-PLAN.md). Unlike the snow station, which
-    can be in another valley, this one speaks for that elevation of the resort."""
+    """A weather station on the mountain itself (docs/OBSERVED-PLAN.md): within 10 km of
+    the resort and within its elevations, found in the station networks or listed in
+    config/resort-stations.yaml. Unlike a snow station in another valley, it speaks for
+    its own elevation of the resort."""
 
-    band: str  # base, mid or summit
-    id: str
+    band: str | None  # the location's elevation it's nearest (base, mid, summit), if close
+    id: str  # as its network names it ("1108906", "642:WA:SNTL", "2A06P:BC:ASWS", "USC00453859")
     name: str
-    network: str  # "Environment Canada"
+    network: str  # "Environment Canada", "NRCS SNOTEL", …
     elev_m: float | None
-    distance_km: float | None = None  # from the band's own point
+    # How its new snow is measured: "observer" (on a snow board, each day), "sensor" (how
+    # much deeper the snow got, which settling makes read low), None (it doesn't).
+    snow_method: Literal["observer", "sensor"] | None = None
+    distance_km: float | None = None  # from the nearest band point
     url: str | None = None
     daily: list[MountainDay]  # oldest first; the newest days can be missing (published late)
 

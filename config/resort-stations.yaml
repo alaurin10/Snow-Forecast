@@ -1,22 +1,20 @@
-# Weather stations on the mountain itself, by location id and elevation band
-# (docs/OBSERVED-PLAN.md). The Observed tab leads with these: unlike the snow station
-# (`snotel`), which can be in another valley or hundreds of metres lower, a station here
-# measures what fell at that elevation of the resort.
+# Weather stations on the mountain, added by hand (docs/OBSERVED-PLAN.md).
 #
-# List only a station that is on the mountain and near the band's elevation (within
-# about 200 m); otherwise leave the band out and the tab says it has no measurement.
+# Snow Watch finds a resort's stations itself, every run (backend/snowwatch/mountain.py):
+# SNOTEL and BC snow pillows, Environment Canada climate stations and NOAA cooperative
+# observers within 10 km and between 200 m below the base and 200 m above the summit.
+# List a station here only when that misses it, for example when its network has its
+# position or elevation wrong. A station listed here is always shown, as the band says.
 #
 #   band:    base, mid or summit
 #   network: eccc (Environment Canada's daily climate records, api.weather.gc.ca)
 #   id:      ECCC's climate identifier (see the climate-stations collection)
 #   elev_m:  the station's elevation, as ECCC lists it
 #
+# For example:
+#
+# whistler:
+#   - {band: mid, network: eccc, id: "1108906", elev_m: 1835}
+#
 # Read with forecast.yaml when the worker and the API start: restart them after a change.
-
-whistler:
-  # Whistler Roundhouse climate station (1835 m), beside the Roundhouse: snowfall, rain,
-  # snow on the ground, low and high, recorded once a day.
-  - {band: mid, network: eccc, id: "1108906", elev_m: 1835}
-  # Whistler - Nesters (659 m), in the valley just north of the village: precipitation,
-  # low and high (no snow measurements).
-  - {band: base, network: eccc, id: "1100875", elev_m: 659}
+{}

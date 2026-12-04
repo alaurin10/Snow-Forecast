@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 import httpx
 import pytest
 
-from snowwatch import jobs, modelwatch
+from snowwatch import jobs, modelwatch, mountain
 from snowwatch.http import Fetcher
 from snowwatch.locations import service
 from snowwatch.modelwatch import ModelRun, Planner
@@ -24,7 +24,7 @@ from snowwatch.settings import Settings
 from snowwatch.store import repo, retention
 from snowwatch.store.db import connect
 from tests.conftest import make_location
-from tests.helpers import SEED, captured_at, config, fixture_transport
+from tests.helpers import SEED, captured_at, config, fixture_transport, lookup_rows
 
 T0 = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
 US = modelwatch.folders_for(config().models_for("US"))
@@ -195,7 +195,12 @@ def seeded(conn: sqlite3.Connection) -> sqlite3.Connection:
     return conn
 
 
-def test_a_pooled_run_matches_a_one_at_a_time_run(seeded: sqlite3.Connection) -> None:
+def test_a_pooled_run_matches_a_one_at_a_time_run(
+    seeded: sqlite3.Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The same station lists in both runs (the first run saves Washington's as it goes).
+    monkeypatch.setattr(mountain, "nearby_rows", lambda conn, loc: lookup_rows())
+
     def run(workers: int) -> dict[str, Any]:
         f = Fetcher(user_agent="t", transport=fixture_transport(), sleep=lambda s: None)
         run_id, results = run_all(

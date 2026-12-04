@@ -3,16 +3,10 @@
 from __future__ import annotations
 
 import json
-from datetime import UTC, date, datetime
+from datetime import date
 from pathlib import Path
 
-import httpx
-
-from snowwatch.http import Fetcher
-from snowwatch.inputs import mountain_stations
-from snowwatch.pipeline import RunMemo, _fetch_mountain
 from snowwatch.sources import eccc
-from tests.helpers import config, seed
 
 ECCC = Path(__file__).parent / "fixtures" / "eccc"
 
@@ -83,52 +77,3 @@ def test_request_asks_for_one_station_oldest_first() -> None:
     assert req.params["CLIMATE_IDENTIFIER"] == "1108906"
     assert req.params["datetime"] == "2026-11-12/2026-12-03"
     assert req.params["sortby"] == "LOCAL_DATE"
-
-
-def test_whistler_lists_its_stations_by_band() -> None:
-    refs = config().mountain_stations["whistler"]
-    assert {(r.band, r.id) for r in refs} == {("mid", "1108906"), ("base", "1100875")}
-
-
-def test_stations_on_the_mountain_from_responses() -> None:
-    loc = seed()["whistler"]
-    responses = {
-        "mtn_mid": roundhouse(),
-        "mtn_base": json.loads((ECCC / "1100875.json").read_text()),
-    }
-    out = mountain_stations(loc, responses, config())
-    assert [s.band for s in out] == ["base", "mid"]  # base first
-    mid = out[1]
-    assert mid.name == "Whistler Roundhouse" and mid.elev_m == 1835
-    assert mid.network == "Environment Canada"
-    assert mid.distance_km is not None and mid.distance_km < 2
-    assert mid.url and "StationID=924" in mid.url
-    # A station that didn't answer is left out; one location without any lists none.
-    assert [s.band for s in mountain_stations(loc, {"mtn_mid": roundhouse()}, config())] == ["mid"]
-    assert mountain_stations(seed()["crystal"], responses, config()) == []
-
-
-def test_fetch_is_kept_between_runs_and_fails_on_its_own() -> None:
-    calls: list[str] = []
-
-    def handler(req: httpx.Request) -> httpx.Response:
-        sid = req.url.params["CLIMATE_IDENTIFIER"]
-        calls.append(sid)
-        if sid == "1100875":
-            return httpx.Response(500)
-        return httpx.Response(200, json=roundhouse())
-
-    fetcher = Fetcher(
-        user_agent="test", transport=httpx.MockTransport(handler), sleep=lambda s: None, tries=1
-    )
-    memo = RunMemo()
-    now = datetime(2026, 12, 3, 20, tzinfo=UTC)
-    loc = seed()["whistler"]
-    for _ in range(2):
-        out: dict = {}  # type: ignore[type-arg]
-        errors: list[str] = []
-        _fetch_mountain(loc, fetcher, config(), now, out, errors, lambda n: f"whistler/{n}", memo)
-        assert list(out) == ["mtn_mid"]
-        assert len(errors) == 1 and "mtn_base" in errors[0]
-    # Roundhouse once (kept), Nesters each run (a failure isn't kept).
-    assert calls.count("1108906") == 1 and calls.count("1100875") == 2

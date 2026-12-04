@@ -70,9 +70,11 @@ export const measuresSnow = (st: MountainStation): boolean =>
  * Snow, rain or both on a day at a station on the mountain, from what its observer
  * recorded. A station that only measures precipitation can tell rain from snow only by
  * its temperatures: above freezing all day is rain, below all day is snow, and a day
- * across freezing can't be told (null kind, worded "rain or snow").
+ * across freezing can't be told (null kind, worded "rain or snow"). An observer who
+ * measured no snowfall on a day that brought water saw it rain (`observer`); a depth
+ * sensor's "no new snow" can't say that (snow can settle as fast as it falls).
  */
-export function mountainKind(d: MountainDay): DayKind | null {
+export function mountainKind(d: MountainDay, observer = false): DayKind | null {
 	const snowCm = d.new_snow_cm;
 	const rainMm = d.rain_mm;
 	if (snowCm !== null || rainMm !== null) {
@@ -82,7 +84,8 @@ export function mountainKind(d: MountainDay): DayKind | null {
 		if (snowed) return 'snow';
 		if (rained) return 'rain';
 		// Snow measured as none and rain not measured: dry only if the gauge agrees.
-		if (rainMm === null && (d.precip_mm ?? 0) >= WET_MM) return null;
+		if (rainMm === null && (d.precip_mm ?? 0) >= WET_MM)
+			return observer && snowCm === 0 ? 'rain' : null;
 		return 'dry';
 	}
 	if (d.precip_mm === null) return null;
@@ -94,11 +97,12 @@ export function mountainKind(d: MountainDay): DayKind | null {
 
 /** A station on the mountain's days, shaped like the snow station's for the storm logic. */
 export function mountainDays(st: MountainStation): ObsDay[] {
+	const observer = st.snow_method === 'observer';
 	return st.daily.map((d) => ({
 		date: d.date,
 		new_cm: d.new_snow_cm,
 		water_mm: d.precip_mm ?? d.rain_mm,
-		kind: mountainKind(d),
+		kind: mountainKind(d, observer),
 		depth_cm: d.depth_cm,
 		swe_mm: null,
 		tmin_c: d.tmin_c,
@@ -106,11 +110,13 @@ export function mountainDays(st: MountainStation): ObsDay[] {
 	}));
 }
 
-/** The station the storm timeline follows: one that measures snow, mid first. */
+/** The station the storm timeline follows: one that measures snow, mid first, then the
+ * highest of those between the bands. */
 export function timelineStation(stations: MountainStation[]): MountainStation | null {
 	for (const band of ['mid', 'summit', 'base'])
 		for (const st of stations) if (st.band === band && measuresSnow(st)) return st;
-	return null;
+	const rest = stations.filter(measuresSnow);
+	return rest.sort((a, b) => (b.elev_m ?? 0) - (a.elev_m ?? 0))[0] ?? null;
 }
 
 /** Snow rounded as the rest of the tab rounds it: "12 cm", "0.8 in", "22 in". */
@@ -137,7 +143,7 @@ export interface MountainCell {
 }
 
 export interface MountainRead {
-	band: string;
+	band: string | null;
 	name: string;
 	elev_m: number | null;
 	/** The newest day with a record (ECCC publishes a day or two late). */
@@ -164,6 +170,12 @@ export function mountainRead(st: MountainStation, today: string, units: UnitSyst
 	const byDate = new Map(st.daily.map((d) => [d.date, d]));
 	const latest = st.daily.length ? st.daily[st.daily.length - 1].date : null;
 	const snowy = measuresSnow(st);
+	// A snowpack sensor's new snow is how much deeper the snow got (its water, the gauge's
+	// catch or what the snowpack gained): no gain means no new snow, not a dry day (rain
+	// can run off, and snow can settle as fast as it falls).
+	const sensor = st.snow_method === 'sensor';
+	const observer = st.snow_method === 'observer';
+	const kindOf = (d: MountainDay) => mountainKind(d, observer);
 	const week: MountainCell[] = [];
 	const days: MountainDay[] = [];
 	if (latest)
@@ -176,12 +188,12 @@ export function mountainRead(st: MountainStation, today: string, units: UnitSyst
 				continue;
 			}
 			days.push(d);
-			const kind = mountainKind(d);
+			const kind = kindOf(d);
 			let amount: string;
 			if (snowy && d.new_snow_cm !== null && d.new_snow_cm >= 1)
 				amount = roughSnow(d.new_snow_cm, units);
 			else if ((d.rain_mm ?? 0) >= WET_MM) amount = roughWater(d.rain_mm, units);
-			else if (!snowy && (d.precip_mm ?? 0) >= WET_MM) amount = roughWater(d.precip_mm, units);
+			else if ((d.precip_mm ?? 0) >= WET_MM) amount = roughWater(d.precip_mm, units);
 			else amount = d.new_snow_cm === null && d.precip_mm === null ? '–' : '0';
 			const what =
 				kind === null
@@ -189,7 +201,9 @@ export function mountainRead(st: MountainStation, today: string, units: UnitSyst
 						? `${roughWater(d.precip_mm, units)} of rain or snow`
 						: 'not recorded'
 					: kind === 'dry'
-						? 'dry'
+						? sensor
+							? 'no new snow'
+							: 'dry'
 						: snowy && kind !== 'rain'
 							? `${amountOf(d.new_snow_cm, units)} of ${KIND_WORD[kind]}`
 							: `${roughWater(d.precip_mm ?? d.rain_mm, units)} of ${KIND_WORD[kind]}`;
@@ -205,7 +219,8 @@ export function mountainRead(st: MountainStation, today: string, units: UnitSyst
 	const total = (vals: (number | null)[]) =>
 		vals.some((v) => v !== null) ? vals.reduce<number>((a, v) => a + (v ?? 0), 0) : null;
 	const snow7 = total(days.map((d) => d.new_snow_cm));
-	const rain7 = total(days.map((d) => d.rain_mm));
+	// Rain as measured, or an observer's water on a day with no snowfall.
+	const rain7 = total(days.map((d) => d.rain_mm ?? (kindOf(d) === 'rain' ? d.precip_mm : null)));
 	const precip7 = total(days.map((d) => d.precip_mm));
 	let headline: string;
 	if (!days.length) headline = 'Nothing recorded this week';
@@ -223,7 +238,7 @@ export function mountainRead(st: MountainStation, today: string, units: UnitSyst
 	} else if ((precip7 ?? 0) < WET_MM)
 		headline = precip7 === null ? 'Nothing recorded this week' : 'Dry';
 	else {
-		const kinds = days.filter((d) => (d.precip_mm ?? 0) >= WET_MM).map(mountainKind);
+		const kinds = days.filter((d) => (d.precip_mm ?? 0) >= WET_MM).map(kindOf);
 		const all = (k: DayKind) => kinds.every((x) => x === k);
 		headline = `${roughWater(precip7, units)} of ${all('rain') ? 'rain' : all('snow') ? 'snow' : 'rain or snow'}`;
 	}

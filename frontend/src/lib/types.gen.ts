@@ -1517,25 +1517,28 @@ export interface LocationMeta {
 	webcams?: Webcam[];
 }
 /**
- * A weather station on the mountain itself, at one of the location's elevations
- * (config/resort-stations.yaml; docs/OBSERVED-PLAN.md). Unlike the snow station, which
- * can be in another valley, this one speaks for that elevation of the resort.
+ * A weather station on the mountain itself (docs/OBSERVED-PLAN.md): within 10 km of
+ * the resort and within its elevations, found in the station networks or listed in
+ * config/resort-stations.yaml. Unlike a snow station in another valley, it speaks for
+ * its own elevation of the resort.
  *
  * This interface was referenced by `ApiTypes`'s JSON-Schema
  * via the `definition` "MountainStation".
  */
 export interface MountainStation {
-	band: string;
+	band: string | null;
 	daily: MountainDay[];
 	distance_km?: number | null;
 	elev_m: number | null;
 	id: string;
 	name: string;
 	network: string;
+	snow_method?: ('observer' | 'sensor') | null;
 	url?: string | null;
 }
 /**
- * One day at a weather station on the mountain, as its observer recorded it.
+ * One day at a weather station on the mountain, as it recorded it (an observer's
+ * board and gauge, or a snowpack sensor's change by the next morning).
  *
  * This interface was referenced by `ApiTypes`'s JSON-Schema
  * via the `definition` "MountainDay".

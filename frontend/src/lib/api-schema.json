@@ -3100,7 +3100,7 @@
       "type": "object"
     },
     "MountainDay": {
-      "description": "One day at a weather station on the mountain, as its observer recorded it.",
+      "description": "One day at a weather station on the mountain, as it recorded it (an observer's\nboard and gauge, or a snowpack sensor's change by the next morning).",
       "properties": {
         "date": {
           "type": "string"
@@ -3179,10 +3179,17 @@
       "type": "object"
     },
     "MountainStation": {
-      "description": "A weather station on the mountain itself, at one of the location's elevations\n(config/resort-stations.yaml; docs/OBSERVED-PLAN.md). Unlike the snow station, which\ncan be in another valley, this one speaks for that elevation of the resort.",
+      "description": "A weather station on the mountain itself (docs/OBSERVED-PLAN.md): within 10 km of\nthe resort and within its elevations, found in the station networks or listed in\nconfig/resort-stations.yaml. Unlike a snow station in another valley, it speaks for\nits own elevation of the resort.",
       "properties": {
         "band": {
-          "type": "string"
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "daily": {
           "items": {
@@ -3219,6 +3226,21 @@
         },
         "network": {
           "type": "string"
+        },
+        "snow_method": {
+          "anyOf": [
+            {
+              "enum": [
+                "observer",
+                "sensor"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "url": {
           "anyOf": [
