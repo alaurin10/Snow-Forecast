@@ -155,25 +155,29 @@ def test_worker_healthcheck(settings: Settings, monkeypatch: pytest.MonkeyPatch)
     assert cli.main(["healthcheck", "worker"]) == 1
 
 
-def test_avalanche_alerts_join_the_runs_digest(
-    env: Settings, monkeypatch: pytest.MonkeyPatch
+def test_briefings_job(
+    env: Settings, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
 ) -> None:
-    from snowwatch import push
-    from snowwatch.doc import Flag
-    from snowwatch.store.db import connect
+    """Push briefings are their own job, not part of a run, and never raise."""
+    from snowwatch import briefing
 
-    s = env.model_copy(update={"vapid_public_key": "pub", "vapid_private_key": "priv"})
+    calls: list[object] = []
+    monkeypatch.setattr(briefing, "run", lambda *a, **k: calls.append(a) or 0)
     cli.main(["init"])
-    conn = connect(s.database)
-    powder = push.Alert(Flag(type="powder_day", severity="notice", date="2026-12-05", value=20))
-    avy = push.Alert(Flag(type="avalanche_danger", severity="warning", date="2026-12-05", value=4))
-    monkeypatch.setattr(push, "alertable_flags", lambda *a, **k: {"crystal": ("Crystal", [powder])})
-    calls: list[push.Found] = []
-    monkeypatch.setattr(push, "notify", lambda c, st, found: calls.append(dict(found)) or 1)
-    Worker(s, config())._notify(conn, 1, {"crystal": ("Crystal", [avy]), "rainy": ("Rainy", [avy])})
-    (found,) = calls  # one send for the run, both kinds together
-    assert [a.flag.type for a in found["crystal"][1]] == ["powder_day", "avalanche_danger"]
-    assert list(found) == ["crystal", "rainy"]
+    w = Worker(env, config())
+    assert "briefings" in {j.id for j in build_scheduler(w).get_jobs()}
+    w.briefings()
+    assert calls == []  # push is off without keys
+    w.settings = env.model_copy(update={"vapid_public_key": "pub", "vapid_private_key": "priv"})
+    w.briefings()
+    assert len(calls) == 1
+
+    def boom(*a: object, **k: object) -> int:
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(briefing, "run", boom)
+    w.briefings()  # only logged
+    assert "push briefings failed" in capfd.readouterr().err
 
 
 def test_nwac_observations_job(

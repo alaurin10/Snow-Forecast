@@ -356,7 +356,7 @@ test('the snow total switch under the chart: from now, or the timeline window', 
 		'aria-pressed',
 		'true'
 	);
-	await total.getByRole('button', { name: 'Timeline window' }).click();
+	await total.getByRole('button', { name: 'In view' }).click();
 	await expect(page.locator('.axes')).not.toContainText('Snow from now');
 	await expect
 		.poll(async () => parseFloat((await value.textContent()) ?? '0'))

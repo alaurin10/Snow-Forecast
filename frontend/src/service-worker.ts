@@ -193,8 +193,8 @@ self.addEventListener('fetch', (event: FetchEvent) => {
 	// 'network': not answered here, so the browser goes straight to the network.
 });
 
-// Push alerts (W3C Web Push). The server sends {title, body, url, tag}. Each run's
-// digest has the same tag, so it replaces the last one; `renotify` still alerts.
+// Push alerts (W3C Web Push). The server sends {title, body, url, tag}. Each day's
+// briefing has the same tag, so it replaces the last one; `renotify` still alerts.
 interface PushPayload {
 	title?: string;
 	body?: string;

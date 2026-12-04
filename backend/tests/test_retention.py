@@ -76,16 +76,27 @@ def test_prune_old_jobs_and_flags(conn: sqlite3.Connection) -> None:
             "INSERT INTO jobs (kind, created_at, status) VALUES ('pull', ?, 'done')",
             (iso(NOW - timedelta(days=200)),),
         )
+        conn.execute(
+            "INSERT INTO push_subs (endpoint, keys_json, created_at) VALUES ('https://x', '{}', ?)",
+            (iso(NOW),),
+        )
         conn.executemany(
-            "INSERT INTO push_log (location_id, type, date, last_seen_at) "
-            "VALUES ('testhill', 'powder_day', ?, ?)",
-            [("old", iso(NOW - timedelta(days=120))), ("new", iso(NOW - timedelta(days=1)))],
+            "INSERT INTO push_told (endpoint, location_id, kind, first_day, last_day, told_on) "
+            "VALUES ('https://x', 'testhill', 'storm', ?, ?, ?)",
+            [
+                (day, day, day)
+                for day in (
+                    (NOW - timedelta(days=10)).date().isoformat(),  # a week past its end
+                    (NOW - timedelta(days=2)).date().isoformat(),
+                )
+            ],
         )
     out = retention.prune(conn, now=NOW)
     keys = {r[0] for r in conn.execute("SELECT key FROM flag_log")}
     assert keys == {"b", NOW.date().isoformat()}
     assert out["jobs"] == 1
-    assert [r[0] for r in conn.execute("SELECT date FROM push_log")] == ["new"]
+    told = [r[0] for r in conn.execute("SELECT last_day FROM push_told")]
+    assert told == [(NOW - timedelta(days=2)).date().isoformat()]
 
 
 def test_recover_interrupted_runs_and_jobs(conn: sqlite3.Connection) -> None:

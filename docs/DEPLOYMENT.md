@@ -75,8 +75,9 @@ HTTPS-only, so sign in through the HTTPS address, not `http://<host>:8090`.
 
 ## 4. Optional extras
 
-**Push alerts** (powder days, storms, avalanche danger 4+, through the browser's
-own push service; no app to install):
+**Push alerts** (one briefing a day, at the time each device picks, when there's
+news: powder days, storms, lift holds, freezing rain, avalanche danger 4+; through
+the browser's own push service, no app to install):
 
 ```bash
 docker compose run --rm worker snowwatch push keys
@@ -84,7 +85,7 @@ docker compose run --rm worker snowwatch push keys
 
 Paste the two printed lines into `.env` and run `docker compose up -d`. Never
 change the keys afterwards: that silently cuts off every subscribed device.
-Then, on each device: Settings → Alerts → Turn on alerts. On iPhone and iPad (iOS 16.4
+Then, on each device: Settings → Alerts → Turn on alerts, and pick a time. On iPhone and iPad (iOS 16.4
 or newer), add the site to the Home Screen first and open it from there.
 
 **Monitoring:**

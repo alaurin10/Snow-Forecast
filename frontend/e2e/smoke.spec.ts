@@ -114,10 +114,12 @@ test('Settings shows the version, and the old More link lands there', async ({ p
 	await page.goto('/more');
 	await expect(page).toHaveURL(/\/settings$/);
 	await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible();
-	const card = page.getByRole('region', { name: 'Version' });
+	// One App card holds the version, the data's age and the links.
+	const card = page.getByRole('region', { name: 'App', exact: true });
 	await expect(card).toContainText(/Snow Watch \d+\.\d+\.\d+/);
 	await expect(card).toContainText(/Server\s*\d+\.\d+\.\d+/);
 	await expect(card).not.toContainText('Reload to update'); // app and server match
+	await expect(card.getByRole('link', { name: /Data/ })).toHaveAttribute('href', '/status');
 	await expect(page.getByRole('link', { name: 'Settings' }).first()).toHaveAttribute(
 		'aria-current',
 		'page'

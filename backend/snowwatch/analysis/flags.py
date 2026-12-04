@@ -12,7 +12,7 @@ from collections.abc import Sequence
 
 from pydantic import BaseModel
 
-from snowwatch.doc import Flag, Snapshot
+from snowwatch.doc import DayOut, Flag, Snapshot
 
 SEVERITY = {"warning": 0, "notice": 1, "info": 2}
 
@@ -41,6 +41,16 @@ def flag_key(f: Flag) -> str:
     return f.date or f.period_key or f.model or f.detail or ""
 
 
+def day_new_cm(d: DayOut) -> float:
+    """A day's new snow at mid: the night before plus the day."""
+    return (d.overnight_cm or 0) + (d.day_cm or 0)
+
+
+def is_powder(d: DayOut, cm: float) -> bool:
+    """At least `cm` of new snow, and not heavy and wet. Flags and push alerts share it."""
+    return day_new_cm(d) >= cm and d.quality != "Heavy & wet"
+
+
 def _date(iso: str | None) -> str | None:
     return iso[:10] if iso else None
 
@@ -55,10 +65,11 @@ def compute_flags(
     periods = mid.periods[:10]  # the next 5 days
 
     for d in snap.days[:10]:
-        new = (d.overnight_cm or 0) + (d.day_cm or 0)
-        if new >= cfg.powder_cm and d.quality != "Heavy & wet":
+        if is_powder(d, cfg.powder_cm):
             flags.append(
-                Flag(type="powder_day", severity="notice", date=d.date, value=round(new, 1))
+                Flag(
+                    type="powder_day", severity="notice", date=d.date, value=round(day_new_cm(d), 1)
+                )
             )
 
     best: tuple[float, int] | None = None
