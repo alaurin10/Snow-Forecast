@@ -1,4 +1,5 @@
 // Push alerts from the browser side: what this device can do, and (un)subscribing.
+import { isIOS, isStandalone } from './device';
 import type { UnitSystem } from './units';
 
 export type PushSupport =
@@ -9,10 +10,8 @@ export type PushSupport =
 
 export function pushSupport(): PushSupport {
 	if (typeof window === 'undefined') return 'unsupported';
-	const ios = /iPad|iPhone|iPod/.test(navigator.userAgent);
-	const standalone =
-		window.matchMedia?.('(display-mode: standalone)').matches ||
-		(navigator as unknown as { standalone?: boolean }).standalone === true;
+	const ios = isIOS();
+	const standalone = isStandalone();
 	if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window))
 		return ios && !standalone ? 'ios-home-screen' : 'unsupported';
 	if (ios && !standalone) return 'ios-home-screen';
@@ -44,6 +43,32 @@ export interface AlertChoices {
 	locations: string[]; // empty = all
 	types: string[];
 	units: UnitSystem;
+	/** This device's time zone, so its daily briefing comes at its own `send_at`. */
+	tz: string | null;
+	/** When the daily briefing comes, local "HH:MM". */
+	send_at: string;
+	/** The smallest powder day worth a message (cm); null = the server's. */
+	min_cm: number | null;
+}
+
+export const DEFAULT_SEND_AT = '18:00';
+
+/** The browser's time zone (IANA name), or null when it can't say. */
+export function deviceTimeZone(): string | null {
+	try {
+		return Intl.DateTimeFormat().resolvedOptions().timeZone || null;
+	} catch {
+		return null;
+	}
+}
+
+/** "18:00" as "6 pm" (imperial) or "18:00" (metric), as the server words it. */
+export function clock(sendAt: string, units: UnitSystem): string {
+	if (units !== 'imperial') return sendAt;
+	const [h, m] = sendAt.split(':').map(Number);
+	const h12 = h % 12 || 12;
+	const suffix = h < 12 ? 'am' : 'pm';
+	return m ? `${h12}:${String(m).padStart(2, '0')} ${suffix}` : `${h12} ${suffix}`;
 }
 
 async function post(path: string, body: unknown): Promise<{ ok: boolean; detail?: string | null }> {
