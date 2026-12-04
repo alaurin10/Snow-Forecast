@@ -567,7 +567,7 @@
 					>
 					<button
 						aria-pressed={prefs.snowTotal === 'window'}
-						onclick={() => prefs.setSnowTotal('window')}>Timeline window</button
+						onclick={() => prefs.setSnowTotal('window')}>In view</button
 					>
 				</div>
 			</div>

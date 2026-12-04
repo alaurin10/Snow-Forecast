@@ -14,6 +14,8 @@
 	} from '../../lib/prefs.svelte';
 	import type { MetaOut, RunOut } from '../../lib/types.gen';
 	import AlertsSettings from '../../lib/components/AlertsSettings.svelte';
+	import SettingRow from '../../lib/components/SettingRow.svelte';
+	import { installHint } from '../../lib/device';
 	import { APP_VERSION, outOfDate, shortCommit } from '../../lib/version';
 	import { PHASE_LABEL, PREVIEW_SKIES, WEATHER_LABEL } from '../../lib/sky';
 	import { skyState } from '../../lib/skystate.svelte';
@@ -90,6 +92,36 @@
 			? `${WEATHER_LABEL[previewing.weather]} · ${PHASE_LABEL[previewing.phase]}`
 			: 'The sky now'
 	);
+	// Shown only in a browser tab (not once installed), with this device's one way.
+	const install = installHint();
+	const dataState = $derived(
+		statusError
+			? 'Unavailable'
+			: !health
+				? 'Checking…'
+				: [
+						health.status === 'ok'
+							? 'Up to date'
+							: health.status === 'stale'
+								? 'Out of date'
+								: 'No data yet',
+						health.last_run ? ago(health.last_run.finished_at) : null
+					]
+						.filter(Boolean)
+						.join(' · ')
+	);
+	const calls = $derived(
+		meta
+			? `Open-Meteo: ${usedToday.toLocaleString('en-US')} of ${meta.open_meteo_daily_budget.toLocaleString('en-US')} calls today`
+			: undefined
+	);
+	const server = $derived(
+		meta
+			? `Server ${meta.version}${shortCommit(meta.commit) ? ` · build ${shortCommit(meta.commit)}` : ''}`
+			: metaFailed
+				? 'Server unavailable'
+				: 'Checking the server…'
+	);
 	const bands: [BandName, string][] = [
 		['base', 'Base'],
 		['mid', 'Mid'],
@@ -101,30 +133,26 @@
 
 <header class="pagehead">
 	<h1>Settings</h1>
-	<p>Saved on this device only.</p>
+	<p>Saved on this device.</p>
 </header>
-
-{#if manage}
-	<a class="card manage" href={resolve('/admin')}>
-		<strong>Manage locations</strong>
-		<span class="muted">Add resorts and backcountry zones, reorder, pause or remove them.</span>
-	</a>
-{/if}
 
 <div class="grid">
 	<section class="card wide" aria-labelledby="look-title">
 		<h2 id="look-title">Appearance</h2>
-		<div class="row">
-			<span>Mode</span>
+		<SettingRow
+			label="Mode"
+			sub={prefs.themeFamily === 'sky'
+				? 'Auto: dark from dusk to dawn'
+				: 'Auto follows your device'}
+		>
 			<div class="seg" role="group" use:glide aria-label="Mode">
 				{#each themes as [t, label] (t)}
 					<button aria-pressed={prefs.theme === t} onclick={() => prefs.setTheme(t)}>{label}</button
 					>
 				{/each}
 			</div>
-		</div>
-		<div class="field">
-			<span id="theme-label">Theme</span>
+		</SettingRow>
+		<SettingRow label="Theme" id="theme-label" stack>
 			<div class="families" role="group" aria-labelledby="theme-label">
 				{#each THEME_FAMILIES as f (f)}
 					<button
@@ -138,10 +166,9 @@
 					</button>
 				{/each}
 			</div>
-		</div>
+		</SettingRow>
 		{#if prefs.themeFamily === 'sky'}
-			<div class="row">
-				<span id="preview-label">Preview the sky</span>
+			<SettingRow label="Sky preview" id="preview-label">
 				<div class="preview" role="group" aria-labelledby="preview-label">
 					<button class="btn small pstep" onclick={() => step(-1)} aria-label="Previous sky"
 						>‹</button
@@ -157,10 +184,9 @@
 						>{playing ? 'Stop' : previewAt !== null ? 'Live' : 'Play'}</button
 					>
 				</div>
-			</div>
+			</SettingRow>
 		{/if}
-		<div class="row">
-			<span>Motion</span>
+		<SettingRow label="Motion" sub="Subtle: no falling snow">
 			<div class="seg" role="group" use:glide aria-label="Motion">
 				{#each motions as [m, label] (m)}
 					<button aria-pressed={prefs.motion === m} onclick={() => prefs.setMotion(m)}
@@ -168,18 +194,12 @@
 					>
 				{/each}
 			</div>
-		</div>
-		<p class="faint small hint">
-			Auto follows your device and, with Live Sky, turns dark from dusk until dawn. Subtle motion
-			keeps the slow clouds but drops the falling rain and snow and the lightning. Off stops all
-			movement. Your device’s reduce-motion setting always wins.
-		</p>
+		</SettingRow>
 	</section>
 
 	<section class="card" aria-labelledby="forecast-title">
 		<h2 id="forecast-title">Forecast</h2>
-		<div class="row">
-			<span>Units</span>
+		<SettingRow label="Units">
 			<div class="seg" role="group" use:glide aria-label="Units">
 				<button aria-pressed={prefs.units === 'imperial'} onclick={() => prefs.setUnits('imperial')}
 					>in, °F, ft</button
@@ -188,17 +208,15 @@
 					>cm, °C, m</button
 				>
 			</div>
-		</div>
-		<div class="row">
-			<span>Default elevation</span>
+		</SettingRow>
+		<SettingRow label="Elevation" sub="Where forecasts open">
 			<div class="seg" role="group" use:glide aria-label="Default elevation">
 				{#each bands as [b, label] (b)}
 					<button aria-pressed={prefs.band === b} onclick={() => prefs.setBand(b)}>{label}</button>
 				{/each}
 			</div>
-		</div>
-		<div class="row">
-			<span>Snow total on charts</span>
+		</SettingRow>
+		<SettingRow label="Chart snow total" sub="Running, or the days shown">
 			<div
 				class="seg"
 				role="group"
@@ -210,18 +228,11 @@
 				>
 				<button
 					aria-pressed={prefs.snowTotal === 'window'}
-					onclick={() => prefs.setSnowTotal('window')}>Timeline window</button
+					onclick={() => prefs.setSnowTotal('window')}>In view</button
 				>
 			</div>
-		</div>
-		<p class="faint small hint">
-			How the snow line adds up on the forecast and Compare charts. From now, it’s a running total,
-			so lines keep their place as you move along the timeline. Timeline window starts at zero where
-			the chart starts, so each line ends at its total for those days. Compare has this switch under
-			its chart too.
-		</p>
-		<div class="row">
-			<span>Timeline</span>
+		</SettingRow>
+		<SettingRow label="Day timeline" sub="Under the charts">
 			<div
 				class="seg"
 				role="group"
@@ -237,72 +248,36 @@
 					onclick={() => prefs.setShowTimeline(false)}>Hide</button
 				>
 			</div>
-		</div>
-		<p class="faint small hint">
-			The strip of days under the forecast and Compare charts. Drag it or tap a day to move the
-			chart through the forecast. Each chart’s Timeline button shows or hides it too.
-		</p>
+		</SettingRow>
 	</section>
 
 	<AlertsSettings />
 
-	<section class="card" aria-labelledby="install-title">
-		<h2 id="install-title">Install the app</h2>
-		<p class="muted small">
-			<strong>iPhone:</strong> open this site in Safari, tap Share, then “Add to Home Screen”.<br />
-			<strong>Android:</strong> in Chrome, open the ⋮ menu and choose “Install app”.<br />
-			It then opens like an app and shows the last forecast even without signal.
-		</p>
-	</section>
-
-	<section class="card">
-		<h2>Status</h2>
-		{#if statusError}
-			<p class="small muted" role="alert">{statusError}</p>
-		{:else if !health}
-			<p class="small muted" aria-live="polite">Loading…</p>
-		{:else}
-			<p class="small">
-				Data: <strong
-					>{health.status === 'ok'
-						? 'up to date'
-						: health.status === 'stale'
-							? 'out of date'
-							: 'no data yet'}</strong
-				>
-				{#if health.last_run}· last run {ago(health.last_run.finished_at)}{/if}
-				{#if meta}· Open-Meteo today ≈ <strong>{usedToday.toLocaleString('en-US')}</strong> of
-					{meta.open_meteo_daily_budget.toLocaleString('en-US')} calls{/if}
-			</p>
+	<section class="card" aria-labelledby="app-title">
+		<h2 id="app-title">App</h2>
+		{#if manage}
+			<SettingRow
+				label="Manage locations"
+				sub="Add, reorder, pause or remove"
+				href={resolve('/admin')}
+			/>
 		{/if}
-		<a class="btn" href={resolve('/status')}>Sources, runs and data age →</a>
-	</section>
-
-	<section class="card version" aria-labelledby="version-title">
-		<h2 id="version-title">Version</h2>
-		<p class="big">Snow Watch <span class="num">{APP_VERSION}</span></p>
-		<dl class="small">
-			<dt>This app</dt>
-			<dd class="num">{APP_VERSION}</dd>
-			<dt>Server</dt>
-			<dd class="num">
-				{#if meta}
-					{meta.version}{#if shortCommit(meta.commit)}
-						<span class="faint">· build {shortCommit(meta.commit)}</span>{/if}
-				{:else if metaFailed}
-					<span class="faint">unavailable</span>
-				{:else}
-					<span class="faint">checking…</span>
-				{/if}
-			</dd>
-		</dl>
+		<SettingRow label="Data" sub={calls} href={resolve('/status')}>
+			<span aria-live="polite">{dataState}</span>
+		</SettingRow>
+		<SettingRow label="Version" sub={server}>
+			<span class="num">Snow Watch {APP_VERSION}</span>
+		</SettingRow>
 		{#if meta && outOfDate(meta.version)}
-			<p class="small update" role="status">
+			<p class="update" role="status">
 				The server has version {meta.version}.
 				<button class="btn small" onclick={() => location.reload()}>Reload to update</button>
 			</p>
 		{/if}
-		<a class="btn" href={resolve('/about')}>About, data sources and privacy →</a>
+		{#if install}
+			<SettingRow label="Install the app" sub={install} />
+		{/if}
+		<SettingRow label="About, sources and privacy" href={resolve('/about')} />
 	</section>
 </div>
 
@@ -311,29 +286,14 @@
 		display: grid;
 		gap: 12px;
 	}
-	.version .big {
-		font-family: var(--font-num);
-		font-size: var(--fs-lg);
-		font-weight: 600;
-		margin: 0 0 6px;
-	}
-	.version dl {
-		display: grid;
-		grid-template-columns: auto 1fr;
-		gap: 2px 12px;
-		margin: 0 0 10px;
-	}
-	.version dt {
-		color: var(--text-2);
-	}
-	.version dd {
-		margin: 0;
-	}
 	.update {
 		display: flex;
 		align-items: center;
 		gap: 8px;
 		flex-wrap: wrap;
+		margin: 0 0 10px;
+		font-size: var(--fs-sm);
+		color: var(--text-2);
 	}
 	/* Two columns that balance their heights (CSS columns, not grid rows, which leave a
 	   hole beside the shorter card), read down the first column and then the second. */
@@ -350,33 +310,6 @@
 		.wide {
 			column-span: all;
 		}
-	}
-	.row {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		gap: 10px;
-		flex-wrap: wrap;
-		margin: 0 0 10px;
-	}
-	.small {
-		font-size: var(--fs-sm);
-	}
-	.manage {
-		display: grid;
-		gap: 2px;
-		color: inherit;
-		text-decoration: none;
-		margin-bottom: 12px;
-		border-color: var(--accent);
-	}
-	.manage strong {
-		color: var(--accent-ink);
-	}
-	.field {
-		display: grid;
-		gap: 8px;
-		margin: 4px 0 14px;
 	}
 	.families {
 		display: grid;
@@ -439,9 +372,6 @@
 	}
 	.s-granite {
 		background: linear-gradient(160deg, #3d434d, #a7afb9 55%, #f5f6f8);
-	}
-	.hint {
-		margin: -4px 0 0;
 	}
 	/* Fixed widths, so nothing moves as the preview's words change. */
 	.preview {
