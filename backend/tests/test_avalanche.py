@@ -168,6 +168,41 @@ def test_view_drops_past_days() -> None:
     assert view("x", None, datetime.now(UTC), PACIFIC).status == "none"
 
 
+def _doc(*days: AvyDay, off_season: bool = False) -> AvalancheDoc:
+    return AvalancheDoc(
+        provider="nac",
+        center="C",
+        center_id="C",
+        zone="Z",
+        link=None,
+        issued_at=None,
+        expires_at=None,
+        days=list(days),
+        off_season=off_season,
+    )
+
+
+def test_evening_bulletin_keeps_todays_rating_until_midnight() -> None:
+    wed = AvyDay(date="2026-12-02", alpine=3, treeline=2, below=1)
+    thu = AvyDay(date="2026-12-03", alpine=2, treeline=1, below=None)
+    evening = datetime(2026, 12, 3, 4, 12, tzinfo=UTC)  # Wed 8:12 pm Pacific
+    kept = avalanche.carry_today(_doc(thu), _doc(wed), evening, PACIFIC)
+    assert kept.days == [wed, thu]
+    v = view("x", kept, evening, PACIFIC)
+    assert v.status == "current" and v.today_max == 3
+    # At midnight Wednesday is a past day and drops out.
+    after = view("x", kept, datetime(2026, 12, 3, 8, 1, tzinfo=UTC), PACIFIC)
+    assert after.doc is not None and after.doc.days == [thu] and after.today_max == 2
+    # The new bulletin's own rating for today wins; nothing to carry from an unrated day.
+    wed2 = AvyDay(date="2026-12-02", alpine=4, treeline=4, below=4)
+    assert avalanche.carry_today(_doc(wed2), _doc(wed), evening, PACIFIC).days == [wed2]
+    unrated = AvyDay(date="2026-12-02", alpine=None, treeline=None, below=None)
+    assert avalanche.carry_today(_doc(thu), _doc(unrated), evening, PACIFIC).days == [thu]
+    assert avalanche.carry_today(_doc(thu), None, evening, PACIFIC).days == [thu]
+    off = _doc(off_season=True)
+    assert avalanche.carry_today(off, _doc(wed), evening, PACIFIC).days == []
+
+
 def test_plain_text_keeps_paragraphs() -> None:
     assert plain_text("<p>One &amp; two.</p><p>Three<br>four</p>") == "One & two.\nThree\nfour"
     assert plain_text(None) is None and plain_text("<p></p>") is None

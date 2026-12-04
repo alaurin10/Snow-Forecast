@@ -7,6 +7,11 @@ Notable changes to Snow Watch. The format follows
 ## [Unreleased]
 
 ### Fixed
+- **Avalanche zones stay coloured in the evening.** Centers publish tomorrow's bulletin
+  in the evening, rating only tomorrow onwards, so the map's zones (and a location's
+  rating) went grey until midnight. Today's rating from the earlier bulletin is now kept,
+  as published, until midnight in the zone's time zone; the panel lists it ahead of
+  tomorrow's.
 - **Popups opened from inside a panel cover the whole screen.** The share sheet opened
   from "Day by day", and the chart's period details, were boxed into that panel: only it
   was dimmed and the popup sat off-centre. Popups now always open over the whole page.

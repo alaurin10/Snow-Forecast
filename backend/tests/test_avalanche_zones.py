@@ -154,6 +154,30 @@ def test_a_failed_provider_keeps_its_last_zones(tmp_path: Path) -> None:
     )  # type: ignore[index]
 
 
+def test_refresh_keeps_todays_rating_from_the_last_file() -> None:
+    def feat(*days: AvyDay) -> dict[str, Any]:
+        doc = AvalancheDoc(
+            provider="nac",
+            center="C",
+            center_id="C",
+            zone="Z",
+            link=None,
+            issued_at=None,
+            expires_at=None,
+            days=list(days),
+        )
+        geom = {"type": "MultiPolygon", "coordinates": []}
+        return zones._feature("nac:1", geom, "America/Los_Angeles", doc)
+
+    wed = AvyDay(date="2026-12-02", alpine=3, treeline=2, below=1)
+    thu = AvyDay(date="2026-12-03", alpine=2, treeline=1, below=None)
+    evening = datetime(2026, 12, 3, 4, 12, tzinfo=UTC)  # Wed 8:12 pm Pacific
+    new = feat(thu)
+    got = zones._carry(new, feat(wed), evening)
+    assert [d["date"] for d in got["properties"]["doc"]["days"]] == ["2026-12-02", "2026-12-03"]
+    assert zones._carry(new, None, evening) is new
+
+
 def test_zones_out_expires_on_the_clock() -> None:
     now = datetime(2026, 12, 10, 18, tzinfo=UTC)
     doc = AvalancheDoc(

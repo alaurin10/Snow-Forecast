@@ -30,6 +30,7 @@ from snowwatch.avalanche import (
     AvalancheView,
     Memo,
     _level,
+    carry_today,
     fetch_once,
     parse_ca,
     parse_us,
@@ -350,6 +351,20 @@ def read_zones(path: Path) -> dict[str, Any] | None:
     return data if isinstance(data, dict) else None
 
 
+def _carry(f: dict[str, Any], prev: Mapping[str, Any] | None, now: datetime) -> dict[str, Any]:
+    """The zone with today's rating kept from the last file (see `carry_today`)."""
+    props = f.get("properties") or {}
+    try:
+        doc = AvalancheDoc.model_validate(props["doc"])
+        old = AvalancheDoc.model_validate(((prev or {}).get("properties") or {})["doc"])
+    except (KeyError, ValueError):
+        return f
+    kept = carry_today(doc, old, now, safe_zone(props.get("tz")))
+    if kept is doc:
+        return f
+    return {**f, "properties": {**props, "doc": kept.model_dump(mode="json")}}
+
+
 def refresh_zones(path: Path, fetcher: Fetcher, box: Box, memo: Memo | None = None) -> ZonesResult:
     """Fetch every zone in the box and write the file. A provider that fails keeps
     its zones from the last file, so one outage doesn't empty half the map."""
@@ -363,11 +378,14 @@ def refresh_zones(path: Path, fetcher: Fetcher, box: Box, memo: Memo | None = No
         us = [f for f in old_feats if str(f.get("id", "")).startswith("nac:")]
     if ca is None:
         ca = [f for f in old_feats if str(f.get("id", "")).startswith("avcan:")]
+    now = datetime.now(UTC)
+    by_id = {str(f.get("id")): f for f in old_feats}
+    feats = [_carry(f, by_id.get(str(f.get("id"))), now) for f in us + ca]
     data = {
         "type": "FeatureCollection",
-        "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "generated_at": now.isoformat(timespec="seconds"),
         "box": list(box),
-        "features": us + ca,
+        "features": feats,
     }
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
