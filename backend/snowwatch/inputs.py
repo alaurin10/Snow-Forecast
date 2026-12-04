@@ -5,16 +5,18 @@ from __future__ import annotations
 from collections.abc import Mapping
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
+from snowwatch import mountain
 from snowwatch.analysis.build import ForecastInputs
 from snowwatch.analysis.series import parse_point, parse_points
 from snowwatch.capture import load_fixture
 from snowwatch.config import ForecastConfig
+from snowwatch.doc import MountainStation
 from snowwatch.geo import haversine_km
 from snowwatch.models import Location
-from snowwatch.sources import bc_asws, snotel
+from snowwatch.sources import acis, bc_asws, eccc, snotel
 from snowwatch.sources.nws import parse_alerts
 from snowwatch.sources.snotel import parse_snotel
 
@@ -72,6 +74,7 @@ def inputs_from_responses(
     inputs.station_hours = _station_hours(loc, responses, station, blend[1].tz)
     if isinstance(responses.get("station_past"), dict):
         inputs.station_past = parse_point(responses["station_past"])
+    inputs.on_mountain = mountain_stations(loc, responses, loc.tz or blend[1].tz)
     if inputs.snotel is not None and station and station.get("latitude") is not None:
         mid = loc.band("mid")
         inputs.snotel.distance_km = round(
@@ -79,6 +82,58 @@ def inputs_from_responses(
             1,
         )
     return inputs
+
+
+def mountain_stations(
+    loc: Location, responses: Mapping[str, Any], tz: str
+) -> list[MountainStation]:
+    """The stations on the mountain (snowwatch/mountain.py) that answered, highest first.
+    One with no recorded days is left out."""
+    index = responses.get("mtn_index")
+    out = []
+    for d in index if isinstance(index, list) else []:
+        c = mountain.Candidate.from_dict(d)
+        blob = responses.get(c.key())
+        if blob is None:
+            continue
+        name, url, distance = c.name, None, c.distance_km
+        method: Literal["observer", "sensor"] | None = None
+        if c.network == "eccc":
+            days, meta = eccc.parse_daily(blob)
+            name = eccc.nice_name(meta.get("name")) or name
+            url = eccc.station_url(meta.get("stn_id"))
+            lat, lon = meta.get("lat"), meta.get("lon")
+            if distance is None and lat is not None and lon is not None:
+                distance = round(
+                    min(haversine_km(b.lat, b.lon, float(lat), float(lon)) for b in loc.bands), 1
+                )
+        elif c.network == "acis":
+            days = acis.parse_daily(blob)
+        elif c.network == "snotel":
+            rows = parse_snotel(c.id, blob, [], None).daily
+            days, method = mountain.sensor_days(rows, gauge=True), "sensor"
+            url = mountain.snotel_url(c.id)
+        else:
+            rows = bc_asws.parse_station(c.id, blob, None, tz).daily
+            days, method = mountain.sensor_days(rows, gauge=False), "sensor"
+        if not days:
+            continue
+        if method is None and any(x.new_snow_cm is not None for x in days):
+            method = "observer"
+        out.append(
+            MountainStation(
+                band=c.band,
+                id=c.id,
+                name=name,
+                network=mountain.NETWORK_NAMES[c.network],
+                elev_m=c.elev_m,
+                snow_method=method,
+                distance_km=distance,
+                url=url,
+                daily=days,
+            )
+        )
+    return out
 
 
 def _station_hours(

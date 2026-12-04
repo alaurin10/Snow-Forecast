@@ -1,5 +1,9 @@
 <!--
-  The Observed tab: what actually happened, as one page to scroll. First the answers, in
+  The Observed tab: what actually happened, as one page to scroll. Where the resort has
+  weather stations of its own (config/resort-stations.yaml), what they measured leads, and
+  the storm timeline follows the one that measures snow. A snow station off the mountain
+  (another valley, or far below the lifts) says so and where it is: it speaks only for its
+  own spot (docs/OBSERVED-PLAN.md). First the answers, in
   big numbers and a few words: what the snow station measured (the storm's new snow, the
   ground, the last seven days beside the forecast), the storm day by day, the snow now
   at each elevation (an estimate, with the latest field report), and how the forecast
@@ -11,10 +15,12 @@
 	import type { LoadState } from '../load';
 	import type { BandOut, NearbyOut, Snapshot, VerificationOut } from '../types.gen';
 	import { roughSnow } from '../confidence';
-	import { converters, elevation, type UnitSystem } from '../units';
+	import { converters, distance, elevation, type UnitSystem } from '../units';
 	import ForecastChart from '../charts/ForecastChart.svelte';
 	import { dateOf } from '../time';
 	import { forecastByDate, roughWater, stationRead, stormOf, stormSteps } from './read';
+	import { mountainDays, stationFit, timelineStation } from './mountain';
+	import OnMountain from './OnMountain.svelte';
 	import WhatHappened from './WhatHappened.svelte';
 	import StormTimeline from './StormTimeline.svelte';
 	import SnowNow from './SnowNow.svelte';
@@ -57,7 +63,34 @@
 	const today = $derived(dateOf(snap.now));
 	const read = $derived(station ? stationRead(station, units) : null);
 	const storm = $derived(read ? stormOf(read.days, today) : null);
-	const steps = $derived(read ? stormSteps(read.days, storm, today, units) : []);
+	const mountain = $derived(snap.on_mountain ?? []);
+	const fit = $derived(station ? stationFit(station, snap.bands, units) : undefined);
+	// The snow station is one of the mountain's own: its card (hourly depth, what fell) leads,
+	// and the others follow as "More stations on the mountain".
+	const ownLeads = $derived(!!station && !!read && mountain.some((m) => m.id === station.triplet));
+	const others = $derived(ownLeads ? mountain.filter((m) => m.id !== station?.triplet) : mountain);
+	// The storm timeline: from a station on the mountain that measures snow, else the
+	// snow station, always saying which and how high. The snow station's own days carry
+	// its water too, so where it's the one chosen, they're used.
+	const follow = $derived.by(() => {
+		const st = timelineStation(mountain);
+		return st && ownLeads && st.id === station?.triplet ? null : st;
+	});
+	const steps = $derived.by(() => {
+		if (follow) {
+			const days = mountainDays(follow);
+			return stormSteps(days, stormOf(days, today), today, units, { water: false });
+		}
+		return read ? stormSteps(read.days, storm, today, units) : [];
+	});
+	const stepsWhere = $derived.by(() => {
+		const at = follow ?? station;
+		if (!at) return '';
+		const parts = [`At ${at.name ?? station?.triplet}`, elevation(at.elev_m, units)];
+		if (!follow && fit && !fit.onMountain && station?.distance_km != null)
+			parts.push(`${distance(station.distance_km, units)} from the resort`);
+		return parts.join(' · ');
+	});
 	const forecasts = $derived(forecastByDate(scores));
 	const checkDates = $derived(
 		storm ? storm.days.map((d) => d.date) : (read?.days.slice(-7).map((d) => d.date) ?? [])
@@ -87,8 +120,10 @@
 </script>
 
 <div class="stackcol">
-	{#if station && read}
-		<WhatHappened {station} {read} {forecasts} {today} {units} />
+	{#if others.length && !ownLeads}
+		<OnMountain stations={others} bands={snap.bands} {today} {units} />
+	{:else if station && read}
+		<WhatHappened {station} {read} {forecasts} {today} {units} {fit} />
 	{:else}
 		<section class="card nostation" aria-labelledby="what-h">
 			<h2 id="what-h" class="eyebrow">What happened · last 2 days</h2>
@@ -110,9 +145,21 @@
 	{/if}
 
 	<div class="pair" class:single={!steps.length}>
-		{#if steps.length}<StormTimeline {steps} />{/if}
+		{#if steps.length}<StormTimeline {steps} where={stepsWhere} />{/if}
 		<SnowNow bands={snap.bands} report={latest} {units} />
 	</div>
+
+	{#if ownLeads && others.length}
+		<OnMountain
+			stations={others}
+			bands={snap.bands}
+			{today}
+			{units}
+			title="More stations on the mountain"
+		/>
+	{:else if others.length && station && read}
+		<WhatHappened {station} {read} {forecasts} {today} {units} {fit} />
+	{/if}
 
 	{#if station}
 		<ForecastCheck

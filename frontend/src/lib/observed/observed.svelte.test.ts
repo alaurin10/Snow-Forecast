@@ -6,7 +6,14 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/svelte';
 import crystal from '../fixtures/crystal.json';
 import whistler from '../fixtures/whistler.json';
-import type { BandOut, NearbyOut, Snapshot, Snotel, VerificationOut } from '../types.gen';
+import type {
+	BandOut,
+	MountainStation,
+	NearbyOut,
+	Snapshot,
+	Snotel,
+	VerificationOut
+} from '../types.gen';
 import { expectMarksInside } from '../charts/__tests__/marks';
 import { stationRead, stormOf, stormSteps } from './read';
 import WhatHappened from './WhatHappened.svelte';
@@ -18,6 +25,9 @@ import MeasuredVsForecast from './MeasuredVsForecast.svelte';
 import NearbyStations from './NearbyStations.svelte';
 import FieldReports from './FieldReports.svelte';
 import ObservedTab from './ObservedTab.svelte';
+import OnMountain from './OnMountain.svelte';
+import { day, roundhouse } from '../fixtures/mountain';
+import { stationFit } from './mountain';
 
 afterEach(cleanup);
 
@@ -108,6 +118,21 @@ describe('what happened', () => {
 			'Tue: 3.1 in new snow, forecast 7.9 in, rain and snow, high 37°F, low 32°F'
 		);
 		expect(days[2].querySelector('.temps .warm')?.textContent).toBe('37°');
+	});
+
+	it('says when its station is off the mountain, and where it is', () => {
+		const { container, getByRole } = render(WhatHappened, {
+			station: bc.snotel!,
+			read: stationRead(bc.snotel!, 'metric'),
+			forecasts: new Map(),
+			today: bc.snotel!.daily.at(-1)!.date,
+			units: 'metric',
+			fit: stationFit(bc.snotel!, bc.bands, 'metric')
+		});
+		expect(getByRole('heading', { name: /^At the nearest snow station · / })).toBeTruthy();
+		expect(container.querySelector('.away')?.textContent).toBe(
+			'Callaghan Creek is 14 km from the resort, 830 m below Roundhouse. It can rain there while it snows higher up.'
+		);
 	});
 
 	it('shows a BC snow pillow', () => {
@@ -701,6 +726,149 @@ describe('observed tab', () => {
 			width: 380
 		});
 		expect(near.getByRole('heading', { name: 'Field reports nearby' })).toBeTruthy();
+	});
+});
+
+describe('on the mountain', () => {
+	it('shows each station’s week by its elevation, highest first, measured', () => {
+		const { container, getByRole } = render(OnMountain, {
+			stations: [roundhouse()],
+			bands: bc.bands,
+			today: '2026-12-03',
+			units: 'metric'
+		});
+		expect(getByRole('heading', { name: 'On the mountain · last 7 days' })).toBeTruthy();
+		expect(container.querySelector('.tag')?.textContent).toBe('Measured');
+		expect(container.querySelector('.where')?.textContent?.trim()).toBe(
+			'Roundhouse · Whistler Roundhouse · 1,840 m'
+		);
+		expect(container.querySelector('strong')?.textContent).toBe('56 cm of snow, no rain');
+		expect(container.querySelector('.chip')?.textContent?.trim()).toBe('101 cm on the ground');
+		const cells = [...container.querySelectorAll('.week li')];
+		expect(cells.map((c) => c.querySelector('.amt')?.textContent)).toEqual([
+			'31',
+			'8',
+			'2',
+			'0',
+			'4',
+			'9',
+			'2'
+		]);
+		expect(cells[0].querySelector('.sr-only')?.textContent).toBe('Wed: 31 cm of snow');
+		expect(container.querySelector('.note')?.textContent).toMatch(
+			/Recorded once a day by Environment Canada\. Wed at Whistler Roundhouse not published yet\./
+		);
+		expect(container.querySelector('a.src')?.getAttribute('href')).toMatch(/StationID=924$/);
+	});
+});
+
+describe('on the mountain, by depth sensor and between bands', () => {
+	const sensor = (): MountainStation => ({
+		band: 'mid',
+		id: '1085:WA:SNTL',
+		name: 'Corral Pass',
+		network: 'NRCS SNOTEL',
+		elev_m: 1820,
+		snow_method: 'sensor',
+		distance_km: 4,
+		url: null,
+		daily: [
+			day('2026-11-01', { new_snow_cm: 12, precip_mm: 15, depth_cm: 30, tmax_c: -1 }),
+			day('2026-11-02', { new_snow_cm: 0, depth_cm: 40, tmax_c: 2 })
+		]
+	});
+	const hyak = (): MountainStation => ({
+		band: null,
+		id: 'USC00453859',
+		name: 'Hyak',
+		network: 'NOAA cooperative observers',
+		elev_m: 1100,
+		snow_method: 'observer',
+		distance_km: 4.5,
+		url: null,
+		daily: [day('2026-11-02', { new_snow_cm: 5, precip_mm: 6, depth_cm: 10 })]
+	});
+
+	it('says how a sensor measures new snow, and names a station between bands by its height', () => {
+		const { container } = render(OnMountain, {
+			stations: [hyak(), sensor()],
+			bands: us.bands,
+			today: '2026-11-03',
+			units: 'metric'
+		});
+		const where = [...container.querySelectorAll('.where')].map((w) => w.textContent?.trim());
+		expect(where).toEqual(['Mid-mountain · Corral Pass · 1,820 m', 'Hyak · 1,100 m']);
+		const cells = [...container.querySelectorAll('.stations > li')][0].querySelectorAll('.week li');
+		// A sensor's day with no gain and no gauge: no new snow, not "dry".
+		expect(cells[6].querySelector('.sr-only')?.textContent).toBe('Mon: no new snow');
+		const note = container.querySelector('.note')?.textContent ?? '';
+		expect(note).toMatch(
+			/^Recorded once a day by NOAA cooperative observers\. NRCS SNOTEL measure/
+		);
+		expect(note).toContain('settling makes read low');
+	});
+
+	it('leads with the snow station’s card when it is on the mountain, then the others', () => {
+		const own: MountainStation = { ...sensor(), id: us.snotel!.triplet, name: 'Morse Lake' };
+		const { container } = render(ObservedTab, {
+			snap: { ...us, on_mountain: [own, hyak()] },
+			scores: null,
+			nearby: nearby(),
+			units: 'metric',
+			width: 380
+		});
+		const headings = [...container.querySelectorAll('h2')].map((h) => h.textContent?.trim());
+		expect(headings[0]).toMatch(/^What happened/);
+		expect(headings).toContain('More stations on the mountain · last 7 days');
+		const more = container.querySelector('[aria-labelledby="mtn-h"]')!;
+		expect(more.textContent).toContain('Hyak');
+		expect(more.textContent).not.toContain('Morse Lake');
+		// The timeline follows the mid station, the snow station itself: from its own days.
+		expect(container.querySelector('[aria-labelledby="storm-h"] .where')?.textContent).toBe(
+			'At Morse Lake · 1,650 m'
+		);
+	});
+});
+
+describe('observed tab at a resort with stations of its own', () => {
+	const snap = (): Snapshot => ({
+		...bc,
+		now: '2026-12-03T12:00-08:00',
+		on_mountain: [roundhouse()]
+	});
+
+	it('leads with the mountain, follows its station through the storm, then the snow station', () => {
+		const { container } = render(ObservedTab, {
+			snap: snap(),
+			scores: null,
+			nearby: nearby(),
+			units: 'metric',
+			width: 380
+		});
+		const headings = [...container.querySelectorAll('h2')].map((h) => h.textContent?.trim());
+		expect(headings[0]).toBe('On the mountain · last 7 days');
+		expect(headings[1]).toBe('Storm timeline');
+		expect(headings.findIndex((h) => h?.startsWith('At the nearest snow station'))).toBeGreaterThan(
+			1
+		);
+		const timeline = container.querySelector('[aria-labelledby="storm-h"]')!;
+		expect(timeline.querySelector('.where')?.textContent).toBe('At Whistler Roundhouse · 1,840 m');
+		const titles = [...timeline.querySelectorAll('strong')].map((t) => t.textContent);
+		expect(titles).not.toContain('Rain');
+		expect(titles).not.toContain('Rain and snow');
+	});
+
+	it('names the snow station and how far it is when it is all there is', () => {
+		const { container, getByRole } = render(ObservedTab, {
+			snap: { ...bc, on_mountain: [] },
+			scores: null,
+			nearby: nearby(),
+			units: 'metric',
+			width: 380
+		});
+		expect(getByRole('heading', { name: /^At the nearest snow station · / })).toBeTruthy();
+		const where = container.querySelector('[aria-labelledby="storm-h"] .where');
+		expect(where?.textContent).toBe('At Callaghan Creek · 1,020 m · 14 km from the resort');
 	});
 });
 

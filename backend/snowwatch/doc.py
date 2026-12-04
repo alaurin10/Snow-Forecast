@@ -229,6 +229,39 @@ class Snotel(BaseModel):
     distance_km: float | None = None  # from the mid band
 
 
+class MountainDay(BaseModel):
+    """One day at a weather station on the mountain, as it recorded it (an observer's
+    board and gauge, or a snowpack sensor's change by the next morning)."""
+
+    date: str  # the local day
+    new_snow_cm: float | None  # snowfall that day (a sensor's: how much deeper it got)
+    rain_mm: float | None
+    # All the water: rain and melted snow (a pillow with no gauge: what the snowpack gained)
+    precip_mm: float | None
+    depth_cm: float | None  # snow on the ground
+    tmin_c: float | None
+    tmax_c: float | None
+
+
+class MountainStation(BaseModel):
+    """A weather station on the mountain itself (docs/OBSERVED-PLAN.md): within 10 km of
+    the resort and within its elevations, found in the station networks or listed in
+    config/resort-stations.yaml. Unlike a snow station in another valley, it speaks for
+    its own elevation of the resort."""
+
+    band: str | None  # the location's elevation it's nearest (base, mid, summit), if close
+    id: str  # as its network names it ("1108906", "642:WA:SNTL", "2A06P:BC:ASWS", "USC00453859")
+    name: str
+    network: str  # "Environment Canada", "NRCS SNOTEL", …
+    elev_m: float | None
+    # How its new snow is measured: "observer" (on a snow board, each day), "sensor" (how
+    # much deeper the snow got, which settling makes read low), None (it doesn't).
+    snow_method: Literal["observer", "sensor"] | None = None
+    distance_km: float | None = None  # from the nearest band point
+    url: str | None = None
+    daily: list[MountainDay]  # oldest first; the newest days can be missing (published late)
+
+
 class Flag(BaseModel):
     """Something worth a look (see docs/ARCHITECTURE.md). The browser words it in your units."""
 
@@ -500,6 +533,8 @@ class Snapshot(BaseModel):
     sun: list[SunDay]
     alerts: list[Alert] = []
     snotel: Snotel | None = None
+    # Weather stations on the mountain, by elevation (base first); empty where none is set.
+    on_mountain: list[MountainStation] = []
     ridge: RidgeOut | None = None
     backcountry: BackcountryOut | None = None
     days: list[DayOut] = []

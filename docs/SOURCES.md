@@ -53,6 +53,28 @@ Two points in one call: `{'elevation': [1336.0, 1497.0]}`.
 
 `stations?stationTriplets=*:WA:SNTL`: 79 stations. Fields: `associatedHucs`, `beginDate`, `countyName`, `dataTimeZone`, `dcoCode`, `elevation`, `endDate`, `huc`, `latitude`, `longitude`, `name`, `networkCode`, `operator`, `shefId`, `stateCode`, `stationId`, `stationTriplet`.
 
+### Stations on the mountain (Observed tab; `backend/snowwatch/mountain.py`)
+
+Probed 3 Dec 2026, all without a key.
+
+- **ECCC climate stations**: `api.weather.gc.ca/collections/climate-stations/items?bbox=…`
+  lists every climate station ever run, with `ELEVATION`, `CLIMATE_IDENTIFIER`, `STN_ID`
+  and `DLY_LAST_DATE` (the newest daily record). Around Whistler, 16 stations, two still
+  reporting: Whistler Roundhouse (1,835 m, last record 29 Nov) and Whistler – Nesters
+  (659 m, 1 Dec). Nothing active near Revelstoke's slopes or Sunshine.
+- **ECCC climate-daily**: `collections/climate-daily/items?CLIMATE_IDENTIFIER=…` gives
+  each day's snowfall, rain, precipitation, snow on the ground, low and high (flag "M"
+  when missing), a day or two after it ends.
+- **NOAA ACIS**: `data.rcc-acis.org/StnMeta` with a bbox, `elems=snow` and a date range
+  lists the cooperative observers and CoCoRaHS volunteers who reported snowfall in it;
+  each station's ids include its GHCN id (network code 6). SNOTEL stations appear too,
+  as `USS0…` GHCN ids, and are skipped (read from NRCS instead). `StnData` gives a
+  station's days in inches and °F: "M" missing, "T" a trace, a trailing "A" a total of
+  several days. Near the seeded resorts: Hyak (777 m, at Snoqualmie's base) only.
+- **SNOTEL and BC snow pillows**: the station lists the lookups keep. Their daily
+  readings become days as the next morning's depth gain (new snow) and, for SNOTEL, the
+  gauge's catch.
+
 ### avalanche.org
 
 Map layer: 93 zones (10 rated at the check above). Re-probed 11 Nov 2026 for the map: 87 zones (4 rated, all CAIC), 315 KB, ~0.8 s; 69 of them overlap the map's West box. Feature `id` is the zone id; `start_date`/`end_date` carry no time zone (read as UTC). Properties: `center`, `center_id`, `center_link`, `color`, `danger`, `danger_level`, `end_date`, `fillIncrement`, `fillOpacity`, `font_color`, `link`, `name`, `off_season`, `start_date`, `state`, `stroke`, `timezone`, `travel_advice`, `warning`.

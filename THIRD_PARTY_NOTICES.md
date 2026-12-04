@@ -9,8 +9,8 @@ running a public or commercial installation.
 | Source | Used for | Terms |
 |---|---|---|
 | [Open-Meteo](https://open-meteo.com/) | Forecast models, ensembles, elevation, timezones (from the public API, or from the public data on AWS through a self-hosted Open-Meteo server) | Data CC BY 4.0; the free API is for non-commercial use |
-| [NOAA / National Weather Service](https://www.weather.gov/) | Alerts, forecast offices; HRRR, National Blend of Models and GFS forecasts for the map (NOAA Open Data Dissemination on AWS); NOHRSC's SNODAS snow depth (via NSIDC) and National Snowfall Analysis for the map | US public domain |
-| [Environment and Climate Change Canada](https://eccc-msc.github.io/open-data/) | Radar (North American composite, precipitation type, nowcast), HRDPS, RDPS and GDPS forecasts and snow totals, snow level, wind and CaLDAS snow depth for the map | Open Government Licence – Canada |
+| [NOAA / National Weather Service](https://www.weather.gov/) | Alerts, forecast offices; HRRR, National Blend of Models and GFS forecasts for the map (NOAA Open Data Dissemination on AWS); NOHRSC's SNODAS snow depth (via NSIDC) and National Snowfall Analysis for the map; cooperative observers' daily records from the Regional Climate Centers' [ACIS](https://www.rcc-acis.org/) for stations on the mountain (Observed tab) | US public domain |
+| [Environment and Climate Change Canada](https://eccc-msc.github.io/open-data/) | Radar (North American composite, precipitation type, nowcast), HRDPS, RDPS and GDPS forecasts and snow totals, snow level, wind and CaLDAS snow depth for the map; daily climate records from weather stations on the mountain (Observed tab) | Open Government Licence – Canada |
 | [RainViewer](https://www.rainviewer.com/) | Backup radar, when Environment Canada's is unavailable | Free API, with credit |
 | [NRCS SNOTEL](https://www.nrcs.usda.gov/wps/portal/wcc/home/) | US snow stations | US public domain |
 | [BC River Forecast Centre](https://www2.gov.bc.ca/gov/content/environment/air-land-water/water/drought-flooding-dikes-dams/river-forecast-centre) | BC snow pillows | Open Government Licence – British Columbia |

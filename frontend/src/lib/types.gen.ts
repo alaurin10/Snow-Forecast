@@ -1152,6 +1152,7 @@ export interface Snapshot {
 	};
 	models: string[];
 	now: string;
+	on_mountain?: MountainStation[];
 	past_info?: PastInfo | null;
 	ridge?: RidgeOut | null;
 	run_id: number | null;
@@ -1514,6 +1515,42 @@ export interface LocationMeta {
 	region: string;
 	tz: string;
 	webcams?: Webcam[];
+}
+/**
+ * A weather station on the mountain itself (docs/OBSERVED-PLAN.md): within 10 km of
+ * the resort and within its elevations, found in the station networks or listed in
+ * config/resort-stations.yaml. Unlike a snow station in another valley, it speaks for
+ * its own elevation of the resort.
+ *
+ * This interface was referenced by `ApiTypes`'s JSON-Schema
+ * via the `definition` "MountainStation".
+ */
+export interface MountainStation {
+	band: string | null;
+	daily: MountainDay[];
+	distance_km?: number | null;
+	elev_m: number | null;
+	id: string;
+	name: string;
+	network: string;
+	snow_method?: ('observer' | 'sensor') | null;
+	url?: string | null;
+}
+/**
+ * One day at a weather station on the mountain, as it recorded it (an observer's
+ * board and gauge, or a snowpack sensor's change by the next morning).
+ *
+ * This interface was referenced by `ApiTypes`'s JSON-Schema
+ * via the `definition` "MountainDay".
+ */
+export interface MountainDay {
+	date: string;
+	depth_cm: number | null;
+	new_snow_cm: number | null;
+	precip_mm: number | null;
+	rain_mm: number | null;
+	tmax_c: number | null;
+	tmin_c: number | null;
 }
 /**
  * What the past days behind the chart are made from, for the About card.

@@ -47,6 +47,7 @@ HOST_SPACING_S = {
     "api.weather.gov": 0.5,
     "wcc.sc.egov.usda.gov": 0.5,  # NRCS AWDB (SNOTEL)
     "www.env.gov.bc.ca": 0.5,  # BC River Forecast Centre (snow pillows)
+    "api.weather.gc.ca": 0.5,  # Environment Canada (stations on the mountain)
 }
 
 

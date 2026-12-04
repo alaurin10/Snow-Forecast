@@ -3099,6 +3099,172 @@
       "title": "ModelRunOut",
       "type": "object"
     },
+    "MountainDay": {
+      "description": "One day at a weather station on the mountain, as it recorded it (an observer's\nboard and gauge, or a snowpack sensor's change by the next morning).",
+      "properties": {
+        "date": {
+          "type": "string"
+        },
+        "depth_cm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "new_snow_cm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "precip_mm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rain_mm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tmax_c": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tmin_c": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "date",
+        "new_snow_cm",
+        "rain_mm",
+        "precip_mm",
+        "depth_cm",
+        "tmin_c",
+        "tmax_c"
+      ],
+      "title": "MountainDay",
+      "type": "object"
+    },
+    "MountainStation": {
+      "description": "A weather station on the mountain itself (docs/OBSERVED-PLAN.md): within 10 km of\nthe resort and within its elevations, found in the station networks or listed in\nconfig/resort-stations.yaml. Unlike a snow station in another valley, it speaks for\nits own elevation of the resort.",
+      "properties": {
+        "band": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "daily": {
+          "items": {
+            "$ref": "#/$defs/MountainDay"
+          },
+          "type": "array"
+        },
+        "distance_km": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "elev_m": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "network": {
+          "type": "string"
+        },
+        "snow_method": {
+          "anyOf": [
+            {
+              "enum": [
+                "observer",
+                "sensor"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "band",
+        "id",
+        "name",
+        "network",
+        "elev_m",
+        "daily"
+      ],
+      "title": "MountainStation",
+      "type": "object"
+    },
     "NearbyOut": {
       "description": "What was measured and reported around a location (the Observed tab): the\nclosest snow stations and recent field reports (Avalanche Canada's Mountain\nInformation Network and NWAC's observations), read from the files the map's layers\nuse.",
       "properties": {
@@ -6155,6 +6321,13 @@
         },
         "now": {
           "type": "string"
+        },
+        "on_mountain": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/MountainStation"
+          },
+          "type": "array"
         },
         "past_info": {
           "anyOf": [

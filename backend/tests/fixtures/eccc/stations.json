@@ -1,0 +1,309 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -122.95,
+     50.15
+    ]
+   },
+   "properties": {
+    "STATION_NAME": "ALTA LAKE",
+    "CLIMATE_IDENTIFIER": "1040390",
+    "STN_ID": 291,
+    "ELEVATION": "667.50",
+    "DLY_FIRST_DATE": "1950-10-01 00:00:00",
+    "DLY_LAST_DATE": "1976-03-31 00:00:00",
+    "PROV_STATE_TERR_CODE": "BC"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -123.1,
+     50.11666666666667
+    ]
+   },
+   "properties": {
+    "STATION_NAME": "ALTA LAKE NORTHAIR MINE",
+    "CLIMATE_IDENTIFIER": "1040400",
+    "STN_ID": 292,
+    "ELEVATION": "1005.80",
+    "DLY_FIRST_DATE": "1975-12-01 00:00:00",
+    "DLY_LAST_DATE": "1987-07-31 00:00:00",
+    "PROV_STATE_TERR_CODE": "BC"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -122.98333333333333,
+     50.15
+    ]
+   },
+   "properties": {
+    "STATION_NAME": "ALTA LAKE 2",
+    "CLIMATE_IDENTIFIER": "1040420",
+    "STN_ID": 293,
+    "ELEVATION": "640.10",
+    "DLY_FIRST_DATE": "1931-11-01 00:00:00",
+    "DLY_LAST_DATE": "1969-09-30 00:00:00",
+    "PROV_STATE_TERR_CODE": "BC"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -122.95483333333334,
+     50.12888916666667
+    ]
+   },
+   "properties": {
+    "STATION_NAME": "WHISTLER",
+    "CLIMATE_IDENTIFIER": "1048898",
+    "STN_ID": 348,
+    "ELEVATION": "657.80",
+    "DLY_FIRST_DATE": "1976-11-01 00:00:00",
+    "DLY_LAST_DATE": "2024-10-05 00:00:00",
+    "PROV_STATE_TERR_CODE": "BC"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -122.91666666666667,
+     50.1
+    ]
+   },
+   "properties": {
+    "STATION_NAME": "BLACKCOMB MOUNTAIN 1540",
+    "CLIMATE_IDENTIFIER": "1100Q7Q",
+    "STN_ID": 700,
+    "ELEVATION": "1540.20",
+    "DLY_FIRST_DATE": "1983-12-01 00:00:00",
+    "DLY_LAST_DATE": "1994-05-31 00:00:00",
+    "PROV_STATE_TERR_CODE": "BC"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -122.91666666666667,
+     50.1
+    ]
+   },
+   "properties": {
+    "STATION_NAME": "BLACKCOMB MOUNTAIN 1860",
+    "CLIMATE_IDENTIFIER": "1100879",
+    "STN_ID": 715,
+    "ELEVATION": "1860.90",
+    "DLY_FIRST_DATE": "1980-11-01 00:00:00",
+    "DLY_LAST_DATE": "1994-05-31 00:00:00",
+    "PROV_STATE_TERR_CODE": "BC"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -122.94722222222222,
+     50.06777777777778
+    ]
+   },
+   "properties": {
+    "STATION_NAME": "WHISTLER ROUNDHOUSE",
+    "CLIMATE_IDENTIFIER": "1108906",
+    "STN_ID": 924,
+    "ELEVATION": "1835.00",
+    "DLY_FIRST_DATE": "1972-11-01 00:00:00",
+    "DLY_LAST_DATE": "2026-11-29 00:00:00",
+    "PROV_STATE_TERR_CODE": "BC"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -122.9546111111111,
+     50.12894444444444
+    ]
+   },
+   "properties": {
+    "STATION_NAME": "WHISTLER - NESTERS",
+    "CLIMATE_IDENTIFIER": "1100875",
+    "STN_ID": 43443,
+    "ELEVATION": "659.00",
+    "DLY_FIRST_DATE": "2005-06-13 00:00:00",
+    "DLY_LAST_DATE": "2026-12-01 00:00:00",
+    "PROV_STATE_TERR_CODE": "BC"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -122.946125,
+     50.07695388888889
+    ]
+   },
+   "properties": {
+    "STATION_NAME": "WHISTLER MOUNTAIN HIGH LEVEL",
+    "CLIMATE_IDENTIFIER": "1108987",
+    "STN_ID": 43660,
+    "ELEVATION": "1640.00",
+    "DLY_FIRST_DATE": "2005-06-13 00:00:00",
+    "DLY_LAST_DATE": "2010-06-23 00:00:00",
+    "PROV_STATE_TERR_CODE": "BC"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -122.97556416666667,
+     50.0877925
+    ]
+   },
+   "properties": {
+    "STATION_NAME": "WHISTLER MOUNTAIN LOW LEVEL",
+    "CLIMATE_IDENTIFIER": "1108988",
+    "STN_ID": 43680,
+    "ELEVATION": "933.10",
+    "DLY_FIRST_DATE": "2005-06-13 00:00:00",
+    "DLY_LAST_DATE": "2010-08-11 00:00:00",
+    "PROV_STATE_TERR_CODE": "BC"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -122.94694444444444,
+     50.074175
+    ]
+   },
+   "properties": {
+    "STATION_NAME": "WHISTLER MOUNTAIN HIGH LEVEL REMOTE WIND",
+    "CLIMATE_IDENTIFIER": "1108989",
+    "STN_ID": 44463,
+    "ELEVATION": "1690.00",
+    "DLY_FIRST_DATE": "2005-06-13 00:00:00",
+    "DLY_LAST_DATE": "2010-08-09 00:00:00",
+    "PROV_STATE_TERR_CODE": "BC"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -122.93636111111111,
+     50.102472222222225
+    ]
+   },
+   "properties": {
+    "STATION_NAME": "BLACKCOMB BASE SLIDING CENTER",
+    "CLIMATE_IDENTIFIER": "1100881",
+    "STN_ID": 45787,
+    "ELEVATION": "937.00",
+    "DLY_FIRST_DATE": "2007-04-30 00:00:00",
+    "DLY_LAST_DATE": "2018-05-14 00:00:00",
+    "PROV_STATE_TERR_CODE": "BC"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -122.96416666666667,
+     50.085
+    ]
+   },
+   "properties": {
+    "STATION_NAME": "WHISTLER MOUNTAIN MID-STATION",
+    "CLIMATE_IDENTIFIER": "1108990",
+    "STN_ID": 46307,
+    "ELEVATION": "1320.00",
+    "DLY_FIRST_DATE": "2007-07-23 00:00:00",
+    "DLY_LAST_DATE": "2010-06-24 00:00:00",
+    "PROV_STATE_TERR_CODE": "BC"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -122.9422225,
+     50.10583527777778
+    ]
+   },
+   "properties": {
+    "STATION_NAME": "BLACKCOMB BASE SLIDING CENTRE BOTTOM",
+    "CLIMATE_IDENTIFIER": "1100882",
+    "STN_ID": 47807,
+    "ELEVATION": "816.60",
+    "DLY_FIRST_DATE": "2008-12-16 00:00:00",
+    "DLY_LAST_DATE": "2010-03-10 00:00:00",
+    "PROV_STATE_TERR_CODE": "BC"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -122.98036111111111,
+     50.09166666666667
+    ]
+   },
+   "properties": {
+    "STATION_NAME": "WHISTLER MOUNTAIN TIMING FLATS",
+    "CLIMATE_IDENTIFIER": "1100883",
+    "STN_ID": 47867,
+    "ELEVATION": "804.90",
+    "DLY_FIRST_DATE": "2009-04-17 00:00:00",
+    "DLY_LAST_DATE": "2010-03-22 00:00:00",
+    "PROV_STATE_TERR_CODE": "BC"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -122.95472222222222,
+     50.12888888888889
+    ]
+   },
+   "properties": {
+    "STATION_NAME": "WHISTLER A",
+    "CLIMATE_IDENTIFIER": "1048899",
+    "STN_ID": 52178,
+    "ELEVATION": "657.80",
+    "DLY_FIRST_DATE": null,
+    "DLY_LAST_DATE": null,
+    "PROV_STATE_TERR_CODE": "BC"
+   }
+  }
+ ]
+}
