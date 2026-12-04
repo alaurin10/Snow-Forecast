@@ -41,6 +41,23 @@ Notable changes to Snow Watch. The format follows
   date like a location's strip, instead of "T.. T.. Fr S..".
 
 ### Changed
+- **Alerts come as one briefing a day, when there's news.** They used to follow the
+  forecast updates, which come at all hours, so each location's powder day arrived on
+  its own and a long storm sent the same alert every day. Now each device gets at most
+  one message a day, at the time it picks (6 pm unless changed; a morning time looks at
+  today instead of tomorrow), covering every location it follows, and nothing on days
+  with nothing new. A storm sends a heads-up when it first shows up within 5 days and
+  "powder tomorrow" the evening before its first big day, and one more message only if
+  it grows a lot. Lift holds, freezing rain and avalanche danger High or Extreme are
+  told once per spell, not once per day. Each device can raise the amount that makes a
+  powder day (6, 10 or 14 in); storm heads-ups need twice that. "Send a test" shows what
+  the next briefing would say.
+- **Settings is tidier.** Each setting is one row with at most a few words under its
+  name, instead of paragraphs under the controls. The Alerts card is a switch and a few
+  rows. Manage locations, the data's age, the version, how to install the app (only
+  this device's way, and only until it's installed) and About sit together in one App
+  card. The snow total switch's second option is now "In view", in Settings and on
+  Compare.
 - **The app moves more smoothly.** Popups, menus and panels grow or slide in and out
   instead of appearing at once. On phones a sheet slides up from the bottom, and a swipe
   down puts it away. The chosen tab or option is marked by one pill that slides to your

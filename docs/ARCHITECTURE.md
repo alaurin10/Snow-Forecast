@@ -144,10 +144,14 @@ it.
 3. **Store**: the gzipped snapshot (newest 24 kept), per-day totals for the trend
    and scorecard (after 48 h thinned to runs 6 h apart plus each local day's last,
    `store/retention.py`), observations, and when each flag was first raised.
-4. **After the run**: avalanche forecasts, then one push digest per subscribed
-   device covering every location with something new (`push.py`): a powder day or
-   storm alerts once when it comes within 5 days, and again only if it grows a lot;
-   `push_log` keeps flickering flags and storms that shift by a day quiet.
+4. **After the run**: avalanche forecasts. Push alerts don't follow runs: each
+   device gets at most one briefing a day, at the time it picked in its own time
+   zone, built then from the latest forecasts of the locations it follows
+   (`briefing.py`, a worker job every 5 minutes). `push_told` keeps what each device
+   was told as events spanning days, so a storm gets a heads-up when it first shows
+   within 5 days, "powder tomorrow" the evening before its first big day, and one
+   more message only if it grows a lot; lift holds, freezing rain and avalanche
+   danger High or Extreme are told once per spell.
 
 **Self-hosted Open-Meteo** (`OPEN_METEO_URL`; docs/OPEN-METEO-PLAN.md): the request
 builders don't change. `http.Fetcher` rewrites `https://api.open-meteo.com/v1/`

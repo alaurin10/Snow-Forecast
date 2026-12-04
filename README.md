@@ -44,7 +44,8 @@ snow stations measured, and the official avalanche rating.
   elevation and recent field reports (NWAC's observations and Avalanche Canada's Mountain
   Information Network), whose photos also show on the Webcams tab.
 - **Works like an app**: installs to the home screen, works offline with the last
-  forecast and saved map areas, optional push alerts for powder days and storms.
+  forecast and saved map areas, an optional daily alert briefing for powder days
+  and storms.
 - **Accessible**: keyboard and screen-reader friendly, light and dark themes,
   imperial or metric units.
 - **Simple to run**: two Docker containers and a SQLite file. No accounts, no
