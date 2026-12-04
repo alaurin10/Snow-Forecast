@@ -13,7 +13,7 @@ import pytest
 
 from snowwatch import avalanche
 from snowwatch.avalanche import AvalancheDoc, AvyDay, parse_ca, parse_us, plain_text, view
-from snowwatch.http import Fetcher
+from snowwatch.http import Fetcher, FetchError
 from snowwatch.locations import service
 from tests.helpers import FIXTURES, SEED
 
@@ -307,3 +307,140 @@ def test_prune_keeps_recent(seeded: sqlite3.Connection) -> None:
         )
     assert avalanche.prune(seeded) == 1
     assert "whistler" in avalanche.latest(seeded)
+
+
+# --- today's rating from the archive, once the evening bulletin is out ---------------
+
+WED_EVENING = datetime(2026, 12, 3, 4, 12, tzinfo=UTC)  # Wed 2 Dec, 8:12 pm Pacific
+
+
+def us_product(pid: int, published: str, upper: int, zone: int = 3023) -> dict[str, Any]:
+    return {
+        "id": pid,
+        "product_type": "forecast",
+        "published_time": published,
+        "expires_time": "2026-12-04T02:00:00+00:00",
+        "avalanche_center": {"id": "NWAC", "name": "Northwest Avalanche Center"},
+        "forecast_zone": [{"id": zone, "name": "West Slopes South"}],
+        "danger": [
+            {"valid_day": "current", "upper": upper, "middle": 1, "lower": None},
+            {"valid_day": "tomorrow", "upper": upper, "middle": 1, "lower": None},
+        ],
+        "forecast_avalanche_problems": [],
+    }
+
+
+def archive_transport(calls: list[str]) -> httpx.MockTransport:
+    tue = us_product(10, "2026-12-01T02:00:00+00:00", 4)  # Mon evening: for Tue
+    wed = us_product(11, "2026-12-02T02:00:00+00:00", 3)  # Tue evening: for Wed
+    other = us_product(12, "2026-12-02T02:00:00+00:00", 5, zone=3021)
+    thu = us_product(13, "2026-12-03T02:00:00+00:00", 2)  # Wed evening: for Thu
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        calls.append(str(req.url))
+        if req.url.path.endswith("/products"):
+            listed = [{k: v for k, v in p.items() if k != "danger"} for p in (thu, other, wed, tue)]
+            return httpx.Response(200, json=listed)
+        for p in (tue, wed, other, thu):
+            if req.url.path.endswith(f"/product/{p['id']}"):
+                return httpx.Response(200, json=p)
+        return httpx.Response(404)
+
+    return httpx.MockTransport(handler)
+
+
+def test_evening_bulletin_takes_todays_rating_from_the_us_archive() -> None:
+    new = parse_us(us_product(13, "2026-12-03T02:00:00+00:00", 2), None, "3023", PACIFIC)
+    assert [d.date for d in new.days] == ["2026-12-03", "2026-12-04"]
+    assert avalanche.needs_today(new, WED_EVENING, PACIFIC)
+    calls: list[str] = []
+    with Fetcher(user_agent="t", transport=archive_transport(calls), tries=1) as f:
+        got = avalanche.keep_today(
+            new,
+            None,
+            WED_EVENING,
+            PACIFIC,
+            lambda: avalanche.earlier_us(f, {}, "NWAC", "3023", new, WED_EVENING, PACIFIC),
+        )
+    # Wednesday's own bulletin (issued Tuesday evening), not another zone's or an older one.
+    assert [(d.date, d.alpine) for d in got.days] == [
+        ("2026-12-02", 3),
+        ("2026-12-03", 2),
+        ("2026-12-04", 2),
+    ]
+    assert any("avalanche_center_id=NWAC" in c for c in calls)
+    assert any(c.endswith("/product/11") for c in calls)
+
+
+def test_the_archive_is_only_asked_when_needed_and_may_fail() -> None:
+    wed = AvyDay(date="2026-12-02", alpine=3, treeline=2, below=1)
+    thu = AvyDay(date="2026-12-03", alpine=2, treeline=1, below=None)
+    asked: list[int] = []
+
+    def never() -> AvalancheDoc | None:
+        asked.append(1)
+        return None
+
+    # Today already rated, or kept from the last stored bulletin: no archive call.
+    avalanche.keep_today(_doc(wed, thu), None, WED_EVENING, PACIFIC, never)
+    assert avalanche.keep_today(_doc(thu), _doc(wed), WED_EVENING, PACIFIC, never).days[0] == wed
+    # Nothing ahead of today either (an old or off-season bulletin): not the evening case.
+    past = AvyDay(date="2026-12-01", alpine=2, treeline=2, below=2)
+    avalanche.keep_today(_doc(past), None, WED_EVENING, PACIFIC, never)
+    avalanche.keep_today(_doc(off_season=True), None, WED_EVENING, PACIFIC, never)
+    assert asked == []
+
+    def broken() -> AvalancheDoc | None:
+        raise FetchError("down")
+
+    assert avalanche.keep_today(_doc(thu), None, WED_EVENING, PACIFIC, broken).days == [thu]
+
+
+def test_evening_bulletin_takes_todays_rating_from_the_canada_archive() -> None:
+    def product(area: str, issued: str, first: str, second: str, rating: str) -> dict[str, Any]:
+        p = ca_product(area, issued)
+        p["report"]["validUntil"] = "2026-12-04T00:00:00Z"
+        days = p["report"]["dangerRatings"][:2]
+        for i, d in enumerate(days):
+            d["date"]["value"] = f"{(first, second)[i]}T16:00:00Z"
+            d["ratings"]["alp"]["rating"]["value"] = rating
+        p["report"]["dangerRatings"] = days
+        return p
+
+    square = {
+        "type": "Polygon",
+        "coordinates": [[[-123, 49], [-122, 49], [-122, 50], [-123, 50], [-123, 49]]],
+    }
+    calls: list[str] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        calls.append(str(req.url))
+        if req.url.path.endswith("/products") and req.url.params.get("date"):
+            # Yesterday's bulletin, under the area's id from then.
+            return httpx.Response(
+                200,
+                json=[
+                    product("old-id", "2026-12-02T00:00:00Z", "2026-12-02", "2026-12-03", "high")
+                ],
+            )
+        if req.url.path.endswith("/areas") and req.url.params.get("date"):
+            return httpx.Response(200, json={"features": [{"id": "old-id", "geometry": square}]})
+        return httpx.Response(404)
+
+    new = parse_ca(
+        product("new-id", "2026-12-03T00:00:00Z", "2026-12-03", "2026-12-04", "moderate")
+    )
+    with Fetcher(user_agent="t", transport=httpx.MockTransport(handler), tries=1) as f:
+        got = avalanche.keep_today(
+            new,
+            None,
+            WED_EVENING,
+            PACIFIC,
+            lambda: avalanche.earlier_ca(f, {}, "new-id", (49.5, -122.5), new, WED_EVENING),
+        )
+    assert [(d.date, d.alpine) for d in got.days] == [
+        ("2026-12-02", 4),
+        ("2026-12-03", 2),
+        ("2026-12-04", 2),
+    ]
+    assert any("date=2026-12-02T23%3A59%3A00Z" in c for c in calls)

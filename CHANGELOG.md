@@ -7,6 +7,13 @@ Notable changes to Snow Watch. The format follows
 ## [Unreleased]
 
 ### Fixed
+- **Avalanche zones stay coloured in the evening, even after a restart.** Keeping today's
+  rating relied on the server still holding the earlier bulletin when the evening one
+  arrived, so a restart or a fresh install, or the evening the previous fix went live,
+  left zones grey. When a new bulletin rates tomorrow onwards and no earlier one is kept,
+  today's rating is now fetched from the center's archive (avalanche.org's product list,
+  Avalanche Canada's forecasts as of a time, matching areas by place when their ids
+  change). Zones with no rating stay grey.
 - **Avalanche zones stay coloured in the evening.** Centers publish tomorrow's bulletin
   in the evening, rating only tomorrow onwards, so the map's zones (and a location's
   rating) went grey until midnight. Today's rating from the earlier bulletin is now kept,

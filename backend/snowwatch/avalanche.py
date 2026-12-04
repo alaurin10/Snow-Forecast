@@ -14,9 +14,10 @@ import json
 import logging
 import re
 import sqlite3
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
+from functools import partial
 from typing import Any, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -313,6 +314,98 @@ def _rated(d: AvyDay) -> bool:
     return any(lvl is not None for lvl in (d.alpine, d.treeline, d.below))
 
 
+def needs_today(doc: AvalancheDoc, now: datetime, tz: ZoneInfo) -> bool:
+    """An in-force bulletin that rates days after today but not today: the evening
+    bulletin, issued before the day it replaces is over."""
+    if doc.off_season or (doc.expires_at and now >= datetime.fromisoformat(doc.expires_at)):
+        return False
+    today = now.astimezone(tz).date().isoformat()
+    rated = [d.date for d in doc.days if _rated(d)]
+    return today not in rated and any(day > today for day in rated)
+
+
+def _before(doc: AvalancheDoc, now: datetime) -> datetime:
+    """Just before the bulletin was issued: when the one it replaced was in force."""
+    issued = datetime.fromisoformat(doc.issued_at) if doc.issued_at else now
+    return min(issued, now) - timedelta(minutes=1)
+
+
+def earlier_us(
+    fetcher: Fetcher,
+    memo: Memo | None,
+    center: str,
+    zone: str,
+    doc: AvalancheDoc,
+    now: datetime,
+    tz: ZoneInfo,
+) -> AvalancheDoc | None:
+    """The zone's bulletin before `doc`, from avalanche.org's archive."""
+    before = _before(doc, now)
+    day = before.astimezone(tz).date()
+    listed = fetch_once(
+        fetcher,
+        avalanche_us.products_request(
+            center, (day - timedelta(days=1)).isoformat(), (day + timedelta(days=1)).isoformat()
+        ),
+        memo,
+    )
+    found: tuple[datetime, str] | None = None
+    for p in listed if isinstance(listed, list) else []:
+        if not isinstance(p, dict) or p.get("product_type") != "forecast":
+            continue
+        if zone not in {str(z.get("id")) for z in p.get("forecast_zone") or []}:
+            continue
+        published = _utc(p.get("published_time"))
+        if not published or p.get("id") is None:
+            continue
+        t = datetime.fromisoformat(published)
+        if t <= before and (found is None or t > found[0]):
+            found = (t, str(p["id"]))
+    if found is None:
+        return None
+    product = fetch_once(fetcher, avalanche_us.product_by_id_request(found[1]), memo)
+    return parse_us(product, None, zone, tz) if isinstance(product, dict) else None
+
+
+def earlier_ca(
+    fetcher: Fetcher,
+    memo: Memo | None,
+    area: str,
+    point: tuple[float, float] | None,
+    doc: AvalancheDoc,
+    now: datetime,
+) -> AvalancheDoc | None:
+    """The area's bulletin before `doc`, from Avalanche Canada's archive. Area ids can
+    change from one day to the next; then the earlier area is the one holding `point`."""
+    at = _before(doc, now).astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    prods = fetch_once(fetcher, avalanche_ca.products_request(at), memo)
+    by_area = {str((p.get("area") or {}).get("id")): p for p in prods or [] if isinstance(p, dict)}
+    if area not in by_area and point is not None:
+        areas = fetch_once(fetcher, avalanche_ca.areas_request(at), memo)
+        area = find_ca_area(areas, *point) or area
+    product = by_area.get(area)
+    return parse_ca(product) if product else None
+
+
+def keep_today(
+    doc: AvalancheDoc,
+    prev: AvalancheDoc | None,
+    now: datetime,
+    tz: ZoneInfo,
+    earlier: Callable[[], AvalancheDoc | None],
+) -> AvalancheDoc:
+    """`doc` with today's rating as published, once a bulletin for tomorrow replaced it:
+    from the last stored bulletin, else from the provider's archive (`earlier`)."""
+    kept = carry_today(doc, prev, now, tz)
+    if kept is not doc or not needs_today(doc, now, tz):
+        return kept
+    try:
+        return carry_today(doc, earlier(), now, tz)
+    except Exception as e:  # the archive is a nicety: the new bulletin stands without it
+        log.warning("avalanche archive for %s %s: %s", doc.center_id, doc.zone, e)
+        return doc
+
+
 # --- what may be shown ---------------------------------------------------------
 
 
@@ -418,7 +511,14 @@ def refresh(
         try:
             tz = safe_zone(loc.tz)
             doc = parse_us(products[key], layer.get(zone), zone, tz)
-            save(conn, loc.id, carry_today(doc, stored.get(loc.id), now, tz))
+            doc = keep_today(
+                doc,
+                stored.get(loc.id),
+                now,
+                tz,
+                partial(earlier_us, fetcher, memo, center, zone, doc, now, tz),
+            )
+            save(conn, loc.id, doc)
             out.saved += 1
         except Exception as e:  # one odd product must not stop the others
             log.exception("avalanche forecast for %s failed", loc.id)
@@ -439,7 +539,14 @@ def refresh(
                         continue
                     doc = parse_ca(by_area[area])
                     tz = safe_zone(loc.tz)
-                    save(conn, loc.id, carry_today(doc, stored.get(loc.id), now, tz))
+                    doc = keep_today(
+                        doc,
+                        stored.get(loc.id),
+                        now,
+                        tz,
+                        partial(earlier_ca, fetcher, memo, area, (mid.lat, mid.lon), doc, now),
+                    )
+                    save(conn, loc.id, doc)
                     out.saved += 1
                 except Exception as e:
                     log.exception("avalanche forecast for %s failed", loc.id)

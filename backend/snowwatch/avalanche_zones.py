@@ -30,14 +30,16 @@ from snowwatch.avalanche import (
     AvalancheView,
     Memo,
     _level,
-    carry_today,
+    earlier_ca,
+    earlier_us,
     fetch_once,
+    keep_today,
     parse_ca,
     parse_us,
     safe_zone,
     view,
 )
-from snowwatch.geo import bbox
+from snowwatch.geo import bbox, centroid
 from snowwatch.http import Fetcher, FetchError
 from snowwatch.models import Location
 from snowwatch.sources import avalanche_ca, avalanche_us
@@ -351,15 +353,34 @@ def read_zones(path: Path) -> dict[str, Any] | None:
     return data if isinstance(data, dict) else None
 
 
-def _carry(f: dict[str, Any], prev: Mapping[str, Any] | None, now: datetime) -> dict[str, Any]:
-    """The zone with today's rating kept from the last file (see `carry_today`)."""
+def _carry(
+    f: dict[str, Any],
+    prev: Mapping[str, Any] | None,
+    now: datetime,
+    fetcher: Fetcher,
+    memo: Memo,
+) -> dict[str, Any]:
+    """The zone with today's rating kept, from the last file or the archive (`keep_today`)."""
     props = f.get("properties") or {}
     try:
         doc = AvalancheDoc.model_validate(props["doc"])
-        old = AvalancheDoc.model_validate(((prev or {}).get("properties") or {})["doc"])
     except (KeyError, ValueError):
         return f
-    kept = carry_today(doc, old, now, safe_zone(props.get("tz")))
+    try:
+        old = AvalancheDoc.model_validate(((prev or {}).get("properties") or {})["doc"])
+    except (KeyError, ValueError):
+        old = None
+    tz = safe_zone(props.get("tz"))
+    provider, _, zid = str(f.get("id", "")).partition(":")
+
+    def earlier() -> AvalancheDoc | None:
+        if provider == "nac" and doc.center_id:
+            return earlier_us(fetcher, memo, doc.center_id, zid, doc, now, tz)
+        if provider == "avcan":
+            return earlier_ca(fetcher, memo, zid, centroid(f.get("geometry") or {}), doc, now)
+        return None
+
+    kept = keep_today(doc, old, now, tz, earlier)
     if kept is doc:
         return f
     return {**f, "properties": {**props, "doc": kept.model_dump(mode="json")}}
@@ -380,7 +401,7 @@ def refresh_zones(path: Path, fetcher: Fetcher, box: Box, memo: Memo | None = No
         ca = [f for f in old_feats if str(f.get("id", "")).startswith("avcan:")]
     now = datetime.now(UTC)
     by_id = {str(f.get("id")): f for f in old_feats}
-    feats = [_carry(f, by_id.get(str(f.get("id"))), now) for f in us + ca]
+    feats = [_carry(f, by_id.get(str(f.get("id"))), now, fetcher, memo) for f in us + ca]
     data = {
         "type": "FeatureCollection",
         "generated_at": now.isoformat(timespec="seconds"),

@@ -16,12 +16,19 @@ from pydantic import ValidationError
 
 from snowwatch import avalanche_zones as zones
 from snowwatch.api.app import create_app
-from snowwatch.avalanche import AvalancheDoc, AvyDay
+from snowwatch.avalanche import AvalancheDoc, AvyDay, parse_us
 from snowwatch.http import Fetcher
 from snowwatch.locations import service
 from snowwatch.settings import REPO_ROOT, Settings
 from tests.helpers import FIXTURES, SEED
-from tests.test_avalanche import ca_product, load
+from tests.test_avalanche import (
+    PACIFIC,
+    WED_EVENING,
+    archive_transport,
+    ca_product,
+    load,
+    us_product,
+)
 
 WEST: zones.Box = (31, -134, 57, -102)
 
@@ -173,9 +180,24 @@ def test_refresh_keeps_todays_rating_from_the_last_file() -> None:
     thu = AvyDay(date="2026-12-03", alpine=2, treeline=1, below=None)
     evening = datetime(2026, 12, 3, 4, 12, tzinfo=UTC)  # Wed 8:12 pm Pacific
     new = feat(thu)
-    got = zones._carry(new, feat(wed), evening)
-    assert [d["date"] for d in got["properties"]["doc"]["days"]] == ["2026-12-02", "2026-12-03"]
-    assert zones._carry(new, None, evening) is new
+    with Fetcher(user_agent="t", transport=httpx.MockTransport(lambda r: httpx.Response(404))) as f:
+        got = zones._carry(new, feat(wed), evening, f, {})
+        assert [d["date"] for d in got["properties"]["doc"]["days"]] == [
+            "2026-12-02",
+            "2026-12-03",
+        ]
+        # No last file and the archive unreachable: the new bulletin as it is.
+        assert zones._carry(new, None, evening, f, {}) is new
+
+
+def test_refresh_takes_todays_rating_from_the_archive_without_a_last_file() -> None:
+    new = parse_us(us_product(13, "2026-12-03T02:00:00+00:00", 2), None, "3023", PACIFIC)
+    geom = {"type": "MultiPolygon", "coordinates": []}
+    feat = zones._feature("nac:3023", geom, "America/Los_Angeles", new)
+    with Fetcher(user_agent="t", transport=archive_transport([]), tries=1) as f:
+        got = zones._carry(feat, None, WED_EVENING, f, {})
+    days = got["properties"]["doc"]["days"]
+    assert [(d["date"], d["alpine"]) for d in days][:2] == [("2026-12-02", 3), ("2026-12-03", 2)]
 
 
 def test_zones_out_expires_on_the_clock() -> None:
