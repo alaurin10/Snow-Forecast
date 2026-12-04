@@ -11,6 +11,7 @@
 	import { converters, elevation, snowNum, type UnitSystem } from '../units';
 	import { lastSnow, roughWater, stormOf, type StationRead } from './read';
 	import WeekStrip from './WeekStrip.svelte';
+	import type { StationFit } from './mountain';
 
 	interface Props {
 		station: Snotel;
@@ -20,9 +21,12 @@
 		/** The location's date today (YYYY-MM-DD). */
 		today: string;
 		units: UnitSystem;
+		/** Whether the station is on the mountain; if not, the card says where it is. */
+		fit?: StationFit;
 	}
 
-	let { station, read, forecasts, today, units }: Props = $props();
+	let { station, read, forecasts, today, units, fit }: Props = $props();
+	const away = $derived(fit !== undefined && !fit.onMountain);
 	const c = $derived(converters(units));
 	const storm = $derived(stormOf(read.days, today));
 	const last = $derived(lastSnow(read.days, today));
@@ -54,9 +58,12 @@
 
 <section class="card hero" aria-labelledby="what-h">
 	<div class="top">
-		<h2 id="what-h" class="eyebrow">What happened · {when}</h2>
+		<h2 id="what-h" class="eyebrow">
+			{away ? 'At the nearest snow station' : 'What happened'} · {when}
+		</h2>
 		<span class="meta">{metaLine}</span>
 	</div>
+	{#if away && fit?.note}<p class="away">{fit.note}</p>{/if}
 
 	<div class="lead">
 		<div class="bignum">
@@ -106,6 +113,14 @@
 	.hero {
 		display: grid;
 		gap: 18px;
+	}
+	.away {
+		margin: -8px 0 0;
+		padding: 10px 14px;
+		border-radius: var(--radius-sm);
+		background: var(--surface-2);
+		font-size: var(--fs-sm);
+		font-weight: 600;
 	}
 	.top {
 		display: flex;

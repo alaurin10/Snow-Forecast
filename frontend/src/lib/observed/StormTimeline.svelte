@@ -1,15 +1,17 @@
 <!--
-  The storm day by day at the station, then what the weather has done since: each step a
-  short title and its numbers, on a line from the first day to now.
+  The storm day by day at one station, then what the weather has done since: each step a
+  short title and its numbers, on a line from the first day to now. `where` names the
+  station and its height: rain at one elevation can be snow at another.
 -->
 <script lang="ts">
 	import type { StormStep } from './read';
 
-	let { steps }: { steps: StormStep[] } = $props();
+	let { steps, where = '' }: { steps: StormStep[]; where?: string } = $props();
 </script>
 
 <section class="card" aria-labelledby="storm-h">
 	<h2 id="storm-h">Storm timeline</h2>
+	{#if where}<p class="where">{where}</p>{/if}
 	<ol>
 		{#each steps as s, i (i)}
 			<li class={s.kind}>
@@ -31,6 +33,12 @@
 <style>
 	h2 {
 		margin-bottom: 14px;
+	}
+	.where {
+		margin: -10px 0 14px;
+		font-size: var(--fs-xs);
+		font-weight: 600;
+		color: var(--text-2);
 	}
 	ol {
 		margin: 0;

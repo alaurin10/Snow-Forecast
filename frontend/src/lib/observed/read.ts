@@ -325,7 +325,9 @@ export function stormSteps(
 	days: ObsDay[],
 	storm: Storm | null,
 	today: string,
-	units: UnitSystem
+	units: UnitSystem,
+	/** `water: false`: no water chips (a station whose water is its snow converted). */
+	opts: { water?: boolean } = {}
 ): StormStep[] {
 	if (!storm) return [];
 	const amount = (cm: number) => `${roughSnow(cm, units)} ${units === 'imperial' ? 'in' : 'cm'}`;
@@ -354,14 +356,18 @@ export function stormSteps(
 										: 'Light snow';
 		const chips: string[] = [];
 		if ((d.new_cm ?? 0) >= 0.5) chips.push(amount(d.new_cm!));
-		if ((d.water_mm ?? 0) >= WET_MM) chips.push(`${roughWater(d.water_mm, units)} water`);
+		if (opts.water !== false && (d.water_mm ?? 0) >= WET_MM)
+			chips.push(`${roughWater(d.water_mm, units)} water`);
 		if ((k === 'rain' || k === 'mix') && d.tmax_c !== null && d.tmax_c > 0)
 			chips.push(`High ${Math.round(units === 'imperial' ? (d.tmax_c * 9) / 5 + 32 : d.tmax_c)}°`);
 		return { when: shortDay(d.date, today), title, chips, kind: k };
 	});
 	const lastDay = storm.days[storm.days.length - 1].date;
-	if (lastDay !== today) {
-		const after = days.filter((d) => d.date > lastDay).map((d) => d.tmax_c);
+	const afterDays = days.filter((d) => d.date > lastDay);
+	// Only days the station has a record for: one that publishes late (a climate station
+	// on the mountain) says nothing yet about the days since, and neither does this.
+	if (lastDay !== today && afterDays.length) {
+		const after = afterDays.map((d) => d.tmax_c);
 		const known = after.filter((t): t is number => t !== null);
 		const thawed = known.some((t) => t > 0);
 		steps.push({
