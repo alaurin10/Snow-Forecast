@@ -206,19 +206,16 @@ test('touch: a tap opens the panel, a double tap (or double tap and drag) only z
 			type,
 			touchPoints: x == null ? [] : [{ x, y: y! }]
 		});
-	const tap = async (x: number, y: number) => {
-		await touch('touchStart', x, y);
-		await touch('touchEnd');
-	};
+	// A gesture's touches, sent together so they arrive as quickly as a finger's (one at a
+	// time, each waits for the page, which is busy drawing after a zoom). A tap too: sent
+	// one at a time, its lift could come a second after its touch, a long press to the page.
+	const gesture = (steps: [string, number?, number?][]) =>
+		Promise.all(steps.map(([type, x, y]) => touch(type, x, y)));
+	const tap = (x: number, y: number) => gesture([['touchStart', x, y], ['touchEnd']]);
 	const panel = page.locator('[data-map-panel]');
 	await closePopup(page);
 	let p = await pin(page);
 	const at = { x: Math.round(p.x - 0.02 * PX_LON), y: Math.round(p.y) };
-
-	// A gesture's touches, sent together so they arrive as quickly as a finger's (one at a
-	// time, each waits for the page, which is busy drawing after a zoom).
-	const gesture = (steps: [string, number?, number?][]) =>
-		Promise.all(steps.map(([type, x, y]) => touch(type, x, y)));
 
 	// A double tap zooms in, and opens nothing.
 	await gesture([
@@ -260,10 +257,13 @@ test('touch: the first tap after a pan or a pinch opens the panel', async ({ pag
 	const cdp = await page.context().newCDPSession(page);
 	const touch = (type: string, points: { x: number; y: number }[] = []) =>
 		cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points });
-	const tap = async (x: number, y: number) => {
-		await touch('touchStart', [{ x, y }]);
-		await touch('touchEnd');
-	};
+	// A gesture's touches, sent together so they arrive as quickly as a finger's. One at a
+	// time, each waits for the page, which is busy drawing: a pan's first move, or a tap's
+	// lift, then came a second or more after the touch began, a long press as far as the
+	// page could tell, which opened the spot's forecast (and left the map) instead.
+	const gesture = (steps: [string, { x: number; y: number }[]?][]) =>
+		Promise.all(steps.map(([type, points]) => touch(type, points)));
+	const tap = (x: number, y: number) => gesture([['touchStart', [{ x, y }]], ['touchEnd']]);
 	const panel = page.locator('[data-map-panel]');
 	// Open ground left of Rainy Pass (clear of its popup).
 	const p = await pin(page);
@@ -271,9 +271,14 @@ test('touch: the first tap after a pan or a pinch opens the panel', async ({ pag
 	await closePopup(page);
 
 	// A pan, then one tap: the panel. One more tap puts it away.
-	await touch('touchStart', [{ x: cx, y: cy }]);
-	for (let i = 1; i <= 6; i++) await touch('touchMove', [{ x: cx + i * 12, y: cy + i * 8 }]);
-	await touch('touchEnd');
+	await gesture([
+		['touchStart', [{ x: cx, y: cy }]],
+		...[1, 2, 3, 4, 5, 6].map((i): [string, { x: number; y: number }[]] => [
+			'touchMove',
+			[{ x: cx + i * 12, y: cy + i * 8 }]
+		]),
+		['touchEnd']
+	]);
 	await page.waitForTimeout(700);
 	await tap(cx, cy);
 	await expect(panel).toBeVisible();
@@ -282,16 +287,23 @@ test('touch: the first tap after a pan or a pinch opens the panel', async ({ pag
 	await expect(panel).toHaveCount(0);
 
 	// A pinch, then one tap: the panel.
-	await touch('touchStart', [
-		{ x: cx - 40, y: cy },
-		{ x: cx + 40, y: cy }
+	await gesture([
+		[
+			'touchStart',
+			[
+				{ x: cx - 40, y: cy },
+				{ x: cx + 40, y: cy }
+			]
+		],
+		...[1, 2, 3, 4, 5, 6].map((i): [string, { x: number; y: number }[]] => [
+			'touchMove',
+			[
+				{ x: cx - 40 - i * 10, y: cy },
+				{ x: cx + 40 + i * 10, y: cy }
+			]
+		]),
+		['touchEnd']
 	]);
-	for (let i = 1; i <= 6; i++)
-		await touch('touchMove', [
-			{ x: cx - 40 - i * 10, y: cy },
-			{ x: cx + 40 + i * 10, y: cy }
-		]);
-	await touch('touchEnd');
 	await page.waitForTimeout(900);
 	await tap(cx, cy);
 	await expect(panel).toBeVisible();

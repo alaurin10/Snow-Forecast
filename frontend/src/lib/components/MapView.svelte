@@ -2757,13 +2757,15 @@
 				pendingTap = undefined;
 			};
 			const fingers = (e: MapTouchEvent) => e.originalEvent.touches.length;
+			// Judged by when the touches happened, not when a busy page got to them.
+			const when = (e: MapTouchEvent | MapMouseEvent) => e.originalEvent.timeStamp;
 			map.on('touchstart', (e) => {
-				taps.start(e.point.x, e.point.y, fingers(e));
+				taps.start(e.point.x, e.point.y, fingers(e), when(e));
 				dropTap();
 			});
 			map.on('touchmove', (e) => taps.move(e.point.x, e.point.y, fingers(e)));
-			map.on('touchend', (e) => taps.end(fingers(e)));
-			map.on('touchcancel', (e) => taps.end(fingers(e)));
+			map.on('touchend', (e) => taps.end(fingers(e), when(e)));
+			map.on('touchcancel', (e) => taps.end(fingers(e), when(e)));
 			map.on('dblclick', dropTap);
 			// Forecasts anywhere: a right-click, or a long press on a touch screen, opens the
 			// full forecast for that point (when the server makes them).
@@ -2803,7 +2805,7 @@
 				map.on('movestart', cancelPress);
 			}
 			map.on('click', (e) => {
-				const verdict = taps.click();
+				const verdict = taps.click(when(e));
 				if (verdict === 'now') return onTap(e);
 				dropTap();
 				if (verdict === 'drop') return;

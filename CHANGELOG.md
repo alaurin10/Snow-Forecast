@@ -7,6 +7,12 @@ Notable changes to Snow Watch. The format follows
 ## [Unreleased]
 
 ### Fixed
+- **Map: a tap on a busy phone isn't taken for half a double tap.** A tap on the map
+  waits for a possible second tap, judged by when each touch was handled, so on a phone
+  busy drawing the map two taps 700 ms apart could look 300 ms apart: the second did
+  nothing (no panel, and no zoom, since MapLibre goes by when the touches happened). A
+  double tap's late clicks could likewise open the panel as if from a mouse. Taps are
+  now judged by the touches' own times, as MapLibre judges them.
 - **Observed: no more snow at the base when it rained there.** The past days' correction
   with the snow station carried the station's snow to bands well below it: Whistler's
   village showed "Heavy new snow, 3 in new" on 3 Dec while it rained there (Nesters read
