@@ -140,6 +140,22 @@ there the next day on snow at the base and light snow above. So, per half, with 
   as needed. Never cooled.
 - otherwise the model's temperature stays.
 
+Snow at the station says nothing about a band well below it, nor rain about a band well
+above it: the snow line can be in between. So the cooling reaches only bands at or above
+the station (no more than 100 m below), and the warming only bands at or below it. The
+first version carried the cooling down too: on 3 Dec 2026 Callaghan Creek's snow (1,017 m)
+put Whistler's village (675 m) at −0.7 °C and gave it 2–3 in of "heavy new snow", while
+Nesters, in the village, read +0.1 to +0.3 °C and recorded rain. Five of the six seeded
+locations have a band below their snow station that this reached.
+
+Water the station adds where the model had none (a storm the base missed) falls as the
+band's temperature says (snow at +0.5 °C or colder), not all as snow: on 1 Dec 2026 it gave
+Snoqualmie's base 3 in of snow at +3 to +4 °C, where Hyak's observer measured 0.8 in of
+rain. Where the model gives no humidity (the public API's lean answer), the re-split takes
+95 % (it's precipitating) rather than keeping the model's split. A snow station more than
+15 km from the resort corrects nothing (Sunshine's, Floe Lake, is 26 km away over the
+Continental Divide), as a point tapped on the map already used only one within 15 km.
+
 Where the station measured enough to trust the ratio (5 mm of water and 5 cm of depth,
 beyond AWDB's 0.1 in and 1 in steps), bands at or above the station get snow **at least
 that light**: it's colder up there, and settling only makes the station's ratio read low.

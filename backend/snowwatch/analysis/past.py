@@ -301,6 +301,14 @@ RAIN_AT_C = 2.0  # raining there: warmed to this at least
 LIGHT_MM = 5.0
 LIGHT_GAIN_CM = 5.0
 ABOVE_M = -100.0  # "at or above the station": no more than this below it
+# Snow at the station says nothing about a band well below it (the snow line can be in
+# between: Callaghan Creek's snow, 1,017 m, made Whistler's 675 m village snowy on 3 Dec
+# 2026 while Nesters there read +0.2 °C), nor rain about a band well above it. So snow
+# cools only bands at or above the station, rain warms only bands at or below it.
+BELOW_M = -ABOVE_M  # "at or below the station": no more than this above it
+FAR_KM = 15.0  # a snow station farther than this from the resort corrects nothing
+PRECIP_RH = 95.0  # humidity taken while it's precipitating, where the model gave none
+ADDED_SNOW_C = 0.5  # water the station adds where the model had none: snow at or below
 
 
 @dataclass
@@ -427,6 +435,10 @@ def correct(
         # as the station's evidence needs, and the same move carries to the band.
         phase = _phase(st, s, e)
         shift = 0.0
+        if phase == "snow" and band_elev_m - st.elev_m < ABOVE_M:
+            phase = None  # below the station: the snow line may be between
+        elif phase == "rain" and band_elev_m - st.elev_m > BELOW_M:
+            phase = None  # above it: snow may have fallen up here
         if phase is not None:
             at_stn = _wet_mean(st, s, e)
             if at_stn is not None:
@@ -468,7 +480,10 @@ def correct(
             tot = (sw.get(h) or 0.0) + (lq.get(h) or 0.0)
             scale = new[h] / tot if tot > 0 else None
             if scale is None:
-                sw[h], lq[h] = new[h], 0.0
+                # The model had nothing this hour: snow or rain by the band's temperature.
+                t = tt.get(h)
+                snowy = t is not None and t <= ADDED_SNOW_C
+                sw[h], lq[h] = (new[h], 0.0) if snowy else (0.0, new[h])
                 resplit.add(h)
             else:
                 sw[h], lq[h] = (sw.get(h) or 0.0) * scale, (lq.get(h) or 0.0) * scale
@@ -546,8 +561,9 @@ def _ratio(
 def _snow_share(
     sw: float | None, lq: float | None, t: float | None, rh: float | None, phys: PhysicsConfig
 ) -> float:
-    """The share falling as snow: by the wet-bulb where there is one, else as before."""
-    got = snow_fraction(wet_bulb_c(t, rh), phys)
+    """The share falling as snow: by the wet-bulb (the humidity taken as PRECIP_RH where
+    the model gave none: it's precipitating), else as before."""
+    got = snow_fraction(wet_bulb_c(t, PRECIP_RH if rh is None else rh), phys)
     if got is not None:
         return got
     tot = (sw or 0.0) + (lq or 0.0)
