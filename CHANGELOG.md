@@ -88,6 +88,19 @@ Notable changes to Snow Watch. The format follows
   date like a location's strip, instead of "T.. T.. Fr S..".
 
 ### Changed
+- **Observed: the last 7 days at every elevation, on one grid with dates.** The tab now
+  leads with a grid of the last seven days, ending today, one row per elevation (and a
+  row for a station between them): each day says how much new snow (or rain, with its
+  unit) fell, from a station at that elevation where there is one (solid) or the weather
+  models' estimate (dashed, marked "est"), never mixing the two in one cell; a measurement
+  always wins, and a station that hasn't published a day yet shows the estimate until it
+  does. Each row says who measured it, the week in a few words ("about 11 in new since
+  Wed"), the snow on the ground and when it last snowed or rained. The snow station, where
+  it's on the mountain, measures its own elevation on the grid (Olallie Meadows at
+  Snoqualmie). A snow station off the mountain (Callaghan Creek for Whistler) folds away
+  under its name, how far it is and how much lower. The hour-by-hour chart without dates,
+  the storm timeline, "The snow now" and the separate "On the mountain" cards are gone:
+  the grid says what each of them said, at every elevation, with dates.
 - **Alerts come as one briefing a day, when there's news.** They used to follow the
   forecast updates, which come at all hours, so each location's powder day arrived on
   its own and a long storm sent the same alert every day. Now each device gets at most

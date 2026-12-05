@@ -11,7 +11,6 @@ import {
 	stationRead,
 	stormCheck,
 	stormOf,
-	stormSteps,
 	type ObsDay
 } from './read';
 
@@ -207,19 +206,6 @@ describe('the storm', () => {
 		]);
 		expect(lastSnow(thaw, '2026-11-23')).toEqual({ day: 'Sun', since: 'thawed' });
 		expect(lastSnow(obs([[3, 3, -1]]), '2026-11-22')).toEqual({ day: 'Today', since: 'today' });
-	});
-	it('steps through it day by day in short titles and numbers, then what came after', () => {
-		const steps = stormSteps(wet, stormOf(wet, TODAY), TODAY, 'imperial');
-		expect(steps.map((s) => [s.when, s.title])).toEqual([
-			['Mon', 'Snow'],
-			['Tue', 'Rain and snow'],
-			['Wed', 'Storm peak'],
-			['Thu', 'Snow'],
-			['Since', 'Dry and cold']
-		]);
-		expect(steps[2].chips).toEqual(['3 in', '1.6 in water', 'High 37°']);
-		expect(steps.at(-1)!.chips).toEqual(['No new snow']);
-		expect(stormSteps(wet, null, TODAY, 'imperial')).toEqual([]);
 	});
 	it('rounds water for a big number', () => {
 		expect(roughWater(76.2, 'imperial')).toBe('3.0 in');
