@@ -138,14 +138,55 @@ def test_canada_no_forecast_and_long_titles() -> None:
     assert all(d.alpine is None for d in doc.days)
 
 
-def test_view_expires_on_time() -> None:
-    doc = parse_ca(ca_product("abc"))
+def test_view_holds_an_expired_rating_until_the_next_bulletin() -> None:
+    doc = parse_ca(ca_product("abc"))  # rates Thu 10 and Fri 11 Dec, expires Fri 8 am
     tz = ZoneInfo("America/Vancouver")
     before = view("w", doc, datetime(2026, 12, 10, 20, tzinfo=UTC), tz)
-    assert before.status == "current" and before.today_max == 3
-    after = view("w", doc, datetime(2026, 12, 11, 16, 1, tzinfo=UTC), tz)
-    assert after.status == "expired" and after.doc is not None
+    assert before.status == "current" and before.today_max == 3 and not before.held
+    # Expired, and nothing newer yet: Friday's rating as published, marked held.
+    late = view("w", doc, datetime(2026, 12, 11, 16, 1, tzinfo=UTC), tz)
+    assert late.status == "current" and late.held and late.today_max == 2
+    assert late.doc is not None and [d.date for d in late.doc.days] == ["2026-12-11"]
+    assert late.doc.problems  # the bulletin is shown whole, as published
+    # Past its last rated day, still within the hold: that day's rating carried into today.
+    next_day = view("w", doc, datetime(2026, 12, 12, 15, 59, tzinfo=UTC), tz)
+    assert next_day.status == "current" and next_day.held and next_day.today_max == 2
+    assert next_day.doc is not None and next_day.doc.days[0].date == "2026-12-12"
+    # A day past expiry with no new bulletin: Expired, nothing shown as current.
+    after = view("w", doc, datetime(2026, 12, 12, 16, tzinfo=UTC), tz)
+    assert after.status == "expired" and after.doc is not None and not after.held
     assert after.doc.days == [] and after.doc.problems == [] and after.today_max is None
+
+
+def test_view_holds_nothing_off_season_or_unrated() -> None:
+    tz = ZoneInfo("America/Vancouver")
+    late = datetime(2026, 12, 11, 17, tzinfo=UTC)
+    doc = parse_ca(ca_product("abc"))
+    off = doc.model_copy(update={"off_season": True})
+    assert view("w", off, late, tz).status == "expired"
+    unrated = doc.model_copy(
+        update={
+            "days": [
+                d.model_copy(update={"alpine": None, "treeline": None, "below": None})
+                for d in doc.days
+            ]
+        }
+    )
+    assert view("w", unrated, late, tz).status == "expired"
+
+
+def test_an_unrated_zone_without_a_new_bulletin_does_not_replace_the_last() -> None:
+    rated = parse_us(us_product(13, "2026-12-03T02:00:00+00:00", 2), None, "3023", PACIFIC)
+    layer = {"properties": {"name": "Zone", "danger_level": -1, "start_date": None}}
+    dropped = parse_us(None, layer, "3023", PACIFIC)
+    assert not avalanche.replaces(dropped, rated)
+    # The layer still dated with the expired bulletin: not a new one either.
+    layer["properties"]["start_date"] = "2026-12-03T02:05:00"
+    assert not avalanche.replaces(parse_us(None, layer, "3023", PACIFIC), rated)
+    # A day later: the center's own unrated bulletin replaces it.
+    layer["properties"]["start_date"] = "2026-12-04T02:00:00"
+    assert avalanche.replaces(parse_us(None, layer, "3023", PACIFIC), rated)
+    assert avalanche.replaces(rated, dropped) and avalanche.replaces(dropped, None)
 
 
 def test_view_drops_past_days() -> None:

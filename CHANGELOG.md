@@ -7,6 +7,15 @@ Notable changes to Snow Watch. The format follows
 ## [Unreleased]
 
 ### Fixed
+- **An expired avalanche rating stays on the map until the next bulletin, everywhere.**
+  A bulletin past its expiry turned its zone grey until the worker fetched the next
+  one, every afternoon for Avalanche Canada (its bulletins expire at 3–4 pm, when the
+  next is issued) and whenever a center publishes late. The last rating now stays on
+  the map, at locations and in the Inspector, marked as expired ("This bulletin expired
+  …; its rating stays here until … publishes the next one"), for up to a day past its
+  expiry; past its last rated day, that day's rating carries into today. Where
+  avalanche.org's map layer shows a zone as unrated once its bulletin expires, the
+  zone keeps its last bulletin until a new one is out. Off-season bulletins aren't held.
 - **Observed: the resort's own weather leads, and a station off the mountain says so.**
   The tab took everything from one snow station, which can be in another valley and far
   below the lifts: Whistler's, at Callaghan Creek (1,017 m, 14 km away), called last

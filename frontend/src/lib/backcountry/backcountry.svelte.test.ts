@@ -100,6 +100,20 @@ describe('danger pyramid', () => {
 		expect(container.textContent).not.toMatch(/Considerable|Moderate/);
 	});
 
+	it('marks an expired rating held until the next bulletin', () => {
+		const props = { view: { ...view('current'), held: true }, tz: 'America/Los_Angeles' };
+		const full = render(DangerPyramid, { ...props, today: '2026-12-01' });
+		expect(full.getByRole('note').textContent).toMatch(/expired .* until Northwest Avalanche/s);
+		expect(full.getByText(/· expired/)).toBeTruthy();
+		expect(full.getAllByText('3 · Considerable').length).toBe(1);
+		cleanup();
+		const strip = render(DangerPyramid, { ...props, today: '2026-12-01', compact: true });
+		expect(strip.getByText('(expired, until the next)')).toBeTruthy();
+		cleanup();
+		const fresh = render(DangerPyramid, { view: view('current'), tz: 'UTC', today: '2026-12-01' });
+		expect(fresh.queryByRole('note')).toBeNull();
+	});
+
 	it('says when there is no rating or no zone', () => {
 		const a = render(DangerPyramid, {
 			view: view('no_rating', false),

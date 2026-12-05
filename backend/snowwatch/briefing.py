@@ -445,9 +445,12 @@ def _avalanche(
     focus: date,
     want: set[str],
 ) -> None:
-    """The day looked at, or today when tomorrow's bulletin isn't out yet."""
+    """The day looked at, or today when tomorrow's bulletin isn't out yet. A rating held
+    past its bulletin's expiry is shown in the app but never told as news."""
     today = place.today
     if "avalanche_danger" not in want or view is None or view.status != "current" or not view.doc:
+        return
+    if view.held:
         return
     levels: dict[str, int] = {}
     for d in view.doc.days:
