@@ -1,6 +1,7 @@
 // Avalanche forecast zones on the map: each zone filled in the official colour of
-// today's highest rating (grey when expired or not rated), its outline, and a bold
-// outline round the zone whose bulletin the terrain layers are using.
+// today's highest rating (an expired one until the next bulletin; grey when none or
+// not rated), its outline, and a bold outline round the zone whose bulletin the
+// terrain layers are using.
 import type { ExpressionSpecification, GeoJSONSource, Map as MlMap } from 'maplibre-gl';
 import { DANGER_COLORS, NO_RATING_COLOR } from '../avalanche';
 

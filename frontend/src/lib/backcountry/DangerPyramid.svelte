@@ -1,8 +1,9 @@
 <!--
   The avalanche center's danger rating, exactly as published: today and tomorrow
   by elevation (alpine on top), the problems and the bottom line, with a
-  prominent link to the full forecast. Expired forecasts show as Expired, never
-  as current; the API applies the expiry against the clock.
+  prominent link to the full forecast. The API applies the expiry against the clock:
+  an expired bulletin stays on show, marked as expired, until the next one comes in
+  (`held`), then shows as Expired.
 -->
 <script lang="ts">
 	import { safeHref } from '../links';
@@ -29,6 +30,7 @@
 
 	const doc = $derived(view?.doc ?? null);
 	const status = $derived(view?.status ?? 'none');
+	const held = $derived(status === 'current' && !!view?.held);
 	const center = $derived(
 		doc?.center_id && doc.center_id !== 'avcan' ? doc.center_id : doc?.center
 	);
@@ -68,6 +70,13 @@
 					>{t.name.split(' ')[0]} {lvl ?? '–'}{lvl ? ` · ${dangerWord(lvl)}` : ''}</span
 				>
 			{/each}
+			{#if held}
+				<span
+					class="faint"
+					title={`Expired ${when(doc?.expires_at)}; shown until the next bulletin`}
+					>(expired, until the next)</span
+				>
+			{/if}
 		{:else if status === 'expired'}
 			<span class="danger d0">Expired</span>
 		{:else if status === 'no_rating'}
@@ -94,6 +103,12 @@
 		</header>
 
 		{#if status === 'current' && doc}
+			{#if held}
+				<p class="muted small held" role="note">
+					This bulletin expired {when(doc.expires_at)}. Its rating stays here until {doc.center}
+					publishes the next one: check {center} for the latest.
+				</p>
+			{/if}
 			<div class="bulletin">
 				<div class="days">
 					{#each doc.days ?? [] as d (d.date)}
@@ -143,7 +158,8 @@
 				<blockquote class="summary">{doc.summary}</blockquote>
 			{/if}
 			<p class="faint small">
-				Issued {when(doc.issued_at)} · expires {when(doc.expires_at)}. Shown as published by {doc.center}.
+				Issued {when(doc.issued_at)} · {held ? 'expired' : 'expires'}
+				{when(doc.expires_at)}. Shown as published by {doc.center}.
 			</p>
 		{:else if status === 'expired' && doc}
 			<p class="state"><span class="danger d0">Expired</span></p>
@@ -273,6 +289,11 @@
 	}
 	.state {
 		margin: 6px 0;
+	}
+	.held {
+		margin: 4px 0 8px;
+		padding: 4px 8px;
+		border-left: 3px solid var(--border);
 	}
 	.full {
 		display: block;

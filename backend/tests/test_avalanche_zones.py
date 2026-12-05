@@ -200,6 +200,17 @@ def test_refresh_takes_todays_rating_from_the_archive_without_a_last_file() -> N
     assert [(d["date"], d["alpine"]) for d in days][:2] == [("2026-12-02", 3), ("2026-12-03", 2)]
 
 
+def test_a_zone_the_layer_drops_to_unrated_keeps_its_last_bulletin() -> None:
+    rated = parse_us(us_product(13, "2026-12-03T02:00:00+00:00", 2), None, "3023", PACIFIC)
+    dropped = parse_us(None, {"properties": {"danger_level": -1}}, "3023", PACIFIC)
+    geom = {"type": "MultiPolygon", "coordinates": []}
+    old = zones._feature("nac:3023", geom, "America/Los_Angeles", rated)
+    new = zones._feature("nac:3023", geom, "America/Los_Angeles", dropped)
+    with Fetcher(user_agent="t", transport=httpx.MockTransport(lambda r: httpx.Response(404))) as f:
+        got = zones._carry(new, old, WED_EVENING + timedelta(days=1), f, {})
+    assert AvalancheDoc.model_validate(got["properties"]["doc"]) == rated
+
+
 def test_zones_out_expires_on_the_clock() -> None:
     now = datetime(2026, 12, 10, 18, tzinfo=UTC)
     doc = AvalancheDoc(
@@ -228,7 +239,11 @@ def test_zones_out_expires_on_the_clock() -> None:
     assert [f.id for f in out.features] == ["nac:1"]
     p = out.features[0].properties
     assert p.view.status == "current" and p.view.today_max == 3 and p.today == "2026-12-10"
-    later = zones.zones_out(data, now + timedelta(hours=3), zones.DEFAULT_TREELINE, [])
+    # Expired with no new bulletin yet: still shown, held, until a day past expiry.
+    late = zones.zones_out(data, now + timedelta(hours=3), zones.DEFAULT_TREELINE, [])
+    v = late.features[0].properties.view
+    assert v.status == "current" and v.held and v.today_max == 3
+    later = zones.zones_out(data, now + timedelta(hours=26), zones.DEFAULT_TREELINE, [])
     v = later.features[0].properties.view
     assert v.status == "expired" and v.doc is not None and v.doc.days == []
     assert zones.zones_out(None, now, zones.DEFAULT_TREELINE, []).features == []

@@ -240,14 +240,23 @@ def test_avalanche_endpoint_applies_expiry(client: TestClient, conn: sqlite3.Con
         ],
     )
     save(conn, "crystal", current)
-    expired = current.model_copy(
+    # Just expired, the next bulletin not in yet: held, marked as such.
+    late = current.model_copy(
         update={"expires_at": (now - timedelta(minutes=1)).isoformat(timespec="minutes")}
+    )
+    save(conn, "snoqualmie", late)
+    # Expired more than a day ago: Expired.
+    expired = current.model_copy(
+        update={"expires_at": (now - timedelta(hours=25)).isoformat(timespec="minutes")}
     )
     save(conn, "rainy", expired)
     r = client.get("/api/avalanche")
     assert r.status_code == 200
     body = r.json()
     assert body["crystal"]["status"] == "current" and body["crystal"]["today_max"] == 3
+    assert not body["crystal"]["held"]
+    assert body["snoqualmie"]["status"] == "current" and body["snoqualmie"]["held"]
+    assert body["snoqualmie"]["today_max"] == 3
     assert body["rainy"]["status"] == "expired" and body["rainy"]["doc"]["days"] == []
     assert body["whistler"]["status"] == "none"
 

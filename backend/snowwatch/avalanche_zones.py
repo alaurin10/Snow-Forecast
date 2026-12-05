@@ -36,6 +36,7 @@ from snowwatch.avalanche import (
     keep_today,
     parse_ca,
     parse_us,
+    replaces,
     safe_zone,
     view,
 )
@@ -360,7 +361,9 @@ def _carry(
     fetcher: Fetcher,
     memo: Memo,
 ) -> dict[str, Any]:
-    """The zone with today's rating kept, from the last file or the archive (`keep_today`)."""
+    """The zone with today's rating kept, from the last file or the archive (`keep_today`).
+    A zone the provider shows as unrated with no new bulletin keeps its last one, which
+    the API holds past its expiry until the next comes in (`view`)."""
     props = f.get("properties") or {}
     try:
         doc = AvalancheDoc.model_validate(props["doc"])
@@ -370,6 +373,8 @@ def _carry(
         old = AvalancheDoc.model_validate(((prev or {}).get("properties") or {})["doc"])
     except (KeyError, ValueError):
         old = None
+    if old is not None and not replaces(doc, old):
+        return {**f, "properties": {**props, "doc": old.model_dump(mode="json")}}
     tz = safe_zone(props.get("tz"))
     provider, _, zid = str(f.get("id", "")).partition(":")
 

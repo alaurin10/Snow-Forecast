@@ -23,7 +23,7 @@ snow stations measured, and the official avalanche rating.
 - **Overview, calendar and map**: where and when the snow is, storm cycles, a
   radar and forecast precipitation map with ski runs and 3D terrain, and forecast
   snow level, wind and temperature (adjusted to the height of the terrain) layers.
-- **Backcountry**: avalanche danger exactly as published (hidden once expired), with
+- **Backcountry**: avalanche danger exactly as published (marked once expired, until the next bulletin), with
   each problem's aspects and elevations drawn; recent observations nearby (NWAC's: what
   people reported, signs of instability and photos); a week of "avalanche weather" day by day
   (new snow, drifting, rain, warming, and how hard the weather pushes on the snowpack,
