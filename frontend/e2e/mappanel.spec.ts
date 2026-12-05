@@ -288,6 +288,11 @@ test('touch: the first tap after a pan or a pinch opens the panel', async ({ pag
 		await touch('touchStart', [{ x, y }]);
 		await touch('touchEnd');
 	};
+	// A gesture's touches, sent together so they arrive as quickly as a finger's. One at a
+	// time, each waits for the page, and on a busy machine the first move can come after
+	// the long press's 600 ms: that holds still, so it opens the spot's forecast instead.
+	const gesture = (steps: [string, { x: number; y: number }[]?][]) =>
+		Promise.all(steps.map(([type, points]) => touch(type, points)));
 	const panel = page.locator('[data-map-panel]');
 	// Open ground left of Rainy Pass (clear of its popup).
 	const p = await pin(page);
@@ -296,9 +301,14 @@ test('touch: the first tap after a pan or a pinch opens the panel', async ({ pag
 
 	// A pan, then one tap: the panel. One more tap puts it away.
 	await mark(page, `pan from ${cx},${cy}`);
-	await touch('touchStart', [{ x: cx, y: cy }]);
-	for (let i = 1; i <= 6; i++) await touch('touchMove', [{ x: cx + i * 12, y: cy + i * 8 }]);
-	await touch('touchEnd');
+	await gesture([
+		['touchStart', [{ x: cx, y: cy }]],
+		...[1, 2, 3, 4, 5, 6].map((i): [string, { x: number; y: number }[]] => [
+			'touchMove',
+			[{ x: cx + i * 12, y: cy + i * 8 }]
+		]),
+		['touchEnd']
+	]);
 	await mark(page, 'pan done');
 	await page.waitForTimeout(700);
 	await mark(page, 'tap 1');
@@ -311,16 +321,23 @@ test('touch: the first tap after a pan or a pinch opens the panel', async ({ pag
 	await expect(panel).toHaveCount(0);
 
 	// A pinch, then one tap: the panel.
-	await touch('touchStart', [
-		{ x: cx - 40, y: cy },
-		{ x: cx + 40, y: cy }
+	await gesture([
+		[
+			'touchStart',
+			[
+				{ x: cx - 40, y: cy },
+				{ x: cx + 40, y: cy }
+			]
+		],
+		...[1, 2, 3, 4, 5, 6].map((i): [string, { x: number; y: number }[]] => [
+			'touchMove',
+			[
+				{ x: cx - 40 - i * 10, y: cy },
+				{ x: cx + 40 + i * 10, y: cy }
+			]
+		]),
+		['touchEnd']
 	]);
-	for (let i = 1; i <= 6; i++)
-		await touch('touchMove', [
-			{ x: cx - 40 - i * 10, y: cy },
-			{ x: cx + 40 + i * 10, y: cy }
-		]);
-	await touch('touchEnd');
 	await page.waitForTimeout(900);
 	await mark(page, 'tap 3');
 	await tap(cx, cy);
