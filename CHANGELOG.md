@@ -94,6 +94,16 @@ Notable changes to Snow Watch. The format follows
   date like a location's strip, instead of "T.. T.. Fr S..".
 
 ### Changed
+- **A full disk pool on the host can't take the site down unseen again.** On 5 Dec 2026
+  the home mini PC's Proxmox thin pool filled up (two VMs given 124 GB on a 54 GB pool,
+  a week of Docker build cache on top) and froze both VMs, the tunnel's included. The
+  automatic deploy now keeps one day of build cache instead of seven, and with the new
+  `DISK_BUDGET_GB` setting clears all of it, every 5 minutes, once Docker's disk passes
+  the budget. `deploy/proxmox/pool-watch.sh` runs on the Proxmox host and pings
+  Healthchecks.io when a thin pool passes 80%, a VM is paused on an I/O error or the
+  host's own disk runs low. `docs/deploy-notes-home.md` has the pool's real size, the
+  setup (with an hourly trim in the VM and LVM's auto-extend on the host) and the
+  recovery steps.
 - **Observed: the last 7 days at every elevation, on one grid with dates.** The tab now
   leads with a grid of the last seven days, ending today, one row per elevation (and a
   row for a station between them): each day says how much new snow (or rain, with its

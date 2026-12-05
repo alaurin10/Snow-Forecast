@@ -1,0 +1,8 @@
+[Unit]
+Description=Check the Proxmox host's disk pools and VMs for a full disk
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/pool-watch
