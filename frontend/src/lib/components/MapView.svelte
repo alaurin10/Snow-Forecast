@@ -2725,7 +2725,19 @@
 			// there (what it shows first follows the zoom: ../map/here.ts), or, while the
 			// panel is open, closes it.
 			const onTap = (e: MapMouseEvent) => {
-				console.debug('[tapdbg] onTap', JSON.stringify({ radar, moreOpen, tapInput: !!tapInput, measuring, popups: popups.filter((p) => p.isOpen()).length, panel, analysis, moving: map?.isMoving() }));
+				console.debug(
+					'[tapdbg] onTap',
+					JSON.stringify({
+						radar,
+						moreOpen,
+						tapInput: !!tapInput,
+						measuring,
+						popups: popups.filter((p) => p.isOpen()).length,
+						panel,
+						analysis,
+						moving: map?.isMoving()
+					})
+				);
 				if (!radar) return;
 				if (moreOpen) {
 					moreOpen = false;
@@ -2765,8 +2777,14 @@
 				dropTap();
 			});
 			map.on('touchmove', (e) => taps.move(e.point.x, e.point.y, fingers(e)));
-			map.on('touchend', (e) => (console.debug('[tapdbg] map touchend', fingers(e)), taps.end(fingers(e))));
-			map.on('touchcancel', (e) => (console.debug('[tapdbg] map touchcancel', fingers(e)), taps.end(fingers(e))));
+			map.on(
+				'touchend',
+				(e) => (console.debug('[tapdbg] map touchend', fingers(e)), taps.end(fingers(e)))
+			);
+			map.on(
+				'touchcancel',
+				(e) => (console.debug('[tapdbg] map touchcancel', fingers(e)), taps.end(fingers(e)))
+			);
 			map.on('movestart', () => console.debug('[tapdbg] movestart'));
 			map.on('moveend', () => console.debug('[tapdbg] moveend'));
 			map.on('dblclick', dropTap);
@@ -2809,7 +2827,12 @@
 			}
 			map.on('click', (e) => {
 				const verdict = taps.click();
-				console.debug('[tapdbg] map click', verdict, JSON.stringify((taps as unknown as { gestures: unknown }).gestures), Date.now());
+				console.debug(
+					'[tapdbg] map click',
+					verdict,
+					JSON.stringify((taps as unknown as { gestures: unknown }).gestures),
+					Date.now()
+				);
 				if (verdict === 'now') return onTap(e);
 				dropTap();
 				if (verdict === 'drop') return;

@@ -56,7 +56,8 @@ def elevation(cache: TileCache, z: int, x: int, y: int) -> np.ndarray:
     """The tile's elevation grid. Sea level where Mapterhorn has no tile (it answers 404
     over open sea); Unavailable when it can't be reached."""
     path = cache.root / "dem" / str(z) / str(x) / str(y)
-    data, status = cache.through_status(path, DEM_URL.format(z=z, x=x, y=y))
+    url = cache.url(f"dem/{z}/{x}/{y}", DEM_URL.format(z=z, x=x, y=y))
+    data, status = cache.through_status(path, url)
     if data is None:
         if status == 404:
             return np.zeros((TILE, TILE), np.float32)

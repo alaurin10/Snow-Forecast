@@ -356,6 +356,9 @@ class FakeCache:
         self.answer = answer
         self.asked: list[str] = []
 
+    def url(self, path: str, real: str) -> str:
+        return real  # no TILES_UPSTREAM: the real host
+
     def through_status(self, path: Path, url: str, fix_edges: bool = False) -> Any:
         self.asked.append(url)
         return self.answer(url)
