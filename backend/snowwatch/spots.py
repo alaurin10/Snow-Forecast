@@ -964,7 +964,10 @@ def make_service(
     # peaks are fetched once): the peaks to name spots after.
     if label_tile is None:
         tiles = TileCache(
-            settings.tiles_dir, settings.user_agent, max_bytes=settings.tiles_max_mb * 1_000_000
+            settings.tiles_dir,
+            settings.user_agent,
+            max_bytes=settings.tiles_max_mb * 1_000_000,
+            upstream=settings.tiles_upstream,
         )
 
         def label_tile(z: int, x: int, y: int) -> bytes | None:

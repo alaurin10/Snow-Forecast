@@ -358,7 +358,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def tiles() -> TileCache:
         nonlocal tile_cache
         tile_cache = tile_cache or TileCache(
-            settings.tiles_dir, settings.user_agent, max_bytes=settings.tiles_max_mb * 1_000_000
+            settings.tiles_dir,
+            settings.user_agent,
+            max_bytes=settings.tiles_max_mb * 1_000_000,
+            upstream=settings.tiles_upstream,
         )
         return tile_cache
 

@@ -13,6 +13,9 @@ once. Elevation tiles go straight from the browser to Mapterhorn (fast, and larg
 so they aren't proxied; the server keeps its own copies (data/tiles/dem/) only to draw the
 terrain-adjusted snow totals (maps/tiles_render.py). NASA GIBS's daily satellite mosaic is
 proxied the same way, under data/tiles/gibs/.
+
+With `upstream` set (TILES_UPSTREAM), every tile is fetched from that one server instead,
+at {upstream}/{layer}/{z}/{x}/{y} (e2e/tiles_fixture.py answers so, for the e2e tests).
 """
 
 from __future__ import annotations
@@ -117,8 +120,10 @@ class TileCache:
         client: httpx.Client | None = None,
         *,
         max_bytes: int | None = None,
+        upstream: str = "",
     ) -> None:
         self.root = root
+        self.upstream = upstream.rstrip("/")
         self.max_bytes = max_bytes
         self.client = client or httpx.Client(
             headers={"User-Agent": user_agent}, timeout=15, follow_redirects=True
@@ -134,6 +139,10 @@ class TileCache:
         if up is None or not (0 <= z <= up.max_zoom) or not (0 <= x < 2**z and 0 <= y < 2**z):
             return None
         return self.root / layer / str(z) / str(x) / str(y)
+
+    def url(self, path: str, real: str) -> str:
+        """Where to fetch a tile: `real`, or `path` on the stand-in upstream when one is set."""
+        return f"{self.upstream}/{path}" if self.upstream else real
 
     def cached(self, layer: str, z: int, x: int, y: int) -> bool:
         path = self._path(layer, z, x, y)
@@ -170,8 +179,11 @@ class TileCache:
         if path is None:
             return None
         up = UPSTREAMS[layer]
-        template = self._template(layer, up) if up.tilejson else up.urls[(x + y) % len(up.urls)]
-        url = template.format(z=z, x=x, y=y)
+        if self.upstream:
+            url = f"{self.upstream}/{layer}/{z}/{x}/{y}"
+        else:
+            template = self._template(layer, up) if up.tilejson else up.urls[(x + y) % len(up.urls)]
+            url = template.format(z=z, x=x, y=y)
         data = self.through_status(path, url, up.fix_edges, up.media_type)[0]
         return None if data is None else (data, up.media_type)
 
@@ -292,7 +304,8 @@ def gibs_tile(
     if path is None:
         return None
     g = GIBS_LAYERS[layer]
-    data = cache.through(path, f"{GIBS_URL}/{layer}/default/{day}/{g.matrix}/{z}/{y}/{x}.{g.ext}")
+    real = f"{GIBS_URL}/{layer}/default/{day}/{g.matrix}/{z}/{y}/{x}.{g.ext}"
+    data = cache.through(path, cache.url(f"gibs/{layer}/{day}/{z}/{x}/{y}", real))
     return None if data is None else (data, g.media_type)
 
 
