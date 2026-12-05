@@ -262,10 +262,21 @@ test('touch: the first tap after a pan or a pinch opens the panel', async ({ pag
 		if (m.text().startsWith('[tapdbg]')) dbg.push(`${Date.now() - t0} ${m.text()}`);
 	});
 	await page.addInitScript(() => {
-		for (const ev of ['touchstart', 'touchend', 'touchcancel', 'click', 'contextmenu', 'mousedown', 'mouseup'])
+		for (const ev of [
+			'touchstart',
+			'touchend',
+			'touchcancel',
+			'click',
+			'contextmenu',
+			'mousedown',
+			'mouseup'
+		])
 			document.addEventListener(
 				ev,
-				(e) => console.debug(`[tapdbg] dom ${ev} ${(e.target as Element)?.className?.toString?.().slice(0, 40)}`),
+				(e) =>
+					console.debug(
+						`[tapdbg] dom ${ev} ${(e.target as Element)?.className?.toString?.().slice(0, 40)}`
+					),
 				true
 			);
 	});
