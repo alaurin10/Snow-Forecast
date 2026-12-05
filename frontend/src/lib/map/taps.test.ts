@@ -95,6 +95,33 @@ describe('TapGate', () => {
 		g.end(0);
 		expect(g.click()).toBe('drop');
 	});
+
+	it('goes by when the touches happened, not when a busy page handled them', () => {
+		// The page's clock (when each event is handled) runs behind a stalled main thread;
+		// each event carries the time it happened (its timeStamp), which the gate goes by.
+		let handled = 0;
+		const g = new TapGate(() => handled);
+		// A tap at 1000 handled 600 ms late, then one 700 ms later handled on time: by
+		// the page's clock 160 ms apart, but no double tap (nor for MapLibre).
+		handled = 1600;
+		g.start(100, 100, 1, 1000);
+		g.end(0, 1060);
+		expect(g.click(1060)).toBe('wait');
+		handled = 1760;
+		g.start(100, 100, 1, 1760);
+		g.end(0, 1820);
+		expect(g.click(1820)).toBe('wait');
+		// A double tap whose clicks come 1.2 s after its touches: still a double tap, not
+		// a mouse's click.
+		handled = 4000;
+		g.start(100, 100, 1, 3000);
+		g.end(0, 3060);
+		g.start(100, 100, 1, 3150);
+		g.end(0, 3210);
+		handled = 4400;
+		expect(g.click(3060)).toBe('drop');
+		expect(g.click(3210)).toBe('drop');
+	});
 });
 
 describe('whenCaughtUp', () => {

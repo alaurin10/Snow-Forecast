@@ -7,6 +7,12 @@ Notable changes to Snow Watch. The format follows
 ## [Unreleased]
 
 ### Fixed
+- **Map: a tap on a busy phone isn't taken for half a double tap.** A tap on the map
+  waits for a possible second tap, judged by when each touch was handled, so on a phone
+  busy drawing the map two taps 700 ms apart could look 300 ms apart: the second did
+  nothing (no panel, and no zoom, since MapLibre goes by when the touches happened). A
+  double tap's late clicks could likewise open the panel as if from a mouse. Taps are
+  now judged by the touches' own times, as MapLibre judges them.
 - **Observed: no more snow at the base when it rained there.** The past days' correction
   with the snow station carried the station's snow to bands well below it: Whistler's
   village showed "Heavy new snow, 3 in new" on 3 Dec while it rained there (Nesters read
@@ -88,6 +94,16 @@ Notable changes to Snow Watch. The format follows
   date like a location's strip, instead of "T.. T.. Fr S..".
 
 ### Changed
+- **A full disk pool on the host can't take the site down unseen again.** On 5 Dec 2026
+  the home mini PC's Proxmox thin pool filled up (two VMs given 124 GB on a 54 GB pool,
+  a week of Docker build cache on top) and froze both VMs, the tunnel's included. The
+  automatic deploy now keeps one day of build cache instead of seven, and with the new
+  `DISK_BUDGET_GB` setting clears all of it, every 5 minutes, once Docker's disk passes
+  the budget. `deploy/proxmox/pool-watch.sh` runs on the Proxmox host and pings
+  Healthchecks.io when a thin pool passes 80%, a VM is paused on an I/O error or the
+  host's own disk runs low. `docs/deploy-notes-home.md` has the pool's real size, the
+  setup (with an hourly trim in the VM and LVM's auto-extend on the host) and the
+  recovery steps.
 - **Observed: the last 7 days at every elevation, on one grid with dates.** The tab now
   leads with a grid of the last seven days, ending today, one row per elevation (and a
   row for a station between them): each day says how much new snow (or rain, with its
