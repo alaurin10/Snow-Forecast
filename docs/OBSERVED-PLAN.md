@@ -121,6 +121,32 @@ Live, 3 Dec 2026:
 | Revelstoke (512 / 1,500 / 2,225 m) | Mount Revelstoke 1,850 m (BC pillow: snow water and temperature, no depth sensor), Revelstoke A 445 m (ECCC) | 8, 28 and 9 mm of water on days below freezing |
 | Sunshine (1,658 / 2,160 / 2,730 m) | none | nothing reporting within 10 km in any keyless network |
 
+## Milestone 1c: the week on one grid (built)
+
+The tab's first card is a grid (`frontend/src/lib/observed/grid.ts`, `WeekGrid.svelte`):
+seven dates across the top, ending today, and a row per elevation, highest first.
+
+- **A cell** is the day's new snow, or its rain with the unit, at that elevation. It's
+  measured where a station on the mountain stands at that elevation (within 250 m, the
+  server's `BAND_M`; an observer before a sensor before a gauge, then the closest in
+  height), drawn solid. Otherwise it's the estimate from the band's past hours (the
+  models corrected with the snow station, `analysis/past.py`), drawn dashed and marked
+  "est". A record always wins over the estimate of the same day; a day the station
+  hasn't published yet shows the estimate until it does. With neither, a dash.
+- **A station between elevations** gets a row of its own at its height, measured or
+  nothing: no estimate is made there.
+- **The snow station** joins the grid's stations when it's on the mountain (its
+  depth gain and water by day, as a snow sensor), so the grid and its own cards agree.
+  Off the mountain, its cards fold under "Nearest snow station: name · height · distance"
+  and the reason it may differ.
+- **Each row** names who measured it and how (observer, snow sensor, gauge, or "No
+  station here · estimate"), totals the week ("about 11 in new", "since Wed" when the
+  first days have nothing), gives the snow on the ground with its date, and when it last
+  snowed or rained.
+- **Gone**: the hour-by-hour chart (no dates, no "now"), the storm timeline, "The snow
+  now" and the separate "On the mountain" cards; the grid says each of their things at
+  every elevation, with dates.
+
 ## Beyond weather stations
 
 Stations on the mountain are the best evidence where they exist: a measurement, at a
@@ -178,12 +204,12 @@ view, in real time. It would be a second `network` in `resort-stations.yaml`.
 **Blocked on:** NWAC's agreement to use its station data (its site reads it with a key of
 its own; Snow Watch shouldn't use that key without asking).
 
-### 4. Per-elevation rain or snow everywhere
+### 4. Per-elevation rain or snow everywhere (built as milestone 1c)
 
-Where there's no station on the mountain, the storm timeline could split its words by
-elevation using the bands' past hours (already corrected with the snow station and an
-elevation lapse rate behind the chart). It would be labelled "Estimate", as "The snow
-now" is, and it would never replace a measurement.
+Next for the grid: estimates for all seven days (the past hours cover about two today),
+anchored to the mountain's own stations where they measure (Nesters' hourly gauge for
+Whistler's village, the Roundhouse's ratio for its mid), and a gridded analysis (CaLDAS,
+SNODAS) as a third kind of cell where there's no station.
 
 ### Housekeeping found on the way
 

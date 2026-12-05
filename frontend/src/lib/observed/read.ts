@@ -5,7 +5,6 @@ import type { Snotel, SnotelDay, VerificationOut, VerificationPair } from '../ty
 import { depthRow, waterRow } from '../scores';
 import { snow, type UnitSystem } from '../units';
 import { weekday } from '../time';
-import { roughSnow } from '../confidence';
 
 /** Less new snow than this (cm) isn't worth a headline. */
 export const NOTABLE_CM = 2;
@@ -310,74 +309,6 @@ export function lastSnow(
 		};
 	}
 	return null;
-}
-
-/** One step of the storm, for the timeline: a day and what it brought. */
-export interface StormStep {
-	when: string;
-	title: string;
-	chips: string[];
-	kind: DayKind | 'now';
-}
-
-/** The storm day by day, then what's happened since, in short titles and numbers. */
-export function stormSteps(
-	days: ObsDay[],
-	storm: Storm | null,
-	today: string,
-	units: UnitSystem,
-	/** `water: false`: no water chips (a station whose water is its snow converted). */
-	opts: { water?: boolean } = {}
-): StormStep[] {
-	if (!storm) return [];
-	const amount = (cm: number) => `${roughSnow(cm, units)} ${units === 'imperial' ? 'in' : 'cm'}`;
-	const peak =
-		storm.days.length >= 3
-			? storm.days.reduce((a, b) => ((b.water_mm ?? 0) > (a.water_mm ?? 0) ? b : a))
-			: null;
-	const steps: StormStep[] = storm.days.map((d) => {
-		const k = d.kind ?? ((d.new_cm ?? 0) >= 1 ? 'snow' : 'dry');
-		const big = (d.new_cm ?? 0) >= 15;
-		const title =
-			d === peak
-				? 'Storm peak'
-				: k === 'mix'
-					? 'Rain and snow'
-					: k === 'rain'
-						? 'Rain'
-						: k === 'dry'
-							? 'A break'
-							: (d.tmax_c ?? -1) > 0
-								? 'Wet snow'
-								: big
-									? 'Heavy snow'
-									: (d.new_cm ?? 0) >= NOTABLE_CM
-										? 'Snow'
-										: 'Light snow';
-		const chips: string[] = [];
-		if ((d.new_cm ?? 0) >= 0.5) chips.push(amount(d.new_cm!));
-		if (opts.water !== false && (d.water_mm ?? 0) >= WET_MM)
-			chips.push(`${roughWater(d.water_mm, units)} water`);
-		if ((k === 'rain' || k === 'mix') && d.tmax_c !== null && d.tmax_c > 0)
-			chips.push(`High ${Math.round(units === 'imperial' ? (d.tmax_c * 9) / 5 + 32 : d.tmax_c)}°`);
-		return { when: shortDay(d.date, today), title, chips, kind: k };
-	});
-	const lastDay = storm.days[storm.days.length - 1].date;
-	const afterDays = days.filter((d) => d.date > lastDay);
-	// Only days the station has a record for: one that publishes late (a climate station
-	// on the mountain) says nothing yet about the days since, and neither does this.
-	if (lastDay !== today && afterDays.length) {
-		const after = afterDays.map((d) => d.tmax_c);
-		const known = after.filter((t): t is number => t !== null);
-		const thawed = known.some((t) => t > 0);
-		steps.push({
-			when: 'Since',
-			title: known.length ? (thawed ? 'Dry, above freezing' : 'Dry and cold') : 'Dry',
-			chips: ['No new snow'],
-			kind: 'now'
-		});
-	}
-	return steps;
 }
 
 /** The forecast new snow for each day it was checked (cm), by date. */

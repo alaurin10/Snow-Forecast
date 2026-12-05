@@ -872,7 +872,7 @@
 			name={title}
 		/>
 	{:else}
-		<ObservedTab {snap} {band} {scores} {scoresLoad} {nearby} {nearbyLoad} {units} spot={!!spot} />
+		<ObservedTab {snap} {scores} {scoresLoad} {nearby} {nearbyLoad} {units} spot={!!spot} />
 	{/if}
 
 	{#if hourlyDay}
