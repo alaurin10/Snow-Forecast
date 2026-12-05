@@ -25,6 +25,30 @@ async function pin(page: Page) {
 	throw new Error('the map kept moving');
 }
 
+// TEMPORARY tap diagnostics (CI-only failure of the pan-then-tap test); remove.
+const mark = (page: Page, msg: string) =>
+	page.evaluate((m) => {
+		const w = window as unknown as { __tapLog?: string[] };
+		(w.__tapLog ??= []).push(`${performance.now().toFixed(1)} TEST ${m}`);
+	}, msg);
+test.afterEach(async ({ page }, info) => {
+	if (!info.title.startsWith('touch:') && info.status === info.expectedStatus) return;
+	const log = await page
+		.evaluate(() => (window as unknown as { __tapLog?: string[] }).__tapLog ?? [])
+		.catch((e) => [`(no log: ${e})`]);
+	console.log(
+		`---- tap log: ${info.title} [${info.status}] retry ${info.retry}\n${log.join('\n')}\n---- end`
+	);
+	if (info.status !== info.expectedStatus) {
+		const shot = await page.screenshot({ path: info.outputPath('failure.png') }).catch(() => null);
+		if (shot) await info.attach('failure', { body: shot, contentType: 'image/png' });
+		const html = await page
+			.evaluate(() => document.querySelector('.map')?.parentElement?.outerHTML.slice(0, 20000))
+			.catch(() => null);
+		if (html) await info.attach('dom', { body: html, contentType: 'text/html' });
+	}
+});
+
 async function panelBox(page: Page) {
 	const panel = page.locator('[data-map-panel]');
 	// The phone sheet eases to its height; a panel grows into place.
@@ -271,13 +295,18 @@ test('touch: the first tap after a pan or a pinch opens the panel', async ({ pag
 	await closePopup(page);
 
 	// A pan, then one tap: the panel. One more tap puts it away.
+	await mark(page, `pan from ${cx},${cy}`);
 	await touch('touchStart', [{ x: cx, y: cy }]);
 	for (let i = 1; i <= 6; i++) await touch('touchMove', [{ x: cx + i * 12, y: cy + i * 8 }]);
 	await touch('touchEnd');
+	await mark(page, 'pan done');
 	await page.waitForTimeout(700);
+	await mark(page, 'tap 1');
 	await tap(cx, cy);
+	await mark(page, 'tap 1 sent');
 	await expect(panel).toBeVisible();
 	await page.waitForTimeout(700);
+	await mark(page, 'tap 2');
 	await tap(cx, cy);
 	await expect(panel).toHaveCount(0);
 
@@ -293,6 +322,7 @@ test('touch: the first tap after a pan or a pinch opens the panel', async ({ pag
 		]);
 	await touch('touchEnd');
 	await page.waitForTimeout(900);
+	await mark(page, 'tap 3');
 	await tap(cx, cy);
 	await expect(panel).toBeVisible();
 });
