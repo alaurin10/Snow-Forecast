@@ -356,6 +356,13 @@
 	});
 	const target = $derived<Target | null>(targets[active] ?? null);
 
+	// TEMPORARY tap diagnostics; remove.
+	$effect(() => {
+		const w = window as unknown as { __tapLog?: string[] };
+		(w.__tapLog ??= []).push(
+			`${performance.now().toFixed(1)} state tapInput=${!!tapInput} targets=${targets.length} panel=${panel} moreOpen=${moreOpen}`
+		);
+	});
 	function openTap(input: TapInput, at: { lat: number; lon: number } | null) {
 		closeInspector();
 		tapInput = input;
@@ -1064,6 +1071,14 @@
 	/** Taps on a touch screen, told from double taps and other gestures (../map/taps.ts). */
 	const taps = new TapGate();
 	let pendingTap: ReturnType<typeof setTimeout> | undefined;
+	// TEMPORARY tap diagnostics (CI-only failure in e2e/mappanel.spec.ts); remove.
+	const tapLog = (msg: string, data?: unknown) => {
+		const w = window as unknown as { __tapLog?: string[] };
+		(w.__tapLog ??= []).push(
+			`${performance.now().toFixed(1)} ${msg}${data === undefined ? '' : ' ' + JSON.stringify(data)}`
+		);
+		if (w.__tapLog.length > 400) w.__tapLog.shift();
+	};
 	function tapMap(pt: { x: number; y: number }, ll: { lat: number; lng: number }) {
 		if (!map) return;
 		const at = { lat: ll.lat, lon: ll.lng };
@@ -1097,6 +1112,15 @@
 		const zone =
 			(zonesOn || avyOverlay) && zonesData ? zoneAt(zonesData.features, at.lat, at.lon) : null;
 		const input: TapInput = { station, report, here, zone, spot: analysis };
+		tapLog('tapMap', {
+			pt,
+			station: station?.id ?? null,
+			report: !!report,
+			here: here.length,
+			zone: !!zone,
+			spot: analysis,
+			targets: tapTargets(input).length
+		});
 		if (!tapTargets(input).length) return closeTap();
 		openTap(input, at);
 	}
@@ -2724,28 +2748,34 @@
 			// there (what it shows first follows the zoom: ../map/here.ts), or, while the
 			// panel is open, closes it.
 			const onTap = (e: MapMouseEvent) => {
-				if (!radar) return;
+				if (!radar) return tapLog('onTap: !radar');
 				if (moreOpen) {
+					tapLog('onTap: moreOpen');
 					moreOpen = false;
 					return;
 				}
 				// With the map panel open, a tap elsewhere on the map just puts it away.
 				if (tapInput && !(measuring && measureEdit)) {
+					tapLog('onTap: tapInput open -> closeTap');
 					closeTap();
 					return;
 				}
 				if (popups.some((p) => p.isOpen())) {
+					tapLog('onTap: popup open -> remove', popups.filter((p) => p.isOpen()).length);
 					for (const p of popups) p.remove();
 					return;
 				}
 				if (panel !== 'none') {
+					tapLog('onTap: panel ' + panel);
 					panel = 'none';
 					return;
 				}
 				if (measuring && measureEdit) {
+					tapLog('onTap: measuring');
 					measurePts = [...measurePts, [e.lngLat.lng, e.lngLat.lat]];
 					return;
 				}
+				tapLog('onTap: tapMap');
 				tapMap(e.point, e.lngLat);
 			};
 			// Touch: a tap waits a moment first, and a second tap in that moment (a double
@@ -2753,18 +2783,76 @@
 			// it was never a tap. Pans and pinches never count as taps. A mouse click acts at
 			// once.
 			const dropTap = () => {
+				if (pendingTap) tapLog('dropTap: pending tap cancelled', new Error().stack?.split('\n')[2]);
 				clearTimeout(pendingTap);
 				pendingTap = undefined;
 			};
 			const fingers = (e: MapTouchEvent) => e.originalEvent.touches.length;
 			map.on('touchstart', (e) => {
+				tapLog('map touchstart', { p: e.point, n: fingers(e) });
 				taps.start(e.point.x, e.point.y, fingers(e));
 				dropTap();
 			});
 			map.on('touchmove', (e) => taps.move(e.point.x, e.point.y, fingers(e)));
-			map.on('touchend', (e) => taps.end(fingers(e)));
-			map.on('touchcancel', (e) => taps.end(fingers(e)));
-			map.on('dblclick', dropTap);
+			map.on('touchend', (e) => {
+				tapLog('map touchend', { n: fingers(e) });
+				taps.end(fingers(e));
+			});
+			map.on('touchcancel', (e) => {
+				tapLog('map touchcancel', { n: fingers(e) });
+				taps.end(fingers(e));
+			});
+			map.on('dblclick', () => {
+				tapLog('map dblclick');
+				dropTap();
+			});
+			for (const t of [
+				'movestart',
+				'moveend',
+				'dragstart',
+				'dragend',
+				'zoomstart',
+				'zoomend'
+			] as const)
+				map.on(t, (e) =>
+					tapLog('map ' + t, (e as { originalEvent?: Event }).originalEvent?.type ?? null)
+				);
+			for (const t of [
+				'touchstart',
+				'touchmove',
+				'touchend',
+				'touchcancel',
+				'pointerdown',
+				'pointerup',
+				'pointercancel',
+				'mousedown',
+				'mouseup',
+				'click',
+				'dblclick'
+			])
+				document.addEventListener(
+					t,
+					(e) => {
+						if (t === 'touchmove' || t === 'pointermove') return;
+						const tg = e.target as HTMLElement | null;
+						const pt =
+							'clientX' in e
+								? [Math.round((e as MouseEvent).clientX), Math.round((e as MouseEvent).clientY)]
+								: [...((e as TouchEvent).changedTouches ?? [])].map((c) => [
+										Math.round(c.clientX),
+										Math.round(c.clientY)
+									]);
+						tapLog('doc ' + t, {
+							at: pt,
+							target: tg
+								? tg.tagName + '.' + (tg.className?.toString?.() ?? '').slice(0, 60)
+								: null,
+							cancelable: e.cancelable,
+							prevented: e.defaultPrevented
+						});
+					},
+					{ capture: true, passive: true }
+				);
 			// Forecasts anywhere: a right-click, or a long press on a touch screen, opens the
 			// full forecast for that point (when the server makes them).
 			let pressTimer: ReturnType<typeof setTimeout> | undefined;
@@ -2804,11 +2892,17 @@
 			}
 			map.on('click', (e) => {
 				const verdict = taps.click();
+				tapLog('map click -> ' + verdict, {
+					p: e.point,
+					gestures: (taps as unknown as { gestures: unknown[] }).gestures,
+					now: Date.now()
+				});
 				if (verdict === 'now') return onTap(e);
 				dropTap();
 				if (verdict === 'drop') return;
 				pendingTap = setTimeout(() => {
 					pendingTap = undefined;
+					tapLog('pending tap fires');
 					onTap(e);
 				}, TAP_WAIT_MS);
 			});
