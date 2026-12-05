@@ -141,6 +141,47 @@ test('a right-click on the map opens the full forecast there', async ({ page }, 
 	});
 });
 
+test('a long press opens the full forecast there, but a pan on a busy page does not', async ({
+	page
+}, info) => {
+	test.skip(info.project.name !== 'phone', 'touch');
+	test.slow();
+	await page.goto(MAP, { waitUntil: 'networkidle' });
+	const canvas = page.locator('.maplibregl-canvas');
+	await expect(canvas).toBeVisible({ timeout: 20_000 });
+	const b = (await canvas.boundingBox())!;
+	const [x, y] = [Math.round(b.x + b.width / 2), Math.round(b.y + b.height * 0.4)];
+	const cdp = await page.context().newCDPSession(page);
+	const touch = (type: string, points: { x: number; y: number }[] = []) =>
+		cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points });
+
+	// The page is busy for a moment as the finger lands (as a slow phone, or a shared CI
+	// machine, often is): the pan's first moves arrive after a long press's time is up.
+	// They still make it a pan (this used to open the full forecast).
+	await page.evaluate(() =>
+		document.addEventListener(
+			'touchstart',
+			() =>
+				setTimeout(() => {
+					const t = performance.now();
+					while (performance.now() - t < 900);
+				}),
+			{ capture: true, once: true }
+		)
+	);
+	await touch('touchStart', [{ x, y }]);
+	for (let i = 1; i <= 6; i++) await touch('touchMove', [{ x: x + i * 12, y: y + i * 8 }]);
+	await touch('touchEnd');
+	await page.waitForTimeout(1500);
+	expect(new URL(page.url()).pathname).toBe('/map');
+
+	// A finger held still is a long press.
+	await touch('touchStart', [{ x, y }]);
+	await page.waitForTimeout(1200);
+	await touch('touchEnd');
+	await expect(page).toHaveURL(/\/spot\?lat=/, { timeout: 15_000 });
+});
+
 test('only the owner can save a spot, placing its low and high points in Manage', async ({
 	page
 }, info) => {

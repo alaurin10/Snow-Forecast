@@ -240,7 +240,7 @@
 		type Target
 	} from '../map/here';
 	import { glacierGrid, glacierStats, type GlacierInfo } from '../map/glacier';
-	import { TAP_WAIT_MS, TapGate } from '../map/taps';
+	import { TAP_WAIT_MS, TapGate, whenCaughtUp } from '../map/taps';
 	/** A press this long on a touch screen opens the full forecast there. */
 	const LONG_PRESS_MS = 600;
 	/** The spot panel open this long on a point starts its full forecast. */
@@ -1097,7 +1097,6 @@
 		const zone =
 			(zonesOn || avyOverlay) && zonesData ? zoneAt(zonesData.features, at.lat, at.lon) : null;
 		const input: TapInput = { station, report, here, zone, spot: analysis };
-		console.debug('[tapdbg] tapMap targets', tapTargets(input).length);
 		if (!tapTargets(input).length) return closeTap();
 		openTap(input, at);
 	}
@@ -2725,7 +2724,6 @@
 			// there (what it shows first follows the zoom: ../map/here.ts), or, while the
 			// panel is open, closes it.
 			const onTap = (e: MapMouseEvent) => {
-				console.debug('[tapdbg] onTap', JSON.stringify({ radar, moreOpen, tapInput: !!tapInput, measuring, popups: popups.filter((p) => p.isOpen()).length, panel, analysis, moving: map?.isMoving() }));
 				if (!radar) return;
 				if (moreOpen) {
 					moreOpen = false;
@@ -2760,24 +2758,23 @@
 			};
 			const fingers = (e: MapTouchEvent) => e.originalEvent.touches.length;
 			map.on('touchstart', (e) => {
-				console.debug('[tapdbg] map touchstart', e.point.x, e.point.y, fingers(e), map?.isMoving());
 				taps.start(e.point.x, e.point.y, fingers(e));
 				dropTap();
 			});
 			map.on('touchmove', (e) => taps.move(e.point.x, e.point.y, fingers(e)));
-			map.on('touchend', (e) => (console.debug('[tapdbg] map touchend', fingers(e)), taps.end(fingers(e))));
-			map.on('touchcancel', (e) => (console.debug('[tapdbg] map touchcancel', fingers(e)), taps.end(fingers(e))));
-			map.on('movestart', () => console.debug('[tapdbg] movestart'));
-			map.on('moveend', () => console.debug('[tapdbg] moveend'));
+			map.on('touchend', (e) => taps.end(fingers(e)));
+			map.on('touchcancel', (e) => taps.end(fingers(e)));
 			map.on('dblclick', dropTap);
 			// Forecasts anywhere: a right-click, or a long press on a touch screen, opens the
 			// full forecast for that point (when the server makes them).
-			let pressTimer: ReturnType<typeof setTimeout> | undefined;
+			let pressTimer: (() => void) | null = null;
 			let pressAt: { x: number; y: number } | null = null;
 			let pressedAt = 0;
+			/** A finger is on the map. */
+			let touching = false;
 			const cancelPress = () => {
-				clearTimeout(pressTimer);
-				pressTimer = undefined;
+				pressTimer?.();
+				pressTimer = null;
 				pressAt = null;
 			};
 			const pressed = (lat: number, lon: number) => {
@@ -2789,27 +2786,37 @@
 			if (radar) {
 				map.on('contextmenu', (e) => {
 					e.preventDefault();
+					// Under a finger, this is MapLibre's own long press (a plain timer, which a
+					// busy page lets fire before the first moves of a pan arrive): the long
+					// press below stands in for it.
+					if (touching) return;
 					pressed(e.lngLat.lat, e.lngLat.lng);
 				});
 				map.on('touchstart', (e) => {
+					touching = true;
 					cancelPress();
 					if (!anywhere || fingers(e) !== 1) return;
 					pressAt = { x: e.point.x, y: e.point.y };
 					const ll = e.lngLat;
-					pressTimer = setTimeout(() => pressed(ll.lat, ll.lng), LONG_PRESS_MS);
+					// Not before the page has caught up with the finger: a pan's first moves can
+					// still be queued when a plain timer fires on a busy page.
+					pressTimer = whenCaughtUp(() => pressed(ll.lat, ll.lng), LONG_PRESS_MS);
 				});
 				map.on('touchmove', (e) => {
 					if (!pressAt) return;
 					const moved = Math.hypot(e.point.x - pressAt.x, e.point.y - pressAt.y);
 					if (moved > 10 || fingers(e) !== 1) cancelPress();
 				});
-				map.on('touchend', cancelPress);
-				map.on('touchcancel', cancelPress);
+				const lifted = (e: MapTouchEvent) => {
+					touching = fingers(e) > 0;
+					cancelPress();
+				};
+				map.on('touchend', lifted);
+				map.on('touchcancel', lifted);
 				map.on('movestart', cancelPress);
 			}
 			map.on('click', (e) => {
 				const verdict = taps.click();
-				console.debug('[tapdbg] map click', verdict, JSON.stringify((taps as unknown as { gestures: unknown }).gestures), Date.now());
 				if (verdict === 'now') return onTap(e);
 				dropTap();
 				if (verdict === 'drop') return;
