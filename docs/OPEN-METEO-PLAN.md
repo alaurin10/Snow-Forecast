@@ -41,11 +41,14 @@ with its day-10 mark, playing to day 10, days 11–16 loaded when reached, total
 days and the end); and afterwards the snow by elevation past day 10 from GFS's freezing
 level. The map job's time with GFS and a look on a phone are the owner's checks on the
 mini PC.
-**Milestone 5 started** (28 Nov 2026): the spike (past seasons per model; `run=` gives
-true day-ahead forecasts for ~3 months where `*_previous_day1` doesn't) and PR 1,
+**Milestone 5 built** (28 Nov 2026): the spike (past seasons per model; `run=` gives
+true day-ahead forecasts for ~3 months where `*_previous_day1` doesn't); PR 1,
 calibration (`snowwatch calibrate`, weekly and for new locations: each station's
 history, each model's past forecasts there, and its bias, errors, factor and weight in
-`model_skill`). PR 2, using it (`cons_cal`, the report, the Confidence tab), is next.
+`model_skill`); PR 2, using it (the calibrated consensus scored as `cons_cal` with
+`calibration: score`, `--report`, past winters on the Confidence tab, spots behind
+`spots.calibration`). Switching to `apply` once `cons_cal` has been closer over 30 snow
+days is the owner's.
 Each milestone's PRs tick its checklist here and update this line.
 
 Research findings and an implementation plan for handoff. Every measurement below was
@@ -1870,23 +1873,71 @@ Choices made while building, beyond the checklist:
   says so (`--no-fetch` works out skill from what's stored).
 
 ### Use it
-- [ ] `analysis/consensus.py`: a weighted median, with each model's snow water scaled by
+- [x] `analysis/consensus.py`: a weighted median, with each model's snow water scaled by
   its bias factor (clamped 0.6–1.6), gives a new source `cons_cal`, stored in
   `forecast_daily` and scored live by `verify.py` next to the others.
-- [ ] Config `calibration: off | score | apply`. Ship in `score`; the owner switches to
+- [x] Config `calibration: off | score | apply`. Ship in `score`; the owner switches to
   `apply` when the live scorecard shows `cons_cal` is closer over ≥ 30 snow days.
-- [ ] `snowwatch calibrate --report`: trains on the earlier seasons, tests on the last one,
+- [x] `snowwatch calibrate --report`: trains on the earlier seasons, tests on the last one,
   and prints corrected vs uncorrected.
-- [ ] "How it has done here" (`frontend/src/lib/confidence/`): until live scores build up,
+- [x] "How it has done here" (`frontend/src/lib/confidence/`): until live scores build up,
   show the historical per-model bias from day one, labelled "from past seasons,
   short-range model data".
-- [ ] Spots (behind a flag): use the nearest calibrated location's factors only within
+- [x] Spots (behind a flag): use the nearest calibrated location's factors only within
   15 km and ± 300 m, labelled with its station's name.
-- [ ] Docs: the history is the start of each model run (short range), so it shows
+- [x] Docs: the history is the start of each model run (short range), so it shows
   consistent bias in amounts, not day-5 skill; the live scorecard stays the judge.
 
 **Done when:** the report exists for the seed locations, `cons_cal` is scored live, and a
 new location shows historical skill immediately.
+
+### What PR 2 (using it) built and found (28 Nov 2026)
+
+- **The held-out report** (`snowwatch calibrate --report`, trained on 2021–25, tested on
+  2025–26; wet days' water at the station, the median of the location's models' short
+  range, mm):
+
+  | Station | Days | Uncorrected bias / MAE / ratio | Corrected bias / MAE / ratio | Big days caught |
+  |---|---|---|---|---|
+  | Crystal | 122 | −3.8 / 4.8 / 0.73 | +1.5 / 6.6 / 1.11 | 28 → 35 of 45 |
+  | Snoqualmie | 134 | −7.7 / 8.7 / 0.62 | −1.3 / 6.1 / 0.94 | 45 → 54 of 65 |
+  | Rainy Pass | 134 | −1.4 / 5.2 / 0.88 | −1.0 / 5.5 / 0.91 | 29 → 28 of 36 |
+  | Mt Revelstoke | 70 | −7.2 / 7.4 / 0.51 | −4.4 / 5.7 / 0.70 | 16 → 22 of 30 |
+  | Floe Lake | 69 | −4.6 / 5.4 / 0.52 | −0.7 / 3.7 / 0.93 | 6 → 12 of 18 |
+
+  Calibration took most of the bias out everywhere and cut the average miss at
+  Snoqualmie, Revelstoke and Floe Lake. At Crystal it overshot: 2025–26 ran less low
+  than the winters before, and the clamp let factors reach 1.6, so the miss grew. At
+  Rainy Pass, where the models were nearly right already, it changed little. Callaghan
+  (Whistler) has too few snow days with three models for a test season yet. So it ships
+  in `score` mode, and the live scorecard, at 1-day lead and in depth, decides.
+- **Live, against the server:** a run for Crystal and Snoqualmie stored `cons_cal` next
+  to `cons_slr` for every day, 10–60 % more on the days the models carry the consensus
+  and the same from about day 9, where the ensemble mean (not calibrated) takes over.
+- **The weighted median is interpolated.** A first version took the value where the
+  weights crossed half, so with four models it jumped to one of the middle two:
+  Snoqualmie's 30 Nov night went from 7.75 mm (the plain median) to 3.2 with every
+  factor above 1. Now each value stands at the middle of its weight and the median is
+  read halfway along: the plain median with equal weights, and smooth as they change.
+
+Choices made while building, beyond the checklist:
+- Calibration scales each model's period totals inside the consensus (`factors`,
+  `weights` on `period_consensus`), so the model bars, the Confidence tab's dots and the
+  per-model scorecard rows stay each model's own; liquid is scaled too (the factors
+  correct amounts), so `cons_cal` has its own water for the precipitation check.
+- A model's factor is its own history's for the first 48 h and its global model's after
+  (`consensus.history_key`), the part of the winter's where it has one; the blend
+  weighs 1 with no factor; the ensemble mean is left alone.
+- `cons`, `cons_slr`, `cons_col`, `cons_wb` and `cons_model` always score the
+  uncalibrated consensus, also with `apply`, where the headline (`headline_source`) is
+  `cons_cal`; a location with nothing to calibrate with then stores the plain
+  consensus as `cons_cal`, so the trend and scorecard still read one source.
+- Past winters show under the scorecard's "fills in after about a week" note from the
+  day a location is calibrated, and fold into "Past winters (short-range model data)"
+  once live scores are ready. ICON's global row is left out where it's the seamless
+  one's twin. `Snapshot.calibration` (with `apply`) puts a line on the Confidence tab.
+- Spots compare the spot with the calibrated location's *station* (15 km, ±300 m),
+  since that's where the factors were learnt.
 
 ---
 
@@ -1900,7 +1951,7 @@ new location shows historical skill immediately.
 | 3 | `analysis/snowlevel.py`, new fixtures folder | `sources/openmeteo.py`, `analysis/slr.py`, `freezing.py`, `ridge.py`, `backcountry.py`, `flags.py`, `build.py`, `verify.py`, `push.py`, `doc.py`, `config/forecast.yaml`, BandTable, PeriodSheet, DaySheet, ForecastChart, backcountry and observed components, SOURCES |
 | 4 | `modelwatch.py`, `budget.py` | `scheduler.py`, `pipeline.py`, `store/retention.py`, `store/repo.py`, `http.py`, `sources/openmeteo.py`, `analysis/build.py`, `config/forecast.yaml`, `push.py`, Manage (catalog add, budget), Overview, Calendar, Confidence tab, status page |
 | 4B | `maps/sources/gfs.py` | `sources/openmeteo.py`, `analysis/build.py`, `doc.py`, `api/models.py`, `config/forecast.yaml`, `maps/render.py`, `maps/totaldata.py`, `maps/totals.py`, `maps/layers.py`, ForecastChart, `charts/forecast.ts`, DayList, PeriodGrid, Calendar, Confidence tab, Compare, Overview, share, `map/Timeline.svelte`, `precip/layer.ts`, LayersSheet, SOURCES, MAP-PLAN |
-| 5 | `calibrate.py`, `store/migrations/014_calibration.sql` (`obs_history`, `model_history`, `model_skill`), `tests/test_calibrate.py` | `analysis/consensus.py`, `verify.py`, `store/retention.py`, `sources/snotel.py`, `sources/bc_asws.py`, `scheduler.py`, `cli.py`, Confidence tab |
+| 5 | `calibrate.py`, `store/migrations/014_calibration.sql` (`obs_history`, `model_history`, `model_skill`), `tests/test_calibrate.py`, `tests/test_calibration_use.py`, `confidence/PastWinters.svelte` | `analysis/consensus.py`, `analysis/build.py`, `verify.py`, `doc.py`, `config.py`, `pipeline.py`, `spots.py`, `api/public.py`, `store/retention.py`, `sources/bc_asws.py`, `scheduler.py`, `cli.py`, `config/forecast.yaml`, Confidence tab (`TrackRecord`, `ConfidenceTab`), `scores.ts` |
 
 (Backend paths are under `backend/snowwatch/`, frontend paths under `frontend/src/lib/`
 unless written in full.)

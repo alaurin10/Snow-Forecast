@@ -507,6 +507,19 @@ class SpotInfo(BaseModel):
     peak: SpotPeak | None = None  # named after a peak within 6 km
 
 
+class CalibrationOut(BaseModel):
+    """The consensus is calibrated (milestone 5, `calibration: apply`): each model's
+    amounts scaled by its bias at a snow station over past winters, the median
+    weighted by how close each tended to be. For a spot, the nearest calibrated
+    location's station (`location_id`, `km`)."""
+
+    station: str | None = None
+    station_name: str | None = None
+    location_id: str | None = None
+    location_name: str | None = None
+    km: float | None = None
+
+
 class SnowpackOut(BaseModel):
     """The models' snow on the ground at mid (milestone 3): for places with no station
     (every spot), and as a line beside a station's depth."""
@@ -551,3 +564,5 @@ class Snapshot(BaseModel):
     less_certain_from: list[str] = []
     # What the bands' past days are made from (docs/PAST-DAY-PLAN.md).
     past_info: PastInfo | None = None
+    # Set when the consensus is calibrated from a station's past winters (milestone 5).
+    calibration: CalibrationOut | None = None

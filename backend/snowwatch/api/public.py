@@ -755,6 +755,7 @@ def make_router() -> APIRouter:
             headline=headline_source(cfg),
             snowfall_cm_per_mm=cfg.snowfall_cm_per_mm,
             settled_ratio=cfg.verify_settled_ratio,
+            calibration=cfg.calibration,
         )
 
     @router.get("/locations/{location_id}/nearby", response_model=NearbyOut)

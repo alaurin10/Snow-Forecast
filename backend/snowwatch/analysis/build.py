@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo
 from snowwatch.analysis import backcountry as bc
 from snowwatch.analysis import ensemble as ens
 from snowwatch.analysis.clouds import cloud_layers
-from snowwatch.analysis.consensus import PeriodConsensus, period_consensus
+from snowwatch.analysis.consensus import Calibration, PeriodConsensus, period_consensus
 from snowwatch.analysis.flags import compute_flags
 from snowwatch.analysis.freezing import LEVELS, freezing_level_m
 from snowwatch.analysis.hourly import consensus_line, scale_to_total, shape_value, support_counts
@@ -71,6 +71,7 @@ from snowwatch.doc import (
     Alert,
     BackcountryOut,
     BandOut,
+    CalibrationOut,
     CloudsOut,
     CornDay,
     CornWindow,
@@ -138,6 +139,8 @@ class ForecastInputs:
     # MRMS's hourly precipitation (mm in the hour ending at each time) at each band
     # ("base", "mid", "summit") and at the station ("station"), from the worker's files.
     past_obs: dict[str, dict[int, float]] | None = None
+    # Each model's bias factor and weight here (milestone 5), with `calibration` on.
+    calibration: Calibration | None = None
 
 
 @dataclass(frozen=True)
@@ -293,7 +296,16 @@ class _BandWork:
     # (`physics.snow_split`). Empty without wet-bulb data.
     wb_sw: Hourly = field(default_factory=dict)
     model_sw: Hourly = field(default_factory=dict)
+    # Mid only (milestone 5): the consensus without calibration and with it, for the
+    # scorecard (one of them is the headline, `calibration`); empty without calibration.
+    plain_sw: Hourly = field(default_factory=dict)
+    plain_liq: Hourly = field(default_factory=dict)
+    cal_sw: Hourly = field(default_factory=dict)
+    cal_liq: Hourly = field(default_factory=dict)
 
+
+# One period's calibration: each model's factor and weight (None, None without).
+_PeriodCal = tuple[dict[str, float] | None, dict[str, float] | None]
 
 CLOUD_PAST_H = 3  # the map's satellite pictures reach this far back
 
@@ -399,6 +411,21 @@ def build_snapshot(
     snow_level, sl_how = _snow_level(all_hours, low_md, upper, low_m, fl[0], cfg)
 
     phys = cfg.physics
+    # Calibration (milestone 5): each period's model factors and weights. "score" makes
+    # the calibrated consensus at mid for `cons_cal` only; "apply" makes every band's.
+    cal = inputs.calibration if cfg.calibration != "off" else None
+    apply_cal = cal is not None and cfg.calibration == "apply"
+    no_cal: _PeriodCal = (None, None)
+    cal_p: list[_PeriodCal] = [
+        cal.period(
+            [*global_models, *short_models],
+            p.hours[0] < short_until,
+            local(p.hours[0], tz).month,
+        )
+        if cal is not None
+        else no_cal
+        for p in periods
+    ]
     work: dict[int, _BandWork] = {}
     for i in (1, 0, 2):  # mid first: the other bands scale from it
         md = split_models(inputs.multi[i], [*global_models, *short_models])
@@ -496,6 +523,7 @@ def build_snapshot(
                 e_mean = _scaled_ens_mean(
                     mid_ens_mean[j], sw_g, work[1].model_sums[j] if 1 in work else {}, p.hours
                 )
+            p_factors, p_weights = cal_p[j] if apply_cal else no_cal
             c = period_consensus(
                 p.hours,
                 sw_g,
@@ -504,6 +532,8 @@ def build_snapshot(
                 early=early,
                 ens_mean=e_mean,
                 min_models=cfg.consensus_min_models,
+                weights=p_weights,
+                factors=p_factors,
             )
             lq = period_consensus(
                 p.hours,
@@ -512,6 +542,8 @@ def build_snapshot(
                 blend=blend_liq,
                 early=early,
                 min_models=cfg.consensus_min_models,
+                weights=p_weights,
+                factors=p_factors,
             )
             sw_c.append(c)
             liq_c.append(lq)
@@ -551,11 +583,30 @@ def build_snapshot(
         frz = _freezing_rain(all_hours, md, upper, loc.bands[i].elev_m, hourly_sw, hourly_liq, cfg)
         wb_sw: Hourly = {}
         model_sw: Hourly = {}
+        # At mid, for the scorecard: the consensus without calibration (`plain`, what cons,
+        # cons_slr, cons_col, cons_wb and cons_model score) and with it (`cons_cal`). The
+        # one the band loop made is reused; the other is made the same way.
+        plain_sw, plain_liq = hourly_sw, hourly_liq
+        cal_sw: Hourly = {}
+        cal_liq: Hourly = {}
+        if i == 1 and cal is not None:
+            other = [no_cal] * len(periods) if apply_cal else cal_p
+            made_sw = _consensus_hourly(
+                periods, sw_g, sw_s, blend_sw, water_all, short_until, mid_ens_mean, cfg, other
+            )
+            made_liq = _consensus_hourly(
+                periods, liq_g, liq_s, blend_liq, water_all, short_until, None, cfg, other
+            )
+            if apply_cal:
+                plain_sw, plain_liq = made_sw, made_liq
+                cal_sw, cal_liq = hourly_sw, hourly_liq
+            else:
+                cal_sw, cal_liq = made_sw, made_liq
         if i == 1 and resplit:
             # Both splits are scored whichever leads: the other one is made as the band
-            # loop makes the headline.
+            # loop makes the headline (without calibration).
             if phys.snow_split == "wetbulb":
-                wb_sw = hourly_sw
+                wb_sw = plain_sw
                 model_sw = _consensus_hourly(
                     periods, own_g, own_s, own_blend_sw, water_all, short_until, mid_ens_mean, cfg
                 )
@@ -582,6 +633,10 @@ def build_snapshot(
             frz=frz,
             wb_sw=wb_sw,
             model_sw=model_sw,
+            plain_sw=plain_sw,
+            plain_liq=plain_liq,
+            cal_sw=cal_sw,
+            cal_liq=cal_liq,
         )
 
     # The past days behind the chart: the location's freezing level from the lowest
@@ -687,6 +742,17 @@ def build_snapshot(
         warnings=warnings,
         clouds=_clouds(loc, inputs, cfg, now_h),
         snowpack=_snowpack(loc, inputs, cfg, tz, now_h),
+        calibration=(
+            CalibrationOut(
+                station=cal.station,
+                station_name=cal.station_name,
+                location_id=cal.location_id,
+                location_name=cal.location_name,
+                km=cal.km,
+            )
+            if apply_cal and cal is not None
+            else None
+        ),
     )
     # Chance that 48 h (4 periods) bring a storm's worth of snow, from the members,
     # each period's snow water at its headline ratio.
@@ -790,21 +856,26 @@ def _consensus_hourly(
     blend_sw: Hourly,
     water_all: Sequence[Hourly],
     short_until: int,
-    ens_means: Sequence[float | None],
+    ens_means: Sequence[float | None] | None,
     cfg: ForecastConfig,
+    cal_p: Sequence[_PeriodCal] | None = None,
 ) -> Hourly:
-    """The consensus snow water hour by hour, made as the band loop makes it, for an
-    alternative set of model series (the wet-bulb split, scored as `cons_wb`)."""
+    """The consensus snow water (or liquid) hour by hour, made as the band loop makes
+    it, for an alternative set of model series (the wet-bulb split, scored as `cons_wb`)
+    or calibration (`cal_p`: each period's factors and weights, for `cons_cal`)."""
     out: Hourly = {}
     for j, p in enumerate(periods):
+        factors, weights = cal_p[j] if cal_p else (None, None)
         c = period_consensus(
             p.hours,
             sw_g,
             short_range=sw_s,
             blend=blend_sw,
             early=j < cfg.blend_periods,
-            ens_mean=ens_means[j],
+            ens_mean=ens_means[j] if ens_means else None,
             min_models=cfg.consensus_min_models,
+            weights=weights,
+            factors=factors,
         )
         support = support_counts(p.hours, water_all)
         shape = {h: shape_value(h, sw_g, sw_s, short_until, blend_sw) for h in p.hours}
@@ -1949,20 +2020,42 @@ def _daily(
                 ("ens_p90", day_ens.p90),
             ):
                 records.append(DailyRecord(d, name, r(None if val is None else val * k), None))
-        cons = [mid.hourly_sw.get(h) for h in hs]
+        # Without calibration (the headline unless `calibration: apply`).
+        plain_sw = mid.plain_sw or mid.hourly_sw
+        plain_liq = mid.plain_liq or mid.hourly_liq
+        cons = [plain_sw.get(h) for h in hs]
         if hs and all(v is not None for v in cons) and all(h in ratio_at for h in hs):
             swe = sum(v or 0.0 for v in cons)
-            liq = sum(mid.hourly_liq.get(h) or 0.0 for h in hs)
+            liq = sum(plain_liq.get(h) or 0.0 for h in hs)
             records.append(DailyRecord(d, "cons", r(swe * k), r(swe + liq)))
             # The same snow with the temperature-based snow-to-liquid ratio, so the
             # scorecard can compare the two depth methods.
-            slr = sum(_depth(mid.hourly_sw[h], ratio_at[h], k) or 0.0 for h in hs)
+            slr = sum(_depth(plain_sw[h], ratio_at[h], k) or 0.0 for h in hs)
             records.append(DailyRecord(d, "cons_slr", r(slr), r(swe + liq)))
             # And with the column snow ratio (milestone 3), once every hour of the day has
             # one (or nothing snowing to need one), for the scorecard to compare.
             if mid.col_ratios and all(h in col_at for h in hs):
-                col = sum(_depth(mid.hourly_sw[h], col_at[h], k) or 0.0 for h in hs)
+                col = sum(_depth(plain_sw[h], col_at[h], k) or 0.0 for h in hs)
                 records.append(DailyRecord(d, "cons_col", r(col), r(swe + liq)))
+            # And calibrated (milestone 5): each model scaled by its bias factor at the
+            # location's station, the median weighted; in the headline's depth, with its
+            # own water (the factors correct amounts, so rain too).
+            # With `calibration: apply` and nothing to calibrate with (no station, not
+            # calibrated yet), it is the plain consensus: the headline the trend and the
+            # scorecard read then.
+            c_sw, c_liq = mid.cal_sw, mid.cal_liq
+            if not c_sw and cfg.calibration == "apply":
+                c_sw, c_liq = plain_sw, plain_liq
+            if c_sw and all(c_sw.get(h) is not None for h in hs):
+                cal_at = col_at if cfg.depth_method == "column" else ratio_at
+                cal_cm = sum(
+                    (c_sw[h] or 0.0) * k
+                    if cfg.depth_method == "raw"
+                    else _depth(c_sw[h], cal_at.get(h, ratio_at[h]), k) or 0.0
+                    for h in hs
+                )
+                cal_water = sum((c_sw[h] or 0.0) + (c_liq.get(h) or 0.0) for h in hs)
+                records.append(DailyRecord(d, "cons_cal", r(cal_cm), r(cal_water)))
             # And with the precipitation split by wet-bulb at the band (`cons_wb`): the
             # same depth conversion as cons_slr, so only the split differs.
             if mid.wb_sw and all(mid.wb_sw.get(h) is not None for h in hs):

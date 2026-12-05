@@ -38,6 +38,7 @@ from snowwatch import modelwatch
 from snowwatch.analysis.build import ForecastInputs, build_snapshot
 from snowwatch.analysis.series import parse_point
 from snowwatch.api.ratelimit import RateLimiter
+from snowwatch.calibrate import spot_calibration
 from snowwatch.config import ForecastConfig
 from snowwatch.doc import Snapshot, SpotInfo, SpotNearest, SpotPeak
 from snowwatch.geo import bbox, bearing_deg, compass, contains, destination, edge_km, haversine_km
@@ -733,6 +734,9 @@ def build_spot(
                 ctx.past_dir, points, range(now_h - 72 * 3600, now_h + 1, 3600)
             )
             inputs.past_obs = got_mrms if any(got_mrms.values()) else None
+    if cfg.calibration == "apply" and cfg.spots.calibration and ctx.conn is not None:
+        # The nearest calibrated location's model factors, if its station is close.
+        inputs.calibration = spot_calibration(ctx.conn, ctx.locations, lat, lon, elevs[0])
     snap, _ = build_snapshot(loc, inputs, cfg, now)
     snap.spot = SpotInfo(
         lat=lat,

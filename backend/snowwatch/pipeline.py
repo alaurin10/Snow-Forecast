@@ -24,6 +24,7 @@ from snowwatch import budget, mountain
 from snowwatch import ensembles as ens
 from snowwatch.analysis.build import build_snapshot
 from snowwatch.analysis.flags import flag_key
+from snowwatch.calibrate import calibration_for
 from snowwatch.capture import load_fixture
 from snowwatch.config import ForecastConfig
 from snowwatch.http import Fetcher, FetchError
@@ -667,6 +668,8 @@ def _build_store(
             stations[loc.snotel] = meta
         inputs = inputs_from_responses(loc, responses, cfg, stations=stations, warnings=warnings)
         inputs.past_obs = _past_obs(loc, stations.get(loc.snotel or ""), now)
+        if cfg.calibration != "off":
+            inputs.calibration = calibration_for(conn, loc.id)
         snap, records = build_snapshot(loc, inputs, cfg, now, run_id=run_id)
         if model_runs:
             snap.model_runs = runs_for(cfg.models_for(loc.country), model_runs)

@@ -732,6 +732,68 @@
       "title": "BudgetOut",
       "type": "object"
     },
+    "CalibrationOut": {
+      "description": "The consensus is calibrated (milestone 5, `calibration: apply`): each model's\namounts scaled by its bias at a snow station over past winters, the median\nweighted by how close each tended to be. For a spot, the nearest calibrated\nlocation's station (`location_id`, `km`).",
+      "properties": {
+        "km": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "location_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "location_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "station": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "station_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "CalibrationOut",
+      "type": "object"
+    },
     "CatalogAddIn": {
       "description": "Ski areas to add from the catalog, each resolved and saved by the worker.",
       "properties": {
@@ -1816,6 +1878,94 @@
         "severity"
       ],
       "title": "Flag",
+      "type": "object"
+    },
+    "HistoryRow": {
+      "description": "A model's record at the station over past winters (milestone 5, `calibrate.py`):\nthe start of each model run (short range) and, lately, day-ahead runs, against the\nstation's daily water. Shown until live scores build up.",
+      "properties": {
+        "bias": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "factor": {
+          "type": "number"
+        },
+        "first_day": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "hit_rate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "last_day": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mae_mm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "model": {
+          "type": "string"
+        },
+        "n_days": {
+          "type": "integer"
+        },
+        "n_run": {
+          "type": "integer"
+        },
+        "n_wet": {
+          "type": "integer"
+        },
+        "weight": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "model",
+        "n_days",
+        "n_wet",
+        "n_run",
+        "bias",
+        "mae_mm",
+        "hit_rate",
+        "factor",
+        "weight",
+        "first_day",
+        "last_day"
+      ],
+      "title": "HistoryRow",
       "type": "object"
     },
     "HourlyOut": {
@@ -6258,6 +6408,17 @@
             }
           ]
         },
+        "calibration": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CalibrationOut"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "clouds": {
           "anyOf": [
             {
@@ -7266,9 +7427,25 @@
         "band_elev_m": {
           "type": "number"
         },
+        "calibration": {
+          "default": "off",
+          "enum": [
+            "off",
+            "score",
+            "apply"
+          ],
+          "type": "string"
+        },
         "headline": {
           "default": "cons",
           "type": "string"
+        },
+        "history": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/HistoryRow"
+          },
+          "type": "array"
         },
         "location_id": {
           "type": "string"
@@ -7376,6 +7553,17 @@
     },
     "VerificationPair": {
       "properties": {
+        "cons_cal_cm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "cons_cm": {
           "anyOf": [
             {

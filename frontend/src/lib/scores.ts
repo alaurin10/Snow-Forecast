@@ -1,6 +1,6 @@
 // The forecast scorecard's words: what each source is called, and which has been closest.
 import { MODEL_NAMES } from './models';
-import type { VerificationOut, VerificationRow, WaterRow } from './types.gen';
+import type { HistoryRow, VerificationOut, VerificationRow, WaterRow } from './types.gen';
 
 const NAMES: Record<string, string> = {
 	cons: 'Consensus (model snowfall, 7:1)',
@@ -8,6 +8,7 @@ const NAMES: Record<string, string> = {
 	cons_col: 'Consensus (column snow ratio)',
 	cons_wb: 'Consensus (rain and snow split by wet-bulb)',
 	cons_model: 'Consensus (models’ own rain/snow split)',
+	cons_cal: 'Consensus calibrated from past winters',
 	cons_settled: 'Consensus as settled snow',
 	stn_settled: 'At the station’s elevation, as settled snow',
 	stn_cons: 'Consensus at the station’s elevation',
@@ -19,6 +20,7 @@ const SHORT: Record<string, string> = {
 	cons_col: 'the column-ratio consensus',
 	cons_wb: 'the wet-bulb consensus',
 	cons_model: 'the models’-own-split consensus',
+	cons_cal: 'the calibrated consensus',
 	cons_settled: 'the settled-snow consensus',
 	stn_settled: 'the forecast at the station',
 	stn_cons: 'the forecast at the station',
@@ -86,4 +88,42 @@ export function closerMethod(data: VerificationOut): string | null {
 	if (!raw || !slr || raw.mae_cm === null || slr.mae_cm === null) return null;
 	if (Math.abs(raw.mae_cm - slr.mae_cm) < 0.5) return 'about the same';
 	return slr.mae_cm < raw.mae_cm ? 'temperature-based depth is closer' : 'model snowfall is closer';
+}
+
+// Past winters (milestone 5): each model's record at the station, from the server's
+// history. A seamless model's history is its first two days (HRRR for GFS in the US,
+// HRDPS for GEM); its longer range is learnt from its global model.
+const HISTORY_NAMES: Record<string, string> = {
+	gfs_seamless: 'GFS, first 2 days',
+	gfs_global: 'GFS, from day 3',
+	gem_seamless: 'GEM, first 2 days',
+	gem_global: 'GEM, from day 3',
+	icon_seamless: 'ICON',
+	icon_global: 'ICON',
+	ecmwf_ifs025: 'ECMWF'
+};
+
+/** A past-winters row's model, as the table names it. */
+export const historyName = (model: string): string =>
+	HISTORY_NAMES[model] ?? MODEL_NAMES[model] ?? model;
+
+/** The rows to show: a global model whose record is its seamless twin's (ICON here,
+ * where the seamless model is the global one) is left out. */
+export function historyRows(rows: HistoryRow[]): HistoryRow[] {
+	const same = (a: HistoryRow, b: HistoryRow) =>
+		a.n_days === b.n_days && a.bias === b.bias && a.mae_mm === b.mae_mm;
+	return rows.filter((r) => {
+		const twin = r.model.endsWith('_global')
+			? rows.find((x) => x.model === r.model.replace(/_global$/, '_seamless'))
+			: undefined;
+		return !(twin && same(twin, r));
+	});
+}
+
+/** How a model's amounts ran: "47% low", "12% high", "about right" (within 5%). */
+export function leanWords(bias: number | null): string {
+	if (bias === null) return '–';
+	const pct = Math.round((bias - 1) * 100);
+	if (Math.abs(pct) <= 5) return 'about right';
+	return `${Math.abs(pct)}% ${pct > 0 ? 'high' : 'low'}`;
 }

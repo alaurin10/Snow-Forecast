@@ -25,7 +25,7 @@
 	} from '../confidence';
 	import { headlineRow } from '../scores';
 	import { modelRunsLine } from '../models';
-	import { elevation, snow, converters, type UnitSystem } from '../units';
+	import { distance, elevation, snow, converters, type UnitSystem } from '../units';
 	import ModelAgreement from '../charts/ModelAgreement.svelte';
 	import ModelDays from '../charts/ModelDays.svelte';
 	import TrendChart from '../charts/TrendChart.svelte';
@@ -135,6 +135,17 @@
 			? 'Not scored yet'
 			: `Misses by ${snow(row.mae_cm, units)} a day on average`;
 	});
+	// The consensus calibrated from a snow station's past winters (milestone 5).
+	const calibrationText = $derived.by(() => {
+		const k = snap.calibration;
+		if (!k) return null;
+		const station = k.station_name ?? 'a snow station';
+		const where =
+			k.location_name && k.km !== null && k.km !== undefined
+				? ` (${k.location_name}’s station, ${distance(k.km, units)} away)`
+				: '';
+		return `The app’s forecast is calibrated: each model is scaled by how high or low it ran at ${station}${where} over past winters, and the closer ones have more say. Each model’s own numbers, under the details, are as they came.`;
+	});
 	// Each detail draws only once opened, so a closed one costs nothing.
 	let open = $state({ models: false, chance: false, trend: false, track: false });
 </script>
@@ -161,6 +172,9 @@
 				</div>
 			{/each}
 		</div>
+		{#if calibrationText}
+			<p class="faint small foot">{calibrationText}</p>
+		{/if}
 	</section>
 
 	<section class="card" aria-labelledby="days-h">
