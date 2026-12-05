@@ -73,7 +73,7 @@ for (const theme of ['light', 'dark'] as const) {
 		await expect(page.getByText('How the forecast has moved')).toHaveCount(0);
 		await expect(page.getByText('Track record here')).toHaveCount(0);
 		await tabs.getByRole('tab', { name: 'Observed' }).click();
-		await expect(page.getByText('has no snow station of its own')).toBeVisible();
+		await expect(page.getByText('has no station of its own')).toBeVisible();
 		await noSideways(page);
 
 		// On a phone, the header's back arrow goes to the map.
