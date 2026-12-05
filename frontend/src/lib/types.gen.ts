@@ -148,6 +148,7 @@ export interface OverlayFile {
  */
 export interface AvalancheView {
 	doc: AvalancheDoc | null;
+	held?: boolean;
 	location_id: string;
 	status: 'current' | 'expired' | 'no_rating' | 'none';
 	today_max: number | null;

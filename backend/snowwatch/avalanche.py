@@ -81,6 +81,9 @@ class AvalancheView(BaseModel):
     status: Status
     doc: AvalancheDoc | None
     today_max: int | None  # the highest rating for today, when current
+    # Past its expiry, held over until the next bulletin replaces it (`HOLD`): the
+    # rating is the expired bulletin's, as published, and says so wherever it's shown.
+    held: bool = False
 
 
 # --- parsing -----------------------------------------------------------------
@@ -177,15 +180,17 @@ def parse_us(
                 below=_level(d.get("lower")),
             )
         )
+    start = _utc(props.get("start_date"))
     if not days and _level(props.get("danger_level")) is not None:
         # No product detail: the map layer's single rating for the whole zone.
         lvl = _level(props.get("danger_level"))
-        start = _utc(props.get("start_date"))
         expires = expires or _utc(props.get("end_date"))
-        issued = issued or start
         day = _forecast_day(start, tz)
         if day is not None:
             days.append(AvyDay(date=day.isoformat(), alpine=lvl, treeline=lvl, below=lvl))
+    # Without a product, when the layer's entry was issued (so an unrated zone's bulletin
+    # can be told from the rated one before it: `replaces`).
+    issued = issued or start
     problems = []
     for p in sorted(
         product.get("forecast_avalanche_problems") or [], key=lambda x: x.get("rank") or 0
@@ -387,6 +392,21 @@ def earlier_ca(
     return parse_ca(product) if product else None
 
 
+def replaces(new: AvalancheDoc, old: AvalancheDoc | None) -> bool:
+    """Whether `new` is a bulletin of its own rather than the provider having dropped the
+    zone's rating: avalanche.org's map layer shows a zone as unrated once its bulletin
+    expires, before the next one is out. A rated, newer or off-season bulletin replaces."""
+    if old is None or new.off_season or old.off_season or any(_rated(d) for d in new.days):
+        return True
+    if not any(_rated(d) for d in old.days):
+        return True
+    if new.issued_at and old.issued_at:
+        # The layer's start time can differ from the product's publish time by minutes.
+        later = datetime.fromisoformat(old.issued_at) + timedelta(hours=1)
+        return datetime.fromisoformat(new.issued_at) > later
+    return bool(new.issued_at and not old.issued_at)
+
+
 def keep_today(
     doc: AvalancheDoc,
     prev: AvalancheDoc | None,
@@ -408,12 +428,52 @@ def keep_today(
 
 # --- what may be shown ---------------------------------------------------------
 
+# How long past its expiry a bulletin's rating stays on show while the next one is
+# awaited. Centers publish around the time the last one expires, and the worker
+# fetches every so often, so there is usually a gap of minutes to hours; a center
+# that stops publishing goes grey after this.
+HOLD = timedelta(hours=24)
+
+
+def _held(location_id: str, doc: AvalancheDoc, now: datetime, tz: ZoneInfo) -> AvalancheView | None:
+    """An expired bulletin's rating, held until the next one comes in (`HOLD`).
+
+    Today's rating as published, or, once the bulletin's last rated day is past, that
+    day's rating carried into today. None when there is nothing to hold.
+    """
+    if doc.off_season or not doc.expires_at:
+        return None
+    if now >= datetime.fromisoformat(doc.expires_at) + HOLD:
+        return None
+    today = now.astimezone(tz).date().isoformat()
+    rated = [d for d in doc.days if _rated(d)]
+    if not rated:
+        return None
+    days = [d for d in rated if d.date >= today]
+    if not any(d.date == today for d in days):
+        past = [d for d in rated if d.date < today]
+        if not past:
+            return None
+        days = [past[-1].model_copy(update={"date": today}), *days]
+    levels = [lvl for lvl in (days[0].alpine, days[0].treeline, days[0].below) if lvl is not None]
+    return AvalancheView(
+        location_id=location_id,
+        status="current",
+        doc=doc.model_copy(update={"days": days}),
+        today_max=max(levels),
+        held=True,
+    )
+
 
 def view(location_id: str, doc: AvalancheDoc | None, now: datetime, tz: ZoneInfo) -> AvalancheView:
-    """Apply expiry against the clock. Expired or past days are never shown as current."""
+    """Apply expiry against the clock. Past days are never shown as current; an expired
+    bulletin's rating is held, marked `held`, until the next one replaces it (`HOLD`)."""
     if doc is None:
         return AvalancheView(location_id=location_id, status="none", doc=None, today_max=None)
     if doc.expires_at and now >= datetime.fromisoformat(doc.expires_at):
+        held = _held(location_id, doc, now, tz)
+        if held is not None:
+            return held
         hidden = doc.model_copy(update={"days": [], "problems": []})
         return AvalancheView(location_id=location_id, status="expired", doc=hidden, today_max=None)
     today = now.astimezone(tz).date().isoformat()

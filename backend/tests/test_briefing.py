@@ -341,6 +341,9 @@ def test_avalanche_danger_today_when_tomorrows_bulletin_isnt_out(conn: sqlite3.C
     assert msg["title"] == "Avalanche danger High today at Heather–Maple / Rainy Pass"
     expired = rating("rainy", {MON: 5}).model_copy(update={"status": "expired"})
     assert Device(conn, 2, types=["avalanche_danger"]).briefing(MON, avy={"rainy": expired}) is None
+    # Held past its expiry: still on the map, never told as news.
+    held = rating("rainy", {MON: 5}).model_copy(update={"held": True})
+    assert Device(conn, 3, types=["avalanche_danger"]).briefing(MON, avy={"rainy": held}) is None
 
 
 # --- one message for every location ---------------------------------------------------------

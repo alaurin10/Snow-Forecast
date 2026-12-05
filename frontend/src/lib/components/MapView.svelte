@@ -3514,7 +3514,8 @@
 				</p>
 				<p class="faint">
 					Avalanche danger zones and ratings exactly as published by avalanche.org's centers and
-					Avalanche Canada (expired ones grey). Avalanche problems shows the terrain a bulletin's
+					Avalanche Canada. An expired rating stays, marked as expired, until the next bulletin
+					comes in (grey if none has a day later). Avalanche problems shows the terrain a bulletin's
 					problems describe, using approximate treeline numbers. Neither rates any slope.
 					{#if concernCfg}The concern index is this app's own experimental arithmetic on the
 						bulletin and terrain, not a forecast.{/if}
