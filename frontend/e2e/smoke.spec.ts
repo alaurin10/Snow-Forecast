@@ -42,20 +42,25 @@ for (const path of PAGES) {
 }
 
 // Every section of a resort and of a backcountry zone: Confidence, Backcountry and
-// Observed each draw their own cards (and the Observed tab asks for nearby stations).
+// Observed each draw their own cards (and the Observed tab asks for nearby stations; a
+// card with nothing to show, as the fixtures' forecast checks, isn't drawn).
 const SECTIONS: [string, string, string][] = [
 	['whistler', 'Confidence', 'How sure is this forecast?'],
 	['whistler', 'Backcountry', 'Avalanche weather, day by day'],
-	['whistler', 'Observed', 'Snow by elevation'],
+	['whistler', 'Observed', 'Last 7 days on the mountain'],
 	['rainy', 'Backcountry', 'Touring weather'],
 	['rainy', 'Confidence', 'Day by day'],
-	['crystal', 'Observed', 'Forecast check, day by day']
+	['crystal', 'Observed', 'Snow by elevation']
 ];
 for (const [loc, tab, heading] of SECTIONS) {
 	test(`${loc} → ${tab} draws without errors or sideways scrolling`, async ({ page }) => {
 		const problems = watch(page);
 		await page.goto(`/location/${loc}`, { waitUntil: 'networkidle' });
 		await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: tab }).click();
+		// A snow station off the mountain folds its cards away under its name: open them,
+		// so they're drawn too.
+		const folded = page.locator('details.nearest > summary');
+		if (tab === 'Observed' && (await folded.count())) await folded.click();
 		await expect(page.getByRole('heading', { name: heading })).toBeVisible();
 		await page.waitForLoadState('networkidle');
 		const sideways = await page.evaluate(
