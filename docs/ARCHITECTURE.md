@@ -28,7 +28,7 @@ browser ─► reverse proxy or tunnel (HTTPS) ─► api :8000 (FastAPI: the ap
 | `worker` | `snowwatch worker`. Forecast runs: with a self-hosted Open-Meteo server, each location a few minutes after a model it uses has a new run (at most every 40 min, at least every 3 h; `modelwatch.py` reads each model's `meta.json` every 5 min), otherwise eight a day (every 3 hours). Avalanche checks, the job queue (every 15 s), the map's pictures (radar and nowcast every 6 min, forecast frames to 10 days every 30 min, snow totals to 10 days hourly, with the same by elevation for the terrain-adjusted map), `config/webcams.yaml` where it changed (at start and every 5 min), ski runs from OpenStreetMap (weekly), lookups (weekly), a nightly backup and retention, a weekly VACUUM, and with a self-hosted Open-Meteo server weekly calibration (each model's past bias and skill at every location's snow station, `calibrate.py`; a new location within the hour). Touches a heartbeat file every 30 s |
 | `openmeteo` | Optional (compose profile `openmeteo`, used when `OPEN_METEO_URL` is set): Open-Meteo's own server, image pinned by digest and run unmodified. It reads the public Open-Meteo data on AWS as asked and caches it in the `openmeteo-data` volume. It answers every forecast and elevation request from `worker` and `api` (Manage's auto-detect, spots); ensembles stay on the public API unless the downloader below fills its volume. No published port |
 | `openmeteo-ensembles` | Optional (compose profile `ensembles`): the same image running `docker/ensembles.sh`, which every 10 minutes downloads each new GEFS, ECMWF ENS and GEPS run (snowfall only, 16 days) from NOAA on AWS, ECMWF and Environment Canada into the `openmeteo-data` volume, where the server serves it at `/v1/ensemble` with no restart. One system at a time, 2 CPUs, a 2 h limit per download; it deletes what the server doesn't need after each run and skips runs below 5 GB free. It writes `ensembles/status.json` (each system's last run, time, size, last error) and `ensembles/disk.log` (a line a day). `worker` and `api` mount the volume read-only at `/openmeteo`; `snowwatch openmeteo status` reads it. The app uses what it downloads only with `OPEN_METEO_ENSEMBLES` (below) |
-| `./data` | `snowwatch.db`, `raw/` (6 h of upstream responses, for `snowwatch rebuild`), `backups/`, `precip/`, `maps/` (model grid maps, cached NOAA GRIB messages and GeoMet grids, snow totals as numbers and by elevation, the terrain-adjusted snow tiles drawn so far), `tiles/`, `osm/`, `avalanche/zones.geojson` (every forecast zone in the map's box, rewritten with each avalanche check), `sat/` (the satellite index, the passes already judged and their grids, cached pass pictures, and each drawn view's tiles) |
+| `./data` | `snowwatch.db`, `raw/` (6 h of upstream responses, for `snowwatch rebuild`), `backups/`, `precip/`, `maps/` (model grid maps, cached NOAA GRIB messages and GeoMet grids, snow totals as numbers and by elevation, the terrain-adjusted snow tiles drawn so far), `tiles/`, `osm/`, `outlook/` (GEFS's ensemble-average sea-level pressure past the forecast, the newest two 00z runs over the map's wide box, ~1 MB each), `avalanche/zones.geojson` (every forecast zone in the map's box, rewritten with each avalanche check), `sat/` (the satellite index, the passes already judged and their grids, cached pass pictures, and each drawn view's tiles) |
 
 Both run from one image (`docker/Dockerfile`: a Node stage builds the app, a
 Python 3.12 slim stage runs it, as uid 1000, read-only, with no capabilities).
@@ -51,11 +51,14 @@ backend/snowwatch/
               bins.py terrain_totals.py (snow totals every 250 m of elevation)
               tiles_render.py (those painted on the terrain as tiles, by the api)
               layers.py (snow level, temperature, wind, snow on the ground, observed snowfall,
-              clouds) point.py (tap-for-numbers from the pictures' probes)
+              clouds, sea-level pressure with isobars) point.py (tap-for-numbers from the
+              pictures' probes)
               sat.py (choosing recent Sentinel-2 views per location, daily VIIRS)
               satrender.py (drawing those views and cutting them into tiles)
               sources/ (radar_eccc, rainviewer, hrrr, nbm, rdps_gdps, gfs (days
               11–16), snodas, nohrsc, gibs)
+  outlook.py (GEFS's ensemble-average pressure from 15 to 35 days, kept hourly by the
+  worker; analysis/pressure.py makes each band's day by day from it and the forecast)
   pipeline.py scheduler.py jobs.py http.py (retries, budgets, routing to a
   self-hosted Open-Meteo with the public fallback) cli.py checks.py (check-sources,
   openmeteo status) spots.py (a forecast for any point, built on request)
@@ -140,7 +143,11 @@ it.
    night periods and 16 days of hours, as far as the blend or any global model reaches.
    Past about day 10 (GEM's end) fewer than three models cover a period, so it rests on
    the ensemble mean; days 11–16 get no ski-day rating, and `less_certain_from` marks
-   5 and 10 days out for the chart.
+   5 and 10 days out for the chart. The air pressure (`analysis/pressure.py`): the
+   blend's at each band's own elevation and at sea level, hour by hour
+   (`pressure_hpa`, `msl_hpa`) and as each day's mean (`Snapshot.pressure`), then
+   GEFS's ensemble average from the worker's `outlook/` file for the days after, each
+   band at its ratio to sea level over the forecast's last three days.
 3. **Store**: the gzipped snapshot (newest 24 kept), per-day totals for the trend
    and scorecard (after 48 h thinned to runs 6 h apart plus each local day's last,
    `store/retention.py`), observations, and when each flag was first raised.

@@ -43,8 +43,9 @@ def days_ahead(snap: Snapshot, iso: str) -> float:
 def test_the_blend_asks_for_16_days() -> None:
     req = om.blend_request(seed()["crystal"])
     assert req.params["forecast_days"] == "16" and req.params["past_days"] == "3"
-    # 19 days with the past ones: past Open-Meteo's 14, so a public call weighs more.
-    assert req.weight == pytest.approx(8.55)
+    # 19 days with the past ones: past Open-Meteo's 14, so a public call weighs more
+    # (and the air pressure at each band and at sea level adds two variables).
+    assert req.weight == pytest.approx(9.36)
     assert om.blend_request(seed()["crystal"], rich=True).params["forecast_days"] == "16"
 
 

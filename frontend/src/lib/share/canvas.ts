@@ -39,6 +39,7 @@ export interface Palette {
 	wind: string;
 	ratio: string;
 	cloud: string;
+	pressure: string;
 }
 
 export const FONT_UI = "Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
@@ -73,6 +74,7 @@ export function palette(): Palette {
 		level: v('--level', '#c2479f'),
 		wind: v('--wind', '#14a3a3'),
 		ratio: v('--ratio', '#3c45b8'),
+		pressure: v('--pressure', '#c98500'),
 		cloud: `rgb(${v('--cloud', '140 147 168').split(/\s+/).join(', ')})`
 	};
 }

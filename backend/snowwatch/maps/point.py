@@ -31,7 +31,15 @@ from pydantic import BaseModel
 from snowwatch.analysis.backcountry import BackcountryConfig, loading_rose
 from snowwatch.doc import RoseOut
 from snowwatch.maps import bins
-from snowwatch.maps.palette import FINE, FINE_KIND, FINE_VALUE, NONE, RATE_BANDS, rate_band
+from snowwatch.maps.palette import (
+    FINE,
+    FINE_KIND,
+    FINE_VALUE,
+    NONE,
+    PRESSURE_REF,
+    RATE_BANDS,
+    rate_band,
+)
 from snowwatch.maps.region import merc_x, merc_y
 
 HOUR = 3600
@@ -74,6 +82,14 @@ class PointTemp(BaseModel):
     # PointOut.temp_lapse_c_per_km (so at a height z m: sea_c - lapse * z / 1000).
     c: float | None
     sea_c: float | None
+
+
+class PointPressure(BaseModel):
+    t: int
+    # Sea-level pressure (hPa), and past GFS's 16 days (GEFS's ensemble average) the
+    # members' standard deviation about it.
+    msl: float | None
+    sd: float | None = None
 
 
 class PointTotal(BaseModel):
@@ -119,6 +135,8 @@ class PointOut(BaseModel):
     temp: list[PointTemp] = []
     # The cooling with height the temperature layer assumes (°C a km).
     temp_lapse_c_per_km: float = round(bins.LAPSE_C_PER_M * 1000, 2)
+    # Sea-level pressure through the forecast (empty before the layer is drawn).
+    pressure: list[PointPressure] = []
     observed: list[PointObserved]
     roses: list[RoseOut]
     min_snow_cm: float
@@ -306,6 +324,11 @@ def probe(
                 sea_c=_num(cell[1]) if cell is not None and cell.size > 1 else None,
             )
         )
+    for f in frames("pressure"):
+        cell = probes.cell(f["file"])
+        msl = cell[0] + PRESSURE_REF if cell is not None else None
+        sd = cell[1] if cell is not None and cell.size > 1 else None
+        out.pressure.append(PointPressure(t=f["t"], msl=_num(msl), sd=_num(sd)))
     for f in frames("depth")[-1:]:
         cell = probes.cell(f["file"])
         out.depth = PointDepth(

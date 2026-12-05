@@ -10,7 +10,11 @@ import {
 	layerName,
 	layerSource,
 	levelTick,
+	pressureAt,
+	pressureTick,
+	PRESSURE,
 	weatherView,
+	WEATHER_CHOICES,
 	windTick
 } from './weather';
 import { goneAt, weatherOpacity } from './style';
@@ -66,6 +70,17 @@ const index: PrecipIndex = {
 			frames: [
 				{ t: T - 2 * H, file: 'o72.png', kind: 'observed', hours: 72, src: { south: 'nohrsc' } },
 				{ t: T - 2 * H, file: 'o24.png', kind: 'observed', hours: 24, src: { south: 'nohrsc' } }
+			]
+		},
+		pressure: {
+			frames: [
+				{ t: T + 3 * H, file: 'p1.png', kind: 'forecast', src: { north: 'gfs', south: 'gfs' } },
+				{
+					t: T + 400 * H,
+					file: 'p2.png',
+					kind: 'forecast',
+					src: { north: 'gefs', south: 'gefs' }
+				}
 			]
 		},
 		broken: { frames: [{ file: 'no-time.png' }] }
@@ -242,5 +257,42 @@ describe('where weather layers stop being drawn', () => {
 	it('has no limit when the opacity never reaches 0', () => {
 		expect(goneAt(['interpolate', ['linear'], ['zoom'], 8, 0, 9, 0.6, 15, 0.5])).toBe(24);
 		expect(goneAt(['literal', 0.7] as never)).toBe(24);
+	});
+});
+
+describe('the pressure layer', () => {
+	const tl = toTimeline(index);
+
+	it('loops through GFS and then the ensemble average, each said where it is from', () => {
+		expect(layerName('pressure', 'gust')).toBe('pressure');
+		const v = weatherView(tl, 'pressure', 'gust');
+		expect(v.mode).toBe('loop');
+		expect(v.frames.map((f) => f.file)).toEqual(['p1.png', 'p2.png']);
+		expect(layerSource('pressure', 'gust', v.frames[0])).toContain("NOAA's GFS");
+		expect(layerSource('pressure', 'gust', v.frames[1])).toContain('ensemble (GEFS)');
+		expect(WEATHER_CHOICES.map((c) => c.id)).toContain('pressure');
+	});
+
+	it("keys its colours in step with the server's (palette.py: 964 to 1044 every 4)", () => {
+		expect(PRESSURE).toHaveLength(22);
+		expect(PRESSURE.slice(1).every((s, i) => s.from - PRESSURE[i].from === 4)).toBe(true);
+		expect(PRESSURE.map((s) => pressureTick(s.from, 'metric')).filter(Boolean)).toEqual([
+			'964',
+			'976',
+			'988',
+			'1000',
+			'1012',
+			'1024',
+			'1036'
+		]);
+		expect(pressureTick(1000, 'imperial')).toBe('29.5');
+	});
+
+	it('takes the sea-level pressure up to a height', () => {
+		expect(pressureAt(1013.25, 0)).toBeCloseTo(1013.25);
+		// The standard atmosphere: about 795 hPa at 2,000 m.
+		expect(pressureAt(1013.25, 2000)).toBeCloseTo(795, 0);
+		// Colder air is denser: the pressure falls faster with height.
+		expect(pressureAt(1013.25, 2000, -10)).toBeLessThan(pressureAt(1013.25, 2000, 10));
 	});
 });

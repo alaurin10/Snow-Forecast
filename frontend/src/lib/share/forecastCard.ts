@@ -1,13 +1,14 @@
 // Share image of the forecast chart as it is set up in the app: the chosen metric,
 // range and elevation. Headline numbers on top, the chart, then its legend.
 import type { BandOut } from '../types.gen';
-import { converters, elevation, type UnitSystem } from '../units';
+import { converters, elevation, pressure, pressureChange, type UnitSystem } from '../units';
 import { compass } from '../conditions';
 import { dateOf, hourLabel, monthDay, weekday } from '../time';
 import {
 	buildSteps,
 	niceAxis,
 	stepHours,
+	tickDigits,
 	type Metric,
 	type Range,
 	type Step
@@ -46,7 +47,8 @@ export const METRIC_NAME: Record<Metric, string> = {
 	wind: 'Wind',
 	cloud: 'Cloud cover',
 	fl: 'Freezing level',
-	slr: 'Snow ratio'
+	slr: 'Snow ratio',
+	pressure: 'Air pressure'
 };
 
 const PER: Record<number, string> = { 1: 'per hour', 3: 'per 3 h', 6: 'per 6 h', 12: 'per 12 h' };
@@ -204,6 +206,27 @@ function stats(d: ForecastShare, steps: Step[], p: Palette): Stat[] {
 			{ label: 'Highest', value: fmtH(hi.v), sub: hi.s ? when(hi.s) : '' }
 		];
 	}
+	if (d.metric === 'pressure') {
+		const hi = pick((s) => s.pressure, 'max');
+		const lo = pick((s) => s.pressure, 'min');
+		const first = steps.find((s) => s.pressure !== null)?.pressure ?? null;
+		const last = steps.findLast((s) => s.pressure !== null)?.pressure ?? null;
+		const change = first !== null && last !== null ? last - first : null;
+		return [
+			{
+				label: 'Highest',
+				value: pressure(hi.v, d.units),
+				sub: hi.s ? when(hi.s) : '',
+				color: p.pressure
+			},
+			{ label: 'Lowest', value: pressure(lo.v, d.units), sub: lo.s ? when(lo.s) : '' },
+			{
+				label: 'Change',
+				value: change === null ? '–' : pressureChange(change, d.units),
+				sub: rangeWords(d.range)
+			}
+		];
+	}
 	// Snow ratio, weighted by how much snow falls.
 	let w = 0;
 	let sum = 0;
@@ -277,6 +300,8 @@ function legendItems(d: ForecastShare, p: Palette): LegendItem[] {
 				{ label: 'This location’s elevations', color: p.text2, line: 'dashed' },
 				night
 			];
+		case 'pressure':
+			return [{ label: 'Air pressure at this elevation', color: p.pressure, line: 'solid' }, night];
 		default:
 			return [
 				{ label: 'Snow ratio while snowing', color: p.ratio, line: 'solid' },
@@ -312,7 +337,8 @@ function drawChart(ctx: Ctx, r: Rect, d: ForecastShare, steps: Step[], p: Palett
 		wind: `Wind (${c.speedUnit})`,
 		cloud: 'Cloud cover (%)',
 		fl: `Freezing level (${c.heightUnit})`,
-		slr: 'Snow-to-liquid ratio'
+		slr: 'Snow-to-liquid ratio',
+		pressure: `Air pressure (${c.pressureUnit})`
 	}[d.metric];
 	text(ctx, unitWord, r.x, r.y + 22, p.text2);
 	if (precip) text(ctx, `Total (${c.snowUnit})`, r.x + r.w, r.y + 22, p.text2, 'right');
@@ -329,7 +355,9 @@ function drawChart(ctx: Ctx, r: Rect, d: ForecastShare, steps: Step[], p: Palett
 						? s.cloud
 						: d.metric === 'fl'
 							? c.height(s.fl)
-							: s.slr;
+							: d.metric === 'pressure'
+								? c.pressure(s.pressure)
+								: s.slr;
 	const vals = steps.map(val).filter((v): v is number => v !== null);
 	const elevs = d.bands.map((b) => ({ label: b.label, v: c.height(b.elev_m) ?? 0 }));
 	let axis: { min: number; max: number; ticks: number[] };
@@ -351,6 +379,9 @@ function drawChart(ctx: Ctx, r: Rect, d: ForecastShare, steps: Step[], p: Palett
 		for (const s of steps)
 			for (const v of [c.height(s.flLo), c.height(s.flHi)]) if (v !== null) e.push(v);
 		axis = niceAxis(Math.min(...vals, ...e) * 0.9, Math.max(...vals, ...e) * 1.05, 4);
+	} else if (d.metric === 'pressure') {
+		const pad = d.units === 'imperial' ? 0.03 : 1;
+		axis = niceAxis(Math.min(...vals) - pad, Math.max(...vals) + pad, 4);
 	} else if (d.metric === 'slr') axis = { min: 4, max: 20, ticks: [5, 8, 11, 14, 17, 20] };
 	else axis = { min: 0, max: 100, ticks: [0, 25, 50, 75, 100] };
 	const yAt = (v: number) => plot.y + plot.h - ((v - axis.min) / (axis.max - axis.min)) * plot.h;
@@ -388,7 +419,9 @@ function drawChart(ctx: Ctx, r: Rect, d: ForecastShare, steps: Step[], p: Palett
 		const y = yAt(t);
 		ctx.fillStyle = p.grid;
 		ctx.fillRect(plot.x, Math.round(y), plot.w, 1.5);
-		text(ctx, tickLabel(t, d.metric, d.units), plot.x - 12, y, p.text3, 'right', 'middle');
+		const label =
+			d.metric === 'pressure' ? t.toFixed(tickDigits(axis.ticks)) : tickLabel(t, d.metric, d.units);
+		text(ctx, label, plot.x - 12, y, p.text3, 'right', 'middle');
 	}
 
 	// Day (or hour) labels under the plot.
@@ -513,6 +546,13 @@ function drawChart(ctx: Ctx, r: Rect, d: ForecastShare, steps: Step[], p: Palett
 			ctx,
 			steps.map((s, k) => pt(xAt(k), val(s), yAt)),
 			p.wind,
+			5
+		);
+	} else if (d.metric === 'pressure') {
+		line(
+			ctx,
+			steps.map((s, k) => pt(xAt(k), val(s), yAt)),
+			p.pressure,
 			5
 		);
 	} else if (d.metric === 'cloud') {

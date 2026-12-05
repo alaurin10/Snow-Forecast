@@ -1,7 +1,7 @@
 // The map's one weather layer: what it shows, and how its controls work.
 //
-// Radar & forecast, snow level, temperature, wind and clouds are loops (a slider through
-// frames);
+// Radar & forecast, snow level, temperature, wind, clouds and pressure are loops (a slider
+// through frames);
 // snow totals, snow on the ground and observed snowfall are pictures picked by window.
 // The server draws every picture (backend/snowwatch/maps/layers.py) and lists them in the
 // same index as the precipitation frames (../radar.ts).
@@ -17,7 +17,7 @@ import {
 	type RampStep,
 	type Timeline
 } from '../radar';
-import { cToF, kmhToMph, mToFt, type UnitSystem } from '../units';
+import { cToF, hpaToInHg, kmhToMph, mToFt, type UnitSystem } from '../units';
 
 const HOUR = 3600;
 
@@ -78,6 +78,55 @@ export const TEMP: RampStep[] = [
 	{ from: 28, color: '#6a1037' },
 	{ from: 30, color: '#520b33' }
 ];
+
+/**
+ * Sea-level pressure, lower bound in hPa, a band every 4 hPa (the first also holds anything
+ * lower): lows in blues and lilacs, highs in sand to rust, near-white about 1004–1008.
+ * The pictures draw the isobars (every ISOBAR_HPA) over them.
+ */
+export const PRESSURE: RampStep[] = [
+	{ from: 960, color: '#3f2a7a' },
+	{ from: 964, color: '#4b3b8f' },
+	{ from: 968, color: '#5a4fa3' },
+	{ from: 972, color: '#6a63b4' },
+	{ from: 976, color: '#7c78c3' },
+	{ from: 980, color: '#8f8ecf' },
+	{ from: 984, color: '#a3a3da' },
+	{ from: 988, color: '#b8b8e3' },
+	{ from: 992, color: '#cbcbea' },
+	{ from: 996, color: '#dcdcf0' },
+	{ from: 1000, color: '#e8e8f3' },
+	{ from: 1004, color: '#f1f0f2' },
+	{ from: 1008, color: '#f3efe6' },
+	{ from: 1012, color: '#f5ead4' },
+	{ from: 1016, color: '#f3dcb6' },
+	{ from: 1020, color: '#efca95' },
+	{ from: 1024, color: '#e8b577' },
+	{ from: 1028, color: '#df9e5c' },
+	{ from: 1032, color: '#d38646' },
+	{ from: 1036, color: '#c26e36' },
+	{ from: 1040, color: '#ad572b' },
+	{ from: 1044, color: '#8f4122' }
+];
+/** The isobars' spacing (hPa) on the pressure pictures. */
+export const ISOBAR_HPA = 4;
+
+/** Pressure key: a tick every 12 hPa from 964 ("976", "1000"; "29.5" … in inHg). */
+export function pressureTick(hpa: number, units: UnitSystem): string {
+	if (hpa < 964 || (hpa - 964) % 12) return '';
+	return units === 'imperial' ? hpaToInHg(hpa).toFixed(1) : String(hpa);
+}
+
+/**
+ * The air pressure (hPa) at a height from the sea-level pressure, as weather services
+ * take it down to sea level: through air at `tempC` at that height (the standard
+ * atmosphere's, cooling 6.5 °C a km from 15 °C, without it).
+ */
+export function pressureAt(mslHpa: number, m: number, tempC?: number | null): number {
+	const z = Math.max(0, m);
+	const t = tempC ?? 15 - 0.0065 * z;
+	return mslHpa * (1 - (0.0065 * z) / (t + 0.0065 * z + 273.15)) ** 5.257;
+}
 
 /** The cooling with height the temperature layer assumes, °C a metre (the server's too). */
 export const LAPSE_C_PER_M = 0.0065;
@@ -222,6 +271,7 @@ const NONE: WeatherView = {
 export function layerName(weather: MapWeather, wind: MapWind): string | null {
 	if (weather === 'wind') return wind === 'ridge' ? 'ridge' : 'gust';
 	if (weather === 'snowlevel' || weather === 'clouds' || weather === 'temp') return weather;
+	if (weather === 'pressure') return weather;
 	if (weather === 'depth' || weather === 'snowfall') return weather;
 	return null;
 }
@@ -370,7 +420,8 @@ const MODELS: Record<string, string> = {
 	rdps: 'Canadian RDPS',
 	gdps: 'Canadian GDPS',
 	nbm: "NOAA's National Blend of Models",
-	gfs: "NOAA's GFS"
+	gfs: "NOAA's GFS",
+	gefs: "the average of NOAA's GEFS ensemble"
 };
 
 /** Where a frame of one of the loop layers came from, for the map's info panel. */
@@ -403,6 +454,11 @@ export function layerSource(weather: MapWeather, wind: MapWind, f: Frame | undef
 	if (weather === 'snowlevel') {
 		return `Snow level: what falls where, from the snow level (the height where falling snow turns to rain) of ${models}. Snow where the ground stands more than 150 m (500 ft) above it, mix within 150 m of it, rain below; zoomed in, each spot by its own height. The snow level sits below where the air is 32 °F (the temperature layer's line), usually by about 300 m (1,000 ft) and sometimes much more: snow takes a while to melt as it falls into warmer air.`;
 	}
+	if (weather === 'pressure') {
+		if (f?.src.north === 'gefs')
+			return "Sea-level pressure past the forecast's 16 days: the average of NOAA's ensemble (GEFS) of 31 runs, to about 5 weeks. The average smooths highs and lows away, so read it as where higher or lower pressure is favoured. Isobars every 4 hPa.";
+		return "Sea-level pressure from NOAA's GFS, as weather maps show it: the air's weight brought down to sea level, so highs and lows compare across the mountains. Isobars every 4 hPa: the closer they are, the stronger the wind. Tap the map for the pressure at that spot's height.";
+	}
 	if (weather === 'temp') {
 		return `Temperature 2 m above the ground, from ${models}, moved from each model's smoothed ground to the real terrain at 6.5 °C a kilometre: colder on the ridges, warmer in the valleys. Zoomed in, each spot gets the temperature at its own height. An estimate: cold air pooled in valleys (an inversion) isn't in it.`;
 	}
@@ -419,6 +475,7 @@ export const WEATHER_WORDS: Record<MapWeather, string> = {
 	depth: 'snow on the ground',
 	snowfall: 'observed snowfall',
 	clouds: 'clouds',
+	pressure: 'the air pressure',
 	off: ''
 };
 
@@ -431,7 +488,8 @@ export const WEATHER_CHOICES: { id: MapWeather; label: string }[] = [
 	{ id: 'wind', label: 'Wind' },
 	{ id: 'depth', label: 'Snow depth' },
 	{ id: 'snowfall', label: 'Observed snow' },
-	{ id: 'clouds', label: 'Clouds' }
+	{ id: 'clouds', label: 'Clouds' },
+	{ id: 'pressure', label: 'Pressure' }
 ];
 
 // ---- The snow total's continuous slider ------------------------------------------------

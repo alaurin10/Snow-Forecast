@@ -4,8 +4,9 @@ can make spots (forecasts anywhere) with no network.
 It answers any point with Crystal's saved responses (backend/tests/fixtures), moved on
 by whole days so they reach from now (a spot is built for the present):
 - /v1/forecast: the blend, multi-model, upper-air or clouds answer, told apart by what
-  is asked for (clouds are made up, as tests/helpers.py does); a one-model request gets
-  that model's columns, as the real server answers
+  is asked for (clouds are made up, as tests/helpers.py does, and so is the blend's air
+  pressure, which the saved answers predate); a one-model request gets that model's
+  columns, as the real server answers
 - /v1/ensemble: Crystal's ensembles, so they come "from the server" (with
   OPEN_METEO_ENSEMBLES=local and the meta.json files written at start, they're fresh)
 - /v1/elevation: ground rising 300 m a km to the north from 1,500 m at the first point,
@@ -69,6 +70,26 @@ def clouds(days: int) -> dict[str, Any]:
     return {"timezone": "UTC", "utc_offset_seconds": 0, "hourly": hourly}
 
 
+def with_pressure(data: Any) -> Any:
+    """The blend with made-up air pressure (hPa): at sea level a 4-day swing of ±9 hPa
+    about 1013, and at each point's elevation from it and the point's temperature."""
+
+    def point(p: dict[str, Any]) -> dict[str, Any]:
+        h = p.get("hourly") or {}
+        z = float(p.get("elevation") or 0.0)
+        msl = [1013 + 9 * math.sin(2 * math.pi * t / (4 * DAY)) for t in h.get("time", [])]
+        temps = h.get("temperature_2m") or [0.0] * len(msl)
+        sp = [
+            m * (1 - 0.0065 * z / ((c if c is not None else 0.0) + 0.0065 * z + 273.15)) ** 5.257
+            for m, c in zip(msl, temps, strict=False)
+        ]
+        hourly = {**h, "pressure_msl": [round(v, 1) for v in msl]}
+        hourly["surface_pressure"] = [round(v, 1) for v in sp]
+        return {**p, "hourly": hourly}
+
+    return [point(p) for p in data] if isinstance(data, list) else point(data)
+
+
 def one_model(data: Any, models: str) -> Any:
     """A saved multi-model answer as the server gives it for one model (spots ask for one
     model per request): that model's columns, without the suffix."""
@@ -113,7 +134,8 @@ class Handler(BaseHTTPRequestHandler):
             if "cloud_cover_850hPa" in hourly:
                 return self.answer(200, clouds(int(q.get("forecast_days", "10"))))
             if "daily" in q:
-                return self.answer(200, ANSWERS["blend"])
+                blend = ANSWERS["blend"]
+                return self.answer(200, with_pressure(blend) if "pressure_msl" in hourly else blend)
             name = "upper" if "wind_speed_850hPa" in hourly else "multi"
             return self.answer(200, one_model(ANSWERS[name], q.get("models", "")))
         self.answer(404, {"error": True, "reason": "not here"})

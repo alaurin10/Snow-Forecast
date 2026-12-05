@@ -117,6 +117,13 @@
 			id: 'clouds',
 			label: 'Clouds',
 			about: 'Satellite clouds for the last three hours (GOES-West), then the forecast to 16 days.'
+		},
+		{
+			id: 'pressure',
+			label: 'Pressure',
+			name: 'Air pressure',
+			about:
+				'Sea-level pressure with isobars to 16 days (GFS), then the ensemble average to about 5 weeks.'
 		}
 	];
 	const OVERLAYS = $derived<Choice<MapOverlay>[]>(

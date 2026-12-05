@@ -419,6 +419,7 @@ class Worker:
                     slr_bands=self.cfg.slr_bands,
                     probe_step=probe_step,
                     snow_level_offset_m=self.cfg.snow_level_offset_m,
+                    outlook_dir=self.settings.outlook_dir,
                 )
                 job = {
                     "radar": r.radar,
@@ -461,7 +462,8 @@ class Worker:
         self._map_job("totals")
 
     def weather_layers(self) -> None:
-        """Snow level, wind, snow on the ground, observed snowfall and clouds."""
+        """Snow level, wind, snow on the ground, observed snowfall, clouds, temperature
+        and pressure."""
         self._map_job("layers")
 
     def precip(self) -> None:
@@ -469,6 +471,7 @@ class Worker:
         self.radar()
         self.forecast_frames()
         self.totals_fields()
+        self.pressure_outlook()  # the pressure layer's days past 16
         self.weather_layers()
 
     def ski_map(self) -> None:
@@ -527,6 +530,29 @@ class Worker:
             log.info("past grids: %d new MRMS hours", n)
         except Exception:
             log.exception("past grids failed")
+
+    def pressure_outlook(self) -> None:
+        """GEFS's ensemble-average pressure past the forecast's 16 days (outlook.py): its
+        newest 00z run over the map's wide box, once. Failures are only logged."""
+        from snowwatch import outlook
+        from snowwatch.maps.geomet import Net
+
+        headers = {"User-Agent": self.settings.user_agent}
+        try:
+            box = avalanche_zones.map_box(
+                self.cfg.map.wide_region or self.cfg.map.region,
+                list_locations(connect(self.settings.database)),
+            )
+            with httpx.Client(headers=headers, follow_redirects=True) as client:
+                outlook.refresh(
+                    self.settings.outlook_dir,
+                    box,
+                    Net(client),
+                    int(time.time()),
+                    cache_dir=self.settings.map_work_dir / "grib",
+                )
+        except Exception:
+            log.exception("pressure outlook failed")
 
     def past_check(self) -> None:
         """Check yesterday's served past days against nearby snow stations (pastcheck.py).
@@ -839,6 +865,7 @@ def build_scheduler(worker: Worker) -> BlockingScheduler:
     for job, minutes, name, delay in (
         (worker.snow_stations, mc.stations_minutes, "snow_stations", 0),
         (worker.past_grids, 60, "past_grids", 3),
+        (worker.pressure_outlook, 60, "pressure_outlook", 2),
         (worker.observations, mc.obs_minutes, "observations", 0),
         (worker.nwac_observations, mc.nwac_obs_minutes, "nwac_observations", 8),
     ):

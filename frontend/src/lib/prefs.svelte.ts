@@ -19,7 +19,16 @@ export type Motion = 'full' | 'subtle' | 'off';
 export type BandName = 'base' | 'mid' | 'summit';
 /** The one weather layer on the map. */
 export type MapWeather =
-	'radar' | 'totals' | 'snowlevel' | 'temp' | 'wind' | 'depth' | 'snowfall' | 'clouds' | 'off';
+	| 'radar'
+	| 'totals'
+	| 'snowlevel'
+	| 'temp'
+	| 'wind'
+	| 'depth'
+	| 'snowfall'
+	| 'clouds'
+	| 'pressure'
+	| 'off';
 export const MAP_WEATHER: readonly MapWeather[] = [
 	'radar',
 	'totals',
@@ -29,6 +38,7 @@ export const MAP_WEATHER: readonly MapWeather[] = [
 	'depth',
 	'snowfall',
 	'clouds',
+	'pressure',
 	'off'
 ] as const;
 /** The wind layer: gusts near the ground, or the free-air wind at ridge level (700 hPa). */

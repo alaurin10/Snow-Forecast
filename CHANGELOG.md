@@ -293,6 +293,19 @@ Notable changes to Snow Watch. The format follows
   grid no longer gets stuck there; its dates stay pinned at the top of the screen.
 
 ### Added
+- **Air pressure, at every elevation and as far ahead as there is any.** The forecast now
+  carries the air pressure at base, mid and summit (each at its own height) and at sea
+  level. On a location's page: a **Pressure** card on the forecast chart (the pressure at
+  the elevation shown, whether it's rising or falling over 3 hours, and the sea-level
+  pressure), a Pressure column in "Base, mid and summit", and an **Air pressure** card of
+  each day's average for about 5 weeks at any elevation or at sea level: the forecast's
+  16 days, then the average of NOAA's ensemble (GEFS), dashed, with its spread shaded.
+  That far ahead the average only says whether higher or lower pressure is favoured, and
+  the card says so. hPa, or inches of mercury with US units.
+- **Map: a Pressure layer.** The sea-level pressure as weather maps draw it, with isobars
+  every 4 hPa: NOAA's GFS every 3 hours to 3½ days and every 6 hours to 16 days, then
+  GEFS's average twice a day to about 5 weeks. A tap on the map gives the pressure at
+  that spot's height, the sea-level pressure and how it changes over the next day.
 - **A calibrated consensus, and each model's record from day one** (milestone 5, using
   calibration). With `calibration: score` (the default) each run also stores a consensus
   that scales every model by how high or low it has run at the location's snow station

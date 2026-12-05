@@ -1614,7 +1614,8 @@
 		{ id: 'wind', label: 'Wind', name: 'Wind' },
 		{ id: 'depth', label: 'Depth', name: 'Snow depth' },
 		{ id: 'snowfall', label: 'Observed', name: 'Observed snow' },
-		{ id: 'clouds', label: 'Clouds', name: 'Clouds' }
+		{ id: 'clouds', label: 'Clouds', name: 'Clouds' },
+		{ id: 'pressure', label: 'Pressure', name: 'Air pressure' }
 	];
 	const DOCK_TITLES: Record<string, string> = {
 		measure: 'Measure',
@@ -3490,6 +3491,11 @@
 						<p class="faint">
 							Snow on the ground as modelled daily from observations: 1 km in the US, 2.5 km in
 							Canada, so a single slope can differ a lot.
+						</p>
+					{:else if weather === 'pressure'}
+						<p class="faint">
+							Every 3 hours to 3½ days, every 6 hours to 16 days, then twice a day to about 5 weeks.
+							Tap the map for the numbers there.
 						</p>
 					{:else if weather !== 'clouds'}
 						<p class="faint">Every 3 hours to about 3½ days. Tap the map for the numbers there.</p>

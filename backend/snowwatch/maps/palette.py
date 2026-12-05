@@ -131,6 +131,41 @@ TEMP: list[tuple[float, str]] = [
 ]
 
 
+# Sea-level pressure: lower bound in hPa, a band every 4 hPa (the isobars' spacing); the
+# first band holds anything lower, the last anything higher. Low pressure runs violet,
+# high runs amber, both pale near the standard 1013 hPa so the isobars carry the shape.
+PRESSURE: list[tuple[float, str]] = [
+    (-1e6, "#3f2a7a"),
+    (964, "#4b3b8f"),
+    (968, "#5a4fa3"),
+    (972, "#6a63b4"),
+    (976, "#7c78c3"),
+    (980, "#8f8ecf"),
+    (984, "#a3a3da"),
+    (988, "#b8b8e3"),
+    (992, "#cbcbea"),
+    (996, "#dcdcf0"),
+    (1000, "#e8e8f3"),
+    (1004, "#f1f0f2"),
+    (1008, "#f3efe6"),
+    (1012, "#f5ead4"),
+    (1016, "#f3dcb6"),
+    (1020, "#efca95"),
+    (1024, "#e8b577"),
+    (1028, "#df9e5c"),
+    (1032, "#d38646"),
+    (1036, "#c26e36"),
+    (1040, "#ad572b"),
+    (1044, "#8f4122"),
+]
+ISOBAR_HPA = 4.0
+# The pressure probes keep the pressure less this (float16 then holds it to ~0.01 hPa).
+PRESSURE_REF = 1000.0
+# The isobars drawn over it, one colour.
+ISOBAR: list[tuple[float, str]] = [(0, "#2f2f3d")]
+_RAMPS = (SNOW, MIX, RAIN, TOTAL, SNOWLEVEL, WIND, DEPTH, TEMP, SNOWLINE, PRESSURE, ISOBAR)
+
+
 def hex_rgb(h: str) -> RGB:
     return int(h[1:3], 16), int(h[3:5], 16), int(h[5:7], 16)
 
@@ -144,11 +179,7 @@ def ramp_color(ramp: list[tuple[float, str]], value: float) -> RGB | None:
 
 
 # Every colour a frame can hold: index 0 is transparent.
-PALETTE: list[RGB] = [(0, 0, 0)] + [
-    hex_rgb(c)
-    for ramp in (SNOW, MIX, RAIN, TOTAL, SNOWLEVEL, WIND, DEPTH, TEMP, SNOWLINE)
-    for _, c in ramp
-]
+PALETTE: list[RGB] = [(0, 0, 0)] + [hex_rgb(c) for ramp in _RAMPS for _, c in ramp]
 
 # Precipitation type codes, as the compositing uses them.
 NONE, SNOW_T, MIX_T, RAIN_T = 0, 1, 2, 3
@@ -237,7 +268,7 @@ def paint_ramp(values: np.ndarray, ramp: list[tuple[float, str]]) -> np.ndarray:
 def _ramp_offset(ramp: list[tuple[float, str]]) -> int:
     """Where a ramp's first colour sits in PALETTE (0 is transparent)."""
     at = 1
-    for r in (SNOW, MIX, RAIN, TOTAL, SNOWLEVEL, WIND, DEPTH, TEMP, SNOWLINE):
+    for r in _RAMPS:
         if r is ramp:
             return at
         at += len(r)
@@ -251,6 +282,24 @@ def index_ramp(values: np.ndarray, ramp: list[tuple[float, str]]) -> np.ndarray:
     lows = np.array([low for low, _ in ramp])
     step = np.digitize(np.nan_to_num(values, nan=-1e9), lows)  # 0 = below the first step
     out: np.ndarray = np.where(step > 0, step + _ramp_offset(ramp) - 1, 0).astype(np.uint8)
+    return out
+
+
+def isobars(hpa: np.ndarray, every: float = ISOBAR_HPA) -> np.ndarray:
+    """Where a line of equal pressure runs, every `every` hPa: the pixels whose band
+    differs from the one to their right or below (a line about a pixel wide)."""
+    ok = np.isfinite(hpa)
+    k = np.floor(np.nan_to_num(hpa, nan=0.0) / every)
+    out = np.zeros(hpa.shape, bool)
+    out[:, :-1] |= (k[:, 1:] != k[:, :-1]) & ok[:, 1:] & ok[:, :-1]
+    out[:-1, :] |= (k[1:, :] != k[:-1, :]) & ok[1:, :] & ok[:-1, :]
+    return out
+
+
+def index_pressure(hpa: np.ndarray) -> np.ndarray:
+    """Sea-level pressure to palette indices: its band, with the isobars over it."""
+    out = index_ramp(hpa, PRESSURE)
+    out[isobars(hpa)] = _ramp_offset(ISOBAR)
     return out
 
 

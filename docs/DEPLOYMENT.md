@@ -516,6 +516,7 @@ the update as well (see above).
 | A source shows red on Status | It hasn't succeeded for a day; its last error says why. Most recover at the next run |
 | Map: no precipitation | The worker draws the frames every 10 minutes; `docker compose run --rm worker snowwatch precip` builds them now |
 | Map: no ski runs | `docker compose run --rm worker snowwatch ski-map` |
+| Air pressure stops at 16 days | The worker fetches GEFS's outlook hourly once its 00z run is out (about 05:00 UTC); `docker compose run --rm worker snowwatch map outlook` fetches it now |
 | Observed: "No snow station is set" | `docker compose run --rm worker snowwatch locations stations` (after `lookups refresh`) |
 | Disk filling up | `docker system df` shows what. `docker builder prune -af` (all unused build cache; without `-a` it only removes dangling entries; the automatic deploy clears what's older than a week) and `docker image prune -f`; lower `TILES_MAX_MB` or `OPEN_METEO_CACHE_SIZE` (then recreate the `openmeteo` container and its volume) |
 | `openmeteo` keeps restarting, `Illegal instruction` in `docker compose logs openmeteo` | The CPU has no AVX2. On a VM, set the CPU type to `host`; otherwise remove `COMPOSE_PROFILES` and `OPEN_METEO_URL` from `.env` |

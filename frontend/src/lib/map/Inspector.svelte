@@ -26,8 +26,14 @@
 	import type { PointOut } from '../types.gen';
 	import { RAMPS, type PrecipKind } from '../radar';
 	import { radarNow, type RadarNow } from './radarnow';
-	import { snow as fmtSnow, speed as fmtSpeed, temperature as fmtTemp } from '../units';
-	import { tempAt } from './weather';
+	import {
+		pressure as fmtPressure,
+		pressureChange,
+		snow as fmtSnow,
+		speed as fmtSpeed,
+		temperature as fmtTemp
+	} from '../units';
+	import { pressureAt, tempAt } from './weather';
 	import { elevationLadder, snowAtElevation, TERRAIN_NOTE } from './layers/snowtiles';
 	import { areaText } from './here';
 
@@ -168,6 +174,12 @@
 			.filter((x) => x.t >= nowS - 1800 && x.t <= nowS + 72 * 3600)
 			.map(tempHere)
 			.filter((v): v is number => v != null);
+		// Air pressure: the layer's sea-level value, taken up to the spot's height through
+		// the temperature there; and how the sea-level pressure moves over the next day.
+		const press = (point.pressure ?? []).filter((x) => x.msl != null);
+		const pNow = soon(press);
+		const pDay = pNow ? press.find((x) => x.t >= pNow.t + 24 * 3600 - 1800) : undefined;
+		const tempSpot = tempNow ? tempHere(tempNow) : null;
 		// The next 48 hourly forecast frames, each a cell in its colour.
 		const hours = point.rates.filter((r) => r.kind === 'forecast' && r.span_h <= 1).slice(0, 48);
 		const strip = hours.map((r) => ({
@@ -208,6 +220,10 @@
 			tempLow: tempNext.length ? Math.min(...tempNext) : null,
 			tempHigh: tempNext.length ? Math.max(...tempNext) : null,
 			tempAtSpot: spotTempM != null,
+			msl: pNow?.msl ?? null,
+			pressure:
+				pNow?.msl != null && spotTempM != null ? pressureAt(pNow.msl, spotTempM, tempSpot) : null,
+			pressureDay: pNow?.msl != null && pDay?.msl != null ? pDay.msl - pNow.msl : null,
 			depth: point.depth?.cm ?? null,
 			fell: point.observed.filter((o) => o.cm != null),
 			strip,
@@ -424,6 +440,21 @@
 									>· {fmtTemp(wx.tempLow, units)} to {fmtTemp(wx.tempHigh, units)} in 3 days</span
 								>
 							{/if}
+						</dd>
+					</div>
+				{/if}
+				{#if wx.msl != null}
+					<div>
+						<dt title="At this spot's height, from the sea-level pressure and the temperature">
+							Pressure
+						</dt>
+						<dd>
+							{#if wx.pressure != null}{fmtPressure(wx.pressure, units)}
+								<span class="faint">· sea level {fmtPressure(wx.msl, units)}</span>
+							{:else}{fmtPressure(wx.msl, units)} <span class="faint">at sea level</span>{/if}
+							{#if wx.pressureDay != null}<span class="faint"
+									>· {pressureChange(wx.pressureDay, units)} in 24 h</span
+								>{/if}
 						</dd>
 					</div>
 				{/if}

@@ -39,6 +39,7 @@
 	import PeriodGrid from './PeriodGrid.svelte';
 	import PeriodSheet from '../charts/PeriodSheet.svelte';
 	import BandTable from './BandTable.svelte';
+	import PressureOutlook from '../charts/PressureOutlook.svelte';
 	import BackcountryTab from '../backcountry/BackcountryTab.svelte';
 	import ConfidenceTab from '../confidence/ConfidenceTab.svelte';
 	import ObservedTab from '../observed/ObservedTab.svelte';
@@ -391,6 +392,15 @@
 		<section class="card">
 			<h2>Base, mid and summit</h2>
 			<BandTable bands={snap.bands} {units} />
+		</section>
+	{/if}
+{/snippet}
+
+{#snippet pressureCard()}
+	{#if snap?.pressure?.days.length && band}
+		<section class="card" aria-label="Air pressure">
+			<h2>Air pressure</h2>
+			<PressureOutlook pressure={snap.pressure} bands={snap.bands} {band} {units} />
 		</section>
 	{/if}
 {/snippet}
@@ -807,6 +817,7 @@
 					/>
 				</section>
 				{@render elevationsCard()}
+				{@render pressureCard()}
 				{@render headsUpCard()}
 				{@render aboutCard()}
 			{:else}
@@ -852,6 +863,7 @@
 					/>
 				</section>
 				{@render elevationsCard()}
+				{@render pressureCard()}
 				<div class="extras">
 					{@render headsUpCard()}
 					{@render aboutCard()}

@@ -78,6 +78,7 @@
 	--ice-ink: #b02457; /* the same, as text */
 	--temp: #e5484d;
 	--level: #c2479f;
+	--pressure: #c98500; /* air pressure (amber, apart from every other measure's colour) */
 	--wind: #14a3a3;
 	/* Snow ratio: its own indigo, so its key isn't the snow's blue beside it and its line
 	   stands out on the chart's blue zones. Dark mode has its own step. */

@@ -35,6 +35,8 @@ mkdir -p "$data/osm"
 cat >"$data/osm/ski.geojson" <<'JSON'
 {"type":"FeatureCollection","features":[{"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[-120.745,48.5],[-120.725,48.5],[-120.725,48.508],[-120.745,48.508],[-120.745,48.5]]]},"properties":{"kind":"glacier","name":"Test Glacier","osm":"w1"}}]}
 JSON
+# A made-up GEFS pressure outlook, so a spot's air pressure runs on past its 16 days.
+uv run --frozen python "$here/outlook_fixture.py" "$data/outlook"
 # Precipitation frames at the real size, so the timeline plays (e2e/perf.spec.ts).
 uv run --frozen python "$here/precip_fixture.py" "$data/precip"
 # A stand-in self-hosted Open-Meteo server answering from the fixtures, so spots (a full

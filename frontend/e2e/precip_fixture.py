@@ -5,8 +5,9 @@ certain 10 days out: milestone 4B), at the real picture size over the real box, 
 bands of rain and snow that drift east; snow totals for a few windows to 16 days, more
 snow over a wider area the longer the window; and clouds: a satellite picture, then
 forecast cloud cover with its heights (a deck over the Cascades, based at 1,500 m with
-its top at 2,500 m); and the snow level every 3 hours as rain, mix or snow, on a made-up
-ground (the real one needs the network).
+its top at 2,500 m); the snow level every 3 hours as rain, mix or snow, on a made-up
+ground (the real one needs the network); and the sea-level pressure (a low drifting
+east, with its isobars and probes) every 6 hours for two days, then GEFS's average.
 Written fresh each run (no binaries in git).
 
     uv run --frozen python ../frontend/e2e/precip_fixture.py <data>/precip
@@ -25,6 +26,7 @@ import numpy as np
 from PIL import Image
 
 from snowwatch.maps import bins, cloudheights, dataframe, totaldata
+from snowwatch.maps.files import save_npy
 from snowwatch.maps.palette import (
     FINE_EXT,
     RAIN_T,
@@ -33,11 +35,12 @@ from snowwatch.maps.palette import (
     encode,
     encode_fine,
     fine_index,
+    index_pressure,
     index_ramp,
     paint_total,
 )
 from snowwatch.maps.region import WEST, box_region, merc_x, merc_y
-from snowwatch.maps.render import Renderer
+from snowwatch.maps.render import Renderer, probe_sample
 
 WIDTH = 1700  # config/forecast.yaml map.width
 RADAR = 10  # every 12 minutes
@@ -175,6 +178,42 @@ def snow_level(out: Path, region, now: int) -> list[dict]:
     return frames
 
 
+def pressure(out: Path, region, now: int) -> list[dict]:
+    """A 990 hPa low off the coast drifting east every 6 hours for two days (GFS), then
+    a day of GEFS's average, flatter, with its spread: drawn as layers.py draws them, with
+    the probes the map's tap reads."""
+    h, w = region.height, region.width
+    ys, xs = np.mgrid[0:h, 0:w].astype(np.float32)
+    start = now // 21600 * 21600 + 21600
+    (out / "probe").mkdir(exist_ok=True)
+    frames = []
+    for i in range(12):
+        t = start + i * 21600
+        gefs = i >= 9
+        depth = 12.0 if gefs else 24.0
+        cx = 200 + 60 * i
+        hpa = 1014 - depth * np.exp(-((xs - cx) ** 2 + (ys - 700) ** 2) / (2 * 380.0**2))
+        png = encode(index_pressure(hpa))
+        name = f"p{t}-{hashlib.sha1(png).hexdigest()[:12]}.png"
+        (out / name).write_bytes(png)
+        probe = (hpa - 1000)[None] if not gefs else np.stack([hpa - 1000, np.full_like(hpa, 6.0)])
+        save_npy(out / "probe" / f"{name}.npy", probe_sample(probe).astype(np.float16))
+        src = "gefs" if gefs else "gfs"
+        frames.append(
+            {
+                "t": t,
+                "file": name,
+                "key": name,
+                "kind": "forecast",
+                "span_h": 0,
+                "hours": 0,
+                "src": {"north": src, "south": src},
+                "runs": {src: start - 21600},
+            }
+        )
+    return frames
+
+
 def main(out: Path) -> None:
     out.mkdir(parents=True, exist_ok=True)
     region = box_region(*WEST, WIDTH)
@@ -295,6 +334,7 @@ def main(out: Path) -> None:
         "layers": {
             "clouds": {"frames": clouds(out, region, now)},
             "snowlevel": {"frames": snow_level(out, region, now)},
+            "pressure": {"frames": pressure(out, region, now)},
         },
         "attribution": [],
     }

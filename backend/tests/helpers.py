@@ -130,12 +130,16 @@ def empty_point(params: dict[str, str]) -> dict[str, Any]:
 
 def lean_params(params: Any) -> dict[str, str]:
     """A request with milestone 3's richer variable lists (a self-hosted server) as the
-    lean one the fixtures were captured with, so the same fixture answers both."""
+    lean one the fixtures were captured with, so the same fixture answers both; the blend
+    without the air pressure it has asked for since."""
     from snowwatch.sources import openmeteo as om
 
     out = dict(params)
+    # The blend has asked for air pressure since these captures: they answer without it.
+    blend = [v for v in om.BLEND_HOURLY if v not in om.PRESSURE_HOURLY]
     rich = {
-        ",".join(om.BLEND_HOURLY_RICH): om.BLEND_HOURLY,
+        ",".join(om.BLEND_HOURLY_RICH): blend,
+        ",".join(om.BLEND_HOURLY): blend,
         ",".join(om.MULTI_HOURLY_RICH): om.MULTI_HOURLY,
         ",".join(om.UPPER_HOURLY_RICH): om.UPPER_HOURLY,
     }

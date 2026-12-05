@@ -18,6 +18,9 @@
 		hoursAt,
 		markTick,
 		posAt,
+		PRESSURE,
+		pressureTick,
+		ISOBAR_HPA,
 		totalMarks,
 		totalUntil,
 		totalWords,
@@ -203,6 +206,8 @@
 			return { steps: WIND, tick: (v) => windTick(v, units), unit: imp ? 'mph' : 'km/h' };
 		if (weather === 'temp')
 			return { steps: TEMP, tick: (v) => tempTick(v, units), unit: imp ? '°F' : '°C' };
+		if (weather === 'pressure')
+			return { steps: PRESSURE, tick: (v) => pressureTick(v, units), unit: imp ? 'inHg' : 'hPa' };
 		return null;
 	});
 	/** A temperature cell runs smoothly across its 2 °C, as the map does. */
@@ -563,6 +568,20 @@
 			</div>
 		{/if}
 	</div>
+	{#if weather === 'pressure'}
+		<div class="foot">
+			<span class="key line-key"
+				>Sea level · lines every {units === 'imperial'
+					? `${(ISOBAR_HPA * 0.02953).toFixed(2)} inHg`
+					: `${ISOBAR_HPA} hPa`}
+				<span class="faint"
+					>{current?.src?.north === 'gefs'
+						? 'ensemble average, past 16 days'
+						: 'close lines: windy'}</span
+				></span
+			>
+		</div>
+	{/if}
 	{#if weather === 'temp' && freezeLine != null}
 		<!-- The colours' freezing line as a height, to read beside the snow level: the
 		     snow level is usually lower (see the layer's note). -->

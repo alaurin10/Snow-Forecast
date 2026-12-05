@@ -2101,7 +2101,35 @@
           },
           "type": "array"
         },
+        "msl_hpa": {
+          "default": [],
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "array"
+        },
         "pop": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        "pressure_hpa": {
+          "default": [],
           "items": {
             "anyOf": [
               {
@@ -5169,6 +5197,13 @@
           },
           "type": "array"
         },
+        "pressure": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/PointPressure"
+          },
+          "type": "array"
+        },
         "rates": {
           "items": {
             "$ref": "#/$defs/PointRate"
@@ -5232,6 +5267,40 @@
         "min_wind_kmh"
       ],
       "title": "PointOut",
+      "type": "object"
+    },
+    "PointPressure": {
+      "properties": {
+        "msl": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sd": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "t": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "t",
+        "msl"
+      ],
+      "title": "PointPressure",
       "type": "object"
     },
     "PointRate": {
@@ -5439,6 +5508,129 @@
         "dir"
       ],
       "title": "PointWind",
+      "type": "object"
+    },
+    "PressureDay": {
+      "description": "One local day of the air pressure (hPa), its mean over the day.",
+      "properties": {
+        "bands": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        "bands_hi": {
+          "default": [],
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        "bands_lo": {
+          "default": [],
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        "date": {
+          "type": "string"
+        },
+        "msl": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "msl_hi": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "msl_lo": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "source": {
+          "enum": [
+            "forecast",
+            "ensemble"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "date",
+        "source",
+        "msl",
+        "bands"
+      ],
+      "title": "PressureDay",
+      "type": "object"
+    },
+    "PressureOut": {
+      "description": "The air pressure day by day, as far ahead as there is any (snowwatch/outlook.py):\nthe forecast's days, then GEFS's ensemble average to about 35 days.",
+      "properties": {
+        "days": {
+          "items": {
+            "$ref": "#/$defs/PressureDay"
+          },
+          "type": "array"
+        },
+        "ensemble_run": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "days"
+      ],
+      "title": "PressureOut",
       "type": "object"
     },
     "Reason": {
@@ -6498,6 +6690,17 @@
           "anyOf": [
             {
               "$ref": "#/$defs/PastInfo"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "pressure": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PressureOut"
             },
             {
               "type": "null"
