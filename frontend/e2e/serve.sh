@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The API and the built frontend on port 8019, with forecasts rebuilt from the saved
-# fixtures (no network), and small files for the map's other layers. Used by
-# `npm run e2e` (playwright.config.ts starts it).
+# fixtures (no network), stand-in map tiles, and small files for the map's other layers.
+# Used by `npm run e2e` (playwright.config.ts starts it).
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 data="$(mktemp -d)"
@@ -47,5 +47,15 @@ for _ in $(seq 1 50); do
 	curl -s -o /dev/null "http://127.0.0.1:8029/v1/elevation?latitude=50&longitude=-122" && break
 	sleep 0.2
 done
+# A stand-in for the map's tile hosts (base maps, labels, ski runs, GIBS, elevation), so
+# no map test waits on a third party's tile server.
+uv run --frozen python "$here/tiles_fixture.py" 8039 &
+tiles=$!
+trap 'kill "$fake" "$tiles" 2>/dev/null; rm -rf "$data"' EXIT
+for _ in $(seq 1 50); do
+	curl -s -o /dev/null "http://127.0.0.1:8039/otm/0/0/0" && break
+	sleep 0.2
+done
 export OPEN_METEO_URL=http://127.0.0.1:8029 OPEN_METEO_ENSEMBLES=local OPEN_METEO_DATA_DIR="$data/openmeteo"
+export TILES_UPSTREAM=http://127.0.0.1:8039
 uv run --frozen uvicorn --factory snowwatch.api.app:production_app --port 8019
