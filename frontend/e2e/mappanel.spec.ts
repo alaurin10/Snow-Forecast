@@ -256,6 +256,19 @@ test('touch: the first tap after a pan or a pinch opens the panel', async ({ pag
 	// Many steps, each waiting for the map to settle: slow on a shared CI machine.
 	test.slow();
 	test.skip(info.project.name !== 'phone', 'touch');
+	const dbg: string[] = [];
+	const t0 = Date.now();
+	page.on('console', (m) => {
+		if (m.text().startsWith('[tapdbg]')) dbg.push(`${Date.now() - t0} ${m.text()}`);
+	});
+	await page.addInitScript(() => {
+		for (const ev of ['touchstart', 'touchend', 'touchcancel', 'click', 'contextmenu', 'mousedown', 'mouseup'])
+			document.addEventListener(
+				ev,
+				(e) => console.debug(`[tapdbg] dom ${ev} ${(e.target as Element)?.className?.toString?.().slice(0, 40)}`),
+				true
+			);
+	});
 	await page.goto('/map?loc=rainy', { waitUntil: 'networkidle' });
 	const cdp = await page.context().newCDPSession(page);
 	const touch = (type: string, points: { x: number; y: number }[] = []) =>
@@ -274,9 +287,26 @@ test('touch: the first tap after a pan or a pinch opens the panel', async ({ pag
 	await touch('touchStart', [{ x: cx, y: cy }]);
 	for (let i = 1; i <= 6; i++) await touch('touchMove', [{ x: cx + i * 12, y: cy + i * 8 }]);
 	await touch('touchEnd');
+	dbg.push(`${Date.now() - t0} --- pan sent`);
 	await page.waitForTimeout(700);
+	dbg.push(
+		`${Date.now() - t0} --- tap ` +
+			(await page.evaluate(
+				([x, y]) => {
+					const e = document.elementFromPoint(x, y);
+					return `under=${e?.tagName}.${e?.className} popups=${document.querySelectorAll('.maplibregl-popup').length} url=${location.href}`;
+				},
+				[cx, cy]
+			))
+	);
 	await tap(cx, cy);
-	await expect(panel).toBeVisible();
+	dbg.push(`${Date.now() - t0} --- tap sent`);
+	try {
+		await expect(panel).toBeVisible();
+	} finally {
+		await page.waitForTimeout(500);
+		console.log(`TAPDBG ${info.retry}\n` + dbg.join('\n'));
+	}
 	await page.waitForTimeout(700);
 	await tap(cx, cy);
 	await expect(panel).toHaveCount(0);
