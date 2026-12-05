@@ -20,6 +20,7 @@ from snowwatch.analysis.flags import compute_flags
 from snowwatch.analysis.freezing import LEVELS, freezing_level_m
 from snowwatch.analysis.hourly import consensus_line, scale_to_total, shape_value, support_counts
 from snowwatch.analysis.past import (
+    FAR_KM,
     MODEL,
     StationPast,
     correct,
@@ -1742,6 +1743,8 @@ def _station_past(inputs: ForecastInputs, cfg: ForecastConfig) -> StationPast | 
     if not cfg.past_station or not hrs or point is None or ref is None:
         return None
     name, elev_m = ref
+    if sn is not None and sn.distance_km is not None and sn.distance_km > FAR_KM:
+        return None  # another valley, or over a divide (Floe Lake for Sunshine, 26 km)
     if not (hrs.get("prec") or hrs.get("swe")):
         return None
     k = cfg.snowfall_cm_per_mm

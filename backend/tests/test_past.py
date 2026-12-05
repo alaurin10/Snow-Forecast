@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 
 from snowwatch.analysis.build import build_snapshot
 from snowwatch.analysis.past import (
+    FAR_KM,
     MEASURED,
     MODEL,
     OBSERVED,
@@ -137,6 +138,19 @@ def model_only_snapshot() -> Snapshot:
 
 def test_without_the_station_the_past_is_the_model() -> None:
     snap = model_only_snapshot()
+    assert snap.past_info is not None and snap.past_info.station is None
+    assert all(set(b.past_src.water) == {MODEL} for b in snap.bands if b.past_src)
+
+
+def test_a_snow_station_far_away_corrects_nothing() -> None:
+    # Sunshine's snow station, Floe Lake, is 26 km away over the Continental Divide.
+    loc = seed()["crystal"]
+    inputs = inputs_from_responses(
+        loc, load_responses(SERVER / "crystal"), config(), stations=load_stations(SERVER / "shared")
+    )
+    assert inputs.snotel is not None
+    inputs.snotel.distance_km = FAR_KM + 1
+    snap = build_snapshot(loc, inputs, config(), captured(SERVER))[0]
     assert snap.past_info is not None and snap.past_info.station is None
     assert all(set(b.past_src.water) == {MODEL} for b in snap.bands if b.past_src)
 
@@ -409,20 +423,58 @@ def test_an_iced_thermometer_does_not_warm_anything() -> None:
 
 def test_snow_at_the_station_cools_a_model_too_warm() -> None:
     # The model had +1.5 °C at the station, but its depth rose: it snowed there. The
-    # band 450 m below (base-like, +1 °C in the model) cools as much, and snows.
-    got = run(station(15.0, 15.0, model_c=1.5, gain_cm=8.0), band_elev=1350, temp_c=1.0)
-    assert {round(got.temp[h], 1) for h in NIGHT_HOURS} == {-0.5}  # 296 m away: full weight
+    # band 154 m above (+1 °C in the model) cools as much, and snows.
+    got = run(station(15.0, 15.0, model_c=1.5, gain_cm=8.0), band_elev=1800, temp_c=1.0)
+    assert {round(got.temp[h], 1) for h in NIGHT_HOURS} == {-0.5}  # full weight
     assert sum(got.snow_water.values()) > sum(got.liquid.values())
     assert {got.temp_src[h] for h in NIGHT_HOURS} == {MEASURED}
 
 
+def test_snow_at_the_station_says_nothing_about_a_band_below_it() -> None:
+    # Whistler, 3 Dec 2026: Callaghan Creek's snow (1,017 m) cooled the village (675 m)
+    # to -0.7 °C and made its rain snow, while Nesters, in the village, read +0.2 °C.
+    # 296 m below the station the snow line may be in between: the band keeps the
+    # model's temperature and its rain.
+    st = station(15.0, 15.0, model_c=1.5, gain_cm=8.0)
+    _, rain, tt, rh = band(temp_c=2.0)
+    rain = {h: 2.0 for h in NIGHT_HOURS}  # the model's rain at the band
+    snow = {h: 0.0 for h in NIGHT_HOURS}
+    got = correct(NIGHT_HOURS, snow, rain, tt, rh, 1350, st, PACIFIC, cfg().physics, lambda t: 1.0)
+    assert {round(got.temp[h], 1) for h in NIGHT_HOURS} == {2.0}
+    assert sum(got.snow_water.values()) == 0 and sum(got.liquid.values()) > 0
+    assert {got.temp_src[h] for h in NIGHT_HOURS} == {MODEL}
+    # The station's water still scales the band's (the ratio carries; the phase doesn't).
+    assert water(got) > 0
+
+
 def test_rain_at_the_station_warms_a_model_too_cold() -> None:
     # The gauge caught 20 mm, the pillow kept 2 and the depth didn't rise: rain ran
-    # through the snowpack. The model's -1 °C at the station goes to +2.
+    # through the snowpack. The model's -1 °C at the station goes to +2, and the band at
+    # its height with it.
     st = station(20.0, 20.0, pillow=0.1, air_c=1.5)
-    got = run(st, temp_c=0.0)
+    got = run(st, band_elev=1646, temp_c=0.0)
     assert {round(got.temp[h], 1) for h in NIGHT_HOURS} == {3.0}
     assert sum(got.liquid.values()) > sum(got.snow_water.values())
+
+
+def test_rain_at_the_station_says_nothing_about_a_band_above_it() -> None:
+    # 154 m up, it may have snowed: the band keeps the model's temperature.
+    got = run(station(20.0, 20.0, pillow=0.1, air_c=1.5), band_elev=1800, temp_c=0.0)
+    assert {round(got.temp[h], 1) for h in NIGHT_HOURS} == {0.0}
+
+
+def test_water_the_model_missed_falls_as_its_temperature_says() -> None:
+    # Snoqualmie, 1 Dec 2026: the model had nothing at the base, Olallie Meadows caught
+    # it, and the added water was booked as snow at +3 to +4 °C (3 in at the base, where
+    # Hyak's observer measured 0.8 in of rain and no snow). No humidity from the model.
+    st = station(20.0, 0.0)
+    sw, lq, tt, _ = band(mm_per_h=0.0, temp_c=3.5)
+    got = correct(NIGHT_HOURS, sw, lq, tt, {}, 1400, st, PACIFIC, cfg().physics, lambda t: 1.0)
+    assert sum(got.liquid.values()) > 5 and sum(got.snow_water.values()) == 0
+    # Cold, the same water is snow.
+    sw, lq, tt, _ = band(mm_per_h=0.0, temp_c=-3.0)
+    got = correct(NIGHT_HOURS, sw, lq, tt, {}, 1400, st, PACIFIC, cfg().physics, lambda t: 1.0)
+    assert sum(got.snow_water.values()) > 5 and sum(got.liquid.values()) == 0
 
 
 def test_no_rain_when_the_thermometer_reads_clearly_cold() -> None:

@@ -7,6 +7,17 @@ Notable changes to Snow Watch. The format follows
 ## [Unreleased]
 
 ### Fixed
+- **Observed: no more snow at the base when it rained there.** The past days' correction
+  with the snow station carried the station's snow to bands well below it: Whistler's
+  village showed "Heavy new snow, 3 in new" on 3 Dec while it rained there (Nesters read
+  +0.1 to +0.3 °C), because Callaghan Creek, 340 m higher in another valley, got snow.
+  Snow at a station now cools only bands at or above it, and rain warms only bands at or
+  below it. Water the station adds where the model had none falls as the band's
+  temperature says, not all as snow (it gave Snoqualmie's base 3 in of snow at +3 to
+  +4 °C on 1 Dec, where Hyak measured 0.8 in of rain). Without the model's humidity the
+  re-split takes 95 %, and a snow station more than 15 km from the resort no longer
+  corrects it (Sunshine's Floe Lake, 26 km away over the Divide). Crystal, where it
+  snowed everywhere, is unchanged.
 - **An expired avalanche rating stays on the map until the next bulletin, everywhere.**
   A bulletin past its expiry turned its zone grey until the worker fetched the next
   one, every afternoon for Avalanche Canada (its bulletins expire at 3–4 pm, when the
