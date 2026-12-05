@@ -240,7 +240,7 @@
 		type Target
 	} from '../map/here';
 	import { glacierGrid, glacierStats, type GlacierInfo } from '../map/glacier';
-	import { TAP_WAIT_MS, TapGate } from '../map/taps';
+	import { TAP_WAIT_MS, TapGate, whenCaughtUp } from '../map/taps';
 	/** A press this long on a touch screen opens the full forecast there. */
 	const LONG_PRESS_MS = 600;
 	/** The spot panel open this long on a point starts its full forecast. */
@@ -2769,12 +2769,14 @@
 			map.on('dblclick', dropTap);
 			// Forecasts anywhere: a right-click, or a long press on a touch screen, opens the
 			// full forecast for that point (when the server makes them).
-			let pressTimer: ReturnType<typeof setTimeout> | undefined;
+			let pressTimer: (() => void) | null = null;
 			let pressAt: { x: number; y: number } | null = null;
 			let pressedAt = 0;
+			/** A finger is on the map. */
+			let touching = false;
 			const cancelPress = () => {
-				clearTimeout(pressTimer);
-				pressTimer = undefined;
+				pressTimer?.();
+				pressTimer = null;
 				pressAt = null;
 			};
 			const pressed = (lat: number, lon: number) => {
@@ -2786,22 +2788,33 @@
 			if (radar) {
 				map.on('contextmenu', (e) => {
 					e.preventDefault();
+					// Under a finger, this is MapLibre's own long press (a plain timer, which a
+					// busy page lets fire before the first moves of a pan arrive): the long
+					// press below stands in for it.
+					if (touching) return;
 					pressed(e.lngLat.lat, e.lngLat.lng);
 				});
 				map.on('touchstart', (e) => {
+					touching = true;
 					cancelPress();
 					if (!anywhere || fingers(e) !== 1) return;
 					pressAt = { x: e.point.x, y: e.point.y };
 					const ll = e.lngLat;
-					pressTimer = setTimeout(() => pressed(ll.lat, ll.lng), LONG_PRESS_MS);
+					// Not before the page has caught up with the finger: a pan's first moves can
+					// still be queued when a plain timer fires on a busy page.
+					pressTimer = whenCaughtUp(() => pressed(ll.lat, ll.lng), LONG_PRESS_MS);
 				});
 				map.on('touchmove', (e) => {
 					if (!pressAt) return;
 					const moved = Math.hypot(e.point.x - pressAt.x, e.point.y - pressAt.y);
 					if (moved > 10 || fingers(e) !== 1) cancelPress();
 				});
-				map.on('touchend', cancelPress);
-				map.on('touchcancel', cancelPress);
+				const lifted = (e: MapTouchEvent) => {
+					touching = fingers(e) > 0;
+					cancelPress();
+				};
+				map.on('touchend', lifted);
+				map.on('touchcancel', lifted);
 				map.on('movestart', cancelPress);
 			}
 			map.on('click', (e) => {

@@ -39,12 +39,21 @@ import sqlite3
 import statistics
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from snowwatch.analysis.consensus import (
+    ALL_MONTHS,
+    LONG_RANGE,
+    MONTHS,
+    Calibration,
+    months_key,
+    weighted_median,
+)
 from snowwatch.config import ForecastConfig
+from snowwatch.geo import haversine_km
 from snowwatch.http import Fetcher, FetchError
 from snowwatch.models import Location
 from snowwatch.sources import bc_asws, snotel
@@ -56,14 +65,7 @@ log = logging.getLogger("snowwatch.calibrate")
 SOURCE = "calibrate"
 FIRST_SEASON = 2021  # 2021–22: the oldest season the server's GFS 0.11° covers fully
 WINTER_MONTHS = (11, 12, 1, 2, 3, 4)
-MONTHS = {"nov_dec": (11, 12), "jan_feb": (1, 2), "mar_apr": (3, 4)}
-ALL = "all"
-# The seamless models' longer range, learnt from their global model's history.
-LONG_RANGE = {
-    "gfs_seamless": "gfs_global",
-    "gem_seamless": "gem_global",
-    "icon_seamless": "icon_global",
-}
+ALL = ALL_MONTHS
 RUN_DAYS = 85  # the public data keeps ~3 months of runs
 RUN_LEAD_H = 12  # a day's run is the last 6-hourly one at least this long before it starts
 MAX_RUN_REQUESTS = 400  # per station and pass: a first pass fills the rest next time
@@ -79,10 +81,6 @@ SNOWFALL_CM_PER_MM = 0.7  # Open-Meteo's snowfall is snow water × 0.7
 
 def is_bc(station: str) -> bool:
     return bc_asws.is_bc(station)
-
-
-def months_key(month: int) -> str:
-    return next((k for k, ms in MONTHS.items() if month in ms), ALL)
 
 
 def day_start_hour(station: str, tz: str | None) -> int:
@@ -464,6 +462,56 @@ def load_skill(conn: sqlite3.Connection, location_id: str) -> list[dict[str, Any
     ]
 
 
+def calibration_for(conn: sqlite3.Connection, location_id: str) -> Calibration | None:
+    """A location's model factors and weights (milestone 5), or None before it has
+    been calibrated."""
+    try:
+        rows = conn.execute(
+            "SELECT k.model, k.months, k.factor, k.weight, k.station, s.name AS station_name "
+            "FROM model_skill k LEFT JOIN snotel_stations s ON s.triplet = k.station "
+            "WHERE k.location_id = ? AND k.n_days > 0",
+            (location_id,),
+        ).fetchall()
+    except sqlite3.OperationalError:  # not migrated yet
+        return None
+    if not rows:
+        return None
+    return Calibration(
+        skill={(r["model"], r["months"]): (r["factor"], r["weight"]) for r in rows},
+        station=rows[0]["station"],
+        station_name=rows[0]["station_name"],
+    )
+
+
+SPOT_KM = 15.0  # a spot uses a calibrated location's factors when its station is this close…
+SPOT_ELEV_M = 300.0  # …and this near the spot's elevation
+
+
+def spot_calibration(
+    conn: sqlite3.Connection, locations: Iterable[Location], lat: float, lon: float, elev_m: float
+) -> Calibration | None:
+    """For a spot (milestone 5, `spots.calibration`): the calibration of the location
+    whose station is nearest, if within SPOT_KM and SPOT_ELEV_M of the spot."""
+    best: tuple[float, Location] | None = None
+    for loc in locations:
+        if not loc.snotel:
+            continue
+        meta = repo.station_meta(conn, loc.snotel)
+        if meta is None or meta.get("latitude") is None or meta.get("elevation") is None:
+            continue
+        km = haversine_km(lat, lon, float(meta["latitude"]), float(meta["longitude"]))
+        if km > SPOT_KM or abs(float(meta["elevation"]) * 0.3048 - elev_m) > SPOT_ELEV_M:
+            continue
+        if best is None or km < best[0]:
+            best = (km, loc)
+    if best is None:
+        return None
+    cal = calibration_for(conn, best[1].id)
+    if cal is None:
+        return None
+    return replace(cal, location_id=best[1].id, location_name=best[1].name, km=round(best[0], 1))
+
+
 # --- Fetching -------------------------------------------------------------------------
 
 
@@ -708,6 +756,158 @@ def needs_calibration(conn: sqlite3.Connection, locs: Iterable[Location]) -> lis
     """Locations with a station and no skill worked out yet (new ones)."""
     have = {r[0] for r in conn.execute("SELECT DISTINCT location_id FROM model_skill")}
     return [loc for loc in locs if loc.snotel and loc.id not in have]
+
+
+# --- The report: held-out results -----------------------------------------------------
+
+REPORT_MIN_DAYS = 60  # a season needs this many scored days to be the test season
+
+
+def season_of(day: str) -> int:
+    """The year a winter starts in (Nov 2025 – Apr 2026 → 2025)."""
+    y, m = int(day[:4]), int(day[5:7])
+    return y if m >= 7 else y - 1
+
+
+def season_label(year: int) -> str:
+    return f"{year}–{(year + 1) % 100:02d}"
+
+
+@dataclass
+class Score:
+    n: int = 0
+    bias_mm: float | None = None  # mean forecast − observed
+    mae_mm: float | None = None
+    ratio: float | None = None  # forecast ÷ observed water
+    hits: int = 0  # days of 12.7 mm or more observed and forecast
+    big: int = 0  # days of 12.7 mm or more observed
+
+
+def _score(pairs: Sequence[tuple[float, float]]) -> Score:
+    if not pairs:
+        return Score()
+    osum = sum(o for _, o in pairs)
+    return Score(
+        n=len(pairs),
+        bias_mm=sum(f - o for f, o in pairs) / len(pairs),
+        mae_mm=sum(abs(f - o) for f, o in pairs) / len(pairs),
+        ratio=sum(f for f, _ in pairs) / osum if osum > 0 else None,
+        hits=sum(1 for f, o in pairs if o >= BIG_MM and f >= BIG_MM),
+        big=sum(1 for _, o in pairs if o >= BIG_MM),
+    )
+
+
+@dataclass
+class Report:
+    location_id: str
+    station: str | None
+    test_season: int | None = None
+    train_seasons: list[int] = field(default_factory=list)
+    models: list[str] = field(default_factory=list)
+    # By part of the winter ("all" first): (uncorrected, corrected).
+    scores: dict[str, tuple[Score, Score]] = field(default_factory=dict)
+    note: str | None = None
+
+
+def report(
+    conn: sqlite3.Connection, loc: Location, cfg: ForecastConfig, min_models: int = 3
+) -> Report:
+    """Train on the earlier seasons, test on the last one with enough days: on each wet
+    day of it (either side ≥ 1 mm), the plain median of the location's models against
+    the calibrated one (each scaled by its factor, the median weighted), both against
+    the station. The history is short range: the models' first hours."""
+    out = Report(loc.id, loc.snotel)
+    if not loc.snotel:
+        out.note = "no snow station"
+        return out
+    models = cfg.models_for(loc.country)
+    obs = observed(conn, loc.snotel)
+    history = model_days(conn, loc.snotel)
+    snowy = snow_days(history)
+
+    def day_values(d: str) -> dict[str, float]:
+        vals = {}
+        for m in models:
+            got = history.get(m, {}).get(d)
+            if got is not None and got[0] is not None:
+                vals[m] = got[0]
+        return vals
+
+    usable = [
+        d
+        for d, o in sorted(obs.items())
+        if int(d[5:7]) in WINTER_MONTHS
+        and (o.gauge or d in snowy)
+        and len(day_values(d)) >= min_models
+    ]
+    by_season: dict[int, list[str]] = defaultdict(list)
+    for d in usable:
+        by_season[season_of(d)].append(d)
+    tests = [y for y, ds in by_season.items() if len(ds) >= REPORT_MIN_DAYS]
+    if not tests:
+        out.note = f"no season with {REPORT_MIN_DAYS} days of {min_models} or more models yet"
+        return out
+    test = max(tests)
+    out.test_season, out.models = test, models
+    out.train_seasons = sorted(
+        {season_of(d) for m in models for d in history.get(m, {}) if d in obs}
+        - set(range(test, test + 100))
+    )
+    if not out.train_seasons:
+        out.note = f"no season before {season_label(test)} to train on"
+        return out
+    train_obs = {d: o for d, o in obs.items() if season_of(d) < test}
+    train_hist = {
+        m: {d: v for d, v in days.items() if season_of(d) < test} for m, days in history.items()
+    }
+    skills = skills_for(train_obs, train_hist, models)
+    cal = Calibration(skill={(s.model, s.months): (s.factor, s.weight) for s in skills if s.n_days})
+    plain: dict[str, list[tuple[float, float]]] = defaultdict(list)
+    fixed: dict[str, list[tuple[float, float]]] = defaultdict(list)
+    for d in by_season[test]:
+        vals = day_values(d)
+        o = obs[d].water_mm
+        month = int(d[5:7])
+        p = statistics.median(vals.values())
+        got = {m: cal.get(m, True, month) for m in vals}
+        c = weighted_median([(v * got[m][0], got[m][1]) for m, v in vals.items()])
+        if c is None or (o < WET_MM and p < WET_MM and c < WET_MM):
+            continue
+        for key in (ALL, months_key(month)):
+            plain[key].append((p, o))
+            fixed[key].append((c, o))
+    for key in (ALL, *MONTHS):
+        if plain.get(key):
+            out.scores[key] = (_score(plain[key]), _score(fixed[key]))
+    return out
+
+
+def format_report(rep: Report) -> str:
+    head = f"{rep.location_id} ({rep.station or 'no station'})"
+    if rep.note or rep.test_season is None:
+        return f"{head}: {rep.note}"
+    lines = [
+        f"{head}: trained on {', '.join(season_label(y) for y in rep.train_seasons)}, "
+        f"tested on {season_label(rep.test_season)}",
+        f"  wet days' water against the station (mm), the median of {len(rep.models)} "
+        "models' short range",
+        f"  {'':8} {'days':>4}   {'uncorrected':^28}   {'corrected':^28}",
+        f"  {'':8} {'':>4}   {'bias':>6} {'MAE':>5} {'ratio':>5} {'big':>9}"
+        f"   {'bias':>6} {'MAE':>5} {'ratio':>5} {'big':>9}",
+    ]
+
+    def f(v: float | None, fmt: str) -> str:
+        return "–" if v is None else format(v, fmt)
+
+    for key, (a, b) in rep.scores.items():
+        cols = []
+        for x in (a, b):
+            cols.append(
+                f"{f(x.bias_mm, '+6.1f')} {f(x.mae_mm, '5.1f')} {f(x.ratio, '5.2f')} "
+                f"{f'{x.hits}/{x.big}':>9}"
+            )
+        lines.append(f"  {key:8} {a.n:4d}   {cols[0]}   {cols[1]}")
+    return "\n".join(lines)
 
 
 # --- Printing -------------------------------------------------------------------------

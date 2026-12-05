@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { TapGate } from './taps';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TapGate, whenCaughtUp } from './taps';
 
 /** A gate on a clock the test moves. */
 function gate() {
@@ -121,5 +121,50 @@ describe('TapGate', () => {
 		handled = 4400;
 		expect(g.click(3060)).toBe('drop');
 		expect(g.click(3210)).toBe('drop');
+	});
+});
+
+describe('whenCaughtUp', () => {
+	beforeEach(() => vi.useFakeTimers());
+	afterEach(() => vi.useRealTimers());
+	/** A clock the page's busy stretches push past the timers' own. */
+	function clock() {
+		let lag = 0;
+		return { now: () => Date.now() + lag, busy: (ms: number) => (lag += ms) };
+	}
+
+	it('fires on time on a page that keeps up', () => {
+		const c = clock();
+		const fn = vi.fn();
+		whenCaughtUp(fn, 600, c.now);
+		vi.advanceTimersByTime(599);
+		expect(fn).not.toHaveBeenCalled();
+		vi.advanceTimersByTime(1);
+		expect(fn).toHaveBeenCalledOnce();
+	});
+
+	it('looks again when it fired late, and fires once a look is on time', () => {
+		const c = clock();
+		const fn = vi.fn();
+		whenCaughtUp(fn, 600, c.now);
+		c.busy(300);
+		vi.advanceTimersByTime(600);
+		expect(fn).not.toHaveBeenCalled();
+		c.busy(200);
+		vi.advanceTimersByTime(100);
+		expect(fn).not.toHaveBeenCalled();
+		vi.advanceTimersByTime(100);
+		expect(fn).toHaveBeenCalledOnce();
+	});
+
+	it('can be called off while it waits to look again (a move that was queued)', () => {
+		const c = clock();
+		const fn = vi.fn();
+		const cancel = whenCaughtUp(fn, 600, c.now);
+		c.busy(300);
+		vi.advanceTimersByTime(600);
+		cancel();
+		vi.advanceTimersByTime(1000);
+		expect(fn).not.toHaveBeenCalled();
 	});
 });

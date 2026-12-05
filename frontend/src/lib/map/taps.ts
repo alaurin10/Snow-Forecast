@@ -90,3 +90,32 @@ export class TapGate {
 		return 'wait';
 	}
 }
+
+/** A timer that fires this much after it was due ran on a busy page. */
+const LATE_MS = 50;
+/** How soon a late timer looks again. */
+const RECHECK_MS = 100;
+
+/**
+ * Like setTimeout, but `fn` only runs once the page has caught up with its input.
+ *
+ * A long press waits for a finger to stay put, and a move calls it off. On a busy page the
+ * timer can fire late, with the first moves of a pan still queued behind it (Chrome can
+ * hold a touchmove for hundreds of milliseconds after the page is free again), so a pan
+ * opened the full forecast. A timer that fires late looks again a moment later instead,
+ * until it fires on time; any move that arrives in the meantime cancels it as usual.
+ * Returns the cancel.
+ */
+export function whenCaughtUp(
+	fn: () => void,
+	ms: number,
+	now: () => number = () => performance.now()
+): () => void {
+	let id: ReturnType<typeof setTimeout>;
+	const arm = (wait: number) => {
+		const due = now() + wait;
+		id = setTimeout(() => (now() - due > LATE_MS ? arm(RECHECK_MS) : fn()), wait);
+	};
+	arm(ms);
+	return () => clearTimeout(id);
+}

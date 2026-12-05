@@ -74,6 +74,11 @@ class Settings(BaseSettings):
     push_max_subscriptions: int = 500
     # Most disk the map tile cache may use; the oldest-used tiles go first.
     tiles_max_mb: int = 2000
+    # One server to fetch every proxied map tile from in place of the real hosts:
+    # {TILES_UPSTREAM}/{layer}/{z}/{x}/{y}, layer being otm, esri, sat, labels, pistes,
+    # gibs/<GIBS layer>/<day> or dem (the e2e tests' stand-in, e2e/tiles_fixture.py).
+    # Empty = the real hosts (snowwatch/tiles.py).
+    tiles_upstream: str = ""
     # The map's experimental terrain concern index (docs/MAP-PLAN.md, B7.3), for every
     # visitor: on (each browser accepts its warning once) or off for the whole site.
     hazard_index: Literal["on", "off"] = "on"
@@ -98,7 +103,7 @@ class Settings(BaseSettings):
     def _lower(cls, v: object) -> object:
         return v.strip().lower() if isinstance(v, str) else v
 
-    @field_validator("open_meteo_url", mode="after")
+    @field_validator("open_meteo_url", "tiles_upstream", mode="after")
     @classmethod
     def _no_trailing_slash(cls, v: str) -> str:
         return v.strip().rstrip("/")

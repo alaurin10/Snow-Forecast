@@ -165,6 +165,9 @@ class SpotConfig(BaseModel):
     # A built spot is kept this long (until the models update) and for this many points.
     cache_minutes: int = Field(60, ge=1, le=360)
     cache_entries: int = Field(300, ge=1, le=5000)
+    # With `calibration: apply`, a spot uses the nearest calibrated location's model
+    # factors and weights when its station is within 15 km and 300 m of the spot.
+    calibration: bool = False
 
 
 class MountainRef(BaseModel):
@@ -196,6 +199,10 @@ class ForecastConfig(BaseModel):
     slr_bands: list[SlrBand] = Field(min_length=1)
     # "column": the column snow ratio (milestone 3) where its data is, else "slr"'s.
     depth_method: Literal["raw", "slr", "column"] = "raw"
+    # Each model's bias and weight at the location from its station's past winters
+    # (milestone 5): "off"; "score" (the calibrated consensus is scored as cons_cal, the
+    # headline unchanged); "apply" (the headline uses it).
+    calibration: Literal["off", "score", "apply"] = "off"
     schedule: Schedule
     skiday: SkiDayConfig = SkiDayConfig()
     backcountry: BackcountryConfig = BackcountryConfig()

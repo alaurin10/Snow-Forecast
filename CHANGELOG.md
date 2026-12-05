@@ -293,6 +293,16 @@ Notable changes to Snow Watch. The format follows
   grid no longer gets stuck there; its dates stay pinned at the top of the screen.
 
 ### Added
+- **A calibrated consensus, and each model's record from day one** (milestone 5, using
+  calibration). With `calibration: score` (the default) each run also stores a consensus
+  that scales every model by how high or low it has run at the location's snow station
+  and gives the closer models more say (`cons_cal`); the scorecard scores it next to the
+  others, and `calibration: apply` makes it the app's totals once it has proven closer.
+  The Confidence tab's track record shows each model's past winters at the station from
+  the day a location is calibrated ("from past seasons, short-range model data"), folded
+  away once live scores build up. `snowwatch calibrate --report` trains on the earlier
+  seasons and tests on the last. Spots can borrow a nearby calibrated location's factors
+  (`spots.calibration`, off by default).
 - **Recent satellite: Landsat 8 and 9.** Their 30 m passes join Sentinel-2's, so there are
   more chances of a clear day: they fill cloud gaps in the stitched view and can be a
   whole scene. A Landsat part's date on the map says "Landsat".

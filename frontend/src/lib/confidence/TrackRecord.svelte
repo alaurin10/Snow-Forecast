@@ -6,6 +6,7 @@
 -->
 <script lang="ts">
 	import { hscroll } from '../hscroll';
+	import PastWinters from './PastWinters.svelte';
 	import type { VerificationOut } from '../types.gen';
 	import type { LoadState } from '../load';
 	import {
@@ -106,6 +107,7 @@
 				: ''}. It compares each day's forecast, made the evening before, with what
 			{data.station_name ?? 'the station'} measured.
 		</p>
+		{#if data.history?.length}<PastWinters {data} {units} />{/if}
 	{:else}
 		{#if summary}<p class="lede">{summary}</p>{/if}
 		{#if waterSummary}<p class="lede">{waterSummary}</p>{/if}
@@ -154,8 +156,12 @@
 			</div>
 			<p class="faint small key">
 				{c.snowUnit} per day. The app's snow totals use the
-				{headline === 'cons_slr' ? 'temperature-based depth' : 'model snowfall'}; models and the
-				ensemble are their own 7:1 snowfall; settled snow is the consensus's snow water at
+				{headline === 'cons_cal'
+					? 'consensus calibrated from past winters'
+					: headline === 'cons_slr'
+						? 'temperature-based depth'
+						: 'model snowfall'}; models and the ensemble are their own 7:1 snowfall; settled snow is
+				the consensus's snow water at
 				{data.settled_ratio ?? 8}:1, closest to what a depth sensor sees. Bias: forecast minus
 				observed. Big days ({bigDay} or more): caught / missed / false alarms. The station sits at its
 				own elevation, so read bias over weeks, not days; the rows “at the station’s elevation” ask the
@@ -205,6 +211,12 @@
 				than falls in wind-driven snow. Big days ({bigWater} or more): caught / missed / false alarms.
 			</p>
 		{/if}
+		{#if data.history?.length}
+			<details class="how">
+				<summary>Past winters (short-range model data)</summary>
+				<PastWinters {data} {units} heading={false} />
+			</details>
+		{/if}
 	{/if}
 </div>
 
@@ -225,6 +237,14 @@
 	}
 	.key {
 		margin: 8px 0 0;
+	}
+	.how {
+		margin-top: 12px;
+	}
+	.how summary {
+		cursor: pointer;
+		font-weight: 600;
+		font-size: 0.95rem;
 	}
 	.hl th,
 	.hl td {

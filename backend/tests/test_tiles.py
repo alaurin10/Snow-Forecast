@@ -115,6 +115,75 @@ def test_label_tiles_follow_the_tilejson_and_are_vector(tmp_path: Path) -> None:
     assert "satlabels" not in tiles.UPSTREAMS  # Esri's labels, with county lines, are gone
 
 
+def test_tiles_upstream_stands_in_for_every_tile_host(
+    tmp_path: Path, settings: Settings, monkeypatch: Any
+) -> None:
+    """TILES_UPSTREAM (the e2e tests' stand-in): every proxied tile comes from that one
+    server, at /{layer}/{z}/{x}/{y}, and nothing goes to the real hosts."""
+    from datetime import date
+
+    import httpx
+    import numpy as np
+
+    from snowwatch.maps.tiles_render import elevation
+    from snowwatch.tiles import VECTOR, TileCache, gibs_tile
+
+    calls: list[str] = []
+
+    def answer(req: httpx.Request) -> httpx.Response:
+        url = str(req.url)
+        calls.append(url)
+        if "/labels/" in url:
+            return httpx.Response(200, content=b"", headers={"content-type": VECTOR})
+        # Terrarium: 133 × 256 + 220 − 32768 = 1,500 m.
+        color = (133, 220, 0) if "/dem/" in url else (232, 232, 228)
+        return httpx.Response(
+            200, content=png(color, 256, 256), headers={"content-type": "image/png"}
+        )
+
+    stand_in = "http://127.0.0.1:8039"
+    client = httpx.Client(transport=httpx.MockTransport(answer))
+    cache = TileCache(tmp_path, "test", client, upstream=stand_in + "/")
+    got = cache.get("otm", 5, 3, 4)
+    assert got is not None and got[1] == "image/png"
+    assert calls[-1] == f"{stand_in}/otm/5/3/4"
+    got = cache.get("esri", 6, 10, 22)
+    assert got is not None and got[1] == "image/jpeg"
+    assert calls[-1] == f"{stand_in}/esri/6/10/22"  # z/x/y, whatever the real host wants
+    assert cache.get("labels", 10, 166, 358) == (b"", VECTOR)  # no TileJSON asked
+    assert calls[-1] == f"{stand_in}/labels/10/166/358"
+    viirs = "VIIRS_NOAA20_CorrectedReflectance_TrueColor"
+    assert gibs_tile(cache, viirs, "2026-11-04", 5, 3, 4, today=date(2026, 11, 5)) is not None
+    assert calls[-1] == f"{stand_in}/gibs/{viirs}/2026-11-04/5/3/4"
+    assert np.allclose(elevation(cache, 9, 80, 180), 1500)
+    assert calls[-1] == f"{stand_in}/dem/9/80/180"
+    assert len(calls) == 5 and all(c.startswith(stand_in + "/") for c in calls)
+    assert cache.get("otm", 5, 3, 4) is not None and len(calls) == 5  # cached as ever
+
+    # Unset (production), the real hosts.
+    real = TileCache(tmp_path / "real", "test", client)
+    assert real.url("dem/9/80/180", "https://tiles.mapterhorn.com/9/80/180.webp") == (
+        "https://tiles.mapterhorn.com/9/80/180.webp"
+    )
+    assert Settings(_env_file=None).tiles_upstream == ""
+    monkeypatch.setenv("TILES_UPSTREAM", stand_in + "/")
+    assert Settings(_env_file=None).tiles_upstream == stand_in
+
+    # The API's tile cache uses the setting.
+    asked: list[str] = []
+
+    def through_status(
+        self: TileCache, path: Path, url: str, *args: Any
+    ) -> tuple[bytes | None, int]:
+        asked.append(url)
+        return b"png", 200
+
+    monkeypatch.setattr(TileCache, "through_status", through_status)
+    app = create_app(settings.model_copy(update={"tiles_upstream": stand_in}))
+    assert TestClient(app).get("/api/tiles/otm/5/3/4.png").status_code == 200
+    assert asked == [f"{stand_in}/otm/5/3/4"]
+
+
 def test_api_serves_cached_tiles(settings: Settings, monkeypatch: Any) -> None:
     from snowwatch.tiles import TileCache
 

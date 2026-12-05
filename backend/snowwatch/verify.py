@@ -88,6 +88,7 @@ class VerificationPair(BaseModel):
     cons_col_cm: float | None = None  # the column snow ratio (milestone 3)
     cons_wb_cm: float | None = None  # rain and snow split by wet-bulb at the band
     cons_model_cm: float | None = None  # …and by the models' own split
+    cons_cal_cm: float | None = None  # calibrated from past winters (milestone 5)
     cons_settled_cm: float | None = None
     observed_water_mm: float | None = None  # the gauge's catch
     cons_water_mm: float | None = None  # the consensus's water, snow and rain
@@ -97,6 +98,24 @@ class VerificationPair(BaseModel):
     # can be checked model by model.
     models_cm: dict[str, float | None] = {}
     models_water_mm: dict[str, float | None] = {}
+
+
+class HistoryRow(BaseModel):
+    """A model's record at the station over past winters (milestone 5, `calibrate.py`):
+    the start of each model run (short range) and, lately, day-ahead runs, against the
+    station's daily water. Shown until live scores build up."""
+
+    model: str  # as asked of the server: gfs_seamless (its short range), gfs_global …
+    n_days: int
+    n_wet: int  # days either side had 1 mm or more: what bias and miss are over
+    n_run: int  # of those, scored from day-ahead runs
+    bias: float | None  # forecast ÷ observed water on wet days (1 = right on average)
+    mae_mm: float | None
+    hit_rate: float | None  # days of 12.7 mm or more observed that it also forecast
+    factor: float  # what the calibrated consensus multiplies it by
+    weight: float  # its say in the calibrated consensus (1 = an equal say)
+    first_day: str | None
+    last_day: str | None
 
 
 class VerificationOut(BaseModel):
@@ -117,10 +136,16 @@ class VerificationOut(BaseModel):
     rows: list[VerificationRow]
     water_rows: list[WaterRow] = []
     pairs: list[VerificationPair]
+    # Each model's record here over past winters (milestone 5); empty until calibrated.
+    history: list[HistoryRow] = []
+    calibration: Literal["off", "score", "apply"] = "off"
 
 
 def headline_source(cfg: ForecastConfig) -> str:
-    """The `forecast_daily` consensus source that matches the snapshot's headline depth."""
+    """The `forecast_daily` consensus source that matches the snapshot's headline depth
+    (calibrated with `calibration: apply`)."""
+    if cfg.calibration == "apply":
+        return "cons_cal"
     return {"slr": "cons_slr", "column": "cons_col"}.get(cfg.depth_method, "cons")
 
 
@@ -203,6 +228,7 @@ ORDER = (
     "cons_slr",
     "cons_col",
     "cons_wb",
+    "cons_cal",
     "cons_settled",
     "stn_settled",
     "stn_cons",
@@ -243,6 +269,7 @@ def verification(
     headline: str = "cons",
     snowfall_cm_per_mm: float = 0.7,
     settled_ratio: float = 8.0,
+    calibration: Literal["off", "score", "apply"] = "off",
 ) -> VerificationOut:
     tz = ZoneInfo(loc.tz or "UTC")
     mid = loc.band("mid")
@@ -335,6 +362,7 @@ def verification(
             cons_col_cm=fc.get("cons_col", (None, None))[0],
             cons_wb_cm=fc.get("cons_wb", (None, None))[0],
             cons_model_cm=fc.get("cons_model", (None, None))[0],
+            cons_cal_cm=fc.get("cons_cal", (None, None))[0],
             cons_settled_cm=fc.get("cons_settled", (None, None))[0],
             observed_water_mm=r1(o.water_mm),
             cons_water_mm=fc.get("cons", (None, None))[1],
@@ -362,4 +390,19 @@ def verification(
         rows=rows,
         water_rows=water_rows,
         pairs=[pair(d) for d in recent],
+        history=_history(conn, loc.id),
+        calibration=calibration,
     )
+
+
+def _history(conn: sqlite3.Connection, location_id: str) -> list[HistoryRow]:
+    """Each model's whole-winter record at the location's station (model_skill)."""
+    try:
+        rows = conn.execute(
+            "SELECT * FROM model_skill WHERE location_id = ? AND months = 'all' "
+            "AND n_days > 0 ORDER BY model",
+            (location_id,),
+        ).fetchall()
+    except sqlite3.OperationalError:  # a database the worker hasn't migrated yet
+        return []
+    return [HistoryRow(**{k: r[k] for k in HistoryRow.model_fields}) for r in rows]

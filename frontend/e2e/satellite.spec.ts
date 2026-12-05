@@ -40,11 +40,14 @@ test('recent satellite can be chosen, and is remembered', async ({ page }) => {
 	).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('the Base pill switches the base map, and the row of tabs fits a phone', async ({
-	browser
-}, info) => {
-	test.skip(info.project.name !== 'phone', 'one run is enough');
-	for (const width of [320, 375]) {
+// One test per width: each loads the whole map with its heaviest start (the snow total and
+// the elevation bands), ~9 s on a CI runner beside the radar tests. Both in one test took
+// 18 s of its 30 s when it passed, and ran out of time beside a slow neighbour.
+for (const width of [320, 375]) {
+	test(`the Base pill switches the base map, and the row of tabs fits a ${width} px phone`, async ({
+		browser
+	}, info) => {
+		test.skip(info.project.name !== 'phone', 'one run is enough');
 		const ctx = await browser.newContext({ viewport: { width, height: 700 }, hasTouch: true });
 		await ctx.addInitScript(() => {
 			localStorage.setItem('sw.mapOverlay', 'bands');
@@ -74,5 +77,5 @@ test('the Base pill switches the base map, and the row of tabs fits a phone', as
 		expect(left).toBeGreaterThanOrEqual(0);
 		expect(right).toBeLessThanOrEqual(width);
 		await ctx.close();
-	}
-});
+	});
+}
