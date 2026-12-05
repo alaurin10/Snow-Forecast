@@ -1097,7 +1097,6 @@
 		const zone =
 			(zonesOn || avyOverlay) && zonesData ? zoneAt(zonesData.features, at.lat, at.lon) : null;
 		const input: TapInput = { station, report, here, zone, spot: analysis };
-		console.debug('[tapdbg] tapMap targets', tapTargets(input).length);
 		if (!tapTargets(input).length) return closeTap();
 		openTap(input, at);
 	}
@@ -2725,7 +2724,6 @@
 			// there (what it shows first follows the zoom: ../map/here.ts), or, while the
 			// panel is open, closes it.
 			const onTap = (e: MapMouseEvent) => {
-				console.debug('[tapdbg] onTap', JSON.stringify({ radar, moreOpen, tapInput: !!tapInput, measuring, popups: popups.filter((p) => p.isOpen()).length, panel, analysis, moving: map?.isMoving() }));
 				if (!radar) return;
 				if (moreOpen) {
 					moreOpen = false;
@@ -2759,16 +2757,15 @@
 				pendingTap = undefined;
 			};
 			const fingers = (e: MapTouchEvent) => e.originalEvent.touches.length;
+			// Judged by when the touches happened, not when a busy page got to them.
+			const when = (e: MapTouchEvent | MapMouseEvent) => e.originalEvent.timeStamp;
 			map.on('touchstart', (e) => {
-				console.debug('[tapdbg] map touchstart', e.point.x, e.point.y, fingers(e), map?.isMoving());
-				taps.start(e.point.x, e.point.y, fingers(e));
+				taps.start(e.point.x, e.point.y, fingers(e), when(e));
 				dropTap();
 			});
 			map.on('touchmove', (e) => taps.move(e.point.x, e.point.y, fingers(e)));
-			map.on('touchend', (e) => (console.debug('[tapdbg] map touchend', fingers(e)), taps.end(fingers(e))));
-			map.on('touchcancel', (e) => (console.debug('[tapdbg] map touchcancel', fingers(e)), taps.end(fingers(e))));
-			map.on('movestart', () => console.debug('[tapdbg] movestart'));
-			map.on('moveend', () => console.debug('[tapdbg] moveend'));
+			map.on('touchend', (e) => taps.end(fingers(e), when(e)));
+			map.on('touchcancel', (e) => taps.end(fingers(e), when(e)));
 			map.on('dblclick', dropTap);
 			// Forecasts anywhere: a right-click, or a long press on a touch screen, opens the
 			// full forecast for that point (when the server makes them).
@@ -2808,8 +2805,7 @@
 				map.on('movestart', cancelPress);
 			}
 			map.on('click', (e) => {
-				const verdict = taps.click();
-				console.debug('[tapdbg] map click', verdict, JSON.stringify((taps as unknown as { gestures: unknown }).gestures), Date.now());
+				const verdict = taps.click(when(e));
 				if (verdict === 'now') return onTap(e);
 				dropTap();
 				if (verdict === 'drop') return;

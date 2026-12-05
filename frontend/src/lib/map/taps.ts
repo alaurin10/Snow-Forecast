@@ -8,7 +8,10 @@
 //
 // The browser's click for a tap can arrive late (after the next touch has begun, when the
 // page is busy), so a click is judged by the touches around it, not by the order events
-// arrive in.
+// arrive in. And it's judged by when each touch happened (the events' timeStamp, as
+// MapLibre judges its double tap), not when a busy page got round to handling it: by that
+// clock two taps 700 ms apart could look 300 ms apart (the second dropped as a double tap
+// MapLibre never zoomed for), or a tap's click a second late (taken for a mouse's).
 
 /** How long a tap waits for a second one before it counts. */
 export const TAP_WAIT_MS = 220;
@@ -35,12 +38,13 @@ export class TapGate {
 	private gestures: Gesture[] = [];
 	private current: Gesture | null = null;
 
-	constructor(private now: () => number = () => Date.now()) {}
+	/** `now`: the clock the events' times are on, for calls that don't give one. */
+	constructor(private now: () => number = () => performance.now()) {}
 
-	/** A finger touched the map (`fingers` now on it). */
-	start(x: number, y: number, fingers: number) {
+	/** A finger touched the map (`fingers` now on it) at time `t` (the event's timeStamp). */
+	start(x: number, y: number, fingers: number, t = this.now()) {
 		if (!this.current) {
-			this.current = { start: this.now(), end: null, moved: false, x, y };
+			this.current = { start: t, end: null, moved: false, x, y };
 			this.gestures = [...this.gestures.slice(-3), this.current];
 		}
 		if (fingers > 1) this.current.moved = true;
@@ -52,20 +56,20 @@ export class TapGate {
 		if (fingers > 1 || Math.hypot(x - g.x, y - g.y) > MOVE_PX) g.moved = true;
 	}
 
-	/** A finger lifted (`fingers` still on the map). */
-	end(fingers: number) {
+	/** A finger lifted (`fingers` still on the map) at time `t`. */
+	end(fingers: number, t = this.now()) {
 		if (!this.current || fingers > 0) return;
-		this.current.end = this.now();
+		this.current.end = t;
 		this.current = null;
 	}
 
 	/**
-	 * A click on the map: act on it now (a mouse), wait for a possible second tap, or drop
-	 * it (part of a double tap).
+	 * A click on the map at time `t` (a tap's click is stamped with its lift): act on it now
+	 * (a mouse), wait for a possible second tap, or drop it (part of a double tap).
 	 */
-	click(): TapVerdict {
+	click(t = this.now()): TapVerdict {
 		const last = this.gestures.at(-1);
-		if (!last || this.now() - last.start > TOUCH_CLICK_MS) return 'now';
+		if (!last || t - last.start > TOUCH_CLICK_MS) return 'now';
 		// The tap this click is for: the latest finished touch that stayed put.
 		let i = this.gestures.length - 1;
 		while (i >= 0 && (this.gestures[i].end == null || this.gestures[i].moved)) i--;
