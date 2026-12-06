@@ -192,16 +192,11 @@ export interface LegendRow {
 export interface LongLegend {
 	title: string;
 	rows: LegendRow[];
-	notes: string[];
 }
 
-/** The legend box for a view: every colour in words, most above usual at the top. A
- *  month (SEAS5) has no chances, so nothing about fading. */
-export function longLegend(view: MapLongRange, units: UnitSystem, month = false): LongLegend {
-	const sure = month
-		? 'A month: one strength throughout (SEAS5 gives no chances)'
-		: 'Fainter: the members are less sure';
-	const tap = 'Tap the map for the numbers';
+/** The legend box for a view: every colour in words, most above usual at the top (the
+ *  rest is in the layer's words, longWeekWords). */
+export function longLegend(view: MapLongRange, units: UnitSystem): LongLegend {
 	const usual: LegendRow = { color: null, label: 'Usual', note: 'clear' };
 	if (view === 'pattern')
 		return {
@@ -209,11 +204,6 @@ export function longLegend(view: MapLongRange, units: UnitSystem, month = false)
 			rows: [
 				...PATTERN_CELLS.filter((c) => c.color).map((c) => ({ color: c.color, label: c.label })),
 				{ color: null, label: 'Near usual', note: 'clear' }
-			],
-			notes: [
-				`Colder or milder by ${PATTERN_T_C} °C, wetter or drier by ${Math.round(PATTERN_PRECIP * 100)} %`,
-				sure,
-				tap
 			]
 		};
 	if (view === 'temp') {
@@ -231,8 +221,7 @@ export function longLegend(view: MapLongRange, units: UnitSystem, month = false)
 							label: deg(c),
 							...(c === 4 ? { note: 'milder' } : c === -4 ? { note: 'colder' } : {})
 						}
-			),
-			notes: [sure, tap]
+			)
 		};
 	}
 	if (view === 'pressure')
@@ -246,12 +235,7 @@ export function longLegend(view: MapLongRange, units: UnitSystem, month = false)
 							label: `${h > 0 ? '+' : '−'}${Math.abs(h)} hPa`,
 							...(h === 12 ? { note: 'fair' } : h === -12 ? { note: 'stormy' } : {})
 						}
-			),
-			notes: [
-				`Lines every ${LONG_LINES_HPA} hPa, dashed below usual`,
-				'Arrows: the wind against the usual',
-				tap
-			]
+			)
 		};
 	const wet = view === 'precip';
 	const pcts = wet ? [400, 230, 140, 100, 70, 45, 25] : [400, 260, 200, 150, 100, 66, 44, 25];
@@ -266,12 +250,7 @@ export function longLegend(view: MapLongRange, units: UnitSystem, month = false)
 				label: `${p} %`,
 				...(top || bottom ? { note: top ?? bottom } : {})
 			};
-		}),
-		notes: [
-			...(wet ? [] : ['Blank: little snow usually falls, or sea']),
-			...(wet ? [sure] : []),
-			tap
-		]
+		})
 	};
 }
 

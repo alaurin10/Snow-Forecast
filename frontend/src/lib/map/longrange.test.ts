@@ -240,15 +240,12 @@ describe('the legend box', () => {
 			label: '400 %',
 			note: 'much snowier'
 		});
-		expect(snow.notes).toContain('Tap the map for the numbers');
+		expect(snow).not.toHaveProperty('notes'); // just the colours: no sentences below
 		// The pattern's eight colours by name, and clear for near usual both ways.
 		const pattern = longLegend('pattern', 'metric');
 		expect(pattern.rows).toHaveLength(9);
 		expect(pattern.rows[0]).toEqual({ color: '#3d3f9e', label: 'Cold and wet: snowy' });
 		expect(pattern.rows[8]).toEqual({ color: null, label: 'Near usual', note: 'clear' });
-		expect(pattern.notes).toContain('Fainter: the members are less sure');
-		// A month has no chances.
-		expect(longLegend('pattern', 'metric', true).notes.join(' ')).toContain('one strength');
 	});
 
 	it('gives the temperature in the units chosen and the pressure its lines and arrows', () => {
@@ -265,7 +262,6 @@ describe('the legend box', () => {
 		const p = longLegend('pressure', 'metric');
 		expect(p.rows[0]).toEqual({ color: '#8a2433', label: '+12 hPa', note: 'fair' });
 		expect(p.rows[3].color).toBeNull();
-		expect(p.notes.join(' ')).toContain('dashed below usual');
 		expect(longLegend('precip', 'metric').rows[3]).toEqual({
 			color: null,
 			label: 'Usual',

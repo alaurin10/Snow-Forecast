@@ -18,15 +18,10 @@ describe('the long range legend box', () => {
 		const box = screen.getByRole('note', { name: 'Long range key' });
 		expect(box.textContent).toContain('Storm pattern vs usual');
 		expect(box.textContent).toContain('Cold and wet: snowy');
-		expect(box.textContent).toContain('Fainter: the members are less sure');
 		expect(screen.getAllByRole('listitem')).toHaveLength(9);
-	});
-
-	it('says a month has no chances', () => {
-		render(Legend, { overlay: 'none', units: 'metric', zoom: 6, long: 'temp', month: true });
-		expect(screen.getByRole('note', { name: 'Long range key' }).textContent).toContain(
-			'one strength'
-		);
+		// Just the colours: no sentences below them.
+		expect(box.textContent).not.toContain('Tap the map');
+		expect(box.querySelector('.hint')).toBeNull();
 	});
 
 	it('folds to its title and remembers it', async () => {
