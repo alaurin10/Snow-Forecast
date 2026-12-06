@@ -1,13 +1,15 @@
 // The map's weather layers: from the server's index to what the controls show.
 import { describe, expect, it } from 'vitest';
-import { toTimeline, type PrecipIndex } from '../radar';
+import { toTimeline, type Frame, type PrecipIndex } from '../radar';
+import type { PressureUnit } from '../units';
 import type { PointOut, RoseOut } from '../types.gen';
-import { isobarFeatures } from './layers/isobars';
+import { isobarFeatures, labelValue } from './layers/isobars';
 import { snowLineColors } from './layers/snowline';
 import {
 	asFrame,
 	depthTick,
 	layerLabel,
+	mapPressureDigits,
 	layerName,
 	layerSource,
 	levelTick,
@@ -345,6 +347,46 @@ describe('the pressure layer', () => {
 		expect(pressureMapUnit('metric')).toBe('hPa');
 		expect(pressureMapUnit('imperial')).toBe('mb');
 		expect(goneAt(weatherOpacity('pressure'))).toBe(15);
+	});
+
+	it('keys and labels in the unit chosen', () => {
+		expect(pressureMapUnit('imperial', 'auto')).toBe('mb');
+		expect(pressureMapUnit('imperial', 'hPa')).toBe('hPa');
+		expect(pressureMapUnit('metric', 'inHg')).toBe('inHg');
+		const ticks = (u: PressureUnit) => PRESSURE.map((s) => pressureTick(s.from, u)).filter(Boolean);
+		expect(ticks('mmHg')).toEqual(['728', '739', '750', '761', '773', '784']);
+		expect(ticks('inHg')).toEqual(['28.6', '29.1', '29.5', '30.0', '30.4', '30.9']);
+		expect(ticks('kPa')[2]).toBe('100.0');
+		expect([mapPressureDigits('inHg'), mapPressureDigits('kPa'), mapPressureDigits('mb')]).toEqual([
+			2, 1, 0
+		]);
+	});
+
+	it('says which frames are averages past the forecast, and dates them', () => {
+		const now = Date.UTC(2026, 11, 5, 12) / 1000;
+		const at = (days: number, north: string) =>
+			layerLabel(
+				{ t: now + days * 86400, past: false, src: { north } } as unknown as Frame,
+				now * 1000
+			);
+		expect(at(2, 'gfs').rel).toBe('forecast · in 2 days');
+		expect(at(2, 'gfs').when).toMatch(/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) /);
+		expect(at(20, 'gefs').rel).toBe('ensemble average · in 20 days');
+		expect(at(50, 'cfs').rel).toBe('long range · in 50 days');
+		expect(at(50, 'cfs').when).toMatch(/^Jan 2[34] /);
+		expect(
+			layerSource('pressure', 'gust', { src: { north: 'cfs' } } as unknown as Frame)
+		).toContain('(CFS)');
+	});
+
+	it('labels the isobars in hPa, or works out another unit on the map', () => {
+		const digits = (d: number) => ({ 'min-fraction-digits': d, 'max-fraction-digits': d });
+		expect(labelValue({ per: 1, digits: 0 })).toEqual(['to-string', ['get', 'p']]); // no "1,012"
+		expect(labelValue({ per: 0.0295300586, digits: 2 })).toEqual([
+			'number-format',
+			['*', ['get', 'p'], 0.0295300586],
+			digits(2)
+		]);
 	});
 
 	it('reads the isobars and the highs and lows from a lines file', () => {

@@ -19,6 +19,15 @@
 	import { APP_VERSION, outOfDate, shortCommit } from '../../lib/version';
 	import { PHASE_LABEL, PREVIEW_SKIES, WEATHER_LABEL } from '../../lib/sky';
 	import { skyState } from '../../lib/skystate.svelte';
+	import { PRESSURE_CHOICES, pressureUnit, type PressureChoice } from '../../lib/units';
+
+	const PRESSURE_NAMES: Record<Exclude<PressureChoice, 'auto'>, string> = {
+		hPa: 'hPa',
+		mb: 'mb (millibars)',
+		inHg: 'inHg',
+		mmHg: 'mmHg',
+		kPa: 'kPa'
+	};
 
 	let health = $state<Health | null>(null);
 	let runs = $state<RunOut[]>([]);
@@ -209,6 +218,22 @@
 				>
 			</div>
 		</SettingRow>
+		<SettingRow label="Pressure" sub="Its own unit, or as above" id="pressure-unit">
+			<select
+				aria-labelledby="pressure-unit"
+				class="pick"
+				value={prefs.pressureUnit}
+				onchange={(e) => prefs.setPressureUnit(e.currentTarget.value as PressureChoice)}
+			>
+				{#each PRESSURE_CHOICES as u (u)}
+					<option value={u}
+						>{u === 'auto'
+							? `Auto (${pressureUnit(prefs.units, 'auto')})`
+							: PRESSURE_NAMES[u]}</option
+					>
+				{/each}
+			</select>
+		</SettingRow>
 		<SettingRow label="Elevation" sub="Where forecasts open">
 			<div class="seg" role="group" use:glide aria-label="Default elevation">
 				{#each bands as [b, label] (b)}
@@ -282,6 +307,11 @@
 </div>
 
 <style>
+	.pick {
+		font-size: var(--fs-sm);
+		padding: 5px 10px;
+		border-radius: 999px;
+	}
 	.grid {
 		display: grid;
 		gap: 12px;

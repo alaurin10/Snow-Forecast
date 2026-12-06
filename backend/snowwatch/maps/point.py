@@ -281,7 +281,7 @@ def probe(
         min_snow_cm=bc.rose_min_snow_cm,
         min_wind_kmh=bc.rose_min_wind_kmh,
     )
-    # The pressure has a box of its own (the wide one), so it's read beyond the region too.
+    # The pressure has a box of its own (the world), so it's read beyond the region too.
     out.pressure = _pressure(index, precip_dir, lat, lon)
     px = pixel(index, lat, lon)
     if px is None:

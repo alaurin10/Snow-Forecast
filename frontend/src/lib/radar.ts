@@ -171,8 +171,7 @@ export interface LayerFrame {
 	 *  highs and lows, ../map/layers/isobars.ts), the file under /api/precip/. */
 	lines?: string;
 	/** A picture drawn over a box of its own rather than the index's (pressure, over the
-	 *  North Pacific and North America): [[south, west], [north, east]], and its size in
-	 *  pixels. */
+	 *  world): [[south, west], [north, east]], and its size in pixels. */
 	bounds?: [[number, number], [number, number]];
 	size?: [number, number];
 }

@@ -1,8 +1,8 @@
 // Air pressure: on a forecast page, a metric of the chart (at the elevation shown, with
 // its 3-hour tendency and the sea-level pressure) and a card of each day's average to
-// about 5 weeks (the forecast, then GEFS's ensemble average); on the map, a layer of the
-// sea-level pressure over the North Pacific and North America with its isobars and highs
-// and lows, and the pressure at a tapped spot. The e2e server
+// about 2 months (the forecast, then GEFS's ensemble average, then CFS's long range); on
+// the map, a layer of the sea-level pressure over the world with its isobars and highs
+// and lows, and the pressure at a tapped spot, in the unit chosen. The e2e server
 // makes up the pressure: in the stand-in forecast server's blend
 // (e2e/openmeteo_fixture.py), the GEFS file (e2e/outlook_fixture.py) and the map's
 // pictures (e2e/precip_fixture.py).
@@ -16,7 +16,7 @@ function watch(page: Page): string[] {
 	return problems;
 }
 
-test("a forecast's air pressure: the chart, and each day's to about 5 weeks", async ({ page }) => {
+test("a forecast's air pressure: the chart, and each day's to about 2 months", async ({ page }) => {
 	const problems = watch(page);
 	await page.addInitScript(() => localStorage.setItem('sw.units', 'metric'));
 	await page.goto(SPOT, { waitUntil: 'networkidle' });
@@ -35,11 +35,14 @@ test("a forecast's air pressure: the chart, and each day's to about 5 weeks", as
 	if (!test.info().project.name.includes('phone'))
 		await expect(cards.getByRole('button', { name: /pressure/i })).toContainText('sea level');
 
-	// The card: forecast days, then the ensemble average, at any elevation or sea level.
+	// The card: forecast days, then the ensemble average, then the long range, at any
+	// elevation or sea level.
 	const card = page.getByRole('region', { name: 'Air pressure' });
 	await card.scrollIntoViewIfNeeded();
-	await expect(card.getByText('Daily average, 5 weeks')).toBeVisible();
-	await expect(card.getByText('Ensemble average', { exact: true })).toBeVisible();
+	await expect(card.getByText(/^Daily average, (8|9) weeks$/)).toBeVisible();
+	await expect(card.getByText('Ensemble', { exact: true })).toBeVisible();
+	await expect(card.getByText('Long range', { exact: true })).toBeVisible();
+	await expect(card.getByText(/climate model \(CFS\)/)).toBeVisible();
 	const levels = card.getByRole('group', { name: 'Pressure at' });
 	await expect(levels.getByRole('button', { name: 'This spot' })).toHaveAttribute(
 		'aria-pressed',
@@ -79,18 +82,22 @@ test('the map: sea-level pressure with isobars, and the pressure at a tapped spo
 	const slider = page.getByRole('slider', { name: 'Time' });
 	await expect(slider).toBeVisible({ timeout: 30_000 });
 	await expect(page.getByLabel('Key, hPa')).toContainText('1000');
-	await expect(page.getByText(/lines every 4 hPa/)).toBeVisible();
+	await expect(page.getByText(/Sea level ·|lines every/)).toHaveCount(0); // no room taken
 	const doc = await (await lines).json();
 	expect(doc.every).toBe(4);
 	expect(doc.lines.length).toBeGreaterThan(3);
 	// The made-up low in the Gulf of Alaska and high over the Great Basin.
 	expect(doc.centres.map((c: [string, number]) => c[0]).sort()).toEqual(['H', 'L']);
-	// The last frames are the ensemble average's.
-	await slider.evaluate((el: HTMLInputElement) => {
-		el.value = el.max;
-		el.dispatchEvent(new Event('input', { bubbles: true }));
-	});
-	await expect(page.getByText('ensemble average, past 16 days')).toBeVisible();
+	// The last frames are the ensemble average's, then the long range's, as the label says.
+	const to = (back: number) =>
+		slider.evaluate((el: HTMLInputElement, back) => {
+			el.value = String(Number(el.max) - back);
+			el.dispatchEvent(new Event('input', { bubbles: true }));
+		}, back);
+	await to(1);
+	await expect(page.getByText(/^ensemble average · in /)).toBeVisible();
+	await to(0);
+	await expect(page.getByText(/^long range · in /)).toBeVisible();
 
 	const canvas = page.locator('.maplibregl-canvas');
 	const panel = page.getByRole('dialog', { name: 'This spot', exact: true });
@@ -102,5 +109,24 @@ test('the map: sea-level pressure with isobars, and the pressure at a tapped spo
 	const row = panel.locator('dt', { hasText: 'Pressure' }).locator('..');
 	await expect(row).toContainText(/\d{3,4} hPa/, { timeout: 15_000 });
 	await expect(row).toContainText('in 24 h');
+	expect(problems).toEqual([]);
+});
+
+test('pressure in the unit chosen in Settings', async ({ page }) => {
+	const problems = watch(page);
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await page.addInitScript(() => {
+		localStorage.setItem('sw.mapWeather', 'pressure');
+		localStorage.setItem('sw.units', 'metric');
+	});
+	await page.goto('/settings');
+	const pick = page.getByRole('combobox', { name: 'Pressure' });
+	await expect(pick).toHaveValue('auto');
+	await expect(pick.locator('option', { hasText: 'Auto (hPa)' })).toHaveCount(1);
+	await pick.selectOption('mmHg');
+	expect(await page.evaluate(() => localStorage.getItem('sw.pressureUnit'))).toBe('mmHg');
+	// The map's key in mmHg: 1000 hPa is 750 mmHg.
+	await page.goto('/map?lat=47.5&lon=-121.5', { waitUntil: 'networkidle' });
+	await expect(page.getByLabel('Key, mmHg')).toContainText('750', { timeout: 30_000 });
 	expect(problems).toEqual([]);
 });

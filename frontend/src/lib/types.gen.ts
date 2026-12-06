@@ -1597,7 +1597,8 @@ export interface PastInfo {
 }
 /**
  * The air pressure day by day, as far ahead as there is any (snowwatch/outlook.py):
- * the forecast's days, then GEFS's ensemble average to about 35 days.
+ * the forecast's days, then GEFS's ensemble average to about 35 days, then CFS's
+ * average to about 60.
  *
  * This interface was referenced by `ApiTypes`'s JSON-Schema
  * via the `definition` "PressureOut".
@@ -1620,7 +1621,7 @@ export interface PressureDay {
 	msl: number | null;
 	msl_hi?: number | null;
 	msl_lo?: number | null;
-	source: 'forecast' | 'ensemble';
+	source: 'forecast' | 'ensemble' | 'long';
 }
 /**
  * Free-air wind at summit height, aligned with each band's `hourly.t`.

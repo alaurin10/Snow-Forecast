@@ -584,6 +584,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         (refreshed weekly by the worker, see snowwatch/osmlabels.py)."""
         return json_file(settings.osm_labels_path, request, 3600, "map label data not fetched yet")
 
+    @app.get("/api/map/coastline.geojson")
+    def coastline(request: Request) -> Response:
+        """The world's coasts (Natural Earth 1:50m, config/coastline.geojson), drawn over
+        the pressure layer's colours so land and sea show through them."""
+        return json_file(
+            settings.config_dir / "coastline.geojson", request, 86400, "coastline missing"
+        )
+
     if settings.owner_password and len(settings.owner_password) < MIN_PASSWORD:
         log.error(
             "OWNER_PASSWORD is shorter than %d characters; owner sign-in is off", MIN_PASSWORD

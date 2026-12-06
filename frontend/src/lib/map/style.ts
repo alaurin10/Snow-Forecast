@@ -59,19 +59,21 @@ export const FIELD_OPACITY: ExpressionSpecification = [
 	15,
 	0
 ];
-/** Sea-level pressure: the colours strong when looking at a whole continent, as weather
- *  maps show them, fading to let the terrain through closer in (gone by 15, like the
- *  snow level's: the pressure is the same across a valley). */
+/** Sea-level pressure: the colours clear enough to read when looking at a continent or
+ *  the world, as weather maps show them, yet light enough for land and sea to show
+ *  through (the coasts are drawn over them, layers/isobars.ts); fading to let the terrain
+ *  through closer in (gone by 15, like the snow level's: the pressure is the same across a
+ *  valley). */
 export const PRESSURE_OPACITY: ExpressionSpecification = [
 	'interpolate',
 	['linear'],
 	['zoom'],
-	5,
-	0.7,
+	3,
+	0.55,
 	10,
-	0.6,
+	0.5,
 	13,
-	0.45,
+	0.4,
 	15,
 	0
 ];

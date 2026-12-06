@@ -17,7 +17,17 @@ import {
 	type RampStep,
 	type Timeline
 } from '../radar';
-import { cToF, kmhToMph, mToFt, type UnitSystem } from '../units';
+import {
+	chosenPressure,
+	cToF,
+	hpaTo,
+	kmhToMph,
+	mToFt,
+	PRESSURE_UNITS,
+	type PressureChoice,
+	type PressureUnit,
+	type UnitSystem
+} from '../units';
 
 const HOUR = 3600;
 
@@ -134,15 +144,27 @@ export function pressureCell(from: number): string {
 /** The isobars' spacing (hPa) on the map. */
 export const ISOBAR_HPA = 4;
 
-/** The map's pressure unit: hPa, or for imperial units millibars (the same number), as
- *  weather maps label isobars even where inches of mercury are the rule. */
-export function pressureMapUnit(units: UnitSystem): string {
+/** The map's pressure unit: the one chosen in Settings, or without one hPa, or for
+ *  imperial units millibars (the same number), as weather maps label isobars even where
+ *  inches of mercury are the rule. */
+export function pressureMapUnit(
+	units: UnitSystem,
+	choice: PressureChoice = chosenPressure()
+): PressureUnit {
+	if (choice !== 'auto') return choice;
 	return units === 'imperial' ? 'mb' : 'hPa';
 }
 
-/** Pressure key: a tick every 15 hPa from 970 ("970", "985", "1000" … in either unit). */
-export function pressureTick(hpa: number): string {
-	return hpa >= 970 && (hpa - 970) % 15 === 0 ? String(hpa) : '';
+/** Digits on the map's pressure labels: whole hPa, mb and mmHg, a tenth of a kPa, a
+ *  hundredth of an inch (4 hPa is 0.12 inHg). */
+export const mapPressureDigits = (unit: PressureUnit): number =>
+	unit === 'inHg' ? 2 : PRESSURE_UNITS[unit].digits;
+
+/** Pressure key: a tick every 15 hPa from 970 ("970", "985", "1000" … in hPa or mb; the
+ *  same places in another unit, a digit fewer for inches: "28.6", "29.1"). */
+export function pressureTick(hpa: number, unit: PressureUnit = 'hPa'): string {
+	if (hpa < 970 || (hpa - 970) % 15 !== 0) return '';
+	return hpaTo(hpa, unit).toFixed(unit === 'inHg' ? 1 : PRESSURE_UNITS[unit].digits);
 }
 
 /**
@@ -321,7 +343,7 @@ export function asFrame(f: LayerFrame): Frame {
 	};
 }
 
-/** The box a layer's pictures cover: its own (pressure's, over the wide box), or the
+/** The box a layer's pictures cover: its own (pressure's, the world), or the
  *  index's. */
 export function pictureBox(
 	tl: Timeline,
@@ -437,9 +459,14 @@ function ahead(seconds: number): string {
 	return `in ${Math.round(h / 24)} days`;
 }
 
+/** What a frame past the forecast is, by its model: the pressure's averages. */
+const AVERAGE: Record<string, string> = { gefs: 'ensemble average', cfs: 'long range' };
+
 /**
  * The slider's label for a frame of one of the other layers: "Sat 5 AM" and
- * "forecast · in 4 h", or "2:30 PM" and "satellite · 40 min ago".
+ * "forecast · in 4 h", or "2:30 PM" and "satellite · 40 min ago". More than a week out,
+ * the date ("Jan 14") rather than the weekday, and past the forecast what the frame is
+ * ("ensemble average · in 24 days", "long range · in 50 days").
  */
 export function layerLabel(f: Frame, now = Date.now()): { when: string; rel: string } {
 	const d = new Date(f.t * 1000);
@@ -451,10 +478,15 @@ export function layerLabel(f: Frame, now = Date.now()): { when: string; rel: str
 		const m = ago % 60;
 		return { when, rel: `satellite · ${h} h${m ? ` ${m} min` : ''} ago` };
 	}
-	const when = `${d.toLocaleDateString('en-US', { weekday: 'short' })} ${d
+	const far = f.t - now / 1000 > 7 * 24 * HOUR;
+	const day = far
+		? d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+		: d.toLocaleDateString('en-US', { weekday: 'short' });
+	const when = `${day} ${d
 		.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
 		.replace(':00', '')}`;
-	return { when, rel: `forecast · ${ahead(f.t - now / 1000)}` };
+	const what = AVERAGE[f.src?.north ?? ''] ?? 'forecast';
+	return { when, rel: `${what} · ${ahead(f.t - now / 1000)}` };
 }
 
 const MODELS: Record<string, string> = {
@@ -499,6 +531,8 @@ export function layerSource(weather: MapWeather, wind: MapWind, f: Frame | undef
 	if (weather === 'pressure') {
 		if (f?.src.north === 'gefs')
 			return "Sea-level pressure past the forecast's 16 days: the average of NOAA's ensemble (GEFS) of 31 runs, to about 5 weeks. The average smooths highs and lows away, so read it as where higher or lower pressure is favoured, not as a storm's track. Isobars every 4 hPa (mb).";
+		if (f?.src.north === 'cfs')
+			return "Sea-level pressure past 5 weeks: NOAA's climate model (CFS), its four newest runs averaged, to about 2 months. Hardly more than a hint of the season's pattern: where higher or lower pressure might be favoured. Isobars every 4 hPa (mb).";
 		return "Sea-level pressure from NOAA's GFS, as weather maps show it: the air's weight brought down to sea level, so highs and lows compare across the mountains. H and L mark the highs and lows with their central pressure; storms form round lows and fair weather sits under highs. Isobars every 4 hPa (mb): the closer they are, the stronger the wind. Tap the map for the pressure at that spot's height.";
 	}
 	if (weather === 'temp') {

@@ -2,8 +2,9 @@
 // picture so they stay sharp at any zoom and the labels upright: each frame has a small
 // lines file (backend snowwatch/maps/isobars.py) with the isobars every 4 hPa, each
 // labelled along its length, and the highs (H) and lows (L) with their central pressure,
-// as weather maps show them. Always in hPa (millibars), as weather maps label them.
-import type { GeoJSONSource, Map as MlMap } from 'maplibre-gl';
+// as weather maps show them. The lines are every 4 hPa (millibars); the labels in the unit
+// chosen (hPa or mb by default, as weather maps label them).
+import type { ExpressionSpecification, GeoJSONSource, Map as MlMap } from 'maplibre-gl';
 
 /** A lines file as the server writes it: degrees in hundredths, each line's points
  *  after its first as steps from the one before. */
@@ -19,7 +20,16 @@ export const ISOBARS_SOURCE = 'isobars';
 const LINE = 'isobars-line';
 const LABEL = 'isobars-label';
 const CENTRE = 'isobars-centre';
-export const ISOBARS_LAYERS = [LINE, LABEL, CENTRE] as const;
+// The world's coasts over the colours (and under the isobars), so land and sea show
+// through them: Natural Earth's 1:50m coastline, from the server, fetched with the layer.
+export const COAST_SOURCE = 'coast';
+export const COAST_DATA = '/api/map/coastline.geojson';
+const COAST_HALO = 'coast-halo';
+const COAST = 'coast-line';
+/** The coasts fade out by this zoom, where the 1:50m line is a few pixels off and the
+ *  map's own coasts show through the fading colours. */
+export const COAST_GONE = 9;
+export const ISOBARS_LAYERS = [COAST_HALO, COAST, LINE, LABEL, CENTRE] as const;
 
 /** A lines file to GeoJSON: each isobar a line with its pressure (`p`), each high and
  *  low a point with its kind (`k`) and pressure. Anything malformed is skipped. */
@@ -53,31 +63,111 @@ export function isobarFeatures(doc: IsobarsDoc | null | undefined): GeoJSON.Feat
 }
 
 const FONT = ['Open Sans Semibold'];
+
+/** How the labels show a pressure: how many to a hectopascal, and the digits. */
+export interface IsobarLabel {
+	per: number;
+	digits: number;
+}
+const HPA: IsobarLabel = { per: 1, digits: 0 };
+
+/** A pressure label as a map expression: the feature's hPa in the label's unit. Whole
+ *  hPa (mb) as they are ("1012": number-format would group it, "1,012"); other units are
+ *  under 1,000, so formatting them to their digits never groups. */
+export function labelValue(label: IsobarLabel): ExpressionSpecification {
+	if (label.per === 1 && label.digits === 0) return ['to-string', ['get', 'p']];
+	return [
+		'number-format',
+		['*', ['get', 'p'], label.per],
+		{ 'min-fraction-digits': label.digits, 'max-fraction-digits': label.digits }
+	];
+}
+
+function centreText(label: IsobarLabel): ExpressionSpecification {
+	return [
+		'format',
+		['get', 'k'],
+		{ 'font-scale': 1 },
+		'\n',
+		{},
+		labelValue(label),
+		{ 'font-scale': 0.55 }
+	];
+}
 const INK = '#1f2937';
 const HALO = 'rgba(255, 255, 255, 0.9)';
 
 /**
  * Show these isobars (null: take them away), placed under `beforeId` like the picture
- * and hidden from `maxzoom` in, where the picture has faded out.
+ * and hidden from `maxzoom` in, where the picture has faded out, labelled in `label`'s
+ * unit.
  */
 export function setIsobars(
 	map: MlMap,
 	data: GeoJSON.FeatureCollection | null,
 	beforeId?: string,
-	maxzoom = 24
+	maxzoom = 24,
+	label: IsobarLabel = HPA
 ): void {
 	const src = map.getSource(ISOBARS_SOURCE) as GeoJSONSource | undefined;
 	if (!data) {
 		for (const id of ISOBARS_LAYERS) if (map.getLayer(id)) map.removeLayer(id);
 		if (src) map.removeSource(ISOBARS_SOURCE);
+		if (map.getSource(COAST_SOURCE)) map.removeSource(COAST_SOURCE);
 		return;
 	}
+	const coastTo = Math.min(maxzoom, COAST_GONE);
 	if (src) {
 		src.setData(data);
-		for (const id of ISOBARS_LAYERS) if (map.getLayer(id)) map.setLayerZoomRange(id, 0, maxzoom);
+		for (const id of ISOBARS_LAYERS)
+			if (map.getLayer(id))
+				map.setLayerZoomRange(id, 0, id === COAST || id === COAST_HALO ? coastTo : maxzoom);
+		if (map.getLayer(LABEL)) map.setLayoutProperty(LABEL, 'text-field', labelValue(label));
+		if (map.getLayer(CENTRE)) map.setLayoutProperty(CENTRE, 'text-field', centreText(label));
 		return;
 	}
 	const before = beforeId && map.getLayer(beforeId) ? beforeId : undefined;
+	if (!map.getSource(COAST_SOURCE))
+		map.addSource(COAST_SOURCE, { type: 'geojson', data: COAST_DATA, tolerance: 0.6 });
+	const fade = (a: number): ExpressionSpecification => [
+		'interpolate',
+		['linear'],
+		['zoom'],
+		coastTo - 1.5,
+		a,
+		coastTo,
+		0
+	];
+	map.addLayer(
+		{
+			id: COAST_HALO,
+			type: 'line',
+			source: COAST_SOURCE,
+			maxzoom: coastTo,
+			layout: { 'line-join': 'round' },
+			paint: {
+				'line-color': '#ffffff',
+				'line-opacity': fade(0.35),
+				'line-width': ['interpolate', ['linear'], ['zoom'], 2, 2, 8, 3.5]
+			}
+		},
+		before
+	);
+	map.addLayer(
+		{
+			id: COAST,
+			type: 'line',
+			source: COAST_SOURCE,
+			maxzoom: coastTo,
+			layout: { 'line-join': 'round' },
+			paint: {
+				'line-color': '#27303d',
+				'line-opacity': fade(0.8),
+				'line-width': ['interpolate', ['linear'], ['zoom'], 2, 0.7, 8, 1.3]
+			}
+		},
+		before
+	);
 	map.addSource(ISOBARS_SOURCE, { type: 'geojson', data });
 	map.addLayer(
 		{
@@ -105,7 +195,7 @@ export function setIsobars(
 			layout: {
 				'symbol-placement': 'line',
 				'symbol-spacing': 320,
-				'text-field': ['to-string', ['get', 'p']],
+				'text-field': labelValue(label),
 				'text-font': FONT,
 				'text-size': 11,
 				'text-max-angle': 35,
@@ -124,15 +214,7 @@ export function setIsobars(
 			maxzoom,
 			filter: ['==', ['geometry-type'], 'Point'],
 			layout: {
-				'text-field': [
-					'format',
-					['get', 'k'],
-					{ 'font-scale': 1 },
-					'\n',
-					{},
-					['to-string', ['get', 'p']],
-					{ 'font-scale': 0.55 }
-				],
+				'text-field': centreText(label),
 				'text-font': FONT,
 				'text-size': ['interpolate', ['linear'], ['zoom'], 3, 20, 8, 28],
 				'text-line-height': 1,

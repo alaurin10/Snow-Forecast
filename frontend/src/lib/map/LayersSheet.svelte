@@ -123,7 +123,7 @@
 			label: 'Pressure',
 			name: 'Air pressure',
 			about:
-				'Sea-level pressure with isobars to 16 days (GFS), then the ensemble average to about 5 weeks.'
+				'Sea-level pressure round the world with isobars to 16 days (GFS), then averages to about 2 months.'
 		}
 	];
 	const OVERLAYS = $derived<Choice<MapOverlay>[]>(
