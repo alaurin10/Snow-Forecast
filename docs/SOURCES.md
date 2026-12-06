@@ -213,7 +213,12 @@ A frame is only redrawn when its inputs change: a new radar scan or type picture
     (`GET /api/map/coastline.geojson`: Natural Earth's 1:50m coastline, public domain,
     simplified to ~3 km by `backend/scripts/make_coastline.py` into
     `config/coastline.geojson`, 426 KB, 140 KB gzipped, fetched with the layer and faded
-    out by zoom 9).
+    out by zoom 9). Over land each picture keeps 0.45 of its opacity, so the map shows
+    through more there and land stands apart from the sea (`backend/snowwatch/maps/land.py`,
+    from Natural Earth's 1:50m land polygons simplified the same way into
+    `config/land.geojson`, 426 KB, read by the worker only: each pixel's share of land,
+    drawn at 3× and averaged so coasts are soft). With the layer on, the map goes round
+    the world (MapLibre's world copies), so the Pacific can sit in the middle.
   - **Pressure past the forecast** (`backend/snowwatch/outlook.py`, the worker's
     `pressure_outlook` job hourly; `snowwatch` CLI `outlook`), probed 5 Dec 2026. NOAA
     GEFS's ensemble mean and spread (`noaa-gefs-pds`, `geavg`/`gespr.t00z.pgrb2a.0p50`,

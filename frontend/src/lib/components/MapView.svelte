@@ -1854,6 +1854,14 @@
 		}
 		return p;
 	}
+	// The pressure layer covers the world: the map goes round it, so the Pacific can sit in
+	// the middle rather than at an edge. Every other layer covers the West, so the map
+	// stops at the world's edges as before.
+	$effect(() => {
+		const round = weather === 'pressure' && on;
+		if (!ready || !map) return;
+		if (map.getRenderWorldCopies() !== round) map.setRenderWorldCopies(round);
+	});
 	let isobarsOn = '';
 	$effect(() => {
 		const list = frames;
@@ -2740,7 +2748,9 @@
 				maxTileCacheSize: phone ? 60 : 160,
 				attributionControl: false,
 				scrollZoom: radar,
-				renderWorldCopies: false,
+				// Round the world under the pressure layer (the effect below); from the start,
+				// so the view kept from last time isn't held inside one world's edges.
+				renderWorldCopies: weather === 'pressure',
 				fadeDuration: 150
 			});
 			// The elevation's source changed (terrain/dem.ts): every tile again, from it.

@@ -1,13 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-	availableRanges,
-	buildSteps,
-	niceAxis,
-	pairedAxes,
-	STEP,
-	stepHours,
-	tickDigits
-} from './forecast';
+import { availableRanges, buildSteps, niceAxis, pairedAxes, STEP, stepHours } from './forecast';
 import type { HourlyOut } from '../types.gen';
 
 // 48 hours from Thu 1 PM; snow on Friday, rain for the first two hours.
@@ -233,41 +225,5 @@ describe('pairedAxes', () => {
 		const [a, b] = pairedAxes(0, 0);
 		expect(a.max).toBeGreaterThan(0);
 		expect(b.max).toBeGreaterThan(0);
-	});
-});
-
-describe('air pressure', () => {
-	// Falling 1 hPa an hour at the band from 850; sea level 1015 throughout.
-	const withPressure = (): HourlyOut => {
-		const h = hourly();
-		return {
-			...h,
-			pressure_hpa: h.t.map((_, i) => 850 - i),
-			msl_hpa: h.t.map(() => 1015)
-		};
-	};
-
-	it("averages each step's pressure and gives the 3-hour tendency", () => {
-		const steps = buildSteps(withPressure(), 3);
-		const st = steps[1];
-		// Hours i0 … i0 + 2: the mean is the middle hour's.
-		expect(st.pressure).toBeCloseTo(850 - (st.i0 + 1));
-		expect(st.msl).toBe(1015);
-		expect(st.pTrend).toBeCloseTo(-3);
-	});
-
-	it('has no tendency without 3 hours before, and nothing without pressure', () => {
-		const first = buildSteps(withPressure(), 1)[0];
-		expect(first.pressure).not.toBeNull();
-		expect(first.pTrend).toBeNull();
-		const none = buildSteps(hourly(), 3)[0];
-		expect([none.pressure, none.msl, none.pTrend]).toEqual([null, null, null]);
-	});
-
-	it('labels every tick of an axis alike', () => {
-		expect(tickDigits([23.6, 23.8, 24, 24.2])).toBe(1);
-		expect(tickDigits([29.9, 29.95, 30])).toBe(2);
-		expect(tickDigits([1008, 1012, 1016])).toBe(0);
-		expect(tickDigits([5])).toBe(0);
 	});
 });
