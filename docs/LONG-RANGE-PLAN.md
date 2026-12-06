@@ -1,9 +1,11 @@
 # Snow Watch: the long range on the map (ECMWF's weeks and months)
 
-Status: **research and design** (5 Dec 2026). Nothing is built yet. Every number and
-picture here comes from real runs, probed on 5 Dec 2026: ECMWF's extended-range ensemble
-(EC46) of 5 Dec, its seasonal ensemble (SEAS5) of 1 Dec, and NOAA's GEFS of 5 Dec. The
-milestones wait on the owner's decisions (see "Decisions needed").
+Status: **decided, milestone 1 next** (6 Dec 2026). Every install gets the layer, the
+self-hosted ones at full detail and the public ones at 2° every other day; Snow and
+Pattern come first; nothing that needs an account (so no Copernicus C3S). See
+"Decisions". Every number and picture here comes from real runs, probed on 5 Dec 2026:
+ECMWF's extended-range ensemble (EC46) of 5 Dec, its seasonal ensemble (SEAS5) of 1 Dec,
+and NOAA's GEFS of 5 Dec.
 
 ## The question
 
@@ -99,7 +101,7 @@ A map needs a field, not a point. Three ways were tried:
 5. **Hand over from the forecast.** The 16-day forecast covers weeks 1 and 2 in detail;
    the layer opens at week 3, where the forecast ends, as the Pressure layer hands over
    from GFS to GEFS.
-6. **No new key for the first steps.** C3S's consensus is an opt-in with a token.
+6. **No keys or accounts.** Everything here is open and keyless.
 
 ## Design: a "Long range" map layer
 
@@ -213,13 +215,13 @@ over high terrain is extrapolated differently by each model, so NOAA's lines are
 over the Rockies (smooth them, or leave land above ~1,500 m out). The same trick puts
 CFS's days 36–60 beside SEAS5's months.
 
-**B. The European seasonal models together (optional key).** Copernicus C3S gathers the
-monthly anomalies of up to nine systems, five of them European (ECMWF, Met Office,
-Météo-France, DWD, CMCC), each against its own past forecasts. Their average anomaly,
-and how many agree on the sign ("7 of 9 systems: milder than usual"), on the month
-frames, with a switch: "All models" or "ECMWF". One CDS request a month per field,
-cropped to the box (a few MB). Needs a free CDS account: a new optional setting,
-`CDS_API_TOKEN`; without it, ECMWF alone, as today.
+**B. The European seasonal models together (not planned: needs an account).**
+Copernicus C3S gathers the monthly anomalies of up to nine systems, five of them European
+(ECMWF, Met Office, Météo-France, DWD, CMCC), each against its own past forecasts: their
+average and how many agree on the sign ("7 of 9 systems: milder than usual") would suit
+the month frames. But its Climate Data Store needs an account and a token, and the owner
+wants nothing that does (6 Dec 2026). Worth another look if C3S or Open-Meteo ever serve
+it without one.
 
 **C. ECMWF's AI model (watch).** AIFS Sub-seasonal is on ECMWF's charts (marked
 experimental) but not in Open-Meteo's data yet. When it is, a second ECMWF opinion for
@@ -265,30 +267,31 @@ weeks 1–6, in the same consensus.
 1. **Snow and Pattern from EC46.** `snowwatch/longrange.py` (the grid request, through
    `http.py`'s routing to the self-hosted server and the public budget; an `.npz` per
    run), a `longrange` job in `layers.py`, the layer, its switch, legend, tap and info
-   panel. A `LONG_RANGE` setting (`on`, `off`; public installs at 2° every other day).
+   panel. On for every install: with a self-hosted server at 0.5° over the box, daily;
+   on the public API at 2° over the map's box every other day, counted in the budget.
+   A `LONG_RANGE` setting (`on`, `off`) to turn it off.
    A canned-response test for the source and its failure paths.
 2. **Months from SEAS5**, and the Temperature, Precipitation and Pressure views (with
    the wind arrows).
 3. **Each location's long range**: the Calendar block and the location card.
-4. **Consensus A** (ECMWF and NOAA on the pressure), then **B** (C3S, with
-   `CDS_API_TOKEN`).
+4. **Consensus A**: ECMWF and NOAA on the pressure, weeks 3–5.
 5. **Keep and score**: each run's weekly fields kept, scored after a season.
 
-## Decisions needed
+## Decisions (6 Dec 2026)
 
-1. **How to get the fields:** many points from Open-Meteo's API (recommended; no new
-   dependency), or its files read with `omfiles` (GPL-2.0) in a container of its own.
-2. **Public installs:** the layer on at 2° every other day (~360 public calls a day), or
-   only with a self-hosted server.
-3. **Which views first:** Snow and Pattern (recommended), or Temperature and Pressure.
-4. **The C3S consensus:** worth a free CDS account and token?
-5. **Where the layer opens:** week 3, where the forecast ends (recommended), or week 1.
+1. **How to get the fields:** many points from Open-Meteo's API (no new dependency; not
+   `omfiles`, which is GPL-2.0).
+2. **Public installs get the layer too**: at 2° over the map's box, every other day
+   (~360 public calls a day), counted in the budget.
+3. **Snow and Pattern first.**
+4. **No accounts**, so no C3S consensus; the ECMWF and NOAA pressure check (A) needs
+   none.
+5. **The layer opens at week 3**, where the forecast ends.
 
 ## Licences and credit
 
 ECMWF's data: CC BY 4.0 (credit "ECMWF"). Open-Meteo: CC BY 4.0, and its API's terms
-(free for non-commercial use). C3S: the Copernicus licence ("Generated using Copernicus
-Climate Change Service information"). Each built step adds its line to
+(free for non-commercial use). Each built step adds its line to
 `THIRD_PARTY_NOTICES.md`, and the layer's info panel names the source.
 
 ## How the pictures were made
