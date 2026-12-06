@@ -1,6 +1,7 @@
 # Snow Watch: the long range on the map (ECMWF's weeks and months)
 
-Status: **milestone 1 built** (Snow and Pattern from EC46, 6 Dec 2026; milestone 2 next). Every install gets the layer, the
+Status: **milestones 1 and 2 built** (Snow and Pattern from EC46; SEAS5's months and the
+Temperature, Precipitation and Pressure views, 6 Dec 2026; milestone 3 next). Every install gets the layer, the
 self-hosted ones at full detail and the public ones at 2° every other day; Snow and
 Pattern come first; nothing that needs an account (so no Copernicus C3S). See
 "Decisions". Every number and picture here comes from real runs, probed on 5 Dec 2026:
@@ -282,6 +283,23 @@ weeks 1–6, in the same consensus.
    reads the file itself (`long_range` in `GET /api/map/point`).
 2. **Months from SEAS5**, and the Temperature, Precipitation and Pressure views (with
    the wind arrows).
+   *Built:* `longrange.py` now has a spec per system (EC46's weeks, SEAS5's months; the
+   same fields, SEAS5's without chances) and EC46 also asks for the 10 m wind's
+   anomaly (still 3 calls a point: ten fields). SEAS5's months start at the run's month
+   + 2, December's and January's days being EC46's: five for the 1 Dec run (February to
+   June). With a self-hosted server they come whole with each run; on the public API a
+   month a day, only on a day nothing else of the layer's went there (EC46 every other
+   day), into a part file that becomes the run once whole: the 255 public points cost
+   ~565 calls for a 31-day month, and the daily reserve is now ~480. The map shows a
+   month only if most of its days are neither past nor in EC46's weeks, so the slider
+   never has two answers for the same days. Each view's frames are the weeks then the
+   months (`lt…`, `lw…`, `lm…` WebP beside `ls…` and `lp…`), a month spanning its days;
+   the Pressure view's frames carry their lines (isobars.py every 2 hPa, without the 0
+   line or highs and lows) and their wind as a vectors file on the grid itself, to
+   tenths of a km/h. On the map the lines below usual are dashed and the labels signed,
+   and the arrows start at 1 km/h and reach full size at 8. A tap adds a "Months ahead"
+   row. Weeks fade with the members' sureness; months, which have none, are drawn at
+   one strength (0.6 of the way).
 3. **Each location's long range**: the Calendar block and the location card.
 4. **Consensus A**: ECMWF and NOAA on the pressure, weeks 3–5.
 5. **Keep and score**: each run's weekly fields kept, scored after a season.
@@ -291,7 +309,7 @@ weeks 1–6, in the same consensus.
 1. **How to get the fields:** many points from Open-Meteo's API (no new dependency; not
    `omfiles`, which is GPL-2.0).
 2. **Public installs get the layer too**: at 2° over the map's box, every other day
-   (~360 public calls a day), counted in the budget.
+   (~360 public calls a day; ~480 with SEAS5's months), counted in the budget.
 3. **Snow and Pattern first.**
 4. **No accounts**, so no C3S consensus; the ECMWF and NOAA pressure check (A) needs
    none.

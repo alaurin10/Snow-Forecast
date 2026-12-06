@@ -28,7 +28,7 @@ import {
 	type PressureUnit,
 	type UnitSystem
 } from '../units';
-import { longLabel, longLayer, longSource, openingFrame } from './longrange';
+import { isMonth, longLabel, longLayer, longSource, openingFrame } from './longrange';
 
 const HOUR = 3600;
 
@@ -402,7 +402,7 @@ export function asFrame(f: LayerFrame): Frame {
 		...(f.data ? { data: f.data } : {}),
 		...(f.lines ? { lines: f.lines } : {}),
 		...(f.vectors ? { vectors: f.vectors } : {}),
-		...(f.runs?.ec46 ? { run: f.runs.ec46 } : {})
+		...(f.runs?.ec46 || f.runs?.seas5 ? { run: f.runs.ec46 ?? f.runs.seas5 } : {})
 	};
 }
 
@@ -567,7 +567,7 @@ const AVERAGE: Record<string, string> = { gefs: 'ensemble average', cfs: 'long r
  * ("ensemble average · in 24 days", "long range · in 50 days").
  */
 export function layerLabel(f: Frame, now = Date.now()): { when: string; rel: string } {
-	if (f.src?.north === 'ec46') return longLabel(f, now);
+	if (f.src?.north === 'ec46' || isMonth(f)) return longLabel(f, now);
 	const d = new Date(f.t * 1000);
 	if (f.past) {
 		const when = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
@@ -625,7 +625,7 @@ export function layerSource(
 	units: UnitSystem = 'metric',
 	long: MapLongRange = 'snow'
 ): string {
-	if (weather === 'longrange') return longSource(long, f?.run);
+	if (weather === 'longrange') return longSource(long, f?.run, !!f && isMonth(f));
 	if (weather === 'clouds') {
 		if (f && !f.past) {
 			const north = MODELS[f.src.north ?? ''] ?? f.src.north ?? '';

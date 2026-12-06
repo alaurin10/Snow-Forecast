@@ -1,7 +1,8 @@
-"""ECMWF's long range on the map (longrange.py, docs/LONG-RANGE-PLAN.md milestone 1): the
-grid request to the seasonal API (a real answer for four points, 5 Dec 2026), when a run
-is asked for (self-hosted: each run; public: every other one), the failure paths, the
-budget it keeps aside, the Snow and Pattern pictures, and a tap's weeks."""
+"""ECMWF's long range on the map (longrange.py, docs/LONG-RANGE-PLAN.md milestones 1 and 2):
+the grid requests to the seasonal API (real answers for four points: EC46 of 5 Dec 2026,
+SEAS5 of 1 Dec), when a run is asked for (self-hosted: each run, whole; public: EC46 every
+other run, SEAS5 a month a day), the failure paths, the budget it keeps aside, the five
+views' pictures for weeks and months, and a tap's weeks and months."""
 
 from __future__ import annotations
 
@@ -22,9 +23,14 @@ from snowwatch.http import Fetcher
 from snowwatch.maps import layers
 from snowwatch.maps.geomet import Net
 from snowwatch.maps.palette import (
+    LONG_ALPHA,
+    MONTH_SURE,
     PATTERN,
+    PATTERN_ALPHA_MIN,
     hex_rgb,
+    paint_long_precip,
     paint_long_snow,
+    paint_long_temp,
     paint_pattern,
     pattern_classes,
     sureness,
@@ -37,6 +43,8 @@ from tests.conftest import make_location
 FIXTURES = Path(__file__).parent / "fixtures" / "longrange"
 ANSWER = json.loads((FIXTURES / "ec46_20261205_4points.json").read_text())
 META = json.loads((FIXTURES / "meta_20261205.json").read_text())
+ANSWER5 = json.loads((FIXTURES / "seas5_20261201_4points.json").read_text())
+META5 = json.loads((FIXTURES / "meta_seas5_20261201.json").read_text())
 RUN = 1_796_428_800  # 2026-12-05 00 UTC, a Saturday
 END = 1_800_230_400  # 2027-01-18 00 UTC: the end of its last whole week
 DAY = 86400
@@ -45,6 +53,10 @@ WEEKS = [RUN + 2 * DAY + k * WEEK for k in range(6)]  # Mondays from 7 Dec
 NOW = RUN + 21 * 3600  # the evening of the run's day, after it's out
 BOX = (48.0, -124.0, 50.0, -122.0)  # the fixture's four points at 2°
 LOCAL = "http://om.test:8080"
+RUN5 = 1_796_083_200  # 2026-12-01 00 UTC, SEAS5's run
+# Its months past EC46's weeks: February to June 2027 (1 Feb to 1 Jul).
+MONTHS = [1_801_440_000, 1_803_859_200, 1_806_537_600, 1_809_129_600, 1_811_808_000]
+MONTH_ENDS = [*MONTHS[1:], 1_814_400_000]
 
 
 def synthetic(params: dict[str, str]) -> list[dict[str, Any]]:
@@ -77,12 +89,33 @@ def asked_weeks(answers: list[dict[str, Any]], params: dict[str, str]) -> list[d
     return out
 
 
+def asked_months(params: dict[str, str]) -> list[dict[str, Any]]:
+    """SEAS5's answers for the months a request asks for: the fixture's four points, or
+    any points with its first point's months."""
+    from datetime import UTC, datetime
+
+    def ts(day: str) -> int:
+        return int(datetime.strptime(day, "%Y-%m-%d").replace(tzinfo=UTC).timestamp())
+
+    start, last = ts(params["start_date"]), ts(params["end_date"])
+    times = ANSWER5[0]["monthly"]["time"]
+    keep = [k for k, t in enumerate(times) if start <= t <= last]
+    four = params["latitude"] == "50,50,48,48" and params["longitude"] == "-124,-122,-124,-122"
+    lats = params["latitude"].split(",")
+    out = []
+    for n in range(len(lats)):
+        monthly = ANSWER5[n if four else 0]["monthly"]
+        out.append({"monthly": {k: [v[i] for i in keep] for k, v in monthly.items()}})
+    return out
+
+
 class Server:
-    """Canned answers: the meta.json, and the seasonal API (the real four-point answer,
-    else a synthetic one), on the public hosts or the self-hosted server."""
+    """Canned answers: the meta.json files, and the seasonal API (the real four-point
+    answers, else synthetic ones), on the public hosts or the self-hosted server."""
 
     def __init__(self, *, meta: dict[str, Any] | None = None, local_down: bool = False) -> None:
         self.meta = META if meta is None else meta
+        self.meta5: dict[str, Any] = META5
         self.local_down = local_down
         self.asked: list[tuple[str, dict[str, str]]] = []
         self.answer: Any = None  # replaces the seasonal API's answer when set
@@ -91,10 +124,13 @@ class Server:
         params = {k: v[0] for k, v in parse_qs(urlsplit(str(req.url)).query).items()}
         self.asked.append((req.url.host, params))
         if req.url.host == "openmeteo.s3.amazonaws.com":
-            return httpx.Response(200, json=self.meta)
+            seas5 = "ecmwf_seas5_monthly" in req.url.path
+            return httpx.Response(200, json=self.meta5 if seas5 else self.meta)
         if req.url.host == "om.test" and self.local_down:
             raise httpx.ConnectError("connection refused")
         if req.url.path.endswith("/v1/seasonal"):
+            if params["models"] == "ecmwf_seas5":
+                return httpx.Response(200, json=asked_months(params))
             if self.answer is not None:
                 return httpx.Response(200, json=self.answer)
             if params["latitude"] == "50,50,48,48" and params["longitude"] == "-124,-122,-124,-122":
@@ -111,19 +147,25 @@ class Server:
             local_url=LOCAL if local else "",
         )
 
-    def seasonal(self) -> list[tuple[str, dict[str, str]]]:
-        return [(h, p) for h, p in self.asked if "models" in p]
+    def seasonal(self, model: str = "ecmwf_ec46") -> list[tuple[str, dict[str, str]]]:
+        return [(h, p) for h, p in self.asked if p.get("models") == model]
 
 
 # ---- The grid and its cost ------------------------------------------------------------------
 
 
-def test_the_maps_box_at_two_degrees_costs_about_380_calls_a_day() -> None:
+def test_the_maps_box_at_two_degrees_costs_about_480_calls_a_day() -> None:
     lats, lons = longrange.grid_points(WEST, longrange.PUBLIC_STEP)
     assert (lats[0], lats[-1], lons[0], lons[-1]) == (58, 30, -134, -102)
     assert lats.size * lons.size == 255
-    # Six weeks weigh three calls a point; every other day.
-    assert longrange.public_daily_weight(WEST) == pytest.approx(255 * 3 / 2)
+    # EC46's six weeks weigh three calls a point, every other day; SEAS5's month (31 days)
+    # weighs 31 / 14 a point, five a month.
+    seas5 = longrange.request_weight(longrange.SEAS5, 255, 31)
+    assert seas5 == pytest.approx(255 * 31 / 14, abs=0.01)  # weights are to hundredths
+    assert longrange.public_daily_weight(WEST) == pytest.approx(
+        255 * 3 / 2 + 5 * seas5 / 30, abs=0.01
+    )
+    assert longrange.public_daily_weight(WEST) == pytest.approx(476.6, abs=0.01)
     lats, lons = longrange.grid_points(WEST, longrange.LOCAL_STEP)
     assert lats.size * lons.size == 53 * 65
 
@@ -143,7 +185,7 @@ def test_a_runs_weeks_start_on_the_first_monday_after_it() -> None:
 def test_the_public_grid_is_one_request_with_the_runs_whole_weeks(tmp_path: Path) -> None:
     server = Server()
     fetcher = server.fetcher()
-    assert longrange.refresh(tmp_path, BOX, fetcher, NOW) == RUN
+    assert longrange.refresh_ec46(tmp_path, BOX, fetcher, NOW) == RUN
     ((host, params),) = server.seasonal()
     assert host == "seasonal-api.open-meteo.com"
     assert params["models"] == "ecmwf_ec46" and params["timeformat"] == "unixtime"
@@ -152,7 +194,7 @@ def test_the_public_grid_is_one_request_with_the_runs_whole_weeks(tmp_path: Path
     assert fetcher.total_weight == 4 * 3  # four points, six weeks
     w = longrange.load(tmp_path)
     assert w is not None and w.run == RUN and not w.local
-    assert w.weeks.tolist() == WEEKS
+    assert w.starts.tolist() == WEEKS
     assert w.lats.tolist() == [50, 48] and w.lons.tolist() == [-124, -122]
     # The point at 50° N, 122° W is the fixture's second: its weekly anomalies to a tenth.
     t = ANSWER[1]["weekly"]["temperature_2m_anomaly"]
@@ -162,26 +204,28 @@ def test_the_public_grid_is_one_request_with_the_runs_whole_weeks(tmp_path: Path
 
 def test_a_run_is_asked_for_once(tmp_path: Path) -> None:
     server = Server()
-    assert longrange.refresh(tmp_path, BOX, server.fetcher(), NOW) == RUN
-    assert longrange.refresh(tmp_path, BOX, server.fetcher(), NOW + 3600) is None
+    assert longrange.refresh_ec46(tmp_path, BOX, server.fetcher(), NOW) == RUN
+    assert longrange.refresh_ec46(tmp_path, BOX, server.fetcher(), NOW + 3600) is None
     assert len(server.seasonal()) == 1
     # A new box (a location added outside it) asks again.
-    assert longrange.refresh(tmp_path, (46.0, -124.0, 50.0, -122.0), server.fetcher(), NOW) == RUN
+    assert (
+        longrange.refresh_ec46(tmp_path, (46.0, -124.0, 50.0, -122.0), server.fetcher(), NOW) == RUN
+    )
     assert len(server.seasonal()) == 2
 
 
 def test_the_public_api_is_asked_every_other_run(tmp_path: Path) -> None:
     server = Server()
-    longrange.refresh(tmp_path, BOX, server.fetcher(), NOW)
+    longrange.refresh_ec46(tmp_path, BOX, server.fetcher(), NOW)
     next_day = {**META, "last_run_initialisation_time": RUN + DAY, "data_end_time": END}
     server.meta = next_day
-    assert longrange.refresh(tmp_path, BOX, server.fetcher(), NOW + DAY) is None
+    assert longrange.refresh_ec46(tmp_path, BOX, server.fetcher(), NOW + DAY) is None
     server.meta = {
         **META,
         "last_run_initialisation_time": RUN + 2 * DAY,
         "data_end_time": END + WEEK,
     }
-    assert longrange.refresh(tmp_path, BOX, server.fetcher(), NOW + 2 * DAY) == RUN + 2 * DAY
+    assert longrange.refresh_ec46(tmp_path, BOX, server.fetcher(), NOW + 2 * DAY) == RUN + 2 * DAY
     assert len(server.seasonal()) == 2
     # Only the newest runs are kept.
     server.meta = {
@@ -189,7 +233,7 @@ def test_the_public_api_is_asked_every_other_run(tmp_path: Path) -> None:
         "last_run_initialisation_time": RUN + 4 * DAY,
         "data_end_time": END + WEEK,
     }
-    longrange.refresh(tmp_path, BOX, server.fetcher(), NOW + 4 * DAY)
+    longrange.refresh_ec46(tmp_path, BOX, server.fetcher(), NOW + 4 * DAY)
     assert sorted(p.name for p in tmp_path.glob("ec46-*.npz")) == [
         "ec46-20261207.npz",
         "ec46-20261209.npz",
@@ -199,21 +243,21 @@ def test_the_public_api_is_asked_every_other_run(tmp_path: Path) -> None:
 def test_a_self_hosted_server_answers_each_run_at_half_a_degree(tmp_path: Path) -> None:
     server = Server()
     fetcher = server.fetcher(local=True)
-    assert longrange.refresh(tmp_path, BOX, fetcher, NOW) == RUN
+    assert longrange.refresh_ec46(tmp_path, BOX, fetcher, NOW) == RUN
     hosts = {h for h, _ in server.seasonal()}
     assert hosts == {"om.test"} and fetcher.total_weight == 0
     w = longrange.load(tmp_path)
     assert w is not None and w.local and w.step == 0.5 and w.lats.size * w.lons.size == 25
     # The next day's run is asked for at once: it's free.
     server.meta = {**META, "last_run_initialisation_time": RUN + DAY}
-    assert longrange.refresh(tmp_path, BOX, server.fetcher(local=True), NOW + DAY) == RUN + DAY
+    assert longrange.refresh_ec46(tmp_path, BOX, server.fetcher(local=True), NOW + DAY) == RUN + DAY
 
 
 def test_many_points_go_in_batches(tmp_path: Path) -> None:
     server = Server()
     fetcher = server.fetcher(local=True)
     box = (40.0, -130.0, 52.0, -116.0)  # 25 x 29 points at 0.5°
-    assert longrange.refresh(tmp_path, box, fetcher, NOW) == RUN
+    assert longrange.refresh_ec46(tmp_path, box, fetcher, NOW) == RUN
     sizes = [len(p["latitude"].split(",")) for _, p in server.seasonal()]
     assert sizes == [200, 200, 200, 125]
     w = longrange.load(tmp_path)
@@ -224,15 +268,15 @@ def test_many_points_go_in_batches(tmp_path: Path) -> None:
 
 def test_a_server_that_is_down_never_falls_back_to_the_public_api(tmp_path: Path) -> None:
     server = Server(local_down=True)
-    assert longrange.refresh(tmp_path, BOX, server.fetcher(local=True), NOW) is None
+    assert longrange.refresh_ec46(tmp_path, BOX, server.fetcher(local=True), NOW) is None
     assert {h for h, _ in server.seasonal()} == {"om.test"}
     assert longrange.load(tmp_path) is None
     # It's tried again after an hour, not sooner.
-    assert longrange.refresh(tmp_path, BOX, server.fetcher(local=True), NOW + 600) is None
+    assert longrange.refresh_ec46(tmp_path, BOX, server.fetcher(local=True), NOW + 600) is None
     assert len(server.seasonal()) == 1
     server.local_down = False
-    assert longrange.refresh(tmp_path, BOX, server.fetcher(local=True), NOW + 3700) == RUN
-    assert not (tmp_path / "failed.json").exists()
+    assert longrange.refresh_ec46(tmp_path, BOX, server.fetcher(local=True), NOW + 3700) == RUN
+    assert not (tmp_path / "failed-ec46.json").exists()
 
 
 def test_an_answer_for_other_weeks_is_refused(tmp_path: Path) -> None:
@@ -241,26 +285,26 @@ def test_an_answer_for_other_weeks_is_refused(tmp_path: Path) -> None:
     for a in wrong:
         a["weekly"]["time"] = [t - WEEK for t in a["weekly"]["time"]]
     server.answer = wrong
-    assert longrange.refresh(tmp_path, BOX, server.fetcher(), NOW) is None
+    assert longrange.refresh_ec46(tmp_path, BOX, server.fetcher(), NOW) is None
     assert longrange.load(tmp_path) is None
     # On the public API the next try waits six hours (the batches that answered cost).
     server.answer = None
-    assert longrange.refresh(tmp_path, BOX, server.fetcher(), NOW + 3 * 3600) is None
-    assert longrange.refresh(tmp_path, BOX, server.fetcher(), NOW + 7 * 3600) == RUN
+    assert longrange.refresh_ec46(tmp_path, BOX, server.fetcher(), NOW + 3 * 3600) is None
+    assert longrange.refresh_ec46(tmp_path, BOX, server.fetcher(), NOW + 7 * 3600) == RUN
 
 
 def test_too_few_answers_or_none_with_data_are_refused(tmp_path: Path) -> None:
     server = Server()
     server.answer = ANSWER[:3]
-    assert longrange.refresh(tmp_path, BOX, server.fetcher(), NOW) is None
+    assert longrange.refresh_ec46(tmp_path, BOX, server.fetcher(), NOW) is None
     empty = json.loads(json.dumps(ANSWER))
     for a in empty:
         for k, v in a["weekly"].items():
             if k != "time":
                 a["weekly"][k] = [None] * len(v)
     server.answer = empty
-    (tmp_path / "failed.json").unlink()
-    assert longrange.refresh(tmp_path, BOX, server.fetcher(), NOW) is None
+    (tmp_path / "failed-ec46.json").unlink()
+    assert longrange.refresh_ec46(tmp_path, BOX, server.fetcher(), NOW) is None
 
 
 @pytest.mark.parametrize(
@@ -268,8 +312,130 @@ def test_too_few_answers_or_none_with_data_are_refused(tmp_path: Path) -> None:
 )
 def test_without_a_readable_run_nothing_is_asked(tmp_path: Path, meta: dict[str, Any]) -> None:
     server = Server(meta=meta)
-    assert longrange.refresh(tmp_path, BOX, server.fetcher(), NOW) is None
+    assert longrange.refresh_ec46(tmp_path, BOX, server.fetcher(), NOW) is None
     assert server.seasonal() == []
+
+
+def test_seasons_months_start_two_after_the_runs_and_end_with_its_data() -> None:
+    assert longrange.run_months(RUN5, MONTH_ENDS[-1]) == list(zip(MONTHS, MONTH_ENDS, strict=True))
+    # A month the data doesn't reach the end of is left out; a run late in a month counts
+    # from its own month.
+    assert longrange.run_months(RUN5, MONTH_ENDS[-1] - DAY)[-1] == (MONTHS[-2], MONTH_ENDS[-2])
+    assert longrange.run_months(RUN5 + 9 * DAY, MONTH_ENDS[-1])[0][0] == MONTHS[0]
+
+
+def test_a_self_hosted_server_gives_seas5s_months_in_one_go(tmp_path: Path) -> None:
+    server = Server()
+    fetcher = server.fetcher(local=True)
+    assert longrange.refresh(tmp_path, BOX, fetcher, NOW) == ["ec46", "seas5"]
+    asked = server.seasonal("ecmwf_seas5")
+    assert len(asked) == 1  # 25 points at 0.5°
+    (_, params) = asked[0]
+    assert (params["start_date"], params["end_date"]) == ("2027-02-01", "2027-06-30")
+    assert params["monthly"].split(",") == list(longrange.SEAS5.fields.values())
+    m = longrange.load(tmp_path, longrange.SEAS5)
+    assert m is not None and m.system == "seas5" and m.run == RUN5 and m.local
+    assert m.starts.tolist() == MONTHS and m.ends.tolist() == MONTH_ENDS
+    assert "t_gt0" not in m.fields and "u_anom" in m.fields
+    assert (tmp_path / "seas5-20261201.npz").exists()
+    # Asked once a run.
+    assert longrange.refresh(tmp_path, BOX, server.fetcher(local=True), NOW + 3600) == []
+    assert len(server.seasonal("ecmwf_seas5")) == 1
+
+
+def test_the_public_api_gives_seas5_a_month_a_day_on_days_ec46_is_not_asked(
+    tmp_path: Path,
+) -> None:
+    server = Server()
+    # The first day EC46 is asked; SEAS5 waits for a day the layer hasn't used.
+    assert longrange.refresh(tmp_path, BOX, server.fetcher(), NOW) == ["ec46"]
+    assert server.seasonal("ecmwf_seas5") == []
+    for day in range(1, 5):
+        fetcher = server.fetcher()
+        assert longrange.refresh(tmp_path, BOX, fetcher, NOW + day * DAY) == []
+        assert longrange.load(tmp_path, longrange.SEAS5) is None  # not whole yet
+        part = longrange._read(longrange.path_for(tmp_path, RUN5, longrange.SEAS5, part=True))
+        assert part is not None and part.starts.tolist() == MONTHS[:day]
+        # One month, its days' weight: four points, February's 28 days count twice.
+        days = (MONTH_ENDS[day - 1] - MONTHS[day - 1]) // DAY
+        assert fetcher.total_weight == pytest.approx(4 * max(1, days / 14), abs=0.01)
+        # Once a day.
+        assert longrange.refresh(tmp_path, BOX, server.fetcher(), NOW + day * DAY + 3600) == []
+        assert len(server.seasonal("ecmwf_seas5")) == day
+    assert longrange.refresh(tmp_path, BOX, server.fetcher(), NOW + 5 * DAY) == ["seas5"]
+    m = longrange.load(tmp_path, longrange.SEAS5)
+    assert m is not None and m.starts.tolist() == MONTHS and not m.local
+    assert not list(tmp_path.glob("*.part.npz"))
+    # Each month kept its own values: the fixture's second point, June's anomaly.
+    t = ANSWER5[1]["monthly"]["temperature_2m_anomaly"]
+    assert m.get("t_anom")[:, 0, 1].tolist() == pytest.approx(t, abs=0.051)
+
+
+def test_a_newer_seas5_run_starts_its_months_over(tmp_path: Path) -> None:
+    server = Server()
+    longrange.refresh_seas5(tmp_path, BOX, server.fetcher(), NOW)
+    assert len(server.seasonal("ecmwf_seas5")) == 1
+    # A newer run: its months come from scratch; the old part goes once the new is whole.
+    server.meta5 = {**META5, "last_run_initialisation_time": RUN5 + 31 * DAY}
+    assert longrange.refresh_seas5(tmp_path, BOX, server.fetcher(), NOW + DAY) is None
+    _, params = server.seasonal("ecmwf_seas5")[-1]
+    assert params["start_date"] == "2027-03-01"  # January's run: March onwards
+    assert longrange.path_for(tmp_path, RUN5 + 31 * DAY, longrange.SEAS5, part=True).exists()
+
+
+def test_a_file_without_the_new_fields_is_fetched_again(tmp_path: Path) -> None:
+    w = weeks_file(tmp_path)
+    w.fields.pop("u_anom")
+    assert longrange.due(w, RUN, False, WEST, None, NOW) == "new fields"
+    w = weeks_file(tmp_path)
+    assert longrange.due(w, RUN, False, WEST, None, NOW) is None
+    # Milestone 1's files (weeks, no system or ends) still read.
+    import io
+
+    buf = io.BytesIO()
+    np.savez_compressed(
+        buf,
+        run=np.int64(RUN),
+        weeks=np.asarray(WEEKS, np.int64),
+        lats=w.lats.astype(np.float32),
+        lons=w.lons.astype(np.float32),
+        local=np.bool_(False),
+        fetched=np.int64(NOW),
+        f_t_anom=np.zeros((6, w.lats.size, w.lons.size), np.int16),
+    )
+    old = tmp_path / "old" / "ec46-20261205.npz"
+    old.parent.mkdir()
+    old.write_bytes(buf.getvalue())
+    got = longrange.load(old.parent)
+    assert got is not None and got.system == "ec46" and got.starts.tolist() == WEEKS
+    assert (got.ends - got.starts).tolist() == [WEEK] * 6
+
+
+def test_months_mostly_past_or_in_ec46s_weeks_are_not_shown(tmp_path: Path) -> None:
+    w, m = weeks_file(tmp_path), months_file(tmp_path)
+    assert longrange.months_shown(w, m, NOW) == [0, 1, 2, 3, 4]
+    assert longrange.months_shown(None, None, NOW) == []
+    # Late in February, with weeks into March: February's days are mostly past; a week of
+    # March is in EC46's weeks, not most of it.
+    late = longrange.Outlook(
+        "ec46",
+        RUN,
+        np.asarray([MONTHS[1] - 2 * WEEK + k * WEEK for k in range(3)]),
+        np.asarray([MONTHS[1] - WEEK + k * WEEK for k in range(3)]),
+        w.lats,
+        w.lons,
+    )
+    assert longrange.months_shown(late, m, MONTHS[1] - 9 * DAY) == [1, 2, 3, 4]
+    # Most of February in EC46's weeks, before it starts.
+    feb = longrange.Outlook(
+        "ec46",
+        RUN,
+        np.asarray([MONTHS[0] + k * WEEK for k in range(3)]),
+        np.asarray([MONTHS[0] + (k + 1) * WEEK for k in range(3)]),
+        w.lats,
+        w.lons,
+    )
+    assert longrange.months_shown(feb, m, NOW) == [1, 2, 3, 4]
 
 
 def test_the_public_budget_keeps_the_layers_calls_aside(cfg: ForecastConfig) -> None:
@@ -300,6 +466,22 @@ def test_the_pattern_has_nine_classes_and_fades_with_the_chances() -> None:
     assert rgba[4, 3] == round(0.92 * 255) and rgba[0, 3] == round((0.3 + 0.31) * 255)
 
 
+def test_temperature_and_precipitation_are_clear_near_usual_and_fade_with_the_chances() -> None:
+    t = np.array([0.1, 0.4, 3.0, -3.0, np.nan])
+    sure = np.array([1.0, 1.0, 1.0, 0.0, 1.0])
+    rgba = paint_long_temp(t, sure)
+    assert rgba[0, 3] == 0 and 0 < rgba[1, 3] < rgba[2, 3] and rgba[4, 3] == 0
+    assert rgba[2, 3] == round(LONG_ALPHA * 255)  # sure and far from usual: full
+    assert rgba[3, 3] == round(LONG_ALPHA * PATTERN_ALPHA_MIN * 255)  # an even chance
+    assert rgba[2, 0] > rgba[2, 2] and rgba[3, 2] > rgba[3, 0]  # milder red, colder blue
+    # A month has no chances: one strength throughout.
+    month = paint_long_temp(np.array([3.0]), None)
+    assert month[0, 3] == round(LONG_ALPHA * (0.3 + 0.7 * MONTH_SURE) * 255)
+    wet = paint_long_precip(np.array([100.0, 200.0, 50.0, np.nan]), np.ones(4))
+    assert wet[0, 3] == 0 and wet[1, 3] > 200 and wet[2, 3] > 200 and wet[3, 3] == 0
+    assert wet[1, 2] > wet[1, 0] and wet[2, 0] > wet[2, 2]  # wetter green-blue, drier brown
+
+
 def test_snow_is_blank_where_little_usually_falls_and_off_the_land() -> None:
     pct = longrange.percent_of_usual(
         np.array([10.0, 2.0, 30.0]), np.array([0.0, 0.5, 15.0]), longrange.MIN_USUAL_SNOW_MM
@@ -309,10 +491,11 @@ def test_snow_is_blank_where_little_usually_falls_and_off_the_land() -> None:
     assert rgba[0, 3] > 200 and rgba[1, 3] == 0 and rgba[2, 3] == 0
 
 
-def weeks_file(folder: Path, *, local: bool = False) -> longrange.Weeks:
-    """A run over the West box at 2°: snowier than usual in the north, milder in the east."""
+def outlook(system: longrange.System, starts: list[int], ends: list[int]) -> longrange.Outlook:
+    """A run over the West box at 2°: snowier than usual in the north, milder in the
+    east, lower pressure and a wind from the south in the north."""
     lats, lons = longrange.grid_points(WEST, longrange.PUBLIC_STEP)
-    shape = (6, lats.size, lons.size)
+    shape = (len(starts), lats.size, lons.size)
     north = np.linspace(1, 0, lats.size)[None, :, None] * np.ones(shape)
     east = np.linspace(-2, 2, lons.size)[None, None, :] * np.ones(shape)
     fields = {
@@ -323,19 +506,33 @@ def weeks_file(folder: Path, *, local: bool = False) -> longrange.Weeks:
         "precip": 30 + 10 * north,
         "precip_anom": 10 * north,
         "precip_gt0": 50 + 40 * north,
-        "msl_anom": -3 * north,
+        "msl_anom": -6 * north - east**2 / 2,  # curved lines: straight ones thin to scraps
+        "u_anom": 0 * north,
+        "v_anom": 3 * north,
     }
-    w = longrange.Weeks(
-        RUN,
-        np.asarray(WEEKS),
+    return longrange.Outlook(
+        system.key,
+        RUN if system is longrange.EC46 else RUN5,
+        np.asarray(starts),
+        np.asarray(ends),
         lats,
         lons,
-        {k: v.astype(np.float32) for k, v in fields.items()},
-        local,
+        {k: v.astype(np.float32) for k, v in fields.items() if k in system.fields},
+        False,
         NOW,
     )
+
+
+def weeks_file(folder: Path) -> longrange.Outlook:
+    w = outlook(longrange.EC46, WEEKS, [t + WEEK for t in WEEKS])
     longrange.save(longrange.path_for(folder, RUN), w)
     return w
+
+
+def months_file(folder: Path) -> longrange.Outlook:
+    m = outlook(longrange.SEAS5, MONTHS, MONTH_ENDS)
+    longrange.save(longrange.path_for(folder, RUN5, longrange.SEAS5), m)
+    return m
 
 
 def renderer(tmp_path: Path, now: int, longrange_dir: Path | None) -> Renderer:
@@ -351,23 +548,55 @@ def test_each_view_has_a_picture_a_week_on_its_own_box(tmp_path: Path) -> None:
     weeks_file(tmp_path / "lr")
     region = box_region(*WEST, 1700)
     r = renderer(tmp_path, NOW, tmp_path / "lr")
-    snow = layers.long_range(r, region, "snow", [])
-    pattern = layers.long_range(r, region, "pattern", [])
-    assert snow is not None and pattern is not None
-    assert [f.t for f in snow] == WEEKS and [f.t for f in pattern] == WEEKS
+    got = {view: layers.long_range(r, region, view, []) for view in layers.LONG_LAYERS}
+    for view, frames in got.items():
+        assert frames is not None and [f.t for f in frames] == WEEKS, view
+        assert frames[0].file.startswith(f"{layers.LONG_PREFIX[view]}{WEEKS[0]}-")
+    snow = got["snow"]
+    assert snow is not None
     f = snow[0]
     assert f.span_h == 168 and f.src == {"north": "ec46", "south": "ec46"}
     assert f.runs == {"ec46": RUN} and f.size == [720, round(720 * region.height / region.width)]
-    assert f.bounds == region.bounds
-    assert f.file.startswith(f"ls{WEEKS[0]}-") and f.file.endswith(".webp")
-    assert pattern[0].file.startswith(f"lp{WEEKS[0]}-")
+    assert f.bounds == region.bounds and f.file.endswith(".webp")
+    assert f.lines == "" and f.vectors == ""
     # The map serves them: a letter or two, the time, a hash.
     import re
 
-    assert re.fullmatch(r"[a-z]{1,2}\d+l?-[0-9a-f]{12}\.(png|webp|bin|json)", f.file)
+    served = r"[a-z]{1,2}\d+l?-[0-9a-f]{12}\.(png|webp|bin|json)"
+    assert re.fullmatch(served, f.file)
     # Drawn again, the same pictures are kept, not redrawn.
     again = layers.long_range(r, region, "snow", snow)
     assert again is not None and [x.file for x in again] == [x.file for x in snow]
+    # The pressure's lines against the usual (not its own, 0) and the wind's arrows.
+    pressure = got["pressure"]
+    assert pressure is not None
+    p = pressure[0]
+    assert re.fullmatch(served, p.lines) and re.fullmatch(served, p.vectors)
+    doc = json.loads((tmp_path / "precip" / p.lines).read_text())
+    levels = {line[0] for line in doc["lines"]}
+    assert levels and levels <= {-8, -6, -4, -2} and doc["centres"] == []
+    arrows = json.loads((tmp_path / "precip" / p.vectors).read_text())
+    assert (arrows["rows"], arrows["cols"], arrows["dlat"]) == (15, 17, -2.0)
+    assert arrows["v"][0] == 3.0 and arrows["v"][17 * 7] == pytest.approx(1.5)
+
+
+def test_seas5s_months_follow_the_weeks(tmp_path: Path) -> None:
+    weeks_file(tmp_path / "lr")
+    months_file(tmp_path / "lr")
+    region = box_region(*WEST, 400)
+    r = renderer(tmp_path, NOW, tmp_path / "lr")
+    for view in layers.LONG_LAYERS:
+        frames = layers.long_range(r, region, view, [])
+        assert frames is not None and [f.t for f in frames] == WEEKS + MONTHS, view
+        m = frames[6]
+        assert m.span_h == 28 * 24 and m.src == {"north": "seas5", "south": "seas5"}
+        assert m.runs == {"seas5": RUN5}
+        assert frames[7].span_h == 31 * 24  # March
+    # Months alone, before EC46's first run is kept.
+    only = tmp_path / "only"
+    months_file(only)
+    frames = layers.long_range(renderer(tmp_path, NOW, only), region, "temp", [])
+    assert frames is not None and [f.t for f in frames] == MONTHS
 
 
 def test_weeks_that_are_over_leave_and_an_off_layer_is_empty(tmp_path: Path) -> None:
@@ -384,16 +613,18 @@ def test_weeks_that_are_over_leave_and_an_off_layer_is_empty(tmp_path: Path) -> 
 
 def test_the_layers_job_lists_them_and_clears_them_when_off(tmp_path: Path) -> None:
     weeks_file(tmp_path / "lr")
+    months_file(tmp_path / "lr")
     region = box_region(*WEST, 300)
     r = renderer(tmp_path, NOW, tmp_path / "lr")
     got = layers.draw(r, region)
-    assert len(got["longsnow"]) == 6 and len(got["longpattern"]) == 6
+    for name in layers.LONG_LAYERS.values():
+        assert len(got[name]) == 11, name
     r._commit(region, set(), None, None, got)
     off = renderer(tmp_path, NOW, None)
     cleared = layers.draw(off, region)
-    assert cleared["longsnow"] == [] and cleared["longpattern"] == []
+    assert all(cleared[name] == [] for name in layers.LONG_LAYERS.values())
     index = off._commit(region, set(), None, None, cleared)
-    assert index["layers"]["longsnow"]["frames"] == []
+    assert index["layers"]["longpressure"]["frames"] == []
 
 
 # ---- A tap ----------------------------------------------------------------------------------
@@ -408,9 +639,26 @@ def test_a_tap_gets_the_areas_weeks_not_yet_over(tmp_path: Path) -> None:
     # 44° N is half way down the box (lats 58 to 30), -118° half way across it.
     assert (w.snow_mm, w.snow_usual_mm) == (30.0, 25.0)
     assert (w.precip_mm, w.precip_usual_mm, w.precip_wetter_pct) == (35.0, 30.0, 70.0)
-    assert (w.t_anom_c, w.t_warmer_pct, w.msl_anom_hpa) == (0.0, 50.0, -1.5)
+    assert (w.t_anom_c, w.t_warmer_pct, w.msl_anom_hpa) == (0.0, 50.0, -3.0)
+    assert p.months == [] and p.seas5_run is None
     assert longrange.point(tmp_path, 10.0, -118.0, NOW) is None  # off the box
     assert longrange.point(tmp_path / "none", 44.0, -118.0, NOW) is None
+
+
+def test_a_tap_gets_the_months_the_map_shows(tmp_path: Path) -> None:
+    weeks_file(tmp_path)
+    months_file(tmp_path)
+    p = longrange.point(tmp_path, 44.0, -118.0, NOW)
+    assert p is not None and len(p.weeks) == 6 and p.seas5_run == RUN5
+    assert [(m.start, m.end) for m in p.months] == list(zip(MONTHS, MONTH_ENDS, strict=True))
+    m = p.months[0]
+    assert (m.snow_mm, m.snow_usual_mm, m.t_anom_c, m.msl_anom_hpa) == (30.0, 25.0, 0.0, -3.0)
+    assert (m.precip_mm, m.precip_usual_mm) == (35.0, 30.0)
+    # Months alone: no weeks, and no EC46 run.
+    only = tmp_path / "only"
+    months_file(only)
+    q = longrange.point(only, 44.0, -118.0, NOW)
+    assert q is not None and q.weeks == [] and q.run == 0 and len(q.months) == 5
 
 
 def test_the_point_api_has_the_long_range(settings: Settings) -> None:

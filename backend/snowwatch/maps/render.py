@@ -312,7 +312,7 @@ class Renderer:
         # highs and lows are ~1000 km across and come from far away, so the world. None:
         # the region's.
         self.pressure_box = pressure_box
-        # ECMWF's weeks ahead, kept by the worker (snowwatch/longrange.py), for the Long
+        # ECMWF's weeks and months ahead, kept by the worker (snowwatch/longrange.py), for the Long
         # range layer. None: the layer is off (map.long_range), and its pictures go.
         self.longrange_dir = longrange_dir
         # The world's land (config/land.geojson, maps/land.py): the pressure's pictures are

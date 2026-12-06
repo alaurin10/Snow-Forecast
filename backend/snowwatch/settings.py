@@ -197,7 +197,7 @@ class Settings(BaseSettings):
 
     @property
     def longrange_dir(self) -> Path:
-        """ECMWF's weeks ahead against the usual (see snowwatch/longrange.py)."""
+        """ECMWF's weeks and months ahead against the usual (see snowwatch/longrange.py)."""
         return self.data_dir / "longrange"
 
     @property

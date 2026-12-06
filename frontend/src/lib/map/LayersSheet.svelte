@@ -133,9 +133,9 @@
 		{
 			id: 'longrange',
 			label: 'Long range',
-			name: "Long range (ECMWF's weeks ahead)",
+			name: "Long range (ECMWF's weeks and months ahead)",
 			about:
-				"The next six weeks against the usual, from ECMWF's 46-day ensemble: snowier or less snowy, or colder or milder and wetter or drier, as sure as its members are."
+				"The next six weeks against the usual, from ECMWF's 46-day ensemble, then the months after them from its seasonal forecast: snow, the storm pattern, temperature, rain and snow, or pressure and wind."
 		}
 	];
 	const OVERLAYS = $derived<Choice<MapOverlay>[]>(

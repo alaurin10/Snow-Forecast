@@ -562,9 +562,10 @@ class Worker:
             self.weather_layers()
 
     def long_range(self) -> None:
-        """ECMWF's weeks ahead against the usual (longrange.py): each new run from a
-        self-hosted server, every other one from the public API, its calls in the usage
-        ledger. A new run redraws the map's layers at once. Failures are only logged."""
+        """ECMWF's weeks and months ahead against the usual (longrange.py): EC46's and
+        SEAS5's new runs from a self-hosted server, more sparingly from the public API,
+        the calls in the usage ledger. A new whole run redraws the map's layers at once.
+        Failures are only logged."""
         from snowwatch import longrange
 
         if not self.cfg.map.long_range:
@@ -572,7 +573,7 @@ class Worker:
         try:
             with self._fetcher() as fetcher:
                 try:
-                    run = longrange.refresh(
+                    written = longrange.refresh(
                         self.settings.longrange_dir, self._map_box(), fetcher, int(time.time())
                     )
                 finally:
@@ -580,7 +581,7 @@ class Worker:
         except Exception:
             log.exception("long range failed")
             return
-        if run is not None:
+        if written:
             self.weather_layers()
 
     def past_check(self) -> None:

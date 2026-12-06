@@ -22,10 +22,12 @@
              the forecast cloud cover), moved from each model's ground to the real one
   pressure   the sea-level pressure with isobars every 4 hPa: GFS every 3 h to 84 h, then
              every 6 h to 16 days; then GEFS's ensemble average every 12 h to ~35 days
-  longsnow   the long range, a picture a week for six weeks from ECMWF's EC46 (the file
-  longpattern the worker keeps, longrange.py): snowfall as % of the usual, and the storm
-             pattern (colder or milder, wetter or drier than usual, as sure as the
-             members are)
+  longsnow   the long range, from the files the worker keeps (longrange.py): a picture a
+  longpattern week for six weeks from ECMWF's EC46, then a month to about six months out
+  longtemp   from SEAS5, each against the usual: snowfall as % of it; the storm pattern
+  longprecip (colder or milder, wetter or drier, as sure as the members are); the
+  longpressure temperature; rain and snow; and the sea-level pressure, with lines every
+             2 hPa and the wind's arrows, both against the usual
 
 Each picture is redrawn only when its inputs change (its key), like the frames. A layer
 whose sources don't answer keeps the pictures it has.
@@ -44,7 +46,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from snowwatch import longrange
-from snowwatch.maps import cloudheights, land, totaldata
+from snowwatch.maps import cloudheights, isobars, land, totaldata
 from snowwatch.maps.bins import LAPSE_C_PER_M
 from snowwatch.maps.blend import Layer, feather, feather_px, mosaic, north_weight
 from snowwatch.maps.elevation import region_elevation
@@ -67,9 +69,14 @@ from snowwatch.maps.palette import (
     TEMP,
     TOTAL,
     WIND,
+    paint_long_precip,
+    paint_long_pressure,
     paint_long_snow,
+    paint_long_temp,
     paint_pattern,
+    sureness,
 )
+from snowwatch.maps.palette import LONG_PRESSURE_EVERY as LONG_LINES_HPA
 from snowwatch.maps.region import Region, box_region, merc_x, merc_y, spread, stitch
 from snowwatch.maps.sources import gfs, gibs, nohrsc, snodas
 from snowwatch.maps.sources.gfs import Gfs
@@ -448,15 +455,24 @@ def parts(speed: np.ndarray, direction: np.ndarray) -> tuple[np.ndarray, np.ndar
 
 
 def vectors_doc(
-    u: np.ndarray, v: np.ndarray, lat0: float, lon0: float, dlat: float, dlon: float
+    u: np.ndarray,
+    v: np.ndarray,
+    lat0: float,
+    lon0: float,
+    dlat: float,
+    dlon: float,
+    digits: int = 0,
 ) -> dict[str, object]:
     """A wind frame's vectors for the map's arrows: the east and north parts (km/h, whole
-    numbers; null where there's none) on a latitude/longitude grid, row by row from the
-    first row's latitude `lat0` (each `dlat` on, negative going south) and each row from
-    `lon0` (each `dlon` east)."""
+    numbers or to `digits` places; null where there's none) on a latitude/longitude grid,
+    row by row from the first row's latitude `lat0` (each `dlat` on, negative going south)
+    and each row from `lon0` (each `dlon` east)."""
 
-    def ints(a: np.ndarray) -> list[int | None]:
-        return [None if not math.isfinite(x) else round(x) for x in a.ravel().tolist()]
+    def ints(a: np.ndarray) -> list[float | None]:
+        return [
+            None if not math.isfinite(x) else round(x, digits) if digits else round(x)
+            for x in a.ravel().tolist()
+        ]
 
     rows, cols = u.shape
     return {
@@ -1162,17 +1178,25 @@ def pressure(r: Renderer, region: Region, old: list[LayerFrame]) -> list[LayerFr
 
 # ---- The long range ---------------------------------------------------------------------
 #
-# ECMWF's extended-range ensemble (EC46), a week a picture for its six weeks, from the file
-# the worker keeps (snowwatch/longrange.py): 0.5° over the map's box from a self-hosted
-# server, 2° from the public API. The pictures have a box of their own (the region's, at
-# LONG_WIDTH pixels: the field is smooth and the map blends the pixels), as WebP with
-# their own transparency. Each week is stamped with its Monday (00 UTC) and spans 168 h.
-# A tap reads the numbers from the file, not the pictures (longrange.point).
+# ECMWF's extended-range ensemble (EC46), a week a picture for its six weeks, then its
+# seasonal one (SEAS5), a month a picture for the months after them (longrange.months_shown),
+# from the files the worker keeps (snowwatch/longrange.py): 0.5° over the map's box from a
+# self-hosted server, 2° from the public API. The pictures have a box of their own (the
+# region's, at LONG_WIDTH pixels: the field is smooth and the map blends the pixels), as
+# WebP with their own transparency. Each frame is stamped with its period's start (00 UTC:
+# a Monday, or the 1st) and spans the period. A tap reads the numbers from the files, not
+# the pictures (longrange.point).
 
-LONG_LAYERS = {"snow": "longsnow", "pattern": "longpattern"}  # view → the index's layer
+LONG_LAYERS = {  # view → the index's layer
+    "snow": "longsnow",
+    "pattern": "longpattern",
+    "temp": "longtemp",
+    "precip": "longprecip",
+    "pressure": "longpressure",
+}
+LONG_PREFIX = {"snow": "ls", "pattern": "lp", "temp": "lt", "precip": "lw", "pressure": "lm"}
 LONG_DRAWING = 1  # in each long range frame's key: change it to draw them again
 LONG_WIDTH = 720  # pixels across the region's box
-WEEK_H = 168
 
 
 def long_range_region(region: Region) -> Region:
@@ -1181,8 +1205,18 @@ def long_range_region(region: Region) -> Region:
     return Region(region.x0, region.y0, region.x1, region.y1, LONG_WIDTH, height)
 
 
-def long_snow(w: longrange.Weeks, i: int, box: Region, land_share: np.ndarray | None) -> np.ndarray:
-    """Week i's snowfall as % of the usual, on the box: land only, and blank where
+def _sure(w: longrange.Outlook, name: str, i: int, box: Region) -> np.ndarray | None:
+    """How sure the members are of above-usual (palette.sureness) from a chance field;
+    None for a system without it (SEAS5's months)."""
+    if name not in w.fields:
+        return None
+    return sureness(w.on_region(name, i, box))
+
+
+def long_snow(
+    w: longrange.Outlook, i: int, box: Region, land_share: np.ndarray | None
+) -> np.ndarray:
+    """Period i's snowfall as % of the usual, on the box: land only, and blank where
     little snow usually falls (longrange.MIN_USUAL_SNOW_MM)."""
     pct = longrange.percent_of_usual(
         w.get("snow")[i], w.get("snow_anom")[i], longrange.MIN_USUAL_SNOW_MM
@@ -1194,63 +1228,127 @@ def long_snow(w: longrange.Weeks, i: int, box: Region, land_share: np.ndarray | 
     return paint_long_snow(on_box, valid, land_share)
 
 
-def long_pattern(w: longrange.Weeks, i: int, box: Region) -> np.ndarray:
-    """Week i's storm pattern on the box (palette.PATTERN). Where little rain or snow
-    usually falls, the precipitation counts as usual."""
+def _precip_ratio(w: longrange.Outlook, i: int) -> np.ndarray:
+    """Period i's rain and snow as a share of the usual (1 = usual) on the grid; where
+    little usually falls, usual."""
     mean, anom = w.get("precip")[i], w.get("precip_anom")[i]
     pct = longrange.percent_of_usual(mean, anom, longrange.MIN_USUAL_PRECIP_MM)
-    ratio = np.where(np.isfinite(pct), pct / 100, np.where(np.isfinite(mean), 1.0, np.nan))
-    lon, lat = box.lonlats()
-
-    def on(a: np.ndarray) -> np.ndarray:
-        return longrange._regrid(a.astype(np.float32), w.lats, w.lons, lat, lon)
-
-    return paint_pattern(
-        on(w.get("t_anom")[i]), on(w.get("t_gt0")[i]), on(ratio), on(w.get("precip_gt0")[i])
+    out: np.ndarray = np.where(
+        np.isfinite(pct), pct / 100, np.where(np.isfinite(mean), 1.0, np.nan)
     )
+    return out
+
+
+def long_pattern(w: longrange.Outlook, i: int, box: Region) -> np.ndarray:
+    """Period i's storm pattern on the box (palette.PATTERN)."""
+    lon, lat = box.lonlats()
+    ratio = longrange._regrid(_precip_ratio(w, i).astype(np.float32), w.lats, w.lons, lat, lon)
+    return paint_pattern(
+        w.on_region("t_anom", i, box),
+        w.on_region("t_gt0", i, box) if "t_gt0" in w.fields else None,
+        ratio,
+        w.on_region("precip_gt0", i, box) if "precip_gt0" in w.fields else None,
+    )
+
+
+def long_temp(w: longrange.Outlook, i: int, box: Region) -> np.ndarray:
+    """Period i's temperature against the usual on the box."""
+    return paint_long_temp(w.on_region("t_anom", i, box), _sure(w, "t_gt0", i, box))
+
+
+def long_precip(w: longrange.Outlook, i: int, box: Region) -> np.ndarray:
+    """Period i's rain and snow as % of the usual on the box; clear where little usually
+    falls (longrange.MIN_USUAL_PRECIP_MM)."""
+    pct = longrange.percent_of_usual(
+        w.get("precip")[i], w.get("precip_anom")[i], longrange.MIN_USUAL_PRECIP_MM
+    )
+    lon, lat = box.lonlats()
+    on_box = longrange._regrid(pct, w.lats, w.lons, lat, lon)
+    return paint_long_precip(on_box, _sure(w, "precip_gt0", i, box))
+
+
+def long_pressure_lines(anom: np.ndarray, box: Region) -> bytes:
+    """The pressure's lines against the usual every LONG_LINES_HPA hPa (isobars.encode),
+    without the usual's own line (0) or highs and lows: the map dashes those below."""
+    iso = isobars.draw(anom, box, every=LONG_LINES_HPA)
+    iso.lines = [(hpa, pts) for hpa, pts in iso.lines if hpa != 0]
+    iso.centres = []
+    return isobars.encode(iso)
+
+
+def long_wind(w: longrange.Outlook, i: int) -> dict[str, object] | None:
+    """Period i's 10 m wind against the usual as vectors on the grid itself (km/h to
+    tenths: the differences are small), for the map's arrows; None without it."""
+    u, v = w.get("u_anom")[i], w.get("v_anom")[i]
+    if not np.isfinite(u).any() or w.lats.size < 2 or w.lons.size < 2:
+        return None
+    step = w.step
+    return vectors_doc(u, v, float(w.lats[0]), float(w.lons[0]), -step, step, digits=1)
 
 
 def long_range(
     r: Renderer, region: Region, view: str, old: list[LayerFrame]
 ) -> list[LayerFrame] | None:
-    """A view's weeks not yet over, from the newest run kept: [] with the layer off, None
-    without a file (the pictures it has are kept)."""
+    """A view's weeks and months not yet over, from the newest runs kept: [] with the
+    layer off, None without a file (the pictures it has are kept)."""
     from snowwatch.maps.render import LayerFrame
 
     if r.longrange_dir is None:
         return []
-    w = longrange.load(r.longrange_dir)
-    if w is None:
+    weeks = longrange.load(r.longrange_dir, longrange.EC46)
+    months = longrange.load(r.longrange_dir, longrange.SEAS5)
+    if weeks is None and months is None:
         return None
+    now = int(r.now())
+    periods: list[tuple[longrange.Outlook, int]] = []
+    if weeks is not None:
+        periods += [(weeks, i) for i, end in enumerate(weeks.ends.tolist()) if end > now]
+    periods += [(months, i) for i in longrange.months_shown(weeks, months, now) if months]
     box = long_range_region(region)
     prev = _reuse(r, old)
-    now = int(r.now())
     land_share = land.cover(r.land, box) if view == "snow" else None
     name = LONG_LAYERS[view]
-    where = "local" if w.local else "public"
     out: list[LayerFrame] = []
-    for i, start in enumerate(int(t) for t in w.weeks):
-        if start + WEEK_H * HOUR <= now:
-            continue
-        key = f"{name}@{LONG_DRAWING}|{start}|ec46:{w.run}:{where}|{box.key}"
+    for w, i in periods:
+        start, end = int(w.starts[i]), int(w.ends[i])
+        where = "local" if w.local else "public"
+        key = f"{name}@{LONG_DRAWING}|{start}|{w.system}:{w.run}:{where}|{box.key}"
         had = prev.get(key)
         if had is not None:
             out.append(had)
             continue
-        rgba = long_snow(w, i, box, land_share) if view == "snow" else long_pattern(w, i, box)
-        file = r._save_overlay(rgba, f"l{view[0]}{start}")
+        prefix = f"{LONG_PREFIX[view]}{start}"
+        lines = vectors = ""
+        if view == "snow":
+            rgba = long_snow(w, i, box, land_share)
+        elif view == "pattern":
+            rgba = long_pattern(w, i, box)
+        elif view == "temp":
+            rgba = long_temp(w, i, box)
+        elif view == "precip":
+            rgba = long_precip(w, i, box)
+        else:
+            anom = w.on_region("msl_anom", i, box)
+            rgba = paint_long_pressure(anom)
+            data = long_pressure_lines(anom, box)
+            lines = f"{prefix}l-{hashlib.sha1(data).hexdigest()[:12]}.json"
+            r._store(lines, data)
+            doc = long_wind(w, i)
+            vectors = r._save_vectors(doc, f"lv{start}") if doc is not None else ""
         out.append(
             LayerFrame(
                 start,
-                file,
+                r._save_overlay(rgba, prefix),
                 key,
                 "forecast",
-                WEEK_H,
+                (end - start) // HOUR,
                 0,
-                {"north": "ec46", "south": "ec46"},
-                {"ec46": w.run},
+                {"north": w.system, "south": w.system},
+                {w.system: w.run},
+                lines=lines,
                 bounds=box.bounds,
                 size=[box.width, box.height],
+                vectors=vectors,
             )
         )
     return out

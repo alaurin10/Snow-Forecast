@@ -1,7 +1,8 @@
-// The Long range layer (docs/LONG-RANGE-PLAN.md, milestone 1): ECMWF's weeks ahead against
-// the usual, a picture a week in two views (Snow and Pattern), each with its key; it opens
-// where the forecast ends, about week 3; a tap gives the area's weeks as numbers. The
-// e2e server makes up an EC46 run and draws it as the server does (e2e/precip_fixture.py).
+// The Long range layer (docs/LONG-RANGE-PLAN.md, milestones 1 and 2): ECMWF's weeks ahead
+// against the usual, then SEAS5's months, a picture each in five views (Snow, Pattern,
+// Temp, Precip, Pressure), each with its key; it opens where the forecast ends, about week
+// 3; a tap gives the area's weeks and months as numbers. The e2e server makes up an EC46
+// and a SEAS5 run and draws them as the server does (e2e/precip_fixture.py).
 import { expect, test, type Page } from '@playwright/test';
 
 function watch(page: Page): string[] {
@@ -10,10 +11,10 @@ function watch(page: Page): string[] {
 	return problems;
 }
 
-test("the long range: ECMWF's weeks ahead as Snow or Pattern, and a spot's weeks", async ({
+test("the long range: ECMWF's weeks and months ahead in five views, and a spot's", async ({
 	page
 }) => {
-	test.slow(); // a map, two views and a tap
+	test.slow(); // a map, three views, the months and a tap
 	const problems = watch(page);
 	await page.emulateMedia({ reducedMotion: 'reduce' });
 	await page.addInitScript(() => {
@@ -34,10 +35,11 @@ test("the long range: ECMWF's weeks ahead as Snow or Pattern, and a spot's weeks
 	await sheet.getByRole('button', { name: 'Close' }).click();
 	await expect(sheet).toHaveCount(0);
 
-	// A week a frame, opening where the 16-day forecast ends: two or three weeks out.
+	// A week a frame, then a month a frame, opening where the 16-day forecast ends: two or
+	// three weeks out.
 	const slider = page.getByRole('slider', { name: 'Time' });
 	await expect(slider).toBeVisible({ timeout: 30_000 });
-	await expect(slider).toHaveAttribute('max', '5');
+	await expect(slider).toHaveAttribute('max', '10');
 	await expect(page.getByText(/^ECMWF · in [23] weeks$/)).toBeVisible();
 	await expect(
 		page.getByText(/^[A-Z][a-z]{2} \d{1,2} ?– ?([A-Z][a-z]{2} )?\d{1,2}$/)
@@ -59,6 +61,39 @@ test("the long range: ECMWF's weeks ahead as Snow or Pattern, and a spot's weeks
 	await expect(snowKey).toHaveCount(0);
 	expect(await page.evaluate(() => localStorage.getItem('sw.mapLongRange'))).toBe('pattern');
 
+	// The pressure: its colours, its lines against the usual and the wind's arrows.
+	const pressurePicture = page.waitForResponse(/\/api\/precip\/lm\d+-[0-9a-f]{12}\.webp$/, {
+		timeout: 30_000
+	});
+	const lines = page.waitForResponse(/\/api\/precip\/lm\d+l-[0-9a-f]{12}\.json$/, {
+		timeout: 30_000
+	});
+	const arrows = page.waitForResponse(/\/api\/precip\/lv\d+-[0-9a-f]{12}\.json$/, {
+		timeout: 30_000
+	});
+	await views.getByRole('button', { name: 'Pressure' }).click();
+	expect((await pressurePicture).ok()).toBe(true);
+	expect((await lines).ok()).toBe(true);
+	expect((await arrows).ok()).toBe(true);
+	await expect(
+		page.getByRole('img', { name: '12 hPa below to 12 hPa above the usual pressure' })
+	).toBeVisible();
+
+	// The months after the weeks: the last frame is SEAS5's, labelled as a month.
+	await views.getByRole('button', { name: 'Temp' }).click();
+	await expect(
+		page.getByRole('img', { name: '4 °C colder to 4 °C milder than usual' })
+	).toBeVisible();
+	await slider.focus();
+	await page.keyboard.press('End');
+	await expect(page.getByText(/^ECMWF · in \d+ months$/)).toBeVisible();
+	await expect(
+		page.locator('strong', {
+			hasText:
+				/^(January|February|March|April|May|June|July|August|September|October|November|December)( \d{4})?$/
+		})
+	).toBeVisible();
+
 	// A tap: the area's weeks, snowfall against the usual, and the opening week in words.
 	const canvas = page.locator('.maplibregl-canvas');
 	const panel = page.getByRole('dialog', { name: 'This spot', exact: true });
@@ -72,5 +107,7 @@ test("the long range: ECMWF's weeks ahead as Snow or Pattern, and a spot's weeks
 	await expect(weeks.getByRole('listitem')).toHaveCount(6);
 	await expect(weeks.getByRole('listitem').first()).toHaveText(/^\d+%$/);
 	await expect(panel.getByText(/: Snowfall about \d+ % of usual · /)).toBeVisible();
+	const months = panel.getByRole('list', { name: 'Snowfall against the usual, month by month' });
+	await expect(months.getByRole('listitem')).toHaveCount(5);
 	expect(problems).toEqual([]);
 });

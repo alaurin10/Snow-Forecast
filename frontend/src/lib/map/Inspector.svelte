@@ -38,6 +38,8 @@
 	import {
 		longSnowColor,
 		longWeekWords,
+		monthName,
+		monthTick,
 		openingFrame,
 		percentOfUsual,
 		weekSpan
@@ -292,6 +294,20 @@
 				color: pct == null ? 'transparent' : longSnowColor(pct),
 				dark: pct != null && (pct < 45 || pct > 190),
 				title: `${weekSpan(w.start)}: ${longWeekWords(w, units)}`
+			};
+		})
+	);
+	/** And SEAS5's months after them, the same way. */
+	const longMonths = $derived(
+		(point?.long_range?.months ?? []).map((m) => {
+			const pct = percentOfUsual(m.snow_mm, m.snow_usual_mm, 3);
+			return {
+				start: m.start,
+				tick: monthTick(m.start),
+				pct: pct == null ? '–' : `${Math.round(pct)}%`,
+				color: pct == null ? 'transparent' : longSnowColor(pct),
+				dark: pct != null && (pct < 45 || pct > 190),
+				title: `${monthName(m.start)}: ${longWeekWords(m, units)}`
 			};
 		})
 	);
@@ -618,6 +634,29 @@
 					{/if}
 				</div>
 			{/if}
+			{#if longMonths.length}
+				<div class="next long">
+					<div class="cap">
+						<span>Months ahead · ECMWF seasonal</span>
+						<span class="faint">snowfall, % of usual</span>
+					</div>
+					<span
+						class="weeks months"
+						role="list"
+						aria-label="Snowfall against the usual, month by month"
+					>
+						{#each longMonths as m (m.start)}
+							<b
+								role="listitem"
+								class:dark={m.dark}
+								style:background={m.color}
+								title={m.title}
+								aria-label={m.title}><small>{m.tick}</small>{m.pct}</b
+							>
+						{/each}
+					</span>
+				</div>
+			{/if}
 		{/if}
 	</section>
 
@@ -873,6 +912,12 @@
 	}
 	.weeks b.dark {
 		color: #fff;
+	}
+	.months b small {
+		display: block;
+		font-size: 0.6rem;
+		font-weight: 500;
+		opacity: 0.8;
 	}
 	.long-words {
 		margin: 0;

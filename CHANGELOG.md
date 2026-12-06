@@ -300,6 +300,22 @@ Notable changes to Snow Watch. The format follows
   grid no longer gets stuck there; its dates stay pinned at the top of the screen.
 
 ### Added
+- **Map: Long range, now with the months and three more views.** After EC46's six
+  weeks the slider goes on a month at a time to about six months out, from ECMWF's
+  seasonal forecast (SEAS5, its run of the 1st), each month against its usual and
+  labelled by name ("February", "ECMWF · in 2 months"); months whose days are mostly
+  past or already in the weeks are left out. Three views join Snow and Pattern:
+  **Temp**, the temperature against the usual (blue colder, red milder); **Precip**,
+  rain and snow as a share of the usual (brown drier, green to blue wetter); and
+  **Pressure**, the sea-level pressure against the usual (blue lower, red higher) with
+  lines every 2 hPa, dashed below usual and labelled "+4" or "−2", and arrows for the
+  10 m wind against the usual. The weeks' colours fade where the members are unsure;
+  the months, which have no chances, are one strength throughout. A tap adds a "Months
+  ahead" row of each month's snowfall against the usual. With a self-hosted server
+  SEAS5 comes whole with each run; on the public API a month a day, on days the weeks
+  aren't fetched, about 95 calls a day on average (the layer's share of the budget is
+  now about 480 a day). The switch under the slider has five views, and its key goes
+  under it on a phone.
 - **Map: Long range, ECMWF's weeks ahead against the usual.** A new Weather layer with
   a picture for each of the next six weeks (Monday to Sunday) from ECMWF's 46-day
   ensemble (EC46, via Open-Meteo), in two views: **Snow**, snowfall as a share of the

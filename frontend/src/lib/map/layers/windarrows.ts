@@ -117,7 +117,8 @@ export function arrowFeatures(
 	view: [number, number, number, number],
 	zoom: number,
 	grids: (VectorGrid | null | undefined)[],
-	top: number
+	top: number,
+	calm = CALM_KMH
 ): GeoJSON.FeatureCollection {
 	const features: GeoJSON.Feature[] = [];
 	const use = grids.filter((g): g is VectorGrid => !!g);
@@ -140,7 +141,7 @@ export function arrowFeatures(
 			for (const g of use) if ((got = sample(g, wrapped, lat))) break;
 			if (!got) continue;
 			const speed = Math.hypot(got[0], got[1]);
-			if (speed < CALM_KMH) continue;
+			if (speed < calm) continue;
 			features.push({
 				type: 'Feature',
 				properties: {

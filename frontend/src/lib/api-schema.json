@@ -2940,15 +2940,116 @@
       "title": "LocationSummary",
       "type": "object"
     },
+    "LongRangeMonth": {
+      "description": "One month of SEAS5 at a point: the same, without chances.",
+      "properties": {
+        "end": {
+          "type": "integer"
+        },
+        "msl_anom_hpa": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "precip_mm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "precip_usual_mm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "snow_mm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "snow_usual_mm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "start": {
+          "type": "integer"
+        },
+        "t_anom_c": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "start",
+        "end",
+        "snow_mm",
+        "snow_usual_mm",
+        "t_anom_c",
+        "precip_mm",
+        "precip_usual_mm",
+        "msl_anom_hpa"
+      ],
+      "title": "LongRangeMonth",
+      "type": "object"
+    },
     "LongRangePoint": {
-      "description": "EC46's weeks at a point: the area's pattern, from cells ~36 km across.",
+      "description": "EC46's weeks and SEAS5's months past them at a point: the area's pattern, from\ncells ~36 km across.",
       "properties": {
         "model": {
           "default": "ecmwf_ec46",
           "type": "string"
         },
+        "months": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/LongRangeMonth"
+          },
+          "type": "array"
+        },
         "run": {
           "type": "integer"
+        },
+        "seas5_run": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "weeks": {
           "items": {

@@ -39,7 +39,16 @@
 		type WeatherView
 	} from './weather';
 	import { TERRAIN_NOTE } from './layers/snowtiles';
-	import { LONG_SNOW_GRADIENT, LONG_VIEWS, PATTERN_CELLS } from './longrange';
+	import {
+		isMonth,
+		LONG_PRECIP_GRADIENT,
+		LONG_PRESSURE_GRADIENT,
+		LONG_SNOW_GRADIENT,
+		LONG_TEMP_GRADIENT,
+		LONG_VIEWS,
+		monthTick,
+		PATTERN_CELLS
+	} from './longrange';
 	import { tempColor } from './precip/totalgl';
 
 	interface Props {
@@ -163,11 +172,16 @@
 		const clear = (at: number) =>
 			!lc || px(at, lc.at) >= TICK_PX / 2 || px(lc.at, at) >= (lc.after ? LC_PX : 0) + TICK_PX / 2;
 		if (weather === 'longrange') {
-			// A week a frame: each Monday's date, as many as fit.
+			// A week a frame, each Monday's date, then a month a frame, its name: as many as
+			// fit, and always the first month.
 			frames.forEach((f, i) => {
 				const last = out[out.length - 1];
-				if ((!last || px(last.at, pct(i)) >= WEEK_TICK_PX) && clear(pct(i)))
-					out.push({ at: pct(i), name: weekTick(f.t) });
+				const month = isMonth(f);
+				const first = month && !isMonth(frames[i - 1] ?? f);
+				if (first && last && px(last.at, pct(i)) < WEEK_TICK_PX) out.pop();
+				const prev = out[out.length - 1];
+				if ((!prev || px(prev.at, pct(i)) >= WEEK_TICK_PX) && clear(pct(i)))
+					out.push({ at: pct(i), name: month ? monthTick(f.t) : weekTick(f.t) });
 			});
 			return out;
 		}
@@ -523,7 +537,7 @@
 			<p class="note">{empty}</p>
 		{/if}
 	</div>
-	<div class="foot">
+	<div class="foot" class:long={weather === 'longrange'}>
 		{#if weather === 'wind'}
 			<div class="seg sub" role="group" use:glide aria-label="Wind">
 				<button
@@ -564,7 +578,52 @@
 						<i title={c.label} style:background={c.color ?? 'transparent'}></i>
 					{/each}
 				</span>
-				<span class="faint">wetter ↑ milder → than usual · faded: less sure</span>
+				<span class="faint"
+					>wetter ↑ milder → than usual{current && isMonth(current)
+						? ''
+						: ' · faded: less sure'}</span
+				>
+			</span>
+		{:else if weather === 'longrange' && prefs.mapLongRange === 'temp'}
+			<span class="key line-key long-key" aria-label="Key">
+				<span class="kind">Colder</span>
+				<span
+					class="ramp long-ramp"
+					role="img"
+					aria-label={units === 'imperial'
+						? '7 °F colder to 7 °F milder than usual'
+						: '4 °C colder to 4 °C milder than usual'}
+					style:background={LONG_TEMP_GRADIENT}
+				></span>
+				<span class="kind">milder</span>
+				<span class="faint"
+					>than usual{current && isMonth(current) ? '' : ' · faded: less sure'}</span
+				>
+			</span>
+		{:else if weather === 'longrange' && prefs.mapLongRange === 'precip'}
+			<span class="key line-key long-key" aria-label="Key">
+				<span class="kind">Drier</span>
+				<span
+					class="ramp long-ramp"
+					role="img"
+					aria-label="25 % to 400 % of the usual rain and snow"
+					title="25 % to 400 % of the usual, through 100 % in the middle"
+					style:background={LONG_PRECIP_GRADIENT}
+				></span>
+				<span class="kind">wetter</span>
+				<span class="faint">than usual</span>
+			</span>
+		{:else if weather === 'longrange' && prefs.mapLongRange === 'pressure'}
+			<span class="key line-key long-key" aria-label="Key">
+				<span class="kind">Lower</span>
+				<span
+					class="ramp long-ramp"
+					role="img"
+					aria-label="12 hPa below to 12 hPa above the usual pressure"
+					style:background={LONG_PRESSURE_GRADIENT}
+				></span>
+				<span class="kind">higher</span>
+				<span class="faint">than usual</span>
 			</span>
 		{:else if weather === 'longrange'}
 			<span class="key line-key long-key" aria-label="Key">
@@ -686,6 +745,7 @@
 		margin-right: 6px;
 	}
 	.long-ramp {
+		flex: none;
 		display: inline-block;
 		width: 96px;
 		height: 10px;
@@ -768,6 +828,18 @@
 		flex-wrap: nowrap;
 		white-space: nowrap;
 		overflow: hidden;
+	}
+	/* The long range's five views leave a phone no room beside them: its key goes under
+	   them, whole where it fits. */
+	.foot.long {
+		height: auto;
+		min-height: 18px;
+		flex-wrap: wrap;
+		row-gap: 6px;
+	}
+	.foot.long .key {
+		flex: 1 0 auto;
+		max-width: 100%;
 	}
 	/* The window picker scrolls sideways on a phone; the dates sit under it. */
 	.totals {
