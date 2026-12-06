@@ -161,8 +161,10 @@ def test_the_world_layer_every_height_to_sixteen_days(
     assert np.allclose(low[0], 36, atol=0.05) and np.allclose(low[1], 180)
     doc = json.loads((tmp_path / f.vectors).read_text())
     assert (doc["rows"], doc["cols"]) == (81, 180) and set(doc["u"]) == {108}
-    # Every lead's three heights from one request; drawn again, nothing is asked for.
-    assert asked[0] == (6, (850, 700, 250))
+    # Every lead's three heights from one request (two at a time, in either order);
+    # drawn again, nothing is asked for.
+    assert (6, (850, 700, 250)) in asked
+    assert {heights for _, heights in asked} == {(850, 700, 250)}
     n = len(asked)
     again = layers.wind_wide(r, REGION, got)
     assert again is not None and [x.file for x in again["wide250"]] == [

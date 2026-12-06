@@ -248,7 +248,9 @@ A frame is only redrawn when its inputs change: a new radar scan or type picture
     the past 20 years). Public weight: `points × max(1, days / 14) × max(1, fields / 10)`,
     3 a point for six weeks; 255 points over `map.region` at 2° is ~765 a fetch, every
     other run. A self-hosted server (`OPEN_METEO_URL`) answers the same request from the
-    same S3 data, at 0.5° (3,445 points) with each run. Kept as tenths in
+    same S3 data, at 0.5° with each run, and over a wider box (`map.long_range_local_region`,
+    15–72° N, 170–50° W by default, taking in the map's: 27,715 points, 139 requests a
+    system). Kept as tenths in
     `data/longrange/ec46-<YYYYMMDD>.npz` (the newest two); a tap reads it directly
     (`long_range` in `GET /api/map/point`), bilinearly between the four grid points.
     Since milestone 2, also `wind_u_component_10m_anomaly` and

@@ -101,6 +101,15 @@ Notable changes to Snow Watch. The format follows
   date like a location's strip, instead of "T.. T.. Fr S..".
 
 ### Changed
+- **Map: Long range covers most of North America with a self-hosted server.** With
+  `OPEN_METEO_URL` set, the layer's weeks and months now reach from Hawaii's latitude to
+  the Arctic and from the Bering Sea to Newfoundland (the new
+  `map.long_range_local_region`, 15–72° N, 170–50° W, taking in the map's box), not
+  just the map's box: about 4 minutes to fetch both runs and ~25 MB on disk. A tap
+  anywhere in it gives the weeks and months. On the public API it stays over the map's
+  box (a wider one would cost ~3,400 calls a day).
+
+### Changed
 - **A full disk pool on the host can't take the site down unseen again.** On 5 Dec 2026
   the home mini PC's Proxmox thin pool filled up (two VMs given 124 GB on a 54 GB pool,
   a week of Docker build cache on top) and froze both VMs, the tunnel's included. The
