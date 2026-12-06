@@ -614,7 +614,7 @@ export function aloftSource(level: WindLevel, f: Frame | undefined, units: UnitS
 				? " Over the map's area from Environment Canada's RDPS (10 km); beyond it from NOAA's GFS at 1°, coarse but round the world."
 				: " From NOAA's GFS at 1°, round the world: coarse, so it shows the pattern rather than the wind over a single range."
 			: " From Environment Canada's RDPS (10 km), which covers the whole map's area.";
-	return `${where}${from} The arrows point the way it blows; the isobars, where shown, are the sea-level pressure's at the same time.`;
+	return `${where}${from} The streaks follow the way it blows, brightest at their heads; the isobars, where shown, are the sea-level pressure's at the same time, the bold one (1012 hPa) dividing the highs from the lows.`;
 }
 
 /** Where a frame of one of the loop layers came from, for the map's info panel. */
@@ -658,7 +658,7 @@ export function layerSource(
 			return "Sea-level pressure past the forecast's 16 days: the average of NOAA's ensemble (GEFS) of 31 runs, to about 5 weeks. The average smooths highs and lows away, so read it as where higher or lower pressure is favoured, not as a storm's track. Isobars every 4 hPa (mb).";
 		if (f?.src.north === 'cfs')
 			return "Sea-level pressure past 5 weeks: NOAA's climate model (CFS), its four newest runs averaged, to about 2 months. Hardly more than a hint of the season's pattern: where higher or lower pressure might be favoured. Isobars every 4 hPa (mb).";
-		return "Sea-level pressure from NOAA's GFS, as weather maps show it: the air's weight brought down to sea level, so highs and lows compare across the mountains. H and L mark the highs and lows with their central pressure; storms form round lows and fair weather sits under highs. Isobars every 4 hPa (mb): the closer they are, the stronger the wind. Tap the map for the pressure at that spot's height.";
+		return "Sea-level pressure from NOAA's GFS, as weather maps show it: the air's weight brought down to sea level, so highs and lows compare across the mountains. H and L mark the highs and lows with their central pressure; storms form round lows and fair weather sits under highs. Isobars every 4 hPa (mb): the closer they are, the stronger the wind. The bold dark line, 1012 hPa, divides the highs (red lines) from the lows (blue). Tap the map for the pressure at that spot's height.";
 	}
 	if (weather === 'temp') {
 		return `Temperature 2 m above the ground, from ${models}, moved from each model's smoothed ground to the real terrain at 6.5 °C a kilometre: colder on the ridges, warmer in the valleys. Zoomed in, each spot gets the temperature at its own height. An estimate: cold air pooled in valleys (an inversion) isn't in it.`;
