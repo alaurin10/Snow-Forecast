@@ -74,7 +74,7 @@
 		windLevel
 	} from '../map/weather';
 	import { isobarFeatures, setIsobars, type IsobarsDoc } from '../map/layers/isobars';
-	import { LONG_WIND_CALM_KMH, LONG_WIND_TOP_KMH } from '../map/longrange';
+	import { isMonth, LONG_WIND_CALM_KMH, LONG_WIND_TOP_KMH } from '../map/longrange';
 	import {
 		arrowFeatures,
 		CALM_KMH,
@@ -3682,7 +3682,13 @@
 			/>
 		{/if}
 
-		<Legend overlay={overlayMode} {units} {zoom} />
+		<Legend
+			overlay={overlayMode}
+			{units}
+			{zoom}
+			long={weather === 'longrange' && frames.length ? prefs.mapLongRange : null}
+			month={isMonth(frames.find((f) => f.file === shown) ?? {})}
+		/>
 
 		<div class="top">
 			{#if glLost}

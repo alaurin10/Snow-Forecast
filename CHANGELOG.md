@@ -314,8 +314,10 @@ Notable changes to Snow Watch. The format follows
   ahead" row of each month's snowfall against the usual. With a self-hosted server
   SEAS5 comes whole with each run; on the public API a month a day, on days the weeks
   aren't fetched, about 95 calls a day on average (the layer's share of the budget is
-  now about 480 a day). The switch under the slider has five views, and its key goes
-  under it on a phone.
+  now about 480 a day). The switch under the slider has the five views, and each view's
+  key is a box at the map's top right with every colour in words ("200 %", "Cold and
+  wet: snowy", "−6 hPa"), what fainter colours mean and how to read the lines and
+  arrows; it folds away to its title.
 - **Map: Long range, ECMWF's weeks ahead against the usual.** A new Weather layer with
   a picture for each of the next six weeks (Monday to Sunday) from ECMWF's 46-day
   ensemble (EC46, via Open-Meteo), in two views: **Snow**, snowfall as a share of the

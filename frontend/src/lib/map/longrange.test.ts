@@ -8,7 +8,6 @@ import {
 	LONG_PRECIP,
 	LONG_PRESSURE,
 	LONG_TEMP,
-	LONG_TEMP_GRADIENT,
 	LONG_VIEWS,
 	monthName,
 	monthsAhead,
@@ -16,6 +15,7 @@ import {
 	LONG_SNOW,
 	LONG_SNOW_GRADIENT,
 	longLayer,
+	longLegend,
 	longSnowColor,
 	longSource,
 	longWeekWords,
@@ -218,7 +218,59 @@ describe('the months', () => {
 		]);
 		expect([LONG_PRECIP[0][0], LONG_PRECIP[6][0]]).toEqual([-2, 2]);
 		expect([LONG_PRESSURE[0][0], LONG_PRESSURE[6][0]]).toEqual([-12, 12]);
-		expect(LONG_TEMP_GRADIENT).toContain('#f2f0ec 50%');
+	});
+});
+
+describe('the legend box', () => {
+	it('puts every colour of a view in words, most above usual first', () => {
+		const snow = longLegend('snow', 'metric');
+		expect(snow.title).toBe('Snowfall vs usual');
+		expect(snow.rows.map((r) => r.label)).toEqual([
+			'400 %',
+			'260 %',
+			'200 %',
+			'150 %',
+			'Usual',
+			'66 %',
+			'44 %',
+			'25 %'
+		]);
+		expect(snow.rows[0]).toEqual({
+			color: longSnowColor(400),
+			label: '400 %',
+			note: 'much snowier'
+		});
+		expect(snow.notes).toContain('Tap the map for the numbers');
+		// The pattern's eight colours by name, and clear for near usual both ways.
+		const pattern = longLegend('pattern', 'metric');
+		expect(pattern.rows).toHaveLength(9);
+		expect(pattern.rows[0]).toEqual({ color: '#3d3f9e', label: 'Cold and wet: snowy' });
+		expect(pattern.rows[8]).toEqual({ color: null, label: 'Near usual', note: 'clear' });
+		expect(pattern.notes).toContain('Fainter: the members are less sure');
+		// A month has no chances.
+		expect(longLegend('pattern', 'metric', true).notes.join(' ')).toContain('one strength');
+	});
+
+	it('gives the temperature in the units chosen and the pressure its lines and arrows', () => {
+		expect(longLegend('temp', 'metric').rows.map((r) => r.label)).toEqual([
+			'+4 °C',
+			'+2.5 °C',
+			'+1.2 °C',
+			'Usual',
+			'−1.2 °C',
+			'−2.5 °C',
+			'−4 °C'
+		]);
+		expect(longLegend('temp', 'imperial').rows[0].label).toBe('+7 °F');
+		const p = longLegend('pressure', 'metric');
+		expect(p.rows[0]).toEqual({ color: '#8a2433', label: '+12 hPa', note: 'fair' });
+		expect(p.rows[3].color).toBeNull();
+		expect(p.notes.join(' ')).toContain('dashed below usual');
+		expect(longLegend('precip', 'metric').rows[3]).toEqual({
+			color: null,
+			label: 'Usual',
+			note: 'clear'
+		});
 	});
 });
 

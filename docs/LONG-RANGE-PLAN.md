@@ -299,7 +299,10 @@ weeks 1–6, in the same consensus.
    tenths of a km/h. On the map the lines below usual are dashed and the labels signed,
    and the arrows start at 1 km/h and reach full size at 8. A tap adds a "Months ahead"
    row. Weeks fade with the members' sureness; months, which have none, are drawn at
-   one strength (0.6 of the way).
+   one strength (0.6 of the way). The key moved from beside the slider's switch, where a
+   3×3 grid of swatches explained nothing on a phone, to a box at the map's top right
+   (`Legend.svelte`, with the terrain key): every colour of the view in words, what
+   fainter colours mean, the lines and arrows, folding away to its title.
 3. **Each location's long range**: the Calendar block and the location card.
 4. **Consensus A**: ECMWF and NOAA on the pressure, weeks 3–5.
 5. **Keep and score**: each run's weekly fields kept, scored after a season.

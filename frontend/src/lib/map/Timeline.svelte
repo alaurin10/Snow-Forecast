@@ -39,16 +39,7 @@
 		type WeatherView
 	} from './weather';
 	import { TERRAIN_NOTE } from './layers/snowtiles';
-	import {
-		isMonth,
-		LONG_PRECIP_GRADIENT,
-		LONG_PRESSURE_GRADIENT,
-		LONG_SNOW_GRADIENT,
-		LONG_TEMP_GRADIENT,
-		LONG_VIEWS,
-		monthTick,
-		PATTERN_CELLS
-	} from './longrange';
+	import { isMonth, LONG_VIEWS, monthTick } from './longrange';
 	import { tempColor } from './precip/totalgl';
 
 	interface Props {
@@ -537,7 +528,7 @@
 			<p class="note">{empty}</p>
 		{/if}
 	</div>
-	<div class="foot" class:long={weather === 'longrange'}>
+	<div class="foot">
 		{#if weather === 'wind'}
 			<div class="seg sub" role="group" use:glide aria-label="Wind">
 				<button
@@ -566,78 +557,8 @@
 				{/each}
 			</div>
 		{/if}
-		{#if weather === 'longrange' && prefs.mapLongRange === 'pattern'}
-			<!-- The nine classes as a small grid: milder to the right, wetter to the top. -->
-			<span class="key line-key long-key" aria-label="Key">
-				<span
-					class="pattern-grid"
-					role="img"
-					aria-label="Colder to milder across, drier to wetter up"
-				>
-					{#each PATTERN_CELLS as c (`${c.t}${c.p}`)}
-						<i title={c.label} style:background={c.color ?? 'transparent'}></i>
-					{/each}
-				</span>
-				<span class="faint"
-					>wetter ↑ milder → than usual{current && isMonth(current)
-						? ''
-						: ' · faded: less sure'}</span
-				>
-			</span>
-		{:else if weather === 'longrange' && prefs.mapLongRange === 'temp'}
-			<span class="key line-key long-key" aria-label="Key">
-				<span class="kind">Colder</span>
-				<span
-					class="ramp long-ramp"
-					role="img"
-					aria-label={units === 'imperial'
-						? '7 °F colder to 7 °F milder than usual'
-						: '4 °C colder to 4 °C milder than usual'}
-					style:background={LONG_TEMP_GRADIENT}
-				></span>
-				<span class="kind">milder</span>
-				<span class="faint"
-					>than usual{current && isMonth(current) ? '' : ' · faded: less sure'}</span
-				>
-			</span>
-		{:else if weather === 'longrange' && prefs.mapLongRange === 'precip'}
-			<span class="key line-key long-key" aria-label="Key">
-				<span class="kind">Drier</span>
-				<span
-					class="ramp long-ramp"
-					role="img"
-					aria-label="25 % to 400 % of the usual rain and snow"
-					title="25 % to 400 % of the usual, through 100 % in the middle"
-					style:background={LONG_PRECIP_GRADIENT}
-				></span>
-				<span class="kind">wetter</span>
-				<span class="faint">than usual</span>
-			</span>
-		{:else if weather === 'longrange' && prefs.mapLongRange === 'pressure'}
-			<span class="key line-key long-key" aria-label="Key">
-				<span class="kind">Lower</span>
-				<span
-					class="ramp long-ramp"
-					role="img"
-					aria-label="12 hPa below to 12 hPa above the usual pressure"
-					style:background={LONG_PRESSURE_GRADIENT}
-				></span>
-				<span class="kind">higher</span>
-				<span class="faint">than usual</span>
-			</span>
-		{:else if weather === 'longrange'}
-			<span class="key line-key long-key" aria-label="Key">
-				<span class="kind">Less</span>
-				<span
-					class="ramp long-ramp"
-					role="img"
-					aria-label="25 % to 400 % of the usual snowfall"
-					title="25 % to 400 % of the usual, through 100 % in the middle"
-					style:background={LONG_SNOW_GRADIENT}
-				></span>
-				<span class="kind">more snow</span>
-				<span class="faint">than usual</span>
-			</span>
+		{#if weather === 'longrange'}
+			<!-- Its key is the legend box at the map's top right (Legend.svelte). -->
 		{:else if weather === 'snowlevel'}
 			<!-- What falls at the ground: three colours, the same as the radar's. Zoomed in, the
 			     height where snow starts at the map's centre. -->
@@ -744,28 +665,6 @@
 		flex: 0 0 auto;
 		margin-right: 6px;
 	}
-	.long-ramp {
-		flex: none;
-		display: inline-block;
-		width: 96px;
-		height: 10px;
-		border-radius: 3px;
-		vertical-align: middle;
-	}
-	.pattern-grid {
-		display: inline-grid;
-		grid-template-columns: repeat(3, 9px);
-		gap: 1px;
-		vertical-align: middle;
-		margin-right: 4px;
-	}
-	.pattern-grid i {
-		display: block;
-		width: 9px;
-		height: 9px;
-		border-radius: 2px;
-		box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 12%, transparent);
-	}
 	.foot .sub button {
 		font-size: var(--fs-2xs);
 		padding: 1px 7px;
@@ -828,18 +727,6 @@
 		flex-wrap: nowrap;
 		white-space: nowrap;
 		overflow: hidden;
-	}
-	/* The long range's five views leave a phone no room beside them: its key goes under
-	   them, whole where it fits. */
-	.foot.long {
-		height: auto;
-		min-height: 18px;
-		flex-wrap: wrap;
-		row-gap: 6px;
-	}
-	.foot.long .key {
-		flex: 1 0 auto;
-		max-width: 100%;
 	}
 	/* The window picker scrolls sideways on a phone; the dates sit under it. */
 	.totals {

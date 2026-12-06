@@ -1,62 +1,126 @@
 <!--
-  The key for the terrain overlay on the map: slope classes, aspect colours or elevation
-  bands. (Sun & shade and Wind effect carry their keys in their controls.)
+  The keys in the map's top-right corner: the terrain overlay's (slope classes, aspect
+  colours or elevation bands; Sun & shade and Wind effect carry theirs in their controls),
+  and the Long range layer's, every colour of its view in words. The long range's folds
+  away to its title (remembered).
 -->
 <script lang="ts">
 	import type { UnitSystem } from '../units';
-	import type { MapOverlay } from '../prefs.svelte';
+	import type { MapLongRange, MapOverlay } from '../prefs.svelte';
 	import { ASPECT_COLORS, SECTORS, SLOPE_CLASSES } from './terrain/analysis';
 	import { elevationBands } from './style';
+	import { longLegend } from './longrange';
 
 	interface Props {
 		overlay: MapOverlay;
 		units: UnitSystem;
 		zoom: number;
+		/** The Long range view on show, or null. */
+		long?: MapLongRange | null;
+		/** Whether the long range's frame on show is a month (SEAS5). */
+		month?: boolean;
 	}
 
-	let { overlay, units, zoom }: Props = $props();
+	let { overlay, units, zoom, long = null, month = false }: Props = $props();
 	const bands = $derived(elevationBands(units).bands.slice().reverse());
+	const terrain = $derived(overlay === 'slope' || overlay === 'aspect' || overlay === 'bands');
+	const key = $derived(long ? longLegend(long, units, month) : null);
+
+	const FOLD = 'sw.longKeyFolded';
+	let folded = $state(read());
+	function read(): boolean {
+		try {
+			return localStorage.getItem(FOLD) === '1';
+		} catch {
+			return false;
+		}
+	}
+	function fold() {
+		folded = !folded;
+		try {
+			localStorage.setItem(FOLD, folded ? '1' : '0');
+		} catch {
+			// private browsing: just for now
+		}
+	}
 </script>
 
-{#if overlay === 'slope' || overlay === 'aspect' || overlay === 'bands'}
-	<div class="legend glass" role="note" aria-label="Terrain key">
-		{#if overlay === 'slope'}
-			<strong>Slope</strong>
-			{#each SLOPE_CLASSES.slice().reverse() as c (c.from)}
-				<span class="row"><i style:background={c.color}></i>{c.label}</span>
-			{/each}
-		{:else if overlay === 'aspect'}
-			<strong>Faces</strong>
-			<span class="rose" aria-hidden="true">
-				{#each SECTORS as s, i (s)}
-					<span class="petal" style:--a="{i * 45}deg" style:background={ASPECT_COLORS[s]}></span>
-				{/each}
-			</span>
-			<span class="sectors">
-				{#each SECTORS as s (s)}<span class="row"
-						><i style:background={ASPECT_COLORS[s]}></i>{s}</span
-					>{/each}
-			</span>
-		{:else}
-			<strong>Elevation</strong>
-			{#each bands as b (b.from)}
-				<span class="row"><i style:background={b.color}></i>{b.label}</span>
-			{/each}
+{#if terrain || key}
+	<div class="stack">
+		{#if key}
+			<div class="legend glass long" role="note" aria-label="Long range key">
+				<button class="head" aria-expanded={!folded} onclick={fold}>
+					<strong>{key.title}</strong>
+					<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true" class:folded
+						><path d="M6 9l6 6 6-6" /></svg
+					>
+				</button>
+				{#if !folded}
+					<span class="rows" role="list">
+						{#each key.rows as r (r.label)}
+							<span class="row" role="listitem"
+								><i class:clear={!r.color} style:background={r.color ?? 'transparent'}></i><span
+									>{r.label}{#if r.note}<span class="faint">{` · ${r.note}`}</span>{/if}</span
+								></span
+							>
+						{/each}
+					</span>
+					{#each key.notes as n (n)}
+						<span class="hint faint">{n}</span>
+					{/each}
+				{/if}
+			</div>
 		{/if}
-		{#if overlay !== 'bands' && zoom < 8.5}
-			<span class="hint faint">Zoom in to see it</span>
+		{#if terrain}
+			<div class="legend glass" role="note" aria-label="Terrain key">
+				{#if overlay === 'slope'}
+					<strong>Slope</strong>
+					{#each SLOPE_CLASSES.slice().reverse() as c (c.from)}
+						<span class="row"><i style:background={c.color}></i>{c.label}</span>
+					{/each}
+				{:else if overlay === 'aspect'}
+					<strong>Faces</strong>
+					<span class="rose" aria-hidden="true">
+						{#each SECTORS as s, i (s)}
+							<span class="petal" style:--a="{i * 45}deg" style:background={ASPECT_COLORS[s]}
+							></span>
+						{/each}
+					</span>
+					<span class="sectors">
+						{#each SECTORS as s (s)}<span class="row"
+								><i style:background={ASPECT_COLORS[s]}></i>{s}</span
+							>{/each}
+					</span>
+				{:else}
+					<strong>Elevation</strong>
+					{#each bands as b (b.from)}
+						<span class="row"><i style:background={b.color}></i>{b.label}</span>
+					{/each}
+				{/if}
+				{#if overlay !== 'bands' && zoom < 8.5}
+					<span class="hint faint">Zoom in to see it</span>
+				{/if}
+			</div>
 		{/if}
 	</div>
 {/if}
 
 <style>
-	.legend {
+	.stack {
 		position: absolute;
 		top: 44px;
 		/* Left of the map panel while it's open (desktop). */
 		right: calc(10px + var(--map-panel, 0px));
 		transition: right 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
 		z-index: 1000;
+		display: flex;
+		flex-direction: column;
+		align-items: flex-end;
+		gap: 8px;
+		pointer-events: none;
+	}
+	.legend {
+		pointer-events: auto;
 		display: grid;
 		gap: 2px;
 		padding: 8px 10px;
@@ -108,5 +172,57 @@
 	.hint {
 		margin-top: 2px;
 		white-space: normal;
+	}
+	/* The long range's: wider, its words wrap. */
+	.long {
+		max-width: 176px;
+		gap: 3px;
+	}
+	.long .row {
+		align-items: flex-start;
+		white-space: normal;
+		line-height: 1.25;
+	}
+	.long .row i {
+		margin-top: 2px;
+	}
+	.rows {
+		display: grid;
+		gap: 3px;
+		margin-bottom: 2px;
+	}
+	i.clear {
+		background-image: repeating-linear-gradient(
+			45deg,
+			transparent 0 2px,
+			rgb(127 127 127 / 0.35) 2px 3px
+		);
+	}
+	.head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		padding: 0;
+		border: 0;
+		background: none;
+		color: inherit;
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+	.head strong {
+		margin: 0;
+	}
+	.head svg {
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 2.5;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+		transition: transform 160ms;
+	}
+	.head svg.folded {
+		transform: rotate(-90deg);
 	}
 </style>

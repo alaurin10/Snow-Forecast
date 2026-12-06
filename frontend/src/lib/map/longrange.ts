@@ -91,15 +91,6 @@ export const LONG_SNOW_GRADIENT = `linear-gradient(90deg, ${LONG_SNOW.map(
 	([v, c]) => `${c} ${(((v + 2) / 4) * 100).toFixed(0)}%`
 ).join(', ')})`;
 
-/** A key's bar from a ramp's stops, the first at the left and the last at the right. */
-const gradient = (ramp: [number, string][]) => {
-	const lo = ramp[0][0];
-	const span = ramp[ramp.length - 1][0] - lo;
-	return `linear-gradient(90deg, ${ramp
-		.map(([v, c]) => `${c} ${(((v - lo) / span) * 100).toFixed(0)}%`)
-		.join(', ')})`;
-};
-
 /** Temperature against the usual, °C (palette.py's LONG_TEMP): blue colder, red milder. */
 export const LONG_TEMP: [number, string][] = [
 	[-4.0, '#2b2f8c'],
@@ -110,7 +101,6 @@ export const LONG_TEMP: [number, string][] = [
 	[2.5, '#d6553b'],
 	[4.0, '#8c1d2f']
 ];
-export const LONG_TEMP_GRADIENT = gradient(LONG_TEMP);
 /** Rain and snow as % of the usual, on log2(% / 100) (palette.py's LONG_PRECIP): brown
  *  drier, green to blue wetter, 25 % to 400 %. */
 export const LONG_PRECIP: [number, string][] = [
@@ -122,7 +112,6 @@ export const LONG_PRECIP: [number, string][] = [
 	[1.2, '#3e9e8e'],
 	[2.0, '#1f4f8f']
 ];
-export const LONG_PRECIP_GRADIENT = gradient(LONG_PRECIP);
 /** Sea-level pressure against the usual, hPa (palette.py's LONG_PRESSURE): blue lower
  *  (stormier), red higher. */
 export const LONG_PRESSURE: [number, string][] = [
@@ -134,7 +123,6 @@ export const LONG_PRESSURE: [number, string][] = [
 	[6.0, '#d06a4f'],
 	[12.0, '#8a2433']
 ];
-export const LONG_PRESSURE_GRADIENT = gradient(LONG_PRESSURE);
 /** The pressure's lines against the usual, every so many hPa (palette.py's
  *  LONG_PRESSURE_EVERY). */
 export const LONG_LINES_HPA = 2;
@@ -175,6 +163,116 @@ export function patternOf(w: LongRangeWeek | LongRangeMonth): PatternCell | null
 	const t = w.t_anom_c <= -PATTERN_T_C ? 0 : w.t_anom_c >= PATTERN_T_C ? 2 : 1;
 	const p = ratio <= 1 - PATTERN_PRECIP ? 0 : ratio >= 1 + PATTERN_PRECIP ? 2 : 1;
 	return PATTERN_CELLS.find((c) => c.t === t && c.p === p) ?? null;
+}
+
+// ---- The legend box ---------------------------------------------------------------------
+
+/** A ramp's colour at a value, as the pictures blend it (held at the ends). */
+export function rampColor(ramp: [number, string][], v: number): string {
+	if (v <= ramp[0][0]) return ramp[0][1];
+	for (let i = 1; i < ramp.length; i++) {
+		if (v <= ramp[i][0]) {
+			const f = (v - ramp[i - 1][0]) / (ramp[i][0] - ramp[i - 1][0]);
+			const a = rgb(ramp[i - 1][1]);
+			const b = rgb(ramp[i][1]);
+			return hex(a.map((x, k) => x + (b[k] - x) * f));
+		}
+	}
+	return ramp[ramp.length - 1][1];
+}
+
+/** One line of the legend box: a swatch (null: clear, the map shows through), its value
+ *  and what it means. */
+export interface LegendRow {
+	color: string | null;
+	label: string;
+	note?: string;
+}
+
+export interface LongLegend {
+	title: string;
+	rows: LegendRow[];
+	notes: string[];
+}
+
+/** The legend box for a view: every colour in words, most above usual at the top. A
+ *  month (SEAS5) has no chances, so nothing about fading. */
+export function longLegend(view: MapLongRange, units: UnitSystem, month = false): LongLegend {
+	const sure = month
+		? 'A month: one strength throughout (SEAS5 gives no chances)'
+		: 'Fainter: the members are less sure';
+	const tap = 'Tap the map for the numbers';
+	const usual: LegendRow = { color: null, label: 'Usual', note: 'clear' };
+	if (view === 'pattern')
+		return {
+			title: 'Storm pattern vs usual',
+			rows: [
+				...PATTERN_CELLS.filter((c) => c.color).map((c) => ({ color: c.color, label: c.label })),
+				{ color: null, label: 'Near usual', note: 'clear' }
+			],
+			notes: [
+				`Colder or milder by ${PATTERN_T_C} °C, wetter or drier by ${Math.round(PATTERN_PRECIP * 100)} %`,
+				sure,
+				tap
+			]
+		};
+	if (view === 'temp') {
+		const deg = (c: number) => {
+			const v = units === 'imperial' ? Math.round(c * 1.8) : c;
+			return `${c > 0 ? '+' : '−'}${Math.abs(v)} °${units === 'imperial' ? 'F' : 'C'}`;
+		};
+		return {
+			title: 'Temperature vs usual',
+			rows: [4, 2.5, 1.2, 0, -1.2, -2.5, -4].map((c) =>
+				c === 0
+					? usual
+					: {
+							color: rampColor(LONG_TEMP, c),
+							label: deg(c),
+							...(c === 4 ? { note: 'milder' } : c === -4 ? { note: 'colder' } : {})
+						}
+			),
+			notes: [sure, tap]
+		};
+	}
+	if (view === 'pressure')
+		return {
+			title: 'Pressure vs usual',
+			rows: [12, 6, 2, 0, -2, -6, -12].map((h) =>
+				h === 0
+					? usual
+					: {
+							color: rampColor(LONG_PRESSURE, h),
+							label: `${h > 0 ? '+' : '−'}${Math.abs(h)} hPa`,
+							...(h === 12 ? { note: 'fair' } : h === -12 ? { note: 'stormy' } : {})
+						}
+			),
+			notes: [
+				`Lines every ${LONG_LINES_HPA} hPa, dashed below usual`,
+				'Arrows: the wind against the usual',
+				tap
+			]
+		};
+	const wet = view === 'precip';
+	const pcts = wet ? [400, 230, 140, 100, 70, 45, 25] : [400, 260, 200, 150, 100, 66, 44, 25];
+	return {
+		title: wet ? 'Rain & snow vs usual' : 'Snowfall vs usual',
+		rows: pcts.map((p) => {
+			if (p === 100) return wet ? usual : { color: longSnowColor(100), label: 'Usual' };
+			const top = p === 400 ? (wet ? 'much wetter' : 'much snowier') : undefined;
+			const bottom = p === 25 ? (wet ? 'much drier' : 'much less') : undefined;
+			return {
+				color: wet ? rampColor(LONG_PRECIP, Math.log2(p / 100)) : longSnowColor(p),
+				label: `${p} %`,
+				...(top || bottom ? { note: top ?? bottom } : {})
+			};
+		}),
+		notes: [
+			...(wet ? [] : ['Blank: little snow usually falls, or sea']),
+			...(wet ? [sure] : []),
+			tap
+		]
+	};
 }
 
 // ---- Weeks -----------------------------------------------------------------------------

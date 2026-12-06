@@ -45,8 +45,11 @@ test("the long range: ECMWF's weeks and months ahead in five views, and a spot's
 		page.getByText(/^[A-Z][a-z]{2} \d{1,2} ?– ?([A-Z][a-z]{2} )?\d{1,2}$/)
 	).toBeVisible();
 	expect((await snowPicture).ok()).toBe(true);
-	const snowKey = page.getByRole('img', { name: '25 % to 400 % of the usual snowfall' });
-	await expect(snowKey).toBeVisible();
+	// Its key: a box at the map's top right, every colour in words.
+	const key = page.getByRole('note', { name: 'Long range key' });
+	await expect(key).toBeVisible();
+	await expect(key).toContainText('Snowfall vs usual');
+	await expect(key).toContainText('much snowier');
 
 	// The pattern: its own pictures and its own key.
 	const views = page.getByRole('group', { name: 'Long range' });
@@ -55,10 +58,9 @@ test("the long range: ECMWF's weeks and months ahead in five views, and a spot's
 	});
 	await views.getByRole('button', { name: 'Pattern' }).click();
 	expect((await patternPicture).ok()).toBe(true);
-	await expect(
-		page.getByRole('img', { name: 'Colder to milder across, drier to wetter up' })
-	).toBeVisible();
-	await expect(snowKey).toHaveCount(0);
+	await expect(key).toContainText('Storm pattern vs usual');
+	await expect(key).toContainText('Cold and wet: snowy');
+	await expect(key).not.toContainText('Snowfall vs usual');
 	expect(await page.evaluate(() => localStorage.getItem('sw.mapLongRange'))).toBe('pattern');
 
 	// The pressure: its colours, its lines against the usual and the wind's arrows.
@@ -75,17 +77,20 @@ test("the long range: ECMWF's weeks and months ahead in five views, and a spot's
 	expect((await pressurePicture).ok()).toBe(true);
 	expect((await lines).ok()).toBe(true);
 	expect((await arrows).ok()).toBe(true);
-	await expect(
-		page.getByRole('img', { name: '12 hPa below to 12 hPa above the usual pressure' })
-	).toBeVisible();
+	await expect(key).toContainText('Pressure vs usual');
+	await expect(key).toContainText('dashed below usual');
 
 	// The months after the weeks: the last frame is SEAS5's, labelled as a month.
 	await views.getByRole('button', { name: 'Temp' }).click();
-	await expect(
-		page.getByRole('img', { name: '4 °C colder to 4 °C milder than usual' })
-	).toBeVisible();
+	await expect(key).toContainText('Temperature vs usual');
+	await expect(key).toContainText('Fainter: the members are less sure');
 	await slider.focus();
 	await page.keyboard.press('End');
+	await expect(key).toContainText('one strength'); // a month: no chances
+	// It folds away to its title.
+	await key.getByRole('button', { name: /Temperature vs usual/ }).click();
+	await expect(key).not.toContainText('+4 °C');
+	await key.getByRole('button', { name: /Temperature vs usual/ }).click();
 	await expect(page.getByText(/^ECMWF · in \d+ months$/)).toBeVisible();
 	await expect(
 		page.locator('strong', {
