@@ -421,6 +421,7 @@ class Worker:
                     snow_level_offset_m=self.cfg.snow_level_offset_m,
                     outlook_dir=self.settings.outlook_dir,
                     pressure_box=self.cfg.map.pressure_region,
+                    land=self.settings.config_dir / "land.geojson",
                 )
                 job = {
                     "radar": r.radar,
@@ -472,7 +473,7 @@ class Worker:
         self.radar()
         self.forecast_frames()
         self.totals_fields()
-        self.pressure_outlook()  # the pressure layer's days past 16
+        self.pressure_outlook(redraw=False)  # the pressure layer's days past 16
         self.weather_layers()
 
     def ski_map(self) -> None:
@@ -532,16 +533,19 @@ class Worker:
         except Exception:
             log.exception("past grids failed")
 
-    def pressure_outlook(self) -> None:
+    def pressure_outlook(self, redraw: bool = True) -> None:
         """The pressure past the forecast's 16 days (outlook.py): GEFS's newest 00z run
-        and CFS's runs after it, the whole world, once. Failures are only logged."""
+        and CFS's runs after it, the whole world, once. A new one redraws the map's layers
+        at once (`redraw`), so the pressure layer's last weeks don't wait for the next
+        round (up to 30 minutes; the worker's first round, at its start, comes before the
+        outlook). Failures are only logged."""
         from snowwatch import outlook
         from snowwatch.maps.geomet import Net
 
         headers = {"User-Agent": self.settings.user_agent}
         try:
             with httpx.Client(headers=headers, follow_redirects=True) as client:
-                outlook.refresh(
+                run = outlook.refresh(
                     self.settings.outlook_dir,
                     outlook.WORLD,
                     Net(client),
@@ -550,6 +554,9 @@ class Worker:
                 )
         except Exception:
             log.exception("pressure outlook failed")
+            return
+        if run is not None and redraw:
+            self.weather_layers()
 
     def past_check(self) -> None:
         """Check yesterday's served past days against nearby snow stations (pastcheck.py).
