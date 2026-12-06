@@ -186,6 +186,10 @@ const signedC = (c: number, units: UnitSystem) => {
 	return `${shown} °${units === 'imperial' ? 'F' : 'C'}`;
 };
 
+/** "a" or "an" before a number as it's said: an 8, an 11, an 18, an 80–89. */
+const article = (n: number) =>
+	n === 8 || n === 11 || n === 18 || (n >= 80 && n < 90) ? 'an' : 'a';
+
 /** A share of the usual: "about 94 % of usual". */
 export function percentOfUsual(
 	mm: number | null,
@@ -208,7 +212,7 @@ export function longWeekWords(w: LongRangeWeek, units: UnitSystem): string {
 		if (w.t_warmer_pct != null) {
 			const milder = w.t_warmer_pct >= 50;
 			const pct = Math.round(milder ? w.t_warmer_pct : 100 - w.t_warmer_pct);
-			t += `, a ${pct} % chance of ${milder ? 'milder' : 'colder'}`;
+			t += `, ${article(pct)} ${pct} % chance of ${milder ? 'milder' : 'colder'}`;
 		}
 		parts.push(t);
 	}

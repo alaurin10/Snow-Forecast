@@ -139,8 +139,12 @@ describe('a tapped spot', () => {
 		);
 		const cold = week({ t_anom_c: -1, t_warmer_pct: 20, snow_usual_mm: 1, msl_anom_hpa: 0.2 });
 		expect(longWeekWords(cold, 'imperial')).toBe(
-			'Little snow usually falls · −1.8 °F against the usual, a 80 % chance of colder · rain and snow 117 % of usual'
+			'Little snow usually falls · −1.8 °F against the usual, an 80 % chance of colder · rain and snow 117 % of usual'
 		);
+		// "an" where the number is said with a vowel.
+		const chance = (pct: number) =>
+			longWeekWords(week({ t_warmer_pct: pct }), 'metric').match(/, (an? \d+) % chance/)?.[1];
+		expect([71, 11, 92, 18, 82].map(chance)).toEqual(['a 71', 'an 89', 'a 92', 'an 82', 'an 82']);
 	});
 });
 
@@ -168,6 +172,18 @@ describe('the layer on the map', () => {
 		expect(v.now).toBe(-1);
 		expect(v.start).toBe(2);
 		expect(v.frames[0].run).toBe(RUN);
+		// All of it is past the forecast: no "Less certain" mark on its slider.
+		const marked = toTimeline({
+			generated: '',
+			bounds: tl.bounds,
+			width: 10,
+			height: 10,
+			frames: [],
+			layers: { longsnow: { frames: frames('ls') } },
+			less_certain_from: NOW + 10 * DAY
+		});
+		expect(marked.lessCertainAt).toBe(NOW + 10 * DAY);
+		expect(weatherView(marked, 'longrange', 'gust').lessCertain).toBe(-1);
 		expect(pictureBox(tl, 'longrange').width).toBe(720);
 	});
 

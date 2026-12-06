@@ -536,13 +536,16 @@ export function weatherView(
 	// Clouds: "now" is the last satellite picture (the forecast's cloud cover follows);
 	// the forecast layers start after it.
 	const now = weather === 'clouds' ? frames.findLastIndex((f) => f.past) : -1;
+	// The long range is all past the forecast: no "Less certain" mark (which would also
+	// stop its playback at week 2), and it opens where the forecast ends.
+	const weeks = weather === 'longrange';
 	return {
 		...NONE,
 		mode: 'loop',
 		frames,
 		now,
-		start: weather === 'longrange' ? openingFrame(frames) : now,
-		lessCertain: lessCertainPos(frames, tl.lessCertainAt)
+		start: weeks ? openingFrame(frames) : now,
+		lessCertain: weeks ? -1 : lessCertainPos(frames, tl.lessCertainAt)
 	};
 }
 
