@@ -115,10 +115,23 @@ class MapConfig(BaseModel):
     # else 2° from the public API, EC46 every other day and SEAS5 a month a day (~480
     # calls a day, kept aside from the ensembles' budget).
     long_range: bool = True
+    # The Long range layer's box with a self-hosted server: wider than the map's (taking
+    # it in too), as the server's calls cost nothing (~28k points at 0.5°: ~4 minutes for
+    # both systems' runs, ~4 MB of files and ~20 MB of pictures). None: the map's box.
+    long_range_local_region: tuple[float, float, float, float] | None = (
+        15.0,
+        -170.0,
+        72.0,
+        -50.0,
+    )
 
-    @field_validator("region")
+    @field_validator("region", "long_range_local_region")
     @classmethod
-    def _box(cls, v: tuple[float, float, float, float]) -> tuple[float, float, float, float]:
+    def _box(
+        cls, v: tuple[float, float, float, float] | None
+    ) -> tuple[float, float, float, float] | None:
+        if v is None:
+            return v
         south, west, north, east = v
         if not (-85 <= south < north <= 85 and -180 <= west < east <= 180):
             raise ValueError("map.region is [south, west, north, east] in degrees")

@@ -77,7 +77,15 @@ from snowwatch.maps.palette import (
     sureness,
 )
 from snowwatch.maps.palette import LONG_PRESSURE_EVERY as LONG_LINES_HPA
-from snowwatch.maps.region import Region, box_region, merc_x, merc_y, spread, stitch
+from snowwatch.maps.region import (
+    MAX_HEIGHT,
+    Region,
+    box_region,
+    merc_x,
+    merc_y,
+    spread,
+    stitch,
+)
 from snowwatch.maps.sources import gfs, gibs, nohrsc, snodas
 from snowwatch.maps.sources.gfs import Gfs
 from snowwatch.maps.sources.nbm import Nbm
@@ -1180,9 +1188,10 @@ def pressure(r: Renderer, region: Region, old: list[LayerFrame]) -> list[LayerFr
 #
 # ECMWF's extended-range ensemble (EC46), a week a picture for its six weeks, then its
 # seasonal one (SEAS5), a month a picture for the months after them (longrange.months_shown),
-# from the files the worker keeps (snowwatch/longrange.py): 0.5° over the map's box from a
-# self-hosted server, 2° from the public API. The pictures have a box of their own (the
-# region's, at LONG_WIDTH pixels: the field is smooth and the map blends the pixels), as
+# from the files the worker keeps (snowwatch/longrange.py): 0.5° over a wider box from a
+# self-hosted server, 2° over the map's from the public API. The pictures have a box of
+# their own (the region's, taking in a self-hosted server's grid, at LONG_WIDTH pixels
+# across the region, at most LONG_MAX_WIDTH: the field is smooth and the map blends them), as
 # WebP with their own transparency. Each frame is stamped with its period's start (00 UTC:
 # a Monday, or the 1st) and spans the period. A tap reads the numbers from the files, not
 # the pictures (longrange.point).
@@ -1197,12 +1206,25 @@ LONG_LAYERS = {  # view → the index's layer
 LONG_PREFIX = {"snow": "ls", "pattern": "lp", "temp": "lt", "precip": "lw", "pressure": "lm"}
 LONG_DRAWING = 1  # in each long range frame's key: change it to draw them again
 LONG_WIDTH = 720  # pixels across the region's box
+LONG_MAX_WIDTH = 2048  # and at most across a wider one
 
 
-def long_range_region(region: Region) -> Region:
-    """The region's box at LONG_WIDTH pixels across."""
-    height = max(1, round(LONG_WIDTH * (region.y1 - region.y0) / (region.x1 - region.x0)))
-    return Region(region.x0, region.y0, region.x1, region.y1, LONG_WIDTH, height)
+def long_range_region(region: Region, *grids: longrange.Outlook | None) -> Region:
+    """The region's box taking in a self-hosted server's grids (wider, with
+    map.long_range_local_region; the public API's stay the region's), at LONG_WIDTH
+    pixels across the region's width (at most LONG_MAX_WIDTH)."""
+    x0, y0, x1, y1 = region.x0, region.y0, region.x1, region.y1
+    for g in grids:
+        if g is None or not g.local or g.lats.size < 2 or g.lons.size < 2:
+            continue
+        x0 = min(x0, merc_x(float(g.lons.min())))
+        x1 = max(x1, merc_x(float(g.lons.max())))
+        y0 = min(y0, merc_y(float(g.lats.min())))
+        y1 = max(y1, merc_y(float(g.lats.max())))
+    width = round(LONG_WIDTH * (x1 - x0) / (region.x1 - region.x0))
+    width = min(LONG_MAX_WIDTH, max(LONG_WIDTH, width))
+    height = min(MAX_HEIGHT, max(1, round(width * (y1 - y0) / (x1 - x0))))
+    return Region(x0, y0, x1, y1, width, height)
 
 
 def _sure(w: longrange.Outlook, name: str, i: int, box: Region) -> np.ndarray | None:
@@ -1304,7 +1326,7 @@ def long_range(
     if weeks is not None:
         periods += [(weeks, i) for i, end in enumerate(weeks.ends.tolist()) if end > now]
     periods += [(months, i) for i in longrange.months_shown(weeks, months, now) if months]
-    box = long_range_region(region)
+    box = long_range_region(region, weeks, months)
     prev = _reuse(r, old)
     land_share = land.cover(r.land, box) if view == "snow" else None
     name = LONG_LAYERS[view]

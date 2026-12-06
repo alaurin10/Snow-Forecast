@@ -259,7 +259,12 @@ weeks 1–6, in the same consensus.
 - **Public calls:** none with the self-hosted server; otherwise as in "Getting whole
   maps" (~360–714 a day for the map at 2°, ~75 a day for 25 locations' cards).
 - **Disk:** six weeks and seven months of a few fields at 0.5° over the box, as tenths
-  in an `.npz` like `outlook.py`'s: a few MB.
+  in an `.npz` like `outlook.py`'s: ~0.3 MB for the map's box. With a self-hosted server
+  the layer covers a wider box (`map.long_range_local_region`, 15–72° N, 170–50° W:
+  about 8 times the points): measured 6 Dec 2026, 1.1 MB for an EC46 run and 0.7 MB for
+  a SEAS5 run (two of each kept, ~4 MB), ~18 MB of pictures at 2048 px, and ~4 minutes
+  to fetch both runs. The server's block cache is a fixed file
+  (`OPEN_METEO_CACHE_SIZE`), so it doesn't grow.
 - **CPU:** a grid request and a few dozen pictures a day; small beside the Pressure
   layer.
 

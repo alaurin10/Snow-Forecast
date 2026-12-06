@@ -573,8 +573,9 @@ class Worker:
         try:
             with self._fetcher() as fetcher:
                 try:
+                    box = self._long_range_box(bool(fetcher.local_url))
                     written = longrange.refresh(
-                        self.settings.longrange_dir, self._map_box(), fetcher, int(time.time())
+                        self.settings.longrange_dir, box, fetcher, int(time.time())
                     )
                 finally:
                     repo.record_usage(connect(self.settings.database), fetcher)
@@ -583,6 +584,20 @@ class Worker:
             return
         if written:
             self.weather_layers()
+
+    def _long_range_box(self, local: bool) -> tuple[float, float, float, float]:
+        """The Long range layer's box: the map's, or with a self-hosted server the wider
+        map.long_range_local_region taking the map's in too."""
+        box = self._map_box()
+        wide = self.cfg.map.long_range_local_region
+        if not local or wide is None:
+            return box
+        return (
+            min(box[0], wide[0]),
+            min(box[1], wide[1]),
+            max(box[2], wide[2]),
+            max(box[3], wide[3]),
+        )
 
     def past_check(self) -> None:
         """Check yesterday's served past days against nearby snow stations (pastcheck.py).

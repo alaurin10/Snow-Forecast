@@ -35,7 +35,7 @@ from snowwatch.maps.palette import (
     pattern_classes,
     sureness,
 )
-from snowwatch.maps.region import WEST, box_region
+from snowwatch.maps.region import WEST, box_region, merc_x, merc_y
 from snowwatch.maps.render import Renderer
 from snowwatch.settings import Settings
 from tests.conftest import make_location
@@ -449,6 +449,29 @@ def test_the_public_budget_keeps_the_layers_calls_aside(cfg: ForecastConfig) -> 
     assert longrange.daily_reserve(cfg, locs, local=True) == 0
 
 
+def test_a_self_hosted_server_covers_a_wider_box(
+    settings: Settings, cfg: ForecastConfig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from snowwatch.scheduler import Worker
+
+    worker = Worker(settings, cfg)
+    monkeypatch.setattr(worker, "_map_box", lambda: (31.0, -134.0, 61.0, -102.0))
+    # The public API keeps to the map's box (its calls cost); a server takes in both.
+    assert worker._long_range_box(local=False) == (31.0, -134.0, 61.0, -102.0)
+    assert cfg.map.long_range_local_region == (15.0, -170.0, 72.0, -50.0)
+    assert worker._long_range_box(local=True) == (15.0, -170.0, 72.0, -50.0)
+    far = (10.0, -175.0, 61.0, -102.0)  # a location beyond even the wide box
+    monkeypatch.setattr(worker, "_map_box", lambda: far)
+    assert worker._long_range_box(local=True) == (10.0, -175.0, 72.0, -50.0)
+    # Set to none, a server too keeps to the map's box.
+    off = cfg.model_copy(
+        update={"map": cfg.map.model_copy(update={"long_range_local_region": None})}
+    )
+    worker = Worker(settings, off)
+    monkeypatch.setattr(worker, "_map_box", lambda: WEST)
+    assert worker._long_range_box(local=True) == WEST
+
+
 # ---- The pictures ---------------------------------------------------------------------------
 
 
@@ -578,6 +601,30 @@ def test_each_view_has_a_picture_a_week_on_its_own_box(tmp_path: Path) -> None:
     arrows = json.loads((tmp_path / "precip" / p.vectors).read_text())
     assert (arrows["rows"], arrows["cols"], arrows["dlat"]) == (15, 17, -2.0)
     assert arrows["v"][0] == 3.0 and arrows["v"][17 * 7] == pytest.approx(1.5)
+
+
+def test_a_wider_grid_widens_the_pictures_box(tmp_path: Path) -> None:
+    # A self-hosted server's grid reaches past the map's box: the pictures take it in,
+    # at the region's pixels a degree up to LONG_MAX_WIDTH.
+    lats, lons = longrange.grid_points((15.0, -170.0, 72.0, -50.0), longrange.PUBLIC_STEP)
+    w = outlook(longrange.EC46, WEEKS, [t + WEEK for t in WEEKS])
+    shape = (len(WEEKS), lats.size, lons.size)
+    fields = {k: np.full(shape, 5, np.float32) for k in w.fields}
+    wide = longrange.Outlook(w.system, w.run, w.starts, w.ends, lats, lons, fields, True, w.fetched)
+    longrange.save(longrange.path_for(tmp_path / "lr", RUN), wide)
+    region = box_region(*WEST, 1700)
+    box = layers.long_range_region(region, wide)
+    assert (lats[-1], lats[0], lons[0], lons[-1]) == (14, 72, -170, -50)  # whole steps out
+    assert (box.x0, box.x1) == (merc_x(-170.0), merc_x(-50.0))
+    assert (box.y0, box.y1) == (merc_y(14.0), merc_y(72.0))
+    assert box.width == layers.LONG_MAX_WIDTH
+    assert box.height == round(box.width * (box.y1 - box.y0) / (box.x1 - box.x0))
+    frames = layers.long_range(renderer(tmp_path, NOW, tmp_path / "lr"), region, "temp", [])
+    assert frames is not None and frames[0].bounds == box.bounds
+    assert frames[0].size == [box.width, box.height]
+    # A grid inside the region (the public API's) leaves the region's box as it was.
+    inside = layers.long_range_region(region, w, None)
+    assert (inside.x0, inside.y1, inside.width) == (region.x0, region.y1, layers.LONG_WIDTH)
 
 
 def test_seas5s_months_follow_the_weeks(tmp_path: Path) -> None:
