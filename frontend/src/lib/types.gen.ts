@@ -509,6 +509,7 @@ export interface ConcernOut {
  * via the `definition` "PointOut".
  */
 export interface PointOut {
+	aloft?: PointAloft[];
 	depth: PointDepth | null;
 	elevations?: number[];
 	generated: string | null;
@@ -528,6 +529,26 @@ export interface PointOut {
 	temp_lapse_c_per_km?: number;
 	totals: PointTotal[];
 	wide?: boolean;
+}
+/**
+ * The wind at one height through the forecast: from the fine pictures over the box
+ * while they last, then (and beyond the box) from the coarse ones over the world.
+ *
+ * This interface was referenced by `ApiTypes`'s JSON-Schema
+ * via the `definition` "PointAloft".
+ */
+export interface PointAloft {
+	hpa: number;
+	winds: PointWind[];
+}
+/**
+ * This interface was referenced by `ApiTypes`'s JSON-Schema
+ * via the `definition` "PointWind".
+ */
+export interface PointWind {
+	dir: number | null;
+	kmh: number | null;
+	t: number;
 }
 /**
  * This interface was referenced by `ApiTypes`'s JSON-Schema
@@ -580,15 +601,6 @@ export interface PointRate {
 	span_h: number;
 	t: number;
 	type: ('snow' | 'mix' | 'rain') | null;
-}
-/**
- * This interface was referenced by `ApiTypes`'s JSON-Schema
- * via the `definition` "PointWind".
- */
-export interface PointWind {
-	dir: number | null;
-	kmh: number | null;
-	t: number;
 }
 /**
  * Where wind would drift new snow: snowfall × ridge wind per sector (N first, clockwise).

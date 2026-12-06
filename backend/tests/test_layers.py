@@ -185,6 +185,10 @@ VALUES = {
     "RDPS-WEonG_10km_WindGust": 12.0,
     "RDPS_10km_WindSpeed_700mb": 20.0,
     "RDPS_10km_WindDir_700mb": 225.0,
+    "RDPS_10km_WindSpeed_850mb": 15.0,
+    "RDPS_10km_WindDir_850mb": 200.0,
+    "RDPS_10km_WindSpeed_250mb": 50.0,
+    "RDPS_10km_WindDir_250mb": 270.0,
     "CaLDAS-NSRPS_2.5km_SnowDepth": 0.5,  # m
     "HRDPS.CONTINENTAL_NT": 90.0,  # % cloud
     "RDPS_10km_TotalCloudCover": 60.0,
@@ -306,7 +310,17 @@ def test_layers_are_drawn_blended_and_kept_as_numbers(
     out = tmp_path / "precip"
     ix = Renderer(out, net, now=lambda: NOW).layers(REGION)
     lay = ix["layers"]
-    assert set(lay) == {"snowlevel", "gust", "ridge", "depth", "snowfall", "clouds", "temp"}
+    assert set(lay) == {
+        "snowlevel",
+        "gust",
+        "wind850",
+        "ridge",
+        "wind250",
+        "depth",
+        "snowfall",
+        "clouds",
+        "temp",
+    }
     sl = lay["snowlevel"]["frames"]
     # Every 3 hours from the next one to the end of RDPS's run.
     assert [f["t"] - T0 for f in sl] == [h * H for h in range(6, 85, 3)]

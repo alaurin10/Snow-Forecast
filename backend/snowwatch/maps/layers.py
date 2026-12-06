@@ -6,8 +6,14 @@
              drawn as rain, mix or snow at the ground, and kept as the height above it
              (totaldata.encode_level) for the map to do the same at every elevation
   gust       wind gusts at 10 m, every 3 h to ~84 h: the same sources
-  ridge      the free-air wind at 700 hPa (about 3,000 m), every 3 h to ~84 h: RDPS,
-             which covers the whole box (with its direction kept for tap-for-numbers)
+  wind850    the free-air wind at three heights, low, mid and high: 850 hPa (about
+  ridge      1,500 m), 700 hPa (about 3,000 m, ridge level; `ridge` for the wind effect
+  wind250    and the loading roses) and 250 hPa (about 10,000 m, the jet stream). Fine
+             over the box from RDPS every 3 h to ~84 h, which covers it all; with its
+             direction kept for tap-for-numbers and as vectors for the map's arrows
+  wide850    the same three heights coarse over the world (the pressure layer's box) from
+  wide700    GFS at 1°, every 3 h to 84 h then every 6 h to 16 days, at the pressure
+  wide250    layer's times: the map lays the box's fine pictures over them
   depth      snow on the ground, daily: SNODAS in the US, CaLDAS in Canada
   snowfall   snow that fell in the last 24, 48 and 72 h: NOHRSC (US only)
   clouds     GOES-West GeoColor, every half hour over the last 3 h; then the forecast
@@ -25,6 +31,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import math
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -46,8 +53,17 @@ from snowwatch.maps.geomet import (
     ts_iso,
     wcs_grid,
 )
-from snowwatch.maps.palette import DEPTH, PRESSURE_REF, SNOWLEVEL, SNOWLINE, TEMP, TOTAL, WIND
-from snowwatch.maps.region import Region, box_region, spread, stitch
+from snowwatch.maps.palette import (
+    DEPTH,
+    JET,
+    PRESSURE_REF,
+    SNOWLEVEL,
+    SNOWLINE,
+    TEMP,
+    TOTAL,
+    WIND,
+)
+from snowwatch.maps.region import Region, box_region, merc_x, merc_y, spread, stitch
 from snowwatch.maps.sources import gfs, gibs, nohrsc, snodas
 from snowwatch.maps.sources.gfs import Gfs
 from snowwatch.maps.sources.nbm import Nbm
@@ -195,7 +211,10 @@ def draw(r: Renderer, region: Region) -> dict[str, list[LayerFrame]]:
     parts: list[tuple[str, Callable[[], list[LayerFrame] | None]]] = [
         ("snowlevel", lambda: model_field(r, region, SNOW_LEVEL, old.get("snowlevel", []))),
         ("gust", lambda: model_field(r, region, GUST, old.get("gust", []))),
-        ("ridge", lambda: ridge(r, region, old.get("ridge", []))),
+        *(
+            (lv.local, lambda lv=lv: wind_local(r, region, lv, old.get(lv.local, [])))
+            for lv in LEVELS
+        ),
         ("depth", lambda: depth(r, region, old.get("depth", []))),
         ("snowfall", lambda: snowfall(r, region, old.get("snowfall", []))),
         ("clouds", lambda: clouds(r, region, old.get("clouds", []))),
@@ -212,6 +231,18 @@ def draw(r: Renderer, region: Region) -> dict[str, list[LayerFrame]]:
             out[name] = frames
         elif name in old:
             log.warning("map layer %s: nothing new; keeping %d pictures", name, len(old[name]))
+    # The wind aloft over the world: one GFS file a time gives all three heights, so one job.
+    wide = {lv.wide: old.get(lv.wide, []) for lv in LEVELS}
+    try:
+        got = wind_wide(r, region, wide)
+    except Exception:
+        log.exception("map layer wind (world) failed")
+        got = None
+    for name, had in wide.items():
+        if got and got.get(name):
+            out[name] = got[name]
+        elif had:
+            log.warning("map layer %s: nothing new; keeping %d pictures", name, len(had))
     return out
 
 
@@ -222,6 +253,7 @@ def _reuse(r: Renderer, old: list[LayerFrame]) -> dict[str, LayerFrame]:
         if (r.dir / f.file).exists()
         and (not f.data or (r.dir / f.data).exists())
         and (not f.lines or (r.dir / f.lines).exists())
+        and (not f.vectors or (r.dir / f.vectors).exists())
     }
 
 
@@ -327,44 +359,283 @@ def _ts(ref: str) -> int:
         return 0
 
 
-# ---- Ridge-level wind -----------------------------------------------------------------
+# ---- Wind aloft ---------------------------------------------------------------------------
+#
+# The free-air wind at three heights, to read beside the sea-level pressure: low (850 hPa,
+# about 1,500 m: the flow over the valleys and passes), mid (700 hPa, about 3,000 m: ridge
+# level, what loads the slopes) and high (250 hPa, about 10,000 m: the jet stream, which
+# steers the storms and feeds them). Each comes twice:
+#
+#   fine    over the region from Canada's RDPS (10 km), every 3 h to the end of its run
+#           (~84 h): one model over the whole box, so nothing to blend;
+#   coarse  over the world (the pressure layer's box) from NOAA's GFS at 1°, every 3 h to
+#           84 h then every 6 h to 16 days, the pressure layer's times, small pictures (a
+#           pixel is half a degree) with a probe every 1.5°.
+#
+# The map draws the coarse picture and lays the fine one over the box while there is one
+# (fading it in from the box's edge), so the region keeps its detail for 3½ days and the
+# rest of the world, and the days after, are still there to see. Each frame's probe keeps
+# the speed (km/h) and the direction it blows from (degrees), and its vectors file the
+# wind's east and north parts on a latitude/longitude grid (every 0.25° over the region,
+# 2° over the world) for the map's arrows.
 
 
-def ridge(r: Renderer, region: Region, old: list[LayerFrame]) -> list[LayerFrame] | None:
-    """RDPS's 700 hPa wind every 3 h: one model over the whole box, so no blending. Its
-    direction is kept beside the speed for tap-for-numbers and the wind-effect layer."""
+@dataclass(frozen=True)
+class Level:
+    """One height of the wind aloft."""
+
+    hpa: int
+    letter: str  # in its file names: l, m or h
+    local: str  # the index's layer of fine pictures over the region
+    wide: str  # and of coarse ones over the world
+    ramp: list[tuple[float, str]]
+
+    @property
+    def speed(self) -> str:
+        return f"RDPS_10km_WindSpeed_{self.hpa}mb"  # m/s
+
+    @property
+    def direction(self) -> str:
+        return f"RDPS_10km_WindDir_{self.hpa}mb"  # degrees, where the wind blows from
+
+    @property
+    def picture(self) -> str:
+        """The fine pictures' file name prefix (700 hPa keeps the ridge wind's "w")."""
+        return "w" if self.hpa == 700 else f"{self.letter}w"
+
+
+LEVELS = (
+    Level(850, "l", "wind850", "wide850", WIND),
+    Level(700, "m", "ridge", "wide700", WIND),
+    Level(250, "h", "wind250", "wide250", JET),
+)
+WIND_DRAWING = 2  # in each wind aloft frame's key: change it to draw them again
+WIND_VALID = (0.0, 150.0)  # plausible speeds (m/s); the strongest jets reach ~110
+WIND_WIDE_WIDTH = 720  # pixels across the world box: half a degree, GFS's 1° blended
+WIND_WIDE_PROBE = 3  # the coarse pictures' probe: every 3rd pixel (1.5° at the equator)
+LOCAL_VECTOR_DEG = 0.25  # the arrows' grid over the region
+WIDE_VECTOR_DEG = 2.0  # and over the world
+
+
+def speed_dir(u: np.ndarray, v: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The wind's speed (in u's units) and the direction it blows from (degrees, 0 from
+    the north, 90 from the east) from its east (u) and north (v) parts."""
+    speed: np.ndarray = np.hypot(u, v)
+    direction: np.ndarray = np.degrees(np.arctan2(-u, -v)) % 360
+    return speed, direction
+
+
+def parts(speed: np.ndarray, direction: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """`speed_dir`'s inverse: the east and north parts of a wind blowing from
+    `direction`."""
+    rad = np.radians(direction)
+    u: np.ndarray = -speed * np.sin(rad)
+    v: np.ndarray = -speed * np.cos(rad)
+    return u, v
+
+
+def vectors_doc(
+    u: np.ndarray, v: np.ndarray, lat0: float, lon0: float, dlat: float, dlon: float
+) -> dict[str, object]:
+    """A wind frame's vectors for the map's arrows: the east and north parts (km/h, whole
+    numbers; null where there's none) on a latitude/longitude grid, row by row from the
+    first row's latitude `lat0` (each `dlat` on, negative going south) and each row from
+    `lon0` (each `dlon` east)."""
+
+    def ints(a: np.ndarray) -> list[int | None]:
+        return [None if not math.isfinite(x) else round(x) for x in a.ravel().tolist()]
+
+    rows, cols = u.shape
+    return {
+        "lat0": round(lat0, 4),
+        "lon0": round(lon0, 4),
+        "dlat": dlat,
+        "dlon": dlon,
+        "rows": rows,
+        "cols": cols,
+        "u": ints(u),
+        "v": ints(v),
+    }
+
+
+def region_vectors(
+    kmh: np.ndarray, direction: np.ndarray, region: Region, deg: float = LOCAL_VECTOR_DEG
+) -> dict[str, object]:
+    """Vectors on a `deg` latitude/longitude grid over the region, each from the picture's
+    pixel under it."""
+    (south, west), (north, east) = region.bounds
+    lat0 = math.floor(north / deg) * deg
+    lon0 = math.ceil(west / deg) * deg
+    lats = np.arange(lat0, south, -deg)
+    lons = np.arange(lon0, east, deg)
+    rows = np.clip(
+        np.floor(
+            (region.y1 - np.array([merc_y(float(a)) for a in lats]))
+            / (region.y1 - region.y0)
+            * region.height
+        ).astype(int),
+        0,
+        region.height - 1,
+    )
+    cols = np.clip(
+        np.floor(
+            (np.array([merc_x(float(o)) for o in lons]) - region.x0)
+            / (region.x1 - region.x0)
+            * region.width
+        ).astype(int),
+        0,
+        region.width - 1,
+    )
+    u, v = parts(kmh[rows][:, cols], direction[rows][:, cols])
+    return vectors_doc(u, v, float(lat0), float(lon0), -deg, deg)
+
+
+def world_vectors(
+    u: np.ndarray,
+    v: np.ndarray,
+    lats: np.ndarray,
+    lons: np.ndarray,
+    box: Region,
+    deg: float = WIDE_VECTOR_DEG,
+) -> dict[str, object]:
+    """Vectors on a `deg` grid from GFS's own (km/h; `lats` and `lons` are its axes,
+    which must step evenly), over the box's latitudes and round the world from 180°W."""
+    (south, _), (north, _) = box.bounds
+    dlat = float(lats[1] - lats[0])
+    dlon = float(lons[1] - lons[0])
+    lat_rows = np.arange(math.floor(north / deg) * deg, south - 1e-6, -deg)
+    lon_cols = np.arange(-180.0, 180.0 - 1e-6, deg)
+    i = np.clip(np.rint((lat_rows - float(lats[0])) / dlat).astype(int), 0, lats.size - 1)
+    j = np.rint(((lon_cols - float(lons[0])) % 360) / dlon).astype(int) % lons.size
+    return vectors_doc(u[i][:, j], v[i][:, j], float(lat_rows[0]), -180.0, -deg, deg)
+
+
+def wind_local(
+    r: Renderer, region: Region, level: Level, old: list[LayerFrame]
+) -> list[LayerFrame] | None:
+    """One height's fine pictures: RDPS every 3 h over the whole box, with its direction
+    kept beside the speed for tap-for-numbers (and, at 700 hPa, the wind-effect layer)."""
     from snowwatch.maps.render import LayerFrame
 
     now = int(r.now())
-    run = run_of(r, RIDGE_SPEED)
+    run = run_of(r, level.speed)
     if run is None:
         return None
     prev = _reuse(r, old)
 
     def job(t: int) -> Callable[[], LayerFrame | None]:
         def go() -> LayerFrame | None:
-            key = f"ridge|{t}|{run.ref}|{region.key}"
+            key = f"{level.local}@{WIND_DRAWING}|{t}|{run.ref}|{region.key}"
             had = prev.get(key)
             if had is not None:
                 return had
-            speed = grid(r, RIDGE_SPEED, run, t, region, (0.0, 150.0))
+            speed = grid(r, level.speed, run, t, region, WIND_VALID)
             if speed is None:
                 return None
             # Directions are taken from the nearest cell: interpolating between 350° and
             # 10° would give 180°.
-            direction = grid(r, RIDGE_DIR, run, t, region, (0.0, 360.0), smooth=False)
+            direction = grid(r, level.direction, run, t, region, (0.0, 360.0), smooth=False)
             if direction is None:
                 direction = np.full_like(speed, np.nan)
             kmh = speed * MS_TO_KMH
-            values = np.stack([kmh, direction])
-            name = r._save_ramp(kmh, WIND, f"w{t}", values)
+            name = r._save_ramp(kmh, level.ramp, f"{level.picture}{t}", np.stack([kmh, direction]))
+            vectors = r._save_vectors(region_vectors(kmh, direction, region), f"v{level.letter}{t}")
             src = {"north": "rdps", "south": "rdps"}
-            return LayerFrame(t, name, key, "forecast", 0, 0, src, {"rdps": _ts(run.ref)})
+            return LayerFrame(
+                t, name, key, "forecast", 0, 0, src, {"rdps": _ts(run.ref)}, vectors=vectors
+            )
 
         return go
 
     times = [t for t in run.times if t > now and t % (STEP_H * HOUR) == 0]
     return _parallel([job(t) for t in times])
+
+
+def wind_box(r: Renderer, region: Region) -> Region:
+    """The coarse wind's box: the pressure layer's (the world), or the region's own."""
+    if r.pressure_box is None:
+        return box_region(*_corners(region), WIND_WIDE_WIDTH)
+    return box_region(*r.pressure_box, WIND_WIDE_WIDTH)
+
+
+def _corners(region: Region) -> tuple[float, float, float, float]:
+    (south, west), (north, east) = region.bounds
+    return south, west, north, east
+
+
+def wind_wide(
+    r: Renderer, region: Region, old: dict[str, list[LayerFrame]]
+) -> dict[str, list[LayerFrame]] | None:
+    """Every height's coarse pictures over the world from GFS's newest run at 1°: every
+    3 h to 84 h, then every 6 h to 384 h. Without a GFS run, the pictures each has are
+    kept."""
+    from snowwatch.maps.render import LayerFrame
+
+    now = int(r.now())
+    run = gfs.latest_run(r.net, now, GFS_CYCLES, res=gfs.WIND_RES)
+    if run is None:
+        return None
+    box = wind_box(r, region)
+    prev = {lv.wide: _reuse(r, old.get(lv.wide, [])) for lv in LEVELS}
+
+    def key(lv: Level, t: int) -> str:
+        return f"{lv.wide}@{WIND_DRAWING}|{t}|gfs:{run}|{box.key}"
+
+    def job(t: int, fhour: int) -> Callable[[], dict[str, LayerFrame]]:
+        def go() -> dict[str, LayerFrame]:
+            got = {
+                lv.wide: prev[lv.wide][key(lv, t)] for lv in LEVELS if key(lv, t) in prev[lv.wide]
+            }
+            todo = [lv for lv in LEVELS if lv.wide not in got]
+            if not todo:
+                return got
+            fields = gfs.wind_fields(r.net, run, fhour, [lv.hpa for lv in todo])
+            for lv in todo:
+                if lv.hpa not in fields:
+                    continue
+                u, v, lats, lons = fields[lv.hpa]
+                u_box = gfs.regrid(u, lats, lons, box)
+                v_box = gfs.regrid(v, lats, lons, box)
+                speed, direction = speed_dir(u_box, v_box)
+                kmh = np.where(speed <= WIND_VALID[1], speed * MS_TO_KMH, np.nan)
+                name = r._save_ramp(
+                    kmh,
+                    lv.ramp,
+                    f"g{lv.letter}{t}",
+                    np.stack([kmh, direction]),
+                    probe_step=WIND_WIDE_PROBE,
+                )
+                doc = world_vectors(u * MS_TO_KMH, v * MS_TO_KMH, lats, lons, box)
+                vectors = r._save_vectors(doc, f"u{lv.letter}{t}")
+                got[lv.wide] = LayerFrame(
+                    t,
+                    name,
+                    key(lv, t),
+                    "forecast",
+                    0,
+                    0,
+                    {"north": "gfs", "south": "gfs"},
+                    {"gfs": run},
+                    vectors=vectors,
+                    bounds=box.bounds,
+                    size=[box.width, box.height],
+                )
+            return got
+
+        return go
+
+    jobs: list[Callable[[], dict[str, LayerFrame]]] = []
+    for fhour in range(1, gfs.LAST_H + 1):
+        t = run + fhour * HOUR
+        step = STEP_H if fhour <= PRESSURE_FINE_H else CLOUD_LONG_STEP_H
+        if t > now and t % (step * HOUR) == 0:
+            jobs.append(job(t, fhour))
+    out: dict[str, list[LayerFrame]] = {lv.wide: [] for lv in LEVELS}
+    with ThreadPoolExecutor(2) as pool:
+        for frames in pool.map(lambda j: j(), jobs):
+            for name, f in frames.items():
+                out[name].append(f)
+    return out
 
 
 # ---- Snow on the ground ---------------------------------------------------------------

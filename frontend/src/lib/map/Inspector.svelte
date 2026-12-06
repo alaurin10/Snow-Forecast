@@ -5,8 +5,9 @@
      in question; the likely wind effect there while the wind layer is on.
   2. Snow & weather, from the map's weather on the server: forecast snow for the next day,
      three days and week (at the spot's height, and for the model's area), at a few
-     heights around it, the next two days hour by hour, the snow level, the wind, snow on
-     the ground and snow that fell.
+     heights around it, the next two days hour by hour, the snow level, the pressure, the
+     wind low, mid and high aloft and the gusts, snow on the ground and snow that fell.
+     Beyond the map's area, the pressure and the wind aloft still (they cover the world).
   3. Avalanche, with the zones loaded: today's published rating for the spot's band and
      its zone, and the concern index's class here while that layer is on.
   Rows keep their height while things load (skeletons), so nothing jumps when the numbers
@@ -33,7 +34,7 @@
 		speed as fmtSpeed,
 		temperature as fmtTemp
 	} from '../units';
-	import { pressureAt, tempAt } from './weather';
+	import { aloftHeight, pressureAt, tempAt, WIND_LEVELS } from './weather';
 	import { elevationLadder, snowAtElevation, TERRAIN_NOTE } from './layers/snowtiles';
 	import { areaText } from './here';
 
@@ -150,6 +151,43 @@
 	/** What the latest radar scan shows at the spot (inside the box, or the wide loop's
 	 *  beyond it). */
 	const radar = $derived(point ? radarNow(point.rates, (t) => clock(t * 1000)) : null);
+	/** The wind low, mid and high aloft at the spot now (from the next frame on): these and
+	 *  the pressure cover the world, so they're there beyond the map's box too. */
+	const aloft = $derived.by(() => {
+		if (!point) return [];
+		const nowS = Date.now() / 1000;
+		const names: Record<string, string> = {
+			low: 'Wind low',
+			ridge: 'Ridge wind',
+			high: 'Jet stream'
+		};
+		return WIND_LEVELS.flatMap((l) => {
+			const winds = point.aloft?.find((a) => a.hpa === l.hpa)?.winds ?? [];
+			const w = winds.find((x) => x.t >= nowS - 1800 && x.kmh != null);
+			if (!w || w.kmh == null) return [];
+			return [
+				{
+					id: l.id,
+					name: names[l.id],
+					title: `The wind at ${aloftHeight(l.m, units)} (${l.hpa} hPa), in the open air`,
+					kmh: w.kmh,
+					dir: w.dir ?? null
+				}
+			];
+		});
+	});
+	/** Sea-level pressure at the spot now and how it moves over the next day, for beyond
+	 *  the map's box (inside it, `wx` has it with the spot's own height). */
+	const farPressure = $derived.by(() => {
+		if (!point || point.inside) return null;
+		const nowS = Date.now() / 1000;
+		const press = (point.pressure ?? []).filter((x) => x.msl != null);
+		const now = press.find((x) => x.t >= nowS - 1800);
+		if (!now || now.msl == null) return null;
+		const day = press.find((x) => x.t >= now.t + 24 * 3600 - 1800);
+		return { msl: now.msl, day: day?.msl != null ? day.msl - now.msl : null };
+	});
+
 	/** The weather numbers worth showing at the spot, or null outside the map's box. */
 	const wx = $derived.by(() => {
 		if (!point || !point.inside) return null;
@@ -238,6 +276,33 @@
 	});
 	const avySection = $derived(land && (!!avy || !!ates || (!!concern && concern.base != null)));
 </script>
+
+{#snippet aloftRows()}
+	{#each aloft as a (a.id)}
+		<div>
+			<dt title={a.title}>{a.name}</dt>
+			<dd>
+				{a.dir != null ? `${sectorOf(a.dir)} ` : ''}{fmtSpeed(a.kmh, units)}
+				<span class="faint">{aloftHeight(WIND_LEVELS.find((l) => l.id === a.id)!.m, units)}</span>
+			</dd>
+		</div>
+	{/each}
+{/snippet}
+
+{#snippet farRows()}
+	{#if farPressure}
+		<div>
+			<dt>Pressure</dt>
+			<dd>
+				{fmtPressure(farPressure.msl, units)} <span class="faint">at sea level</span>
+				{#if farPressure.day != null}<span class="faint"
+						>· {pressureChange(farPressure.day, units)} in 24 h</span
+					>{/if}
+			</dd>
+		</div>
+	{/if}
+	{@render aloftRows()}
+{/snippet}
 
 {#snippet radarRow(r: RadarNow)}
 	<div>
@@ -371,8 +436,18 @@
 		{:else if !wx && point?.wide && radar}
 			<dl class="mp-kv">
 				{@render radarRow(radar)}
+				{@render farRows()}
 			</dl>
-			<p class="faint msg">Beyond the forecast's area: radar only.</p>
+			<p class="faint msg">
+				Beyond the forecast's area: radar{farPressure || aloft.length
+					? ', the pressure and the wind aloft'
+					: ''} only.
+			</p>
+		{:else if !wx && (farPressure || aloft.length)}
+			<dl class="mp-kv">
+				{@render farRows()}
+			</dl>
+			<p class="faint msg">Beyond the map's area: the pressure and the wind aloft only.</p>
 		{:else if !wx}
 			<p class="faint msg">Outside the area the map's weather covers.</p>
 		{:else}
@@ -458,7 +533,9 @@
 						</dd>
 					</div>
 				{/if}
-				{#if wx.ridge?.kmh != null}
+				{#if aloft.length}
+					{@render aloftRows()}
+				{:else if wx.ridge?.kmh != null}
 					<div>
 						<dt>Ridge wind</dt>
 						<dd>

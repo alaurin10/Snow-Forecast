@@ -5083,6 +5083,26 @@
       "title": "PlanRow",
       "type": "object"
     },
+    "PointAloft": {
+      "description": "The wind at one height through the forecast: from the fine pictures over the box\nwhile they last, then (and beyond the box) from the coarse ones over the world.",
+      "properties": {
+        "hpa": {
+          "type": "integer"
+        },
+        "winds": {
+          "items": {
+            "$ref": "#/$defs/PointWind"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "hpa",
+        "winds"
+      ],
+      "title": "PointAloft",
+      "type": "object"
+    },
     "PointDepth": {
       "properties": {
         "cm": {
@@ -5143,6 +5163,13 @@
     "PointOut": {
       "description": "What the map's weather says at a point (GET /api/map/point).",
       "properties": {
+        "aloft": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/PointAloft"
+          },
+          "type": "array"
+        },
         "depth": {
           "anyOf": [
             {
