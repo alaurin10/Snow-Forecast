@@ -658,6 +658,14 @@ const LABEL_PAINT = {
 	'text-halo-blur': 0.2
 };
 
+/** A place's name in English where the map's data has one (OpenStreetMap's `name:en`), else
+ *  in Latin letters, else as it's written locally: names round the world read alike. */
+export const NAME: ExpressionSpecification = [
+	'coalesce',
+	['get', 'name:en'],
+	['get', 'name:latin'],
+	['get', 'name']
+];
 export const halo = (dark: boolean) => (dark ? 'rgba(10,15,25,0.85)' : 'rgba(255,255,255,0.9)');
 export const peakColor = (dark: boolean) => (dark ? '#e8edf5' : '#3a3346');
 export const peakText = (dark: boolean) => (dark ? '#eef2f8' : '#2a2433');
@@ -669,7 +677,7 @@ export function peakLabel(units: UnitSystem): ExpressionSpecification {
 		['has', 'ele'],
 		[
 			'format',
-			['get', 'name'],
+			NAME,
 			{},
 			'\n',
 			{},
@@ -684,7 +692,7 @@ export function peakLabel(units: UnitSystem): ExpressionSpecification {
 			],
 			{ 'font-scale': 0.85 }
 		],
-		['get', 'name']
+		NAME
 	] as ExpressionSpecification;
 }
 
@@ -774,7 +782,7 @@ export function skiLayers(
 			layout: {
 				visibility: v,
 				'symbol-placement': 'line',
-				'text-field': ['get', 'name'],
+				'text-field': NAME,
 				'text-font': FONT,
 				'text-size': ['interpolate', ['linear'], ['zoom'], 13, 11.5, 17, 15],
 				// Face the viewer when tilted, so names on steep runs stay readable.
@@ -796,7 +804,7 @@ export function skiLayers(
 			layout: {
 				visibility: v,
 				'symbol-placement': 'line',
-				'text-field': ['get', 'name'],
+				'text-field': NAME,
 				'text-font': FONT,
 				'text-size': 12,
 				'text-pitch-alignment': 'viewport',
@@ -813,7 +821,7 @@ export function skiLayers(
 			layout: {
 				visibility: v,
 				'symbol-placement': 'line',
-				'text-field': ['get', 'name'],
+				'text-field': NAME,
 				'text-font': FONT,
 				'text-size': 11.5,
 				'text-pitch-alignment': 'viewport',
@@ -962,7 +970,7 @@ export function glacierLayers(dark: boolean, on: boolean): LayerSpecification[] 
 			filter: ['all', kindIs('glacier'), ['!=', ['get', 'name'], '']],
 			layout: {
 				visibility: v,
-				'text-field': ['get', 'name'],
+				'text-field': NAME,
 				'text-font': ['Noto Sans Regular'],
 				'text-size': 11.5,
 				'text-max-width': 8
@@ -986,7 +994,7 @@ export function placeLabel(units: UnitSystem): ExpressionSpecification {
 		['all', ['has', 'ele'], ['!=', ['get', 'kind'], 'trailhead']],
 		[
 			'format',
-			['get', 'name'],
+			NAME,
 			{},
 			'\n',
 			{},
@@ -1001,7 +1009,7 @@ export function placeLabel(units: UnitSystem): ExpressionSpecification {
 			],
 			{ 'font-scale': 0.85 }
 		],
-		['get', 'name']
+		NAME
 	] as ExpressionSpecification;
 }
 
@@ -1172,7 +1180,7 @@ export function satLabelLayers(on: boolean, names = true): LayerSpecification[] 
 			],
 			layout: {
 				visibility: v,
-				'text-field': ['get', 'name'],
+				'text-field': NAME,
 				'text-font': ['Noto Sans Regular'],
 				'text-size': 11.5,
 				'text-max-width': 7,
@@ -1196,7 +1204,7 @@ export function satLabelLayers(on: boolean, names = true): LayerSpecification[] 
 			minzoom: 10,
 			layout: {
 				visibility: v,
-				'text-field': ['get', 'name'],
+				'text-field': NAME,
 				'text-font': ['Noto Sans Regular'],
 				'text-size': 11.5,
 				'text-max-width': 7,
@@ -1229,7 +1237,7 @@ export function satLabelLayers(on: boolean, names = true): LayerSpecification[] 
 			],
 			layout: {
 				visibility: v,
-				'text-field': ['get', 'name'],
+				'text-field': NAME,
 				'text-font': ['Noto Sans Regular'],
 				'text-size': 10.5,
 				'text-max-width': 7,
@@ -1252,7 +1260,7 @@ export function satLabelLayers(on: boolean, names = true): LayerSpecification[] 
 			minzoom: 13,
 			layout: {
 				visibility: v,
-				'text-field': ['get', 'name'],
+				'text-field': NAME,
 				'text-font': ['Noto Sans Regular'],
 				'text-size': 11,
 				'text-max-width': 7,
@@ -1284,7 +1292,7 @@ export function satLabelLayers(on: boolean, names = true): LayerSpecification[] 
 				'symbol-placement': 'line',
 				// OpenStreetMap's streams wind more than the default 45° a letter allows.
 				'text-max-angle': 85,
-				'text-field': ['get', 'name'],
+				'text-field': NAME,
 				'text-font': ['Noto Sans Regular'],
 				'text-size': ['match', ['get', 'class'], 'river', 12, 11],
 				'text-letter-spacing': 0.05,
@@ -1302,7 +1310,7 @@ export function satLabelLayers(on: boolean, names = true): LayerSpecification[] 
 			filter: ['==', ['geometry-type'], 'Point'],
 			layout: {
 				visibility: v,
-				'text-field': ['get', 'name'],
+				'text-field': NAME,
 				'text-font': ['Noto Sans Regular'],
 				'text-size': 11.5,
 				'text-max-width': 7
@@ -1323,7 +1331,7 @@ export function satLabelLayers(on: boolean, names = true): LayerSpecification[] 
 				'symbol-placement': 'line',
 				'symbol-spacing': LINE_LABEL_SPACING,
 				'text-max-angle': 85,
-				'text-field': ['get', 'name'],
+				'text-field': NAME,
 				'text-font': ['Noto Sans Regular'],
 				'text-size': 12,
 				'text-letter-spacing': 0.05
@@ -1348,7 +1356,7 @@ export function satLabelLayers(on: boolean, names = true): LayerSpecification[] 
 				// tile), not repeated every few hundred pixels.
 				'symbol-placement': 'line-center',
 				'text-max-angle': 85,
-				'text-field': ['get', 'name'],
+				'text-field': NAME,
 				'text-font': ['Noto Sans Regular'],
 				'text-size': ['match', ['get', 'class'], 'river', 12, 11],
 				'text-letter-spacing': 0.05
@@ -1375,7 +1383,7 @@ export function satLabelLayers(on: boolean, names = true): LayerSpecification[] 
 			],
 			layout: {
 				visibility: v,
-				'text-field': ['get', 'name'],
+				'text-field': NAME,
 				'text-font': ['Noto Sans Regular'],
 				'text-size': ['interpolate', ['linear'], ['get', 'area'], 0, 11, 5, 12.5],
 				'text-max-width': 7
@@ -1391,7 +1399,7 @@ export function satLabelLayers(on: boolean, names = true): LayerSpecification[] 
 			filter: ['in', ['get', 'class'], ['literal', ['state', 'province']]],
 			layout: {
 				visibility: v,
-				'text-field': ['get', 'name'],
+				'text-field': NAME,
 				'text-font': FONT,
 				'text-size': 12,
 				'text-letter-spacing': 0.12,
@@ -1424,7 +1432,7 @@ export function satLabelLayers(on: boolean, names = true): LayerSpecification[] 
 			],
 			layout: {
 				visibility: v,
-				'text-field': ['get', 'name'],
+				'text-field': NAME,
 				'text-font': FONT,
 				// A name moves beside its place if the middle is taken.
 				'text-size': [

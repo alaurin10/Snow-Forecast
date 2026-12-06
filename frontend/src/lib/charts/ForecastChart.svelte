@@ -17,14 +17,7 @@
 	import { portal } from '../portal';
 	import ForecastChart from './ForecastChart.svelte';
 	import type { BandOut } from '../types.gen';
-	import {
-		converters,
-		elevation,
-		pressure as pressureTxt,
-		pressureChange,
-		speed,
-		type UnitSystem
-	} from '../units';
+	import { converters, elevation, speed, type UnitSystem } from '../units';
 	import { compass } from '../conditions';
 	import { dateOf, hourLabel, hourOf, monthDay, weekday } from '../time';
 	import {
@@ -37,8 +30,6 @@
 		pairedAxes,
 		SOURCE_WORDS,
 		stepHours,
-		tickDigits,
-		TREND_H,
 		type Metric,
 		type Range,
 		type Step
@@ -271,7 +262,6 @@
 			if (metric === 'temp') return c.temp(st.temp);
 			if (metric === 'wind') return c.speed(st.wind);
 			if (metric === 'cloud') return st.cloud;
-			if (metric === 'pressure') return c.pressure(st.pressure);
 			// The snow level view: the snow level leads, the freezing level is the dashed line.
 			return c.height(st.snowLevel ?? st.fl);
 		};
@@ -293,13 +283,6 @@
 				for (const v of [c.height(st.flLo), c.height(st.flHi), c.height(st.fl)])
 					if (v !== null) e.push(v);
 			axis = niceAxis(Math.min(...vals, ...e) * 0.9, Math.max(...vals, ...e) * 1.05, 4);
-		} else if (metric === 'pressure') {
-			// Tight round numbers round the line: a day's change is a few hPa, and it's the
-			// rise and fall that tell, not the distance from zero.
-			const pad = units === 'imperial' ? 0.03 : 1;
-			const lo = vals.length ? Math.min(...vals) : 0;
-			const hi = vals.length ? Math.max(...vals) : 1;
-			axis = niceAxis(lo - pad, hi + pad, 4);
 		} else if (metric === 'slr') axis = { min: 4, max: 20, ticks: [5, 8, 11, 14, 17, 20] };
 		else axis = { min: 0, max: 100, ticks: [0, 25, 50, 75, 100] };
 		return { val, axis };
@@ -308,7 +291,6 @@
 	const tickLabel = (v: number) => {
 		if (metric === 'temp') return `${v}°`;
 		if (metric === 'slr') return `${v}:1`;
-		if (metric === 'pressure') return v.toFixed(tickDigits(view.axis.ticks));
 		if (metric === 'fl')
 			return units === 'imperial'
 				? v === 0
@@ -324,8 +306,7 @@
 			temp: `Temperature (${c.tempUnit})`,
 			wind: `Wind (${c.speedUnit})`,
 			cloud: 'Cloud by height: thicker = more of the sky covered',
-			fl: `Snow level (${c.heightUnit})`,
-			pressure: `Air pressure at this elevation (${c.pressureUnit})`
+			fl: `Snow level (${c.heightUnit})`
 		}[metric]
 	);
 
@@ -745,27 +726,14 @@
 	const rainTxt = (st: Step) => `${rainIn(st).toFixed(c.waterDigits)} ${c.waterUnit} rain`;
 
 	const pc = (v: number | null) => (v === null ? '–' : `${Math.round(v)}%`);
-	/** The 3-hour tendency in words: steady, rising or falling (fast past 3 hPa). */
-	const trendWords = (d: number | null) => {
-		if (d === null) return null;
-		const a = Math.abs(d);
-		if (a < 0.5) return 'steady';
-		return `${d > 0 ? 'rising' : 'falling'}${a >= 3 ? ' fast' : ''} (${pressureChange(d, units)} in ${TREND_H} h)`;
-	};
-	/** The forecast has air pressure (an older one may not). */
-	const hasPressure = $derived(
-		(band.hourly.pressure_hpa ?? []).some((v) => v !== null && v !== undefined)
-	);
 	// A past step's readout says where its values came from, first (phones show only that).
 	const cards = $derived.by(() => {
 		if (!s) return [];
 		const st = s;
-		return readout()
-			.filter((k) => k.id !== 'pressure' || hasPressure)
-			.map((k) => {
-				const src = sourceOf(st, k.id);
-				return src ? { ...k, sub: `${src} · ${k.sub}` } : k;
-			});
+		return readout().map((k) => {
+			const src = sourceOf(st, k.id);
+			return src ? { ...k, sub: `${src} · ${k.sub}` } : k;
+		});
 	});
 	const readout = () => {
 		if (!s) return [];
@@ -860,21 +828,6 @@
 						: s.slr === null
 							? 'no snow at this temperature'
 							: `${slrWord(s.slr)}${s.snow > 0.05 ? '' : ' (if it snows)'}`
-			},
-			{
-				id: 'pressure' as Metric,
-				label: 'Air pressure',
-				short: 'Pressure',
-				tiny: 'Pressure',
-				chip: s.pressure === null ? '–' : (c.pressure(s.pressure) ?? 0).toFixed(c.pressureDigits),
-				color: 'var(--pressure)',
-				value: pressureTxt(s.pressure, units),
-				sub: [
-					trendWords(s.pTrend),
-					s.msl === null ? null : `sea level ${pressureTxt(s.msl, units)}`
-				]
-					.filter(Boolean)
-					.join(' · ')
 			}
 		];
 	};
@@ -1108,9 +1061,7 @@
 										{ sw: 'k-line k-fl', label: `Snow level (${c.heightUnit})` },
 										{ sw: 'k-dash k-fl', label: 'Freezing level' }
 									]
-								: metric === 'pressure'
-									? [{ sw: 'k-line k-pressure', label: `Air pressure (${c.pressureUnit})` }]
-									: [{ sw: 'k-line k-slr', label: 'Snow ratio' }];
+								: [{ sw: 'k-line k-slr', label: 'Snow ratio' }];
 		if (!pastDays) items.push({ sw: 'k-veil', label: 'Less certain' });
 		return items;
 	});
@@ -1224,13 +1175,7 @@
 			>{/if}
 	</div>
 
-	<div
-		class="cards"
-		role="group"
-		aria-label="Chart metric"
-		style:--cols={cards.length || 6}
-		style:--cols-sm={cards.length > 6 ? 4 : 3}
-	>
+	<div class="cards" role="group" aria-label="Chart metric">
 		{#each cards as k (k.id)}
 			<button
 				class="mcard"
@@ -1408,9 +1353,6 @@
 			<span>Thicker band: more of the sky covered</span>
 		{:else if metric === 'fl'}
 			<span>Faint dashed lines: this location's elevations</span>
-		{:else if metric === 'pressure'}
-			<span>At this elevation; sea-level pressure (as on weather maps) in the reading</span>
-			<span>Falling often means weather on the way; rising, clearing</span>
 		{/if}
 		{#if metric === 'temp' || metric === 'fl'}<span
 				><i class="sw band-sw b-{metric}"></i>Model range{metric === 'fl'
@@ -1817,17 +1759,16 @@
 		font-weight: 600;
 		font-variant-numeric: tabular-nums;
 	}
-	/* Metric cards: every card visible at once (one row on desktop, 4 + 3 below; 3 + 3
-	   for a forecast without air pressure), fixed heights so the values never reflow
-	   while you scrub the chart. */
+	/* Metric cards: every card visible at once (6 across on desktop, 3 + 3 below), fixed
+	   heights so the values never reflow while you scrub the chart. */
 	.cards {
 		display: grid;
-		grid-template-columns: repeat(var(--cols-sm), minmax(0, 1fr));
+		grid-template-columns: repeat(3, minmax(0, 1fr));
 		gap: 8px;
 	}
 	@media (min-width: 1100px) {
 		.cards {
-			grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+			grid-template-columns: repeat(6, minmax(0, 1fr));
 		}
 	}
 	.mcard {
@@ -1950,9 +1891,6 @@
 	}
 	.k-slr {
 		background: var(--snow);
-	}
-	.k-pressure {
-		background: var(--pressure);
 	}
 	.k-cloud {
 		background: rgb(var(--cloud) / 0.6);
@@ -2199,9 +2137,6 @@
 	.m-fl {
 		stroke: var(--level);
 	}
-	.m-pressure {
-		stroke: var(--pressure);
-	}
 	.conf {
 		position: absolute;
 		top: 0;
@@ -2320,9 +2255,6 @@
 	.dot.m-fl {
 		border-color: var(--level);
 	}
-	.dot.m-pressure {
-		border-color: var(--pressure);
-	}
 	.xaxis {
 		display: flex;
 		gap: 8px;
@@ -2412,7 +2344,7 @@
 	}
 	.fc.phone .cards {
 		order: 8;
-		grid-template-columns: repeat(var(--cols-sm), minmax(0, 1fr));
+		grid-template-columns: repeat(3, minmax(0, 1fr));
 		gap: 6px;
 	}
 	.fc.phone .top {

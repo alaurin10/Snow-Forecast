@@ -48,6 +48,7 @@ from snowwatch.maps import (
     elevation,
     grib,
     isobars,
+    land,
     terrain_totals,
     totaldata,
     totals,
@@ -70,6 +71,7 @@ from snowwatch.maps.palette import (
     FINE_KIND,
     MIX_T,
     NONE,
+    PRESSURE_LAND_ALPHA,
     RAIN_T,
     RATE_BANDS,
     SNOW_T,
@@ -298,6 +300,7 @@ class Renderer:
         snow_level_offset_m: float = 305.0,
         outlook_dir: Path | None = None,
         pressure_box: tuple[float, float, float, float] | None = None,
+        land: Path | None = None,
     ) -> None:
         self.dir = out_dir
         # GEFS's and CFS's pressure past 16 days, kept by the worker (snowwatch/outlook.py),
@@ -307,6 +310,9 @@ class Renderer:
         # highs and lows are ~1000 km across and come from far away, so the world. None:
         # the region's.
         self.pressure_box = pressure_box
+        # The world's land (config/land.geojson, maps/land.py): the pressure's pictures are
+        # fainter over it, so land and sea show through. None: even everywhere.
+        self.land = land
         # Every how many pixels a frame's probe keeps (point.py reads any step): the wide
         # loop's pixels are ~4 km, so it keeps every one.
         self.probe_step = probe_step
@@ -576,11 +582,17 @@ class Renderer:
         self, hpa: np.ndarray, region: Region, prefix: str, probe: np.ndarray
     ) -> tuple[str, str]:
         """Sea-level pressure (hPa) on `region`: the picture, blended smoothly between its
-        colours (WebP: a PNG of a gradient is large), with `probe` (channels first) as its
-        probe; and its isobars and highs and lows for the map to draw (isobars.py).
-        Returns both files' names."""
+        colours (WebP: a PNG of a gradient is large) and fainter over land, with `probe`
+        (channels first) as its probe; and its isobars and highs and lows for the map to
+        draw (isobars.py). Returns both files' names."""
+        rgba = paint_pressure(hpa)
+        share = land.cover(self.land, region)
+        if share is not None and share.shape == hpa.shape:
+            # Over land the colours let the map through more: land and sea stay plain.
+            keep = 1 - (1 - PRESSURE_LAND_ALPHA) * share
+            rgba[..., 3] = np.round(rgba[..., 3] * keep).astype(np.uint8)
         buf = io.BytesIO()
-        Image.fromarray(paint_pressure(hpa), "RGBA").save(buf, "WEBP", quality=85, method=4)
+        Image.fromarray(rgba, "RGBA").save(buf, "WEBP", quality=85, method=4)
         data = buf.getvalue()
         name = f"{prefix}-{hashlib.sha1(data).hexdigest()[:12]}.webp"
         self._store(name, data)

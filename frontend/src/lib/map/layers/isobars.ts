@@ -22,6 +22,7 @@ const LABEL = 'isobars-label';
 const CENTRE = 'isobars-centre';
 // The world's coasts over the colours (and under the isobars), so land and sea show
 // through them: Natural Earth's 1:50m coastline, from the server, fetched with the layer.
+// A bright line on a dark edge: it reads over any colour, and apart from the dark isobars.
 export const COAST_SOURCE = 'coast';
 export const COAST_DATA = '/api/map/coastline.geojson';
 const COAST_HALO = 'coast-halo';
@@ -146,9 +147,9 @@ export function setIsobars(
 			maxzoom: coastTo,
 			layout: { 'line-join': 'round' },
 			paint: {
-				'line-color': '#ffffff',
-				'line-opacity': fade(0.35),
-				'line-width': ['interpolate', ['linear'], ['zoom'], 2, 2, 8, 3.5]
+				'line-color': '#0a0f19',
+				'line-opacity': fade(0.5),
+				'line-width': ['interpolate', ['linear'], ['zoom'], 2, 2.6, 8, 4]
 			}
 		},
 		before
@@ -161,9 +162,9 @@ export function setIsobars(
 			maxzoom: coastTo,
 			layout: { 'line-join': 'round' },
 			paint: {
-				'line-color': '#27303d',
-				'line-opacity': fade(0.8),
-				'line-width': ['interpolate', ['linear'], ['zoom'], 2, 0.7, 8, 1.3]
+				'line-color': '#ffffff',
+				'line-opacity': fade(0.9),
+				'line-width': ['interpolate', ['linear'], ['zoom'], 2, 1, 8, 1.6]
 			}
 		},
 		before

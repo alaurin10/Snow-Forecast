@@ -164,6 +164,9 @@ PRESSURE_COLOURS: list[tuple[float, str]] = [
 ISOBAR_HPA = 4.0
 # The pressure probes keep the pressure less this (float16 then holds it to ~0.01 hPa).
 PRESSURE_REF = 1000.0
+# Over land the picture keeps this share of its opacity (0.45 of the layer's 0.55 is
+# ~0.25), so the map shows through and land stands apart from the sea under the colours.
+PRESSURE_LAND_ALPHA = 0.45
 # New ramps go at the end, so the colours already drawn keep their places.
 _RAMPS = (SNOW, MIX, RAIN, TOTAL, SNOWLEVEL, WIND, DEPTH, TEMP, SNOWLINE, JET)
 

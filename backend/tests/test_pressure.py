@@ -15,12 +15,13 @@ from zoneinfo import ZoneInfo
 
 import numpy as np
 import pytest
+from PIL import Image
 
 from snowwatch import outlook
 from snowwatch.analysis.build import build_snapshot
 from snowwatch.analysis.pressure import Outlook, band_ratio, pressure_days, standard_ratio
 from snowwatch.analysis.series import PointData
-from snowwatch.maps import grib, isobars, layers, palette, point
+from snowwatch.maps import grib, isobars, land, layers, palette, point
 from snowwatch.maps.geomet import Net
 from snowwatch.maps.region import box_region
 from snowwatch.maps.render import Renderer
@@ -713,3 +714,69 @@ def test_the_coastline_is_served_for_the_pressure_layer(tmp_path: Path) -> None:
     assert coast["geometry"]["type"] == "MultiLineString"
     assert len(coast["geometry"]["coordinates"]) > 1000  # every island
     assert "max-age=86400" in r.headers["cache-control"]
+
+
+def land_file(tmp_path: Path) -> Path:
+    """A square of land from 0° to 20° east, 0° to 20° north; sea all round."""
+    square = [[[0.0, 0.0], [20.0, 0.0], [20.0, 20.0], [0.0, 20.0], [0.0, 0.0]]]
+    f = tmp_path / "land.geojson"
+    doc = {"type": "Feature", "geometry": {"type": "Polygon", "coordinates": square}}
+    f.write_text(json.dumps({"type": "FeatureCollection", "features": [doc]}))
+    return f
+
+
+def test_the_land_mask_tells_land_from_sea(tmp_path: Path) -> None:
+    region = box_region(-20, -20, 40, 40, 120)
+    share = land.cover(land_file(tmp_path), region)
+    assert share is not None and share.shape == (region.height, region.width)
+    lon, lat = region.lonlats()
+    col = lambda x: int(np.argmin(abs(lon - x)))  # noqa: E731
+    row = lambda y: int(np.argmin(abs(lat - y)))  # noqa: E731
+    assert share[row(10), col(10)] == pytest.approx(1)
+    assert share[row(-10), col(-10)] == 0 and share[row(30), col(30)] == 0
+    assert ((share > 0) & (share < 1)).any()  # the coast is soft
+    assert land.cover(None, region) is None
+    assert land.cover(tmp_path / "missing.geojson", region) is None
+
+
+def test_the_pressure_picture_lets_the_land_show_through(tmp_path: Path) -> None:
+    region = box_region(-20, -20, 40, 40, 120)
+    hpa = np.full((region.height, region.width), 1013.0, np.float32)
+    probe = (hpa - 1000)[None]
+    alphas = []
+    for f in (None, land_file(tmp_path)):
+        out = tmp_path / ("plain" if f is None else "land")
+        out.mkdir()
+        name, _ = Renderer(out, Net.__new__(Net), land=f)._save_pressure(hpa, region, "p", probe)
+        alphas.append(np.asarray(Image.open(out / name).convert("RGBA"))[..., 3].astype(int))
+    plain, over = alphas
+    lon, lat = region.lonlats()
+    x, y = int(np.argmin(abs(lon - 10))), int(np.argmin(abs(lat - 10)))
+    sea_x, sea_y = int(np.argmin(abs(lon + 10))), int(np.argmin(abs(lat + 10)))
+    assert over[sea_y, sea_x] == plain[sea_y, sea_x] > 0  # the sea as before
+    assert over[y, x] == pytest.approx(plain[y, x] * palette.PRESSURE_LAND_ALPHA, abs=2)
+
+
+def test_a_new_outlook_redraws_the_layers_at_once(
+    settings: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from snowwatch.scheduler import Worker
+
+    drawn: list[str] = []
+    monkeypatch.setattr(Worker, "weather_layers", lambda self: drawn.append("layers"))
+    w = Worker(settings, config())
+    monkeypatch.setattr(outlook, "refresh", lambda *a, **k: None)  # nothing new
+    w.pressure_outlook()
+    assert drawn == []
+    monkeypatch.setattr(outlook, "refresh", lambda *a, **k: RUN)
+    w.pressure_outlook()
+    assert drawn == ["layers"]
+    w.pressure_outlook(redraw=False)  # `snowwatch precip` draws them next itself
+    assert drawn == ["layers"]
+
+    def boom(*a: Any, **k: Any) -> None:
+        raise OSError("offline")
+
+    monkeypatch.setattr(outlook, "refresh", boom)
+    w.pressure_outlook()  # only logged
+    assert drawn == ["layers"]

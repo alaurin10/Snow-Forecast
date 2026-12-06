@@ -42,7 +42,7 @@ const KEEP: Record<string, (props: Record<string, unknown>) => boolean> = {
 	place: () => true,
 	poi: (p) => (p.class === 'park' || p.class === 'golf') && !!p.name
 };
-const TAGS = new Set(['name', 'class', 'subclass', 'rank', 'capital']);
+const TAGS = new Set(['name', 'name:en', 'name:latin', 'class', 'subclass', 'rank', 'capital']);
 /** Parks named in each quarter they cover (`park_label`). */
 export const BIG_PARKS = [
 	'national_park',
