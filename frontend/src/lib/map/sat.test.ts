@@ -206,6 +206,13 @@ describe('what the base draws', () => {
 			(style.layers.find((l) => l.id === id)?.layout as { visibility?: string } | undefined)
 				?.visibility;
 		for (const id of SAT_LABEL_LAYERS) expect(vis(id)).toBe('visible');
+		// In English where there's an English name (Harbin, not 哈尔滨市), else as written there.
+		for (const id of SAT_LABEL_LAYERS) {
+			const field = (style.layers.find((l) => l.id === id)?.layout as Record<string, unknown>)?.[
+				'text-field'
+			];
+			if (field) expect(JSON.stringify(field)).toContain('"name:en"');
+		}
 		// Names and borders come from vector tiles, so county lines can be left out.
 		expect(style.sources.labels).toMatchObject({ type: 'vector', maxzoom: 14 });
 		expect(style.sources.satlabels).toBeUndefined();

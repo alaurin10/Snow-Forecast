@@ -7,6 +7,9 @@ Notable changes to Snow Watch. The format follows
 ## [Unreleased]
 
 ### Fixed
+- **Map: place names in English round the world.** Cities, regions, seas and parks are
+  named in English where OpenStreetMap has an English name (Harbin, not 哈尔滨市), else
+  in Latin letters, else as written locally.
 - **Map: the Pressure layer reaches 2 months as soon as the worker has the outlook.**
   The layer's frames past 16 days were added only at its next round, up to 30 minutes
   after the outlook came in (and after a deploy, the worker's first round comes before
