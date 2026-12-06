@@ -1,11 +1,12 @@
 // The map's Long range layer: ECMWF's weeks ahead against the usual, from its 46-day
-// ensemble (EC46). The server fetches it and draws a picture a week for each view
-// (backend snowwatch/longrange.py and maps/layers.py); a tap gets the area's weeks as
-// numbers (GET /api/map/point, `long_range`). The colours are palette.py's LONG_SNOW and
-// PATTERN: keep them in step.
+// ensemble (EC46), then its months from the seasonal one (SEAS5). The server fetches them
+// and draws a picture a week, then a month, for each view (backend snowwatch/longrange.py
+// and maps/layers.py); a tap gets the area's weeks and months as numbers (GET
+// /api/map/point, `long_range`). The colours are palette.py's LONG_SNOW, PATTERN,
+// LONG_TEMP, LONG_PRECIP and LONG_PRESSURE: keep them in step.
 import type { MapLongRange } from '../prefs.svelte';
 import type { Frame } from '../radar';
-import type { LongRangeWeek } from '../types.gen';
+import type { LongRangeMonth, LongRangeWeek } from '../types.gen';
 import { cToF, pressureChange, type UnitSystem } from '../units';
 
 const DAY = 86400;
@@ -29,6 +30,19 @@ export const LONG_VIEWS: LongView[] = [
 		layer: 'longpattern',
 		label: 'Pattern',
 		title: 'Colder or milder, wetter or drier than usual'
+	},
+	{ id: 'temp', layer: 'longtemp', label: 'Temp', title: 'Temperature against the usual' },
+	{
+		id: 'precip',
+		layer: 'longprecip',
+		label: 'Precip',
+		title: 'Rain and snow against the usual'
+	},
+	{
+		id: 'pressure',
+		layer: 'longpressure',
+		label: 'Pressure',
+		title: 'Sea-level pressure and wind against the usual'
 	}
 ];
 
@@ -77,6 +91,45 @@ export const LONG_SNOW_GRADIENT = `linear-gradient(90deg, ${LONG_SNOW.map(
 	([v, c]) => `${c} ${(((v + 2) / 4) * 100).toFixed(0)}%`
 ).join(', ')})`;
 
+/** Temperature against the usual, °C (palette.py's LONG_TEMP): blue colder, red milder. */
+export const LONG_TEMP: [number, string][] = [
+	[-4.0, '#2b2f8c'],
+	[-2.5, '#3a6fc0'],
+	[-1.2, '#7fb0de'],
+	[0.0, '#f2f0ec'],
+	[1.2, '#f2a77a'],
+	[2.5, '#d6553b'],
+	[4.0, '#8c1d2f']
+];
+/** Rain and snow as % of the usual, on log2(% / 100) (palette.py's LONG_PRECIP): brown
+ *  drier, green to blue wetter, 25 % to 400 %. */
+export const LONG_PRECIP: [number, string][] = [
+	[-2.0, '#7a4a12'],
+	[-1.2, '#b07a2a'],
+	[-0.5, '#dcc38a'],
+	[0.0, '#efece2'],
+	[0.5, '#9fd3a5'],
+	[1.2, '#3e9e8e'],
+	[2.0, '#1f4f8f']
+];
+/** Sea-level pressure against the usual, hPa (palette.py's LONG_PRESSURE): blue lower
+ *  (stormier), red higher. */
+export const LONG_PRESSURE: [number, string][] = [
+	[-12.0, '#2a3b8f'],
+	[-6.0, '#4f7cc4'],
+	[-2.0, '#a9c4e6'],
+	[0.0, '#f2f0ec'],
+	[2.0, '#ecb9a3'],
+	[6.0, '#d06a4f'],
+	[12.0, '#8a2433']
+];
+/** The pressure's lines against the usual, every so many hPa (palette.py's
+ *  LONG_PRESSURE_EVERY). */
+export const LONG_LINES_HPA = 2;
+/** The wind against the usual: its arrows' full length, and no arrow below the calm. */
+export const LONG_WIND_TOP_KMH = 8;
+export const LONG_WIND_CALM_KMH = 1;
+
 /** The storm pattern's nine classes (palette.py's PATTERN): the temperature colder (0),
  *  near (1) or milder (2) than usual, the precipitation drier (0), near (1) or wetter (2).
  *  Near both is clear. */
@@ -102,14 +155,124 @@ export const PATTERN_CELLS: PatternCell[] = [
 export const PATTERN_T_C = 0.75;
 export const PATTERN_PRECIP = 0.15;
 
-/** A week's pattern class, as the pictures draw it; null without the numbers. */
-export function patternOf(w: LongRangeWeek): PatternCell | null {
+/** A week's or month's pattern class, as the pictures draw it; null without the numbers. */
+export function patternOf(w: LongRangeWeek | LongRangeMonth): PatternCell | null {
 	if (w.t_anom_c == null || w.precip_mm == null) return null;
 	const usual = w.precip_usual_mm;
 	const ratio = usual != null && usual >= 2 ? w.precip_mm / usual : 1;
 	const t = w.t_anom_c <= -PATTERN_T_C ? 0 : w.t_anom_c >= PATTERN_T_C ? 2 : 1;
 	const p = ratio <= 1 - PATTERN_PRECIP ? 0 : ratio >= 1 + PATTERN_PRECIP ? 2 : 1;
 	return PATTERN_CELLS.find((c) => c.t === t && c.p === p) ?? null;
+}
+
+// ---- The legend box ---------------------------------------------------------------------
+
+/** A ramp's colour at a value, as the pictures blend it (held at the ends). */
+export function rampColor(ramp: [number, string][], v: number): string {
+	if (v <= ramp[0][0]) return ramp[0][1];
+	for (let i = 1; i < ramp.length; i++) {
+		if (v <= ramp[i][0]) {
+			const f = (v - ramp[i - 1][0]) / (ramp[i][0] - ramp[i - 1][0]);
+			const a = rgb(ramp[i - 1][1]);
+			const b = rgb(ramp[i][1]);
+			return hex(a.map((x, k) => x + (b[k] - x) * f));
+		}
+	}
+	return ramp[ramp.length - 1][1];
+}
+
+/** One line of the legend box: a swatch (null: clear, the map shows through), its value
+ *  and what it means. */
+export interface LegendRow {
+	color: string | null;
+	label: string;
+	note?: string;
+}
+
+export interface LongLegend {
+	title: string;
+	rows: LegendRow[];
+	notes: string[];
+}
+
+/** The legend box for a view: every colour in words, most above usual at the top. A
+ *  month (SEAS5) has no chances, so nothing about fading. */
+export function longLegend(view: MapLongRange, units: UnitSystem, month = false): LongLegend {
+	const sure = month
+		? 'A month: one strength throughout (SEAS5 gives no chances)'
+		: 'Fainter: the members are less sure';
+	const tap = 'Tap the map for the numbers';
+	const usual: LegendRow = { color: null, label: 'Usual', note: 'clear' };
+	if (view === 'pattern')
+		return {
+			title: 'Storm pattern vs usual',
+			rows: [
+				...PATTERN_CELLS.filter((c) => c.color).map((c) => ({ color: c.color, label: c.label })),
+				{ color: null, label: 'Near usual', note: 'clear' }
+			],
+			notes: [
+				`Colder or milder by ${PATTERN_T_C} °C, wetter or drier by ${Math.round(PATTERN_PRECIP * 100)} %`,
+				sure,
+				tap
+			]
+		};
+	if (view === 'temp') {
+		const deg = (c: number) => {
+			const v = units === 'imperial' ? Math.round(c * 1.8) : c;
+			return `${c > 0 ? '+' : '−'}${Math.abs(v)} °${units === 'imperial' ? 'F' : 'C'}`;
+		};
+		return {
+			title: 'Temperature vs usual',
+			rows: [4, 2.5, 1.2, 0, -1.2, -2.5, -4].map((c) =>
+				c === 0
+					? usual
+					: {
+							color: rampColor(LONG_TEMP, c),
+							label: deg(c),
+							...(c === 4 ? { note: 'milder' } : c === -4 ? { note: 'colder' } : {})
+						}
+			),
+			notes: [sure, tap]
+		};
+	}
+	if (view === 'pressure')
+		return {
+			title: 'Pressure vs usual',
+			rows: [12, 6, 2, 0, -2, -6, -12].map((h) =>
+				h === 0
+					? usual
+					: {
+							color: rampColor(LONG_PRESSURE, h),
+							label: `${h > 0 ? '+' : '−'}${Math.abs(h)} hPa`,
+							...(h === 12 ? { note: 'fair' } : h === -12 ? { note: 'stormy' } : {})
+						}
+			),
+			notes: [
+				`Lines every ${LONG_LINES_HPA} hPa, dashed below usual`,
+				'Arrows: the wind against the usual',
+				tap
+			]
+		};
+	const wet = view === 'precip';
+	const pcts = wet ? [400, 230, 140, 100, 70, 45, 25] : [400, 260, 200, 150, 100, 66, 44, 25];
+	return {
+		title: wet ? 'Rain & snow vs usual' : 'Snowfall vs usual',
+		rows: pcts.map((p) => {
+			if (p === 100) return wet ? usual : { color: longSnowColor(100), label: 'Usual' };
+			const top = p === 400 ? (wet ? 'much wetter' : 'much snowier') : undefined;
+			const bottom = p === 25 ? (wet ? 'much drier' : 'much less') : undefined;
+			return {
+				color: wet ? rampColor(LONG_PRECIP, Math.log2(p / 100)) : longSnowColor(p),
+				label: `${p} %`,
+				...(top || bottom ? { note: top ?? bottom } : {})
+			};
+		}),
+		notes: [
+			...(wet ? [] : ['Blank: little snow usually falls, or sea']),
+			...(wet ? [sure] : []),
+			tap
+		]
+	};
 }
 
 // ---- Weeks -----------------------------------------------------------------------------
@@ -144,8 +307,44 @@ export function weeksAhead(t: number, nowS: number): string {
 	return `in ${n} weeks`;
 }
 
-/** The slider's label for a week: "Dec 21–27" and "ECMWF · in 2 weeks". */
+// ---- Months ----------------------------------------------------------------------------
+
+/** Whether a frame is one of SEAS5's months (else one of EC46's weeks). */
+export const isMonth = (f: { src?: Record<string, string> }) => f.src?.north === 'seas5';
+
+/** "February", or "January 2028" when it isn't this year or next. */
+export function monthName(t: number, nowS = Date.now() / 1000): string {
+	const d = new Date(t * 1000);
+	const far = d.getUTCFullYear() > new Date(nowS * 1000).getUTCFullYear() + 1;
+	return d.toLocaleDateString('en-US', {
+		month: 'long',
+		...(far ? { year: 'numeric' } : {}),
+		timeZone: 'UTC'
+	});
+}
+
+/** "Feb": a month's slider tick. */
+export const monthTick = (t: number) =>
+	new Date(t * 1000).toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' });
+
+/** "next month", "in 3 months". */
+export function monthsAhead(t: number, nowS: number): string {
+	const a = new Date(nowS * 1000);
+	const b = new Date(t * 1000);
+	const n = (b.getUTCFullYear() - a.getUTCFullYear()) * 12 + b.getUTCMonth() - a.getUTCMonth();
+	if (n <= 0) return 'this month';
+	if (n === 1) return 'next month';
+	return `in ${n} months`;
+}
+
+/** The slider's label for a week, "Dec 21–27" and "ECMWF · in 2 weeks", or a month,
+ *  "February" and "ECMWF · in 2 months". */
 export function longLabel(f: Frame, now = Date.now()): { when: string; rel: string } {
+	if (isMonth(f))
+		return {
+			when: monthName(f.t, now / 1000),
+			rel: `ECMWF · ${monthsAhead(f.t, now / 1000)}`
+		};
 	return { when: weekSpan(f.t), rel: `ECMWF · ${weeksAhead(f.t, now / 1000)}` };
 }
 
@@ -169,15 +368,29 @@ const runDay = (run: number | undefined) =>
 		: '';
 
 /** Where a frame of the layer came from and how to read it, for the map's info panel. */
-export function longSource(view: MapLongRange, run?: number): string {
-	const from = `ECMWF's 46-day ensemble (EC46, 101 runs of its model${run ? `, started ${runDay(run)}` : ''}), via Open-Meteo.`;
-	const usual =
-		'"Usual" is the model\'s own climate: the same forecast re-run for each of the past 20 years.';
-	const read =
-		'Weeks ahead show the pattern that is favoured, not storms: a lean, more likely than not. Cells are about 36 km across, so it speaks for an area, never a single mountain.';
+export function longSource(view: MapLongRange, run?: number, month = false): string {
+	const from = month
+		? `ECMWF's seasonal forecast (SEAS5, 51 runs of its model${run ? `, started ${runDay(run)}` : ''}), via Open-Meteo, for the months after the 46-day ensemble's weeks.`
+		: `ECMWF's 46-day ensemble (EC46, 101 runs of its model${run ? `, started ${runDay(run)}` : ''}), via Open-Meteo; then its seasonal forecast (SEAS5) a month at a time.`;
+	const usual = month
+		? '"Usual" is the model\'s own climate, from its re-runs of past years.'
+		: '"Usual" is the model\'s own climate: the same forecast re-run for each of the past 20 years.';
+	const read = month
+		? "A month ahead is a lean at most: a season's tilt, right somewhat more often than chance. Cells are about 36 km across, so it speaks for an area, never a single mountain."
+		: 'Weeks ahead show the pattern that is favoured, not storms: a lean, more likely than not. Cells are about 36 km across, so it speaks for an area, never a single mountain.';
+	const each = month ? 'each month' : 'each week';
+	const sure = month
+		? 'SEAS5 gives no chances, so its months are one strength throughout.'
+		: 'The colour is as strong as the members are sure.';
 	if (view === 'pattern')
-		return `The storm pattern each week: colder or milder (by ${PATTERN_T_C} °C) and wetter or drier (by ${Math.round(PATTERN_PRECIP * 100)} %) than usual. Indigo is cold and wet (snowy), teal wet but mild (a high snow line), orange warm and dry, lilac cold and dry; lighter shades are one of the two. The colour is as strong as the members are sure. ${from} ${usual} ${read}`;
-	return `Snowfall each week (as water) against the usual for that week: blue snowier, brown less snowy. Land only, and blank where little snow usually falls. ${from} ${usual} ${read}`;
+		return `The storm pattern ${each}: colder or milder (by ${PATTERN_T_C} °C) and wetter or drier (by ${Math.round(PATTERN_PRECIP * 100)} %) than usual. Indigo is cold and wet (snowy), teal wet but mild (a high snow line), orange warm and dry, lilac cold and dry; lighter shades are one of the two. ${sure} ${from} ${usual} ${read}`;
+	if (view === 'temp')
+		return `The temperature 2 m above the ground ${each} against the usual: blue colder, red milder, clear within a few tenths of a degree of it. ${sure} ${from} ${usual} ${read}`;
+	if (view === 'precip')
+		return `Rain and snow together ${each} (as water) against the usual: green and blue wetter, brown drier, clear close to usual and where little usually falls. ${sure} ${from} ${usual} ${read}`;
+	if (view === 'pressure')
+		return `Sea-level pressure ${each} against the usual: blue lower, where storms are favoured, red higher, where fair weather is. Lines every ${LONG_LINES_HPA} hPa (mb) away from usual, dashed below it; the arrows are the wind against the usual, the way the pattern leans to blow (from the south ahead of a low, from the north behind it). ${from} ${usual} ${read}`;
+	return `Snowfall ${each} (as water) against the usual: blue snowier, brown less snowy. Land only, and blank where little snow usually falls. ${from} ${usual} ${read}`;
 }
 
 const signedC = (c: number, units: UnitSystem) => {
@@ -200,16 +413,17 @@ export function percentOfUsual(
 	return (100 * Math.max(0, mm)) / usual;
 }
 
-/** A week at a tapped spot in words: "Snowfall about 94 % of usual · +0.6 °C, a 71 % chance
- *  of milder than usual · pressure 3.8 hPa below usual". */
-export function longWeekWords(w: LongRangeWeek, units: UnitSystem): string {
+/** A week or month at a tapped spot in words: "Snowfall about 94 % of usual · +0.6 °C, a
+ *  71 % chance of milder than usual · pressure 3.8 hPa below usual" (a month has no
+ *  chances). */
+export function longWeekWords(w: LongRangeWeek | LongRangeMonth, units: UnitSystem): string {
 	const parts: string[] = [];
 	const snow = percentOfUsual(w.snow_mm, w.snow_usual_mm, 3);
 	if (snow != null) parts.push(`snowfall about ${Math.round(snow)} % of usual`);
 	else if (w.snow_usual_mm != null) parts.push('little snow usually falls');
 	if (w.t_anom_c != null) {
 		let t = `${signedC(w.t_anom_c, units)} against the usual`;
-		if (w.t_warmer_pct != null) {
+		if ('t_warmer_pct' in w && w.t_warmer_pct != null) {
 			const milder = w.t_warmer_pct >= 50;
 			const pct = Math.round(milder ? w.t_warmer_pct : 100 - w.t_warmer_pct);
 			t += `, ${article(pct)} ${pct} % chance of ${milder ? 'milder' : 'colder'}`;

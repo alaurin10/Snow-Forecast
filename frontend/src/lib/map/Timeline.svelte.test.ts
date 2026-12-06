@@ -215,18 +215,17 @@ describe('Timeline (weather controls)', () => {
 			label: layerLabel(current, (MON - 86400) * 1000)
 		});
 		expect(screen.getByRole('group', { name: 'Long range' }).textContent).toContain('Snow');
-		expect(screen.getByRole('img', { name: '25 % to 400 % of the usual snowfall' })).toBeTruthy();
 		// Its ticks are Mondays' dates (as many as fit: the first, with no width to lay them
 		// out here), and the week shown is labelled by its dates.
 		expect(screen.getByText('Dec 7')).toBeTruthy();
 		expect(screen.getByText('Dec 21–27')).toBeTruthy();
 		expect(screen.getByText('ECMWF · in 3 weeks')).toBeTruthy();
+		// Five views; the key is the legend box at the map's top right (Legend.svelte).
+		const views = screen.getByRole('group', { name: 'Long range' });
+		expect(views.querySelectorAll('button')).toHaveLength(5);
 		await fireEvent.click(screen.getByRole('button', { name: 'Pattern' }));
 		expect(prefs.mapLongRange).toBe('pattern');
-		expect(
-			screen.getByRole('img', { name: 'Colder to milder across, drier to wetter up' })
-		).toBeTruthy();
-		expect(screen.queryByRole('img', { name: '25 % to 400 % of the usual snowfall' })).toBeNull();
+		expect(screen.queryByLabelText('Key')).toBeNull();
 		prefs.setMapLongRange('snow');
 	});
 });

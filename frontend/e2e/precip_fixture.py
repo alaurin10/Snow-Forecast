@@ -25,6 +25,7 @@ import io
 import json
 import sys
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
@@ -304,44 +305,76 @@ def wind_aloft(out: Path, region, now: int) -> dict[str, list[dict]]:
 
 
 def long_range(out: Path, region, now: int) -> dict[str, list[dict]]:
-    """A made-up EC46 run from yesterday, kept beside the pictures' folder as the worker
-    keeps it (`<data>/longrange`, where a tap reads it): six weeks from the next Monday,
-    a cold, snowy trough over the coast that moves inland week by week, with the south
-    drier and milder; then both views drawn as layers.py draws them."""
+    """A made-up EC46 run from yesterday and SEAS5 run from the 1st, kept beside the
+    pictures' folder as the worker keeps them (`<data>/longrange`, where a tap reads them):
+    six weeks from the next Monday, a cold, snowy trough over the coast that moves inland
+    week by week, with the south drier and milder; then five months from the month after
+    next, a colder, wetter north fading month by month; then every view drawn as
+    layers.py draws them."""
     folder = out.parent / "longrange"
-    run = now // 86400 * 86400 - 86400
-    weeks = longrange.run_weeks(run, run + 46 * 86400)
     lats, lons = longrange.grid_points(WEST, longrange.PUBLIC_STEP)
     north = np.linspace(1, 0, lats.size)[None, :, None]
     east = np.linspace(0, 1, lons.size)[None, None, :]
+
+    def fields(cold: np.ndarray, trough: np.ndarray, n: int) -> dict[str, np.ndarray]:
+        shape = (n, lats.size, lons.size)
+        usual_snow = (5 + 25 * north) * np.ones(shape)
+        usual_precip = (12 + 30 * north) * np.ones(shape)
+        snow = usual_snow * (0.4 + 1.6 * cold)
+        precip = usual_precip * (0.7 + 0.7 * cold)
+        t_anom = 1.5 - 3.5 * cold
+        return {
+            "snow": snow,
+            "snow_anom": snow - usual_snow,
+            "t_anom": t_anom,
+            "t_gt0": np.clip(50 + 25 * t_anom, 5, 95),
+            "precip": precip,
+            "precip_anom": precip - usual_precip,
+            "precip_gt0": np.clip(50 + 60 * (precip / usual_precip - 1), 5, 95),
+            "msl_anom": -6 * cold + 1,
+            # Round the low: from the south ahead of it, from the north behind.
+            "u_anom": 4 * cold * np.ones(shape),
+            "v_anom": 30 * (east - trough) * cold,
+        }
+
+    run = now // 86400 * 86400 - 86400
+    weeks = longrange.run_weeks(run, run + 46 * 86400)
     trough = np.linspace(0.15, 0.8, len(weeks))[:, None, None]
     cold = np.exp(-(((east - trough) / 0.22) ** 2)) * (0.3 + 0.7 * north)
-    shape = (len(weeks), lats.size, lons.size)
-    usual_snow = (5 + 25 * north) * np.ones(shape)
-    usual_precip = (12 + 30 * north) * np.ones(shape)
-    snow = usual_snow * (0.4 + 1.6 * cold)
-    precip = usual_precip * (0.7 + 0.7 * cold)
-    t_anom = 1.5 - 3.5 * cold
-    fields = {
-        "snow": snow,
-        "snow_anom": snow - usual_snow,
-        "t_anom": t_anom,
-        "t_gt0": np.clip(50 + 25 * t_anom, 5, 95),
-        "precip": precip,
-        "precip_anom": precip - usual_precip,
-        "precip_gt0": np.clip(50 + 60 * (precip / usual_precip - 1), 5, 95),
-        "msl_anom": -6 * cold + 1,
-    }
-    w = longrange.Weeks(
+    got = fields(cold, trough, len(weeks))
+    w = longrange.Outlook(
+        "ec46",
         run,
         np.asarray(weeks),
+        np.asarray(weeks) + 7 * 86400,
         lats,
         lons,
-        {k: v.astype(np.float32) for k, v in fields.items()},
+        {k: v.astype(np.float32) for k, v in got.items() if k in longrange.EC46.fields},
         False,
         now,
     )
     longrange.save(longrange.path_for(folder, run), w)
+
+    day = datetime.fromtimestamp(now, UTC)
+    run5 = int(datetime(day.year, day.month, 1, tzinfo=UTC).timestamp())
+    months = longrange.run_months(run5, longrange._month(day.year, day.month + 7))
+    fade = np.linspace(1, 0.4, len(months))[:, None, None]
+    trough5 = np.full((len(months), 1, 1), 0.3)
+    cold5 = fade * np.exp(-(((east - 0.3) / 0.35) ** 2)) * north
+    got5 = fields(cold5, trough5, len(months))
+    m = longrange.Outlook(
+        "seas5",
+        run5,
+        np.asarray([a for a, _ in months]),
+        np.asarray([b for _, b in months]),
+        lats,
+        lons,
+        {k: v.astype(np.float32) for k, v in got5.items() if k in longrange.SEAS5.fields},
+        False,
+        now,
+    )
+    longrange.save(longrange.path_for(folder, run5, longrange.SEAS5), m)
+
     r = Renderer(out, None, now=lambda: now, longrange_dir=folder)  # type: ignore[arg-type]
     drawn = {}
     for view, name in layers.LONG_LAYERS.items():

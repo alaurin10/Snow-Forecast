@@ -251,6 +251,21 @@ A frame is only redrawn when its inputs change: a new radar scan or type picture
     same S3 data, at 0.5° (3,445 points) with each run. Kept as tenths in
     `data/longrange/ec46-<YYYYMMDD>.npz` (the newest two); a tap reads it directly
     (`long_range` in `GET /api/map/point`), bilinearly between the four grid points.
+    Since milestone 2, also `wind_u_component_10m_anomaly` and
+    `wind_v_component_10m_anomaly` (km/h; still 3 a point: ten fields).
+  - **Long range: ECMWF's months ahead** (the same job and file layout), probed 5–6 Dec
+    2026. The run from `…/data/ecmwf_seas5_monthly/static/meta.json` (the 1 Dec run,
+    `last_run_initialisation_time` 1 Dec 00 UTC, `data_end_time` 2 Jul: seven months),
+    then `/v1/seasonal?models=ecmwf_seas5&monthly=…` with the same points and dates;
+    each month is stamped with its 1st, 00 UTC. The same fields without the `_gt0`
+    chances, which SEAS5's monthly files don't have. The months from the run's month + 2
+    are asked for (December's and January's days are EC46's), five for the 1 Dec run.
+    Weight per request by its days: a 31-day month is `points × 31/14`, ~565 for the 255
+    public points. On the public API one month a day, and only on a day the layer hasn't
+    otherwise asked it (EC46 every other day), into `seas5-<YYYYMMDD>.part.npz`; the
+    run shows once whole (the last whole run meanwhile). The daily reserve is EC46's half
+    plus five SEAS5 months a month, ~480 a day at 2°. Kept as
+    `data/longrange/seas5-<YYYYMMDD>.npz` (the newest two).
   - Tap-for-numbers (`GET /api/map/point?lat=&lon=`, `backend/snowwatch/maps/point.py`): beside every picture the worker keeps every 4th pixel each way as numbers (`data/precip/probe/<file>.npy`: palette indices for precipitation (on the frame's own palette), values for the other layers, about 0.2–0.4 MB each), and the API reads one cell of each, memory-mapped, plus the snow totals' full grids (`data/maps/totals`). Answers the precipitation timeline as typed rate bands (the ramp's step holding the rate; the forecast's first 2 hours after the last nowcast frame are mixed with it, as the map shows them), totals per window, snow level, gusts, ridge wind and direction, the temperature (at the pixel's ground and at sea level, with the 6.5 °C/km it assumes, so the Inspector gives it at the tapped spot's own height), snow on the ground and observed snowfall, with loading roses for the next 24 and 72 hours (the ridge wind's direction weighted by each forecast frame's snow, the amount scaled to the window's snow total), for the wind-effect layer away from saved locations. ~35 ms with a warm disk cache; rate limited (3 a second, bursts of 40); never cached by the service worker.
   - Rain/snow line on the terrain: with Snow level on and the map zoomed in past 10, a colour-relief layer on the elevation tiles tints terrain above the snow level at the map's centre (for the frame on the slider) white and the ±150 m where rain and snow mix pink.
   - Temperature drawn by the map: each temperature frame is also written as numbers (`maps/totaldata.py` `encode_temp`: the snow total's step container with codes linear in °C, −70 °C every 0.5 °C; the area plane is the temperature at the mean ground at half the grid's resolution, and two bands at a quarter of it hold the temperature at sea level and at 4,500 m). The map draws them with the snow total's shader (`frontend/src/lib/map/precip/totalgl.ts` `TEMP_SCALE`): blended between the frames either side of the slider, coloured smoothly between the key's colours with a sharp break at 0 °C, and from zoom 8 each pixel reads the bands at its own elevation (the terrain worker's tiles). The slider is continuous, marks at now, 12 h, 1, 2, 3, 5, 7 and 10 days evenly spaced (`weather.ts` `tempSlider`). Without WebGL 2 the pictures show, as before.

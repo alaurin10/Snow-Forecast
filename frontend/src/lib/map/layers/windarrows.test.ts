@@ -108,6 +108,10 @@ describe('wind arrows', () => {
 			arrowFeatures([-10, -10, 10, 10], 4, [toGrid(world(CALM_KMH - 1, 0))], 200).features
 		).toEqual([]);
 		expect(arrowFeatures([-10, -10, 10, 10], 4, [null], 200).features).toEqual([]);
+		// A lower calm (the long range's wind against the usual) keeps a gentle one.
+		expect(
+			arrowFeatures([-10, -10, 10, 10], 4, [toGrid(world(2, 0))], 8, 1).features.length
+		).toBeGreaterThan(0);
 	});
 
 	it('draws each place once however many worlds the screen shows', () => {

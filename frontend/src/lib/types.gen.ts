@@ -571,15 +571,34 @@ export interface PointValue {
 	value: number | null;
 }
 /**
- * EC46's weeks at a point: the area's pattern, from cells ~36 km across.
+ * EC46's weeks and SEAS5's months past them at a point: the area's pattern, from
+ * cells ~36 km across.
  *
  * This interface was referenced by `ApiTypes`'s JSON-Schema
  * via the `definition` "LongRangePoint".
  */
 export interface LongRangePoint {
 	model?: string;
+	months?: LongRangeMonth[];
 	run: number;
+	seas5_run?: number | null;
 	weeks: LongRangeWeek[];
+}
+/**
+ * One month of SEAS5 at a point: the same, without chances.
+ *
+ * This interface was referenced by `ApiTypes`'s JSON-Schema
+ * via the `definition` "LongRangeMonth".
+ */
+export interface LongRangeMonth {
+	end: number;
+	msl_anom_hpa: number | null;
+	precip_mm: number | null;
+	precip_usual_mm: number | null;
+	snow_mm: number | null;
+	snow_usual_mm: number | null;
+	start: number;
+	t_anom_c: number | null;
 }
 /**
  * One week of EC46 at a point (GET /api/map/point).

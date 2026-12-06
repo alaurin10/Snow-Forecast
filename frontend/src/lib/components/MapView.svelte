@@ -74,8 +74,10 @@
 		windLevel
 	} from '../map/weather';
 	import { isobarFeatures, setIsobars, type IsobarsDoc } from '../map/layers/isobars';
+	import { isMonth, LONG_WIND_CALM_KMH, LONG_WIND_TOP_KMH } from '../map/longrange';
 	import {
 		arrowFeatures,
+		CALM_KMH,
 		setArrows,
 		toGrid,
 		type VectorGrid,
@@ -1631,7 +1633,11 @@
 		{ id: 'snowfall', label: 'Observed', name: 'Observed snow' },
 		{ id: 'clouds', label: 'Clouds', name: 'Clouds' },
 		{ id: 'pressure', label: 'Pressure', name: 'Air pressure' },
-		{ id: 'longrange', label: 'Long range', name: "Long range (ECMWF's weeks ahead)" }
+		{
+			id: 'longrange',
+			label: 'Long range',
+			name: "Long range (ECMWF's weeks and months ahead)"
+		}
 	];
 	const DOCK_TITLES: Record<string, string> = {
 		measure: 'Measure',
@@ -1927,22 +1933,26 @@
 		return p;
 	}
 	let arrowsFor = '';
+	/** The long range's Pressure view: its wind against the usual as arrows. */
+	const longWind = $derived(weather === 'longrange' && prefs.mapLongRange === 'pressure');
 	$effect(() => {
 		const level = aloft;
+		const anomaly = longWind;
 		const list = frames;
 		const at = list.findIndex((f) => f.file === shown);
-		const f = level && on && at >= 0 ? list[at] : undefined;
+		const f = (level || anomaly) && on && at >= 0 ? list[at] : undefined;
 		const files = f ? [f.fineVectors, f.vectors].filter((x): x is string => !!x) : [];
 		void viewTick;
 		if (!ready || !map) return;
 		const m = map;
 		const key = files.join('|');
 		arrowsFor = key;
-		if (!level || !files.length) {
+		if (!(level || anomaly) || !files.length) {
 			setArrows(m, null);
 			return;
 		}
-		const top = level.ramp[level.ramp.length - 1].from;
+		const top = level ? level.ramp[level.ramp.length - 1].from : LONG_WIND_TOP_KMH;
+		const calm = level ? CALM_KMH : LONG_WIND_CALM_KMH;
 		void Promise.all(files.map(loadVectors)).then((grids) => {
 			if (arrowsFor !== key || map !== m) return;
 			const b = m.getBounds();
@@ -1952,7 +1962,12 @@
 				b.getEast(),
 				b.getNorth()
 			];
-			setArrows(m, arrowFeatures(view, m.getZoom(), grids, top), PRECIP_BEFORE, pictureMaxZoom());
+			setArrows(
+				m,
+				arrowFeatures(view, m.getZoom(), grids, top, calm),
+				PRECIP_BEFORE,
+				pictureMaxZoom()
+			);
 		});
 		// The next few, so playing doesn't wait on them.
 		for (const g of list.slice(at + 1, at + 3))
@@ -1996,14 +2011,19 @@
 		const overWind = !!aloft && prefs.mapWindIsobars === 'on';
 		const file =
 			on && at >= 0
-				? weather === 'pressure'
+				? weather === 'pressure' || weather === 'longrange'
 					? list[at].lines
 					: overWind
 						? pressureLines(list[at].t)
 						: undefined
 				: undefined;
 		const unit = pressureMapUnit(units);
-		const label = { per: PRESSURE_UNITS[unit].per, digits: mapPressureDigits(unit) };
+		const label = {
+			per: PRESSURE_UNITS[unit].per,
+			digits: mapPressureDigits(unit),
+			// The long range's lines are against the usual: "+4", "−2".
+			signed: weather === 'longrange'
+		};
 		if (!ready || !map) return;
 		const m = map;
 		isobarsOn = file ?? '';
@@ -3662,7 +3682,13 @@
 			/>
 		{/if}
 
-		<Legend overlay={overlayMode} {units} {zoom} />
+		<Legend
+			overlay={overlayMode}
+			{units}
+			{zoom}
+			long={weather === 'longrange' && frames.length ? prefs.mapLongRange : null}
+			month={isMonth(frames.find((f) => f.file === shown) ?? {})}
+		/>
 
 		<div class="top">
 			{#if glLost}

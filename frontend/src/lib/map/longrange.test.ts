@@ -2,11 +2,20 @@
 // controls under the slider: Timeline.svelte.test.ts.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toTimeline } from '../radar';
-import type { LongRangeWeek } from '../types.gen';
+import type { LongRangeMonth, LongRangeWeek } from '../types.gen';
 import {
+	isMonth,
+	LONG_PRECIP,
+	LONG_PRESSURE,
+	LONG_TEMP,
+	LONG_VIEWS,
+	monthName,
+	monthsAhead,
+	monthTick,
 	LONG_SNOW,
 	LONG_SNOW_GRADIENT,
 	longLayer,
+	longLegend,
 	longSnowColor,
 	longSource,
 	longWeekWords,
@@ -56,6 +65,24 @@ const frames = (prefix: string) =>
 		size: [720, 640] as [number, number]
 	}));
 
+/** SEAS5's months after the weeks: February to June 2027. */
+const RUN5 = at(2026, 12, 1);
+const MONTHS = [2, 3, 4, 5, 6].map((m) => at(2027, m, 1));
+const months = (prefix: string) =>
+	MONTHS.map((t, i) => ({
+		t,
+		file: `${prefix}m${i}.webp`,
+		kind: 'forecast' as const,
+		src: { north: 'seas5', south: 'seas5' },
+		runs: { seas5: RUN5 },
+		span_h: (at(2027, i + 3, 1) - t) / 3600,
+		bounds: [
+			[31, -134],
+			[57, -102]
+		] as [[number, number], [number, number]],
+		size: [720, 640] as [number, number]
+	}));
+
 const tl = toTimeline({
 	generated: '',
 	bounds: [
@@ -65,7 +92,14 @@ const tl = toTimeline({
 	width: 10,
 	height: 10,
 	frames: [],
-	layers: { longsnow: { frames: frames('ls') }, longpattern: { frames: frames('lp') } }
+	layers: {
+		longsnow: { frames: [...frames('ls'), ...months('ls')] },
+		longpattern: { frames: frames('lp') },
+		longtemp: { frames: [...frames('lt'), ...months('lt')] },
+		longpressure: {
+			frames: frames('lm').map((f, i) => ({ ...f, lines: `lm${i}l.json`, vectors: `lv${i}.json` }))
+		}
+	}
 });
 
 describe('the weeks', () => {
@@ -148,6 +182,98 @@ describe('a tapped spot', () => {
 	});
 });
 
+describe('the months', () => {
+	it('names and counts them', () => {
+		expect(monthName(MONTHS[0], NOW)).toBe('February');
+		expect(monthName(at(2028, 1, 1), NOW)).toBe('January 2028');
+		expect(monthTick(MONTHS[1])).toBe('Mar');
+		expect(monthsAhead(MONTHS[0], NOW)).toBe('in 2 months');
+		expect(monthsAhead(at(2027, 1, 1), NOW)).toBe('next month');
+		expect(monthsAhead(at(2026, 12, 1), NOW)).toBe('this month');
+	});
+
+	it('words a month without chances', () => {
+		const m: LongRangeMonth = {
+			start: MONTHS[0],
+			end: MONTHS[1],
+			snow_mm: 60,
+			snow_usual_mm: 50,
+			t_anom_c: -0.8,
+			precip_mm: 150,
+			precip_usual_mm: 120,
+			msl_anom_hpa: -2.4
+		};
+		expect(longWeekWords(m, 'metric')).toBe(
+			'Snowfall about 120 % of usual · −0.8 °C against the usual · rain and snow 125 % of usual · pressure 2 hPa below usual'
+		);
+		expect(patternOf(m)?.label).toBe('Cold and wet: snowy');
+	});
+
+	it("keeps the new views' colours in step with the server's", () => {
+		// palette.py's LONG_TEMP, LONG_PRECIP and LONG_PRESSURE: their ends and middles.
+		expect([LONG_TEMP[0], LONG_TEMP[3], LONG_TEMP[6]]).toEqual([
+			[-4, '#2b2f8c'],
+			[0, '#f2f0ec'],
+			[4, '#8c1d2f']
+		]);
+		expect([LONG_PRECIP[0][0], LONG_PRECIP[6][0]]).toEqual([-2, 2]);
+		expect([LONG_PRESSURE[0][0], LONG_PRESSURE[6][0]]).toEqual([-12, 12]);
+	});
+});
+
+describe('the legend box', () => {
+	it('puts every colour of a view in words, most above usual first', () => {
+		const snow = longLegend('snow', 'metric');
+		expect(snow.title).toBe('Snowfall vs usual');
+		expect(snow.rows.map((r) => r.label)).toEqual([
+			'400 %',
+			'260 %',
+			'200 %',
+			'150 %',
+			'Usual',
+			'66 %',
+			'44 %',
+			'25 %'
+		]);
+		expect(snow.rows[0]).toEqual({
+			color: longSnowColor(400),
+			label: '400 %',
+			note: 'much snowier'
+		});
+		expect(snow.notes).toContain('Tap the map for the numbers');
+		// The pattern's eight colours by name, and clear for near usual both ways.
+		const pattern = longLegend('pattern', 'metric');
+		expect(pattern.rows).toHaveLength(9);
+		expect(pattern.rows[0]).toEqual({ color: '#3d3f9e', label: 'Cold and wet: snowy' });
+		expect(pattern.rows[8]).toEqual({ color: null, label: 'Near usual', note: 'clear' });
+		expect(pattern.notes).toContain('Fainter: the members are less sure');
+		// A month has no chances.
+		expect(longLegend('pattern', 'metric', true).notes.join(' ')).toContain('one strength');
+	});
+
+	it('gives the temperature in the units chosen and the pressure its lines and arrows', () => {
+		expect(longLegend('temp', 'metric').rows.map((r) => r.label)).toEqual([
+			'+4 °C',
+			'+2.5 °C',
+			'+1.2 °C',
+			'Usual',
+			'−1.2 °C',
+			'−2.5 °C',
+			'−4 °C'
+		]);
+		expect(longLegend('temp', 'imperial').rows[0].label).toBe('+7 °F');
+		const p = longLegend('pressure', 'metric');
+		expect(p.rows[0]).toEqual({ color: '#8a2433', label: '+12 hPa', note: 'fair' });
+		expect(p.rows[3].color).toBeNull();
+		expect(p.notes.join(' ')).toContain('dashed below usual');
+		expect(longLegend('precip', 'metric').rows[3]).toEqual({
+			color: null,
+			label: 'Usual',
+			note: 'clear'
+		});
+	});
+});
+
 describe('the layer on the map', () => {
 	beforeEach(() => {
 		vi.useFakeTimers();
@@ -163,7 +289,10 @@ describe('the layer on the map', () => {
 		expect(layerName('longrange', 'gust', 'pattern')).toBe('longpattern');
 		const snow = weatherView(tl, 'longrange', 'gust');
 		expect(snow.mode).toBe('loop');
-		expect(snow.frames.map((f) => f.file)).toEqual([0, 1, 2, 3, 4, 5].map((i) => `ls${i}.webp`));
+		expect(snow.frames.map((f) => f.file)).toEqual([
+			...[0, 1, 2, 3, 4, 5].map((i) => `ls${i}.webp`),
+			...[0, 1, 2, 3, 4].map((i) => `lsm${i}.webp`)
+		]);
 		expect(weatherView(tl, 'longrange', 'gust', 'pattern').frames[0].file).toBe('lp0.webp');
 	});
 
@@ -200,6 +329,38 @@ describe('the layer on the map', () => {
 		expect(layerSource('longrange', 'gust', v.frames[2], 'metric', 'pattern')).toContain(
 			'storm pattern'
 		);
+	});
+
+	it('has five views, each its own layer', () => {
+		expect(LONG_VIEWS.map((v) => v.id)).toEqual(['snow', 'pattern', 'temp', 'precip', 'pressure']);
+		expect(layerName('longrange', 'gust', 'temp')).toBe('longtemp');
+		expect(layerName('longrange', 'gust', 'precip')).toBe('longprecip');
+		expect(weatherView(tl, 'longrange', 'gust', 'temp').frames[0].file).toBe('lt0.webp');
+		// The pressure's frames carry their lines and the wind's arrows.
+		const p = weatherView(tl, 'longrange', 'gust', 'pressure').frames[0];
+		expect([p.lines, p.vectors]).toEqual(['lm0l.json', 'lv0.json']);
+		// Each view says what it shows.
+		const f = weatherView(tl, 'longrange', 'gust').frames[0];
+		expect(layerSource('longrange', 'gust', f, 'metric', 'temp')).toContain('blue colder');
+		expect(layerSource('longrange', 'gust', f, 'metric', 'precip')).toContain('wetter');
+		expect(layerSource('longrange', 'gust', f, 'metric', 'pressure')).toContain('dashed below');
+	});
+
+	it("follows the weeks with SEAS5's months, labelled as months", () => {
+		const v = weatherView(tl, 'longrange', 'gust', 'temp');
+		const feb = v.frames[6];
+		expect(isMonth(feb) && !isMonth(v.frames[5])).toBe(true);
+		expect(feb.run).toBe(RUN5);
+		expect(layerLabel(feb, NOW * 1000)).toEqual({
+			when: 'February',
+			rel: 'ECMWF · in 2 months'
+		});
+		const words = layerSource('longrange', 'gust', feb, 'metric', 'temp');
+		expect(words).toContain('SEAS5');
+		expect(words).toContain('started Dec 1');
+		expect(words).toContain('one strength');
+		// The opening is still week 3.
+		expect(v.start).toBe(2);
 	});
 
 	it('fades as the map zooms in to a valley', () => {

@@ -18,6 +18,8 @@ export interface IsobarsDoc {
 
 export const ISOBARS_SOURCE = 'isobars';
 const LINE = 'isobars-line';
+/** Lines below 0: the long range's, below the usual, dashed. */
+const DASH = 'isobars-dash';
 const LABEL = 'isobars-label';
 const CENTRE = 'isobars-centre';
 // The world's coasts over the colours (and under the isobars), so land and sea show
@@ -30,7 +32,7 @@ const COAST = 'coast-line';
 /** The coasts fade out by this zoom, where the 1:50m line is a few pixels off and the
  *  map's own coasts show through the fading colours. */
 export const COAST_GONE = 9;
-export const ISOBARS_LAYERS = [COAST_HALO, COAST, LINE, LABEL, CENTRE] as const;
+export const ISOBARS_LAYERS = [COAST_HALO, COAST, LINE, DASH, LABEL, CENTRE] as const;
 
 /** A lines file to GeoJSON: each isobar a line with its pressure (`p`), each high and
  *  low a point with its kind (`k`) and pressure. Anything malformed is skipped. */
@@ -65,10 +67,12 @@ export function isobarFeatures(doc: IsobarsDoc | null | undefined): GeoJSON.Feat
 
 const FONT = ['Open Sans Semibold'];
 
-/** How the labels show a pressure: how many to a hectopascal, and the digits. */
+/** How the labels show a pressure: how many to a hectopascal, and the digits; `signed`
+ *  for lines against the usual (the long range's): "+4", "−2". */
 export interface IsobarLabel {
 	per: number;
 	digits: number;
+	signed?: boolean;
 }
 const HPA: IsobarLabel = { per: 1, digits: 0 };
 
@@ -76,12 +80,17 @@ const HPA: IsobarLabel = { per: 1, digits: 0 };
  *  hPa (mb) as they are ("1012": number-format would group it, "1,012"); other units are
  *  under 1,000, so formatting them to their digits never groups. */
 export function labelValue(label: IsobarLabel): ExpressionSpecification {
-	if (label.per === 1 && label.digits === 0) return ['to-string', ['get', 'p']];
-	return [
-		'number-format',
-		['*', ['get', 'p'], label.per],
-		{ 'min-fraction-digits': label.digits, 'max-fraction-digits': label.digits }
-	];
+	const p: ExpressionSpecification = label.signed ? ['abs', ['get', 'p']] : ['get', 'p'];
+	const value: ExpressionSpecification =
+		label.per === 1 && label.digits === 0
+			? ['to-string', p]
+			: [
+					'number-format',
+					['*', p, label.per],
+					{ 'min-fraction-digits': label.digits, 'max-fraction-digits': label.digits }
+				];
+	if (!label.signed) return value;
+	return ['concat', ['case', ['>', ['get', 'p'], 0], '+', ['<', ['get', 'p'], 0], '−', ''], value];
 }
 
 function centreText(label: IsobarLabel): ExpressionSpecification {
@@ -176,12 +185,29 @@ export function setIsobars(
 			type: 'line',
 			source: ISOBARS_SOURCE,
 			maxzoom,
-			filter: ['==', ['geometry-type'], 'LineString'],
+			filter: ['all', ['==', ['geometry-type'], 'LineString'], ['>=', ['get', 'p'], 0]],
 			layout: { 'line-join': 'round', 'line-cap': 'round' },
 			paint: {
 				'line-color': INK,
 				'line-opacity': 0.55,
 				'line-width': ['interpolate', ['linear'], ['zoom'], 3, 0.8, 8, 1.5]
+			}
+		},
+		before
+	);
+	map.addLayer(
+		{
+			id: DASH,
+			type: 'line',
+			source: ISOBARS_SOURCE,
+			maxzoom,
+			filter: ['all', ['==', ['geometry-type'], 'LineString'], ['<', ['get', 'p'], 0]],
+			layout: { 'line-join': 'round' },
+			paint: {
+				'line-color': INK,
+				'line-opacity': 0.55,
+				'line-width': ['interpolate', ['linear'], ['zoom'], 3, 0.8, 8, 1.5],
+				'line-dasharray': [3, 2]
 			}
 		},
 		before

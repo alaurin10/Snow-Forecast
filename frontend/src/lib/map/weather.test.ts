@@ -393,6 +393,12 @@ describe('the pressure layer', () => {
 			['*', ['get', 'p'], 0.0295300586],
 			digits(2)
 		]);
+		// The long range's lines against the usual: signed, "+4" or "−2".
+		expect(labelValue({ per: 1, digits: 0, signed: true })).toEqual([
+			'concat',
+			['case', ['>', ['get', 'p'], 0], '+', ['<', ['get', 'p'], 0], '−', ''],
+			['to-string', ['abs', ['get', 'p']]]
+		]);
 	});
 
 	it('reads the isobars and the highs and lows from a lines file', () => {

@@ -303,9 +303,9 @@ def paint_pressure(hpa: np.ndarray) -> np.ndarray:
     return out
 
 
-# ---- The Long range layer: ECMWF's weeks against the usual (longrange.py) ----------------
+# ---- The Long range layer: ECMWF's weeks and months against the usual (longrange.py) ------
 # Its pictures are WebP with their own alpha, not palette PNGs. The map's key (frontend
-# map/weather.ts) has the same colours.
+# map/longrange.ts) has the same colours.
 
 # Snowfall as % of the usual, blended between these on log2(% / 100): 25 % (-2) to 400 %
 # (2), brown for less, blue for more, near white close to usual.
@@ -375,12 +375,20 @@ def pattern_classes(t_anom: np.ndarray, ratio: np.ndarray) -> tuple[np.ndarray, 
 
 
 def paint_pattern(
-    t_anom: np.ndarray, t_chance: np.ndarray, ratio: np.ndarray, p_chance: np.ndarray
+    t_anom: np.ndarray,
+    t_chance: np.ndarray | None,
+    ratio: np.ndarray,
+    p_chance: np.ndarray | None,
 ) -> np.ndarray:
     """The storm pattern to RGBA (PATTERN), each class as strong as the members are sure
-    of what makes it: the temperature's chance, the precipitation's, or both's average."""
+    of what makes it: the temperature's chance, the precipitation's, or both's average
+    (MONTH_SURE without a chance: SEAS5's months)."""
     tc, pc = pattern_classes(t_anom, ratio)
-    sure_t, sure_p = sureness(t_chance), sureness(p_chance)
+
+    def how_sure(chance: np.ndarray | None) -> np.ndarray:
+        return np.full(t_anom.shape, MONTH_SURE) if chance is None else sureness(chance)
+
+    sure_t, sure_p = how_sure(t_chance), how_sure(p_chance)
     out = np.zeros((*t_anom.shape, 4), np.uint8)
     known = np.isfinite(t_anom) & np.isfinite(ratio)
     for (a, b), colour in PATTERN.items():
@@ -392,6 +400,86 @@ def paint_pattern(
         alpha = PATTERN_ALPHA_MIN + PATTERN_ALPHA_SPAN * sure
         out[m, 3] = np.rint(alpha[m] * 255).astype(np.uint8)
     return out
+
+
+# Temperature against the usual (°C), blended between these: blue colder, red milder, clear
+# within LONG_NEAR_T_C of usual and fading in to full strength at twice that.
+LONG_TEMP: list[tuple[float, str]] = [
+    (-4.0, "#2b2f8c"),
+    (-2.5, "#3a6fc0"),
+    (-1.2, "#7fb0de"),
+    (0.0, "#f2f0ec"),
+    (1.2, "#f2a77a"),
+    (2.5, "#d6553b"),
+    (4.0, "#8c1d2f"),
+]
+LONG_NEAR_T_C = 0.25
+# Rain and snow as % of the usual, blended on log2(% / 100) like LONG_SNOW: brown drier,
+# green to blue wetter, clear within LONG_NEAR_PRECIP of usual (log2) and fading in.
+LONG_PRECIP: list[tuple[float, str]] = [
+    (-2.0, "#7a4a12"),
+    (-1.2, "#b07a2a"),
+    (-0.5, "#dcc38a"),
+    (0.0, "#efece2"),
+    (0.5, "#9fd3a5"),
+    (1.2, "#3e9e8e"),
+    (2.0, "#1f4f8f"),
+]
+LONG_NEAR_PRECIP = 0.1
+# Sea-level pressure against the usual (hPa): blue lower (stormier), red higher, faint
+# close to usual. The map draws its lines every LONG_PRESSURE_EVERY hPa over it.
+LONG_PRESSURE: list[tuple[float, str]] = [
+    (-12.0, "#2a3b8f"),
+    (-6.0, "#4f7cc4"),
+    (-2.0, "#a9c4e6"),
+    (0.0, "#f2f0ec"),
+    (2.0, "#ecb9a3"),
+    (6.0, "#d06a4f"),
+    (12.0, "#8a2433"),
+]
+LONG_NEAR_HPA = 0.5
+LONG_PRESSURE_EVERY = 2
+LONG_ALPHA = 0.85
+# A month's (SEAS5's) colours don't follow the members' sureness, which it doesn't give:
+# they're this sure throughout.
+MONTH_SURE = 0.6
+
+
+def _paint_signed(
+    v: np.ndarray, ramp: list[tuple[float, str]], near: float, sure: np.ndarray | None
+) -> np.ndarray:
+    """A signed field (0 = usual) to RGBA on `ramp`: clear within `near` of 0, fading in
+    to full by twice that; as strong as `sure` (0..1, None for MONTH_SURE)."""
+    stops = [x for x, _ in ramp]
+    rgb = np.array([hex_rgb(c) for _, c in ramp], dtype=np.float64)
+    z = np.nan_to_num(v, nan=0.0)
+    out = np.zeros((*v.shape, 4), np.uint8)
+    for k in range(3):
+        out[..., k] = np.rint(np.interp(z, stops, rgb[:, k])).astype(np.uint8)
+    strength = np.full(v.shape, MONTH_SURE) if sure is None else np.nan_to_num(sure)
+    alpha = LONG_ALPHA * (PATTERN_ALPHA_MIN + (1 - PATTERN_ALPHA_MIN) * strength)
+    alpha = alpha * np.clip((np.abs(z) - near) / near, 0, 1)
+    out[..., 3] = np.rint(np.where(np.isfinite(v), alpha, 0) * 255).astype(np.uint8)
+    return out
+
+
+def paint_long_temp(t_anom: np.ndarray, sure: np.ndarray | None) -> np.ndarray:
+    """Temperature against the usual (°C) to RGBA on LONG_TEMP."""
+    return _paint_signed(t_anom, LONG_TEMP, LONG_NEAR_T_C, sure)
+
+
+def paint_long_precip(pct: np.ndarray, sure: np.ndarray | None) -> np.ndarray:
+    """Rain and snow as % of the usual to RGBA on LONG_PRECIP; NaN (too little usually
+    falls to compare) is clear."""
+    with np.errstate(invalid="ignore", divide="ignore"):
+        lr = np.log2(np.clip(pct, 20, 500) / 100)
+    return _paint_signed(lr, LONG_PRECIP, LONG_NEAR_PRECIP, sure)
+
+
+def paint_long_pressure(anom: np.ndarray) -> np.ndarray:
+    """Sea-level pressure against the usual (hPa) to RGBA on LONG_PRESSURE, at one
+    strength: its lines say how sure (they're drawn from the members' mean)."""
+    return _paint_signed(anom, LONG_PRESSURE, LONG_NEAR_HPA, np.ones(anom.shape))
 
 
 def paint_total(cm: np.ndarray) -> np.ndarray:

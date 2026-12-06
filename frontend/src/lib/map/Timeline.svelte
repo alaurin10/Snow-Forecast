@@ -39,7 +39,7 @@
 		type WeatherView
 	} from './weather';
 	import { TERRAIN_NOTE } from './layers/snowtiles';
-	import { LONG_SNOW_GRADIENT, LONG_VIEWS, PATTERN_CELLS } from './longrange';
+	import { isMonth, LONG_VIEWS, monthTick } from './longrange';
 	import { tempColor } from './precip/totalgl';
 
 	interface Props {
@@ -163,11 +163,16 @@
 		const clear = (at: number) =>
 			!lc || px(at, lc.at) >= TICK_PX / 2 || px(lc.at, at) >= (lc.after ? LC_PX : 0) + TICK_PX / 2;
 		if (weather === 'longrange') {
-			// A week a frame: each Monday's date, as many as fit.
+			// A week a frame, each Monday's date, then a month a frame, its name: as many as
+			// fit, and always the first month.
 			frames.forEach((f, i) => {
 				const last = out[out.length - 1];
-				if ((!last || px(last.at, pct(i)) >= WEEK_TICK_PX) && clear(pct(i)))
-					out.push({ at: pct(i), name: weekTick(f.t) });
+				const month = isMonth(f);
+				const first = month && !isMonth(frames[i - 1] ?? f);
+				if (first && last && px(last.at, pct(i)) < WEEK_TICK_PX) out.pop();
+				const prev = out[out.length - 1];
+				if ((!prev || px(prev.at, pct(i)) >= WEEK_TICK_PX) && clear(pct(i)))
+					out.push({ at: pct(i), name: month ? monthTick(f.t) : weekTick(f.t) });
 			});
 			return out;
 		}
@@ -552,33 +557,8 @@
 				{/each}
 			</div>
 		{/if}
-		{#if weather === 'longrange' && prefs.mapLongRange === 'pattern'}
-			<!-- The nine classes as a small grid: milder to the right, wetter to the top. -->
-			<span class="key line-key long-key" aria-label="Key">
-				<span
-					class="pattern-grid"
-					role="img"
-					aria-label="Colder to milder across, drier to wetter up"
-				>
-					{#each PATTERN_CELLS as c (`${c.t}${c.p}`)}
-						<i title={c.label} style:background={c.color ?? 'transparent'}></i>
-					{/each}
-				</span>
-				<span class="faint">wetter ↑ milder → than usual · faded: less sure</span>
-			</span>
-		{:else if weather === 'longrange'}
-			<span class="key line-key long-key" aria-label="Key">
-				<span class="kind">Less</span>
-				<span
-					class="ramp long-ramp"
-					role="img"
-					aria-label="25 % to 400 % of the usual snowfall"
-					title="25 % to 400 % of the usual, through 100 % in the middle"
-					style:background={LONG_SNOW_GRADIENT}
-				></span>
-				<span class="kind">more snow</span>
-				<span class="faint">than usual</span>
-			</span>
+		{#if weather === 'longrange'}
+			<!-- Its key is the legend box at the map's top right (Legend.svelte). -->
 		{:else if weather === 'snowlevel'}
 			<!-- What falls at the ground: three colours, the same as the radar's. Zoomed in, the
 			     height where snow starts at the map's centre. -->
@@ -684,27 +664,6 @@
 	.foot .sub {
 		flex: 0 0 auto;
 		margin-right: 6px;
-	}
-	.long-ramp {
-		display: inline-block;
-		width: 96px;
-		height: 10px;
-		border-radius: 3px;
-		vertical-align: middle;
-	}
-	.pattern-grid {
-		display: inline-grid;
-		grid-template-columns: repeat(3, 9px);
-		gap: 1px;
-		vertical-align: middle;
-		margin-right: 4px;
-	}
-	.pattern-grid i {
-		display: block;
-		width: 9px;
-		height: 9px;
-		border-radius: 2px;
-		box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 12%, transparent);
 	}
 	.foot .sub button {
 		font-size: var(--fs-2xs);
