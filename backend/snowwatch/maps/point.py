@@ -9,9 +9,10 @@ render.py) and the snow totals as numbers (`data/maps/totals/<window>h.npy`, eve
   radar and the nowcast from the wide loop (`data/precip/wide/`, docs/RADAR-PLAN.md M6);
 - snow totals per window, and per elevation from the terrain-adjusted grids
   (`data/maps/totals/bins-<id>.npy`, see bins.py), snow level, gusts and the ridge-level
-  wind with its direction through the forecast, the temperature (at the ground the
-  picture is drawn for, and at sea level, to take to any height), snow on the ground, and
-  observed snowfall;
+  wind with its direction through the forecast, the wind aloft at three heights (fine
+  over the box, coarse over the world beyond it and past its 3½ days), the temperature
+  (at the ground the picture is drawn for, and at sea level, to take to any height), snow
+  on the ground, and observed snowfall;
 - loading roses for the next 24 and 72 hours, as a location's snapshot has them: the
   ridge wind's direction weighted by the snow falling at the time and that wind's speed,
   for the map's wind-effect layer where no saved location is near.
@@ -84,6 +85,14 @@ class PointTemp(BaseModel):
     sea_c: float | None
 
 
+class PointAloft(BaseModel):
+    """The wind at one height through the forecast: from the fine pictures over the box
+    while they last, then (and beyond the box) from the coarse ones over the world."""
+
+    hpa: int  # 850 (about 1,500 m), 700 (about 3,000 m) or 250 (about 10,000 m)
+    winds: list[PointWind]
+
+
 class PointPressure(BaseModel):
     t: int
     # Sea-level pressure (hPa), and past GFS's 16 days (GEFS's ensemble average) the
@@ -137,6 +146,8 @@ class PointOut(BaseModel):
     temp_lapse_c_per_km: float = round(bins.LAPSE_C_PER_M * 1000, 2)
     # Sea-level pressure through the forecast (empty before the layer is drawn).
     pressure: list[PointPressure] = []
+    # The wind aloft at each height, low to high (empty before the layers are drawn).
+    aloft: list[PointAloft] = []
     observed: list[PointObserved]
     roses: list[RoseOut]
     min_snow_cm: float
@@ -233,6 +244,52 @@ def _rates(index: dict[str, Any], probes: Probes) -> list[PointRate]:
     return out
 
 
+# The wind aloft's heights and their layers in the index: the fine pictures over the box
+# and the coarse ones over the world (layers.LEVELS).
+ALOFT = ((850, "wind850", "wide850"), (700, "ridge", "wide700"), (250, "wind250", "wide250"))
+
+
+def _frames_on_box(
+    index: dict[str, Any], folder: Path, name: str, lat: float, lon: float
+) -> dict[int, np.ndarray | None]:
+    """A layer's probe cells at the point by time, each frame read on its own box (the
+    index's if it has none); frames whose box doesn't hold the point are left out."""
+    layer = (index.get("layers") or {}).get(name)
+    got = layer.get("frames", []) if isinstance(layer, dict) else []
+    out: dict[int, np.ndarray | None] = {}
+    for f in got:
+        box = index
+        if f.get("bounds") and f.get("size"):
+            box = {"bounds": f["bounds"], "width": f["size"][0], "height": f["size"][1]}
+        px = pixel(box, lat, lon)
+        if px is None:
+            continue
+        out[int(f["t"])] = Probes(folder, *px, int(box.get("height", 0))).cell(f["file"])
+    return out
+
+
+def _wind(t: int, cell: np.ndarray | None) -> PointWind:
+    kmh = _num(cell[0], 0) if cell is not None else None
+    d = _num(cell[1], 0) if cell is not None and cell.size > 1 else None
+    return PointWind(t=t, kmh=kmh, dir=d)
+
+
+def _aloft(index: dict[str, Any], folder: Path, lat: float, lon: float) -> list[PointAloft]:
+    """The wind at each height: the fine pictures' where they have it, else the coarse."""
+    out: list[PointAloft] = []
+    for hpa, fine, coarse in ALOFT:
+        winds: dict[int, PointWind] = {
+            t: _wind(t, c) for t, c in _frames_on_box(index, folder, coarse, lat, lon).items()
+        }
+        for t, c in _frames_on_box(index, folder, fine, lat, lon).items():
+            w = _wind(t, c)
+            if w.kmh is not None or t not in winds:
+                winds[t] = w
+        if winds:
+            out.append(PointAloft(hpa=hpa, winds=[winds[t] for t in sorted(winds)]))
+    return out
+
+
 def _pressure(index: dict[str, Any], folder: Path, lat: float, lon: float) -> list[PointPressure]:
     """The sea-level pressure at the point through the pressure layer's frames, each read
     on its own box (the index's if it has none)."""
@@ -281,8 +338,10 @@ def probe(
         min_snow_cm=bc.rose_min_snow_cm,
         min_wind_kmh=bc.rose_min_wind_kmh,
     )
-    # The pressure has a box of its own (the world), so it's read beyond the region too.
+    # The pressure and the wind aloft have a box of their own (the world), so they're read
+    # beyond the region too.
     out.pressure = _pressure(index, precip_dir, lat, lon)
+    out.aloft = _aloft(index, precip_dir, lat, lon)
     px = pixel(index, lat, lon)
     if px is None:
         wide_px = pixel(wide[0], lat, lon) if wide is not None else None
@@ -333,10 +392,7 @@ def probe(
         cell = probes.cell(f["file"])
         out.gust.append(PointValue(t=f["t"], value=_num(cell[0], 0) if cell is not None else None))
     for f in frames("ridge"):
-        cell = probes.cell(f["file"])
-        kmh = _num(cell[0], 0) if cell is not None else None
-        d = _num(cell[1], 0) if cell is not None and cell.size > 1 else None
-        out.ridge.append(PointWind(t=f["t"], kmh=kmh, dir=d))
+        out.ridge.append(_wind(f["t"], probes.cell(f["file"])))
     for f in frames("temp"):
         cell = probes.cell(f["file"])
         out.temp.append(

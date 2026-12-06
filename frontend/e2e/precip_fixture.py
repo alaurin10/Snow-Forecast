@@ -7,8 +7,10 @@ snow over a wider area the longer the window; and clouds: a satellite picture, t
 forecast cloud cover with its heights (a deck over the Cascades, based at 1,500 m with
 its top at 2,500 m); the snow level every 3 hours as rain, mix or snow, on a made-up
 ground (the real one needs the network); and the sea-level pressure (a low drifting
-east, with its isobars and probes) every 6 hours for two days, then GEFS's average.
-Written fresh each run (no binaries in git).
+east, with its isobars and probes) every 6 hours for two days, then GEFS's average; and
+the wind at ridge level (700 hPa) under a westerly jet: the region's fine pictures every
+3 hours for 12 hours, under them the world's coarse ones every 6 hours for two days,
+each with its vectors for the arrows. Written fresh each run (no binaries in git).
 
     uv run --frozen python ../frontend/e2e/precip_fixture.py <data>/precip
 """
@@ -25,7 +27,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from snowwatch.maps import bins, cloudheights, dataframe, totaldata
+from snowwatch.maps import bins, cloudheights, dataframe, layers, totaldata
 from snowwatch.maps.palette import (
     FINE_EXT,
     RAIN_T,
@@ -221,6 +223,82 @@ def pressure(out: Path, now: int) -> list[dict]:
     return frames
 
 
+def jet(lon: np.ndarray, lat: np.ndarray, step: int) -> tuple[np.ndarray, np.ndarray]:
+    """A westerly jet (km/h, east and north parts) along 45°N, strongest at 160 km/h,
+    waving north and south and moving east a little each step."""
+    u = 40 + 120 * np.exp(-(((lat - 45) / 7) ** 2))
+    v = 50 * np.sin(np.radians((lon + 4 * step) * 4)) * np.exp(-(((lat - 45) / 12) ** 2))
+    return u.astype(np.float32), v.astype(np.float32)
+
+
+def wind_aloft(out: Path, region, now: int) -> dict[str, list[dict]]:
+    """The wind at 700 hPa as layers.py draws it: the region's own pictures (`ridge`)
+    every 3 hours for 12 hours, and the world's (`wide700`) every 6 hours for two days,
+    so past 12 hours the world's stand alone."""
+    r = Renderer(out, None)  # type: ignore[arg-type]
+    level = layers.LEVELS[1]
+    start = now // 21600 * 21600 + 21600
+    lons, lats = region.lonlats()
+    lon, lat = np.meshgrid(lons, lats)
+    local = []
+    for i in range(5):
+        t = start + i * 10800
+        u, v = jet(lon, lat, i)
+        kmh, direction = layers.speed_dir(u, v)
+        name = r._save_ramp(kmh, level.ramp, f"{level.picture}{t}", np.stack([kmh, direction]))
+        doc = layers.region_vectors(kmh, direction, region)
+        local.append(
+            {
+                "t": t,
+                "file": name,
+                "key": name,
+                "kind": "forecast",
+                "span_h": 0,
+                "hours": 0,
+                "src": {"north": "rdps", "south": "rdps"},
+                "runs": {"rdps": start - 21600},
+                "vectors": r._save_vectors(doc, f"v{level.letter}{t}"),
+            }
+        )
+    box = box_region(*PRESSURE_BOX, layers.WIND_WIDE_WIDTH)
+    blons, blats = box.lonlats()
+    blon, blat = np.meshgrid(blons, blats)
+    # GFS's own 1° grid, for the vectors.
+    glats = np.arange(90.0, -90.5, -1.0)
+    glons = np.arange(0.0, 360.0, 1.0)
+    glon, glat = np.meshgrid(np.where(glons >= 180, glons - 360, glons), glats)
+    wide = []
+    for i in range(9):
+        t = start + i * 21600
+        u, v = jet(blon, blat, 2 * i)
+        kmh, direction = layers.speed_dir(u, v)
+        name = r._save_ramp(
+            kmh,
+            level.ramp,
+            f"g{level.letter}{t}",
+            np.stack([kmh, direction]),
+            probe_step=layers.WIND_WIDE_PROBE,
+        )
+        gu, gv = jet(glon, glat, 2 * i)
+        doc = layers.world_vectors(gu, gv, glats, glons, box)
+        wide.append(
+            {
+                "t": t,
+                "file": name,
+                "key": name,
+                "kind": "forecast",
+                "span_h": 0,
+                "hours": 0,
+                "src": {"north": "gfs", "south": "gfs"},
+                "runs": {"gfs": start - 21600},
+                "vectors": r._save_vectors(doc, f"u{level.letter}{t}"),
+                "bounds": box.bounds,
+                "size": [box.width, box.height],
+            }
+        )
+    return {level.local: local, level.wide: wide}
+
+
 def main(out: Path) -> None:
     out.mkdir(parents=True, exist_ok=True)
     region = box_region(*WEST, WIDTH)
@@ -342,6 +420,7 @@ def main(out: Path) -> None:
             "clouds": {"frames": clouds(out, region, now)},
             "snowlevel": {"frames": snow_level(out, region, now)},
             "pressure": {"frames": pressure(out, now)},
+            **{k: {"frames": v} for k, v in wind_aloft(out, region, now).items()},
         },
         "attribution": [],
     }

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Map as MlMap } from 'maplibre-gl';
-import { FrameStore, PrecipLayer } from './precipOverlay';
+import { boxOn, FrameStore, holeMask, PrecipLayer } from './precipOverlay';
 
 /** Just enough of a MapLibre map for the precipitation layer. */
 function fakeMap(terrain: boolean) {
@@ -176,5 +176,50 @@ describe('FrameStore', () => {
 		expect(signal?.aborted).toBe(false);
 		store.clear();
 		expect(signal?.aborted).toBe(true);
+	});
+});
+
+describe("a fine picture laid over a coarse one (the wind aloft's)", () => {
+	const world: [[number, number], [number, number]] = [
+		[-80, -180],
+		[80, 180]
+	];
+
+	it('finds where the fine box falls on the coarse picture, in Web Mercator', () => {
+		expect(boxOn(world, 720, 558, world)).toEqual([0, 0, 720, 558]);
+		const [x, y, w, h] = boxOn(world, 720, 558, [
+			[31, -134],
+			[57, -102]
+		]);
+		expect(x).toBeCloseTo(92);
+		expect(w).toBeCloseTo(64);
+		// Mercator: north of the equator, nearer the top than a plain share of 160° would say.
+		expect(y).toBeGreaterThan(0);
+		expect(y + h).toBeLessThan(279);
+		expect(h / w).toBeCloseTo(
+			(Math.log(Math.tan(Math.PI / 4 + (57 * Math.PI) / 360)) -
+				Math.log(Math.tan(Math.PI / 4 + (31 * Math.PI) / 360))) /
+				((32 * Math.PI) / 180),
+			2
+		);
+	});
+
+	it('gives way under it just enough that the two are as strong as either alone', () => {
+		const op = 0.62;
+		const { width, height, alpha } = holeMask(64, 80, 0.04, op);
+		expect(width).toBe(256); // drawn finely, however small the box
+		expect(height).toBe(320);
+		expect(alpha[160 * width + 128]).toBe(255); // inside: all gone
+		expect(alpha[0]).toBeLessThan(5); // at the corner: nearly all kept
+		// Across the left edge's fade, the fine picture's weight w rises from 0 to 1; with
+		// this one's share kept (1 - mask), the two over each other stay at `op`.
+		const f = 0.04 * width;
+		for (let i = 0; i < f; i++) {
+			const w = Math.min(1, (i + 0.5) / f);
+			const kept = 1 - alpha[160 * width + i] / 255;
+			expect(op * w + op * kept * (1 - op * w)).toBeCloseTo(op, 2);
+		}
+		// No feather: a plain hole.
+		expect(holeMask(10, 10, 0, op).alpha.every((a) => a === 255)).toBe(true);
 	});
 });

@@ -23,8 +23,10 @@ snow stations measured, and the official avalanche rating.
 - **Overview, calendar and map**: where and when the snow is, storm cycles, a
   radar and forecast precipitation map with ski runs and 3D terrain, and forecast
   snow level, wind, temperature (adjusted to the height of the terrain) and sea-level
-  pressure (the North Pacific and North America, with labelled isobars and highs and
-  lows, to about 5 weeks) layers.
+  pressure (round the world, with labelled isobars and highs and lows, to about 5
+  weeks) layers. The wind shows gusts near the ground, or the wind low, mid and high
+  aloft (about 1,500 m, 3,000 m and the jet stream) round the world to 16 days, with
+  arrows and the isobars over it, to read the two together.
 - **Air pressure at every elevation**: hour by hour on the forecast chart (with whether
   it's rising or falling), now at base, mid and summit, and each day's average to 16
   days, then NOAA's ensemble average to about 5 weeks.

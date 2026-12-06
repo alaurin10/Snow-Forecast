@@ -31,6 +31,9 @@
 		tempLabel,
 		tempTick,
 		WIND,
+		WIND_LEVELS,
+		aloftHeight,
+		windLevel,
 		windTick,
 		type Pick,
 		type WeatherView
@@ -204,7 +207,12 @@
 		if (weather === 'depth')
 			return { steps: DEPTH, tick: (v) => depthTick(v, units), unit: imp ? 'in' : 'cm' };
 		if (weather === 'wind')
-			return { steps: WIND, tick: (v) => windTick(v, units), unit: imp ? 'mph' : 'km/h' };
+			return {
+				// The jet stream has its own colours: it runs two or three times faster.
+				steps: windLevel(prefs.mapWind)?.ramp ?? WIND,
+				tick: (v) => windTick(v, units),
+				unit: imp ? 'mph' : 'km/h'
+			};
 		if (weather === 'temp')
 			return { steps: TEMP, tick: (v) => tempTick(v, units), unit: imp ? '°F' : '°C' };
 		if (weather === 'pressure') {
@@ -500,14 +508,19 @@
 	<div class="foot">
 		{#if weather === 'wind'}
 			<div class="seg sub" role="group" use:glide aria-label="Wind">
-				<button aria-pressed={prefs.mapWind === 'gust'} onclick={() => prefs.setMapWind('gust')}
-					>Gusts</button
-				>
 				<button
-					aria-pressed={prefs.mapWind === 'ridge'}
-					onclick={() => prefs.setMapWind('ridge')}
-					title="The free-air wind at about 3,000 m">Ridge</button
+					aria-pressed={prefs.mapWind === 'gust'}
+					onclick={() => prefs.setMapWind('gust')}
+					title="Gusts near the ground">Gusts</button
 				>
+				{#each WIND_LEVELS as l (l.id)}
+					<button
+						aria-pressed={prefs.mapWind === l.id}
+						onclick={() => prefs.setMapWind(l.id)}
+						title={`The wind at ${aloftHeight(l.m, units)} (${l.hpa} hPa), round the world`}
+						>{l.label}</button
+					>
+				{/each}
 			</div>
 		{/if}
 		{#if weather === 'snowlevel'}

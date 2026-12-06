@@ -70,9 +70,17 @@
 		pressureMapUnit,
 		tempSlider,
 		WEATHER_WORDS,
-		weatherView
+		weatherView,
+		windLevel
 	} from '../map/weather';
 	import { isobarFeatures, setIsobars, type IsobarsDoc } from '../map/layers/isobars';
+	import {
+		arrowFeatures,
+		setArrows,
+		toGrid,
+		type VectorGrid,
+		type VectorsDoc
+	} from '../map/layers/windarrows';
 	import { viewport } from '../viewport.svelte';
 	import { RAIL_FOLDED_DROP, RAIL_FOLDED_INSET, RAIL_OPEN_INSET, railUi } from '../railui.svelte';
 	import {
@@ -1804,10 +1812,14 @@
 	 */
 	function placeOverlay(tl: Timeline): boolean {
 		if (!map) return false;
-		const box = pictureBox(tl, weather);
+		const box = pictureBox(tl, weather, prefs.mapWind);
 		const key = JSON.stringify(box);
 		if (overlay && key === overlayBox) return false;
 		overlay?.remove();
+		// What lies over it goes too, and comes back over the new one.
+		fineOverlay?.remove();
+		fineOverlay = null;
+		setArrows(map, null);
 		// Over the base map, under the satellite labels and the ski runs.
 		overlay = new PrecipLayer(
 			map,
@@ -1822,14 +1834,127 @@
 		shown = null;
 		return true;
 	}
-	// Another layer may cover another box (pressure has its own).
+	// Another layer may cover another box (pressure and the wind aloft have their own).
 	$effect(() => {
 		const tl = timeline;
 		void weather;
+		void prefs.mapWind;
 		if (!ready || !map || !tl) return;
 		untrack(() => {
-			if (placeOverlay(tl)) void show();
+			const placed = placeOverlay(tl);
+			if (placeFine(tl) || placed) void show();
 		});
+	});
+
+	// ---- The wind aloft: the region's fine pictures over the world's, arrows, isobars ----
+	/** The height of the wind aloft on show, or null. */
+	const aloft = $derived(weather === 'wind' ? windLevel(prefs.mapWind) : null);
+	/** Its frames lay the region's fine pictures over the world's coarse ones. */
+	const layered = $derived(!!aloft && on && frames.some((f) => !!f.fine));
+	/** The fine pictures' canvas over the index's box, over `overlay`, fading out towards
+	 *  its edge so it meets the coarse picture without a seam. */
+	let fineOverlay: PrecipLayer | null = null;
+	let fineBox = '';
+	const FINE_IDS = ['precip-fine', 'precip-fine-b'] as const;
+	/** How far in from its edge the fine picture fades out (of its width). */
+	const FINE_FEATHER = 0.04;
+	/** The fine canvas there when it's wanted (laid after `overlay`, so over it). */
+	function placeFine(tl: Timeline): boolean {
+		const key = JSON.stringify([tl.bounds, tl.width, tl.height]);
+		if (fineOverlay && (!map || !overlay || !layered || key !== fineBox)) {
+			fineOverlay.remove();
+			fineOverlay = null;
+		}
+		if (!map || !overlay || !layered || fineOverlay) return false;
+		fineBox = key;
+		// Just over the coarse picture, so under the arrows and isobars whichever came first.
+		const style = map.getStyle().layers ?? [];
+		const top = style.findIndex((l) => l.id === PrecipLayer.IDS[1]);
+		const above = top >= 0 ? style[top + 1]?.id : PRECIP_BEFORE;
+		fineOverlay = new PrecipLayer(
+			map,
+			tl.bounds,
+			tl.width,
+			tl.height,
+			weatherOpacity(weather),
+			above,
+			pictureMaxZoom(),
+			{ feather: tl.width * FINE_FEATHER, ids: FINE_IDS }
+		);
+		return true;
+	}
+	$effect(() => {
+		const tl = timeline;
+		void layered;
+		if (!ready || !map || !tl) return;
+		untrack(() => {
+			if (placeFine(tl)) void show();
+		});
+	});
+	/** A pressure frame's isobars for a time (within 90 minutes), to draw over the wind. */
+	function pressureLines(t: number): string | undefined {
+		const list = timeline?.layers.pressure ?? [];
+		let best: (typeof list)[number] | undefined;
+		for (const f of list)
+			if (
+				f.lines &&
+				Math.abs(f.t - t) <= 5400 &&
+				(!best || Math.abs(f.t - t) < Math.abs(best.t - t))
+			)
+				best = f;
+		return best?.lines;
+	}
+	// The vectors for the arrows: each frame's small files, fetched once and kept (the last
+	// few dozen).
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a cache, not state
+	const vectorAsked = new Map<string, Promise<VectorGrid | null>>();
+	function loadVectors(file: string): Promise<VectorGrid | null> {
+		let p = vectorAsked.get(file);
+		if (!p) {
+			p = fetch(`/api/precip/${file}`)
+				.then((r) => (r.ok ? (r.json() as Promise<VectorsDoc>) : null))
+				.then((doc) => toGrid(doc))
+				.catch(() => null)
+				.then((g) => {
+					if (!g) vectorAsked.delete(file); // tried again next time
+					return g;
+				});
+			vectorAsked.set(file, p);
+			while (vectorAsked.size > 48) vectorAsked.delete(vectorAsked.keys().next().value!);
+		}
+		return p;
+	}
+	let arrowsFor = '';
+	$effect(() => {
+		const level = aloft;
+		const list = frames;
+		const at = list.findIndex((f) => f.file === shown);
+		const f = level && on && at >= 0 ? list[at] : undefined;
+		const files = f ? [f.fineVectors, f.vectors].filter((x): x is string => !!x) : [];
+		void viewTick;
+		if (!ready || !map) return;
+		const m = map;
+		const key = files.join('|');
+		arrowsFor = key;
+		if (!level || !files.length) {
+			setArrows(m, null);
+			return;
+		}
+		const top = level.ramp[level.ramp.length - 1].from;
+		void Promise.all(files.map(loadVectors)).then((grids) => {
+			if (arrowsFor !== key || map !== m) return;
+			const b = m.getBounds();
+			const view: [number, number, number, number] = [
+				b.getWest(),
+				b.getSouth(),
+				b.getEast(),
+				b.getNorth()
+			];
+			setArrows(m, arrowFeatures(view, m.getZoom(), grids, top), PRECIP_BEFORE, pictureMaxZoom());
+		});
+		// The next few, so playing doesn't wait on them.
+		for (const g of list.slice(at + 1, at + 3))
+			for (const v of [g.fineVectors, g.vectors]) if (v) void loadVectors(v);
 	});
 
 	// The pressure layer's isobars and highs and lows, for the picture on screen: each
@@ -1858,7 +1983,15 @@
 	$effect(() => {
 		const list = frames;
 		const at = list.findIndex((f) => f.file === shown);
-		const file = weather === 'pressure' && on && at >= 0 ? list[at].lines : undefined;
+		const overWind = !!aloft && prefs.mapWindIsobars === 'on';
+		const file =
+			on && at >= 0
+				? weather === 'pressure'
+					? list[at].lines
+					: overWind
+						? pressureLines(list[at].t)
+						: undefined
+				: undefined;
 		const unit = pressureMapUnit(units);
 		const label = { per: PRESSURE_UNITS[unit].per, digits: mapPressureDigits(unit) };
 		if (!ready || !map) return;
@@ -1870,12 +2003,15 @@
 		}
 		const draw = (fc: GeoJSON.FeatureCollection | null | undefined) => {
 			if (fc && isobarsOn === file && map === m)
-				setIsobars(m, fc, PRECIP_BEFORE, goneAt(weatherOpacity('pressure')), label);
+				setIsobars(m, fc, PRECIP_BEFORE, goneAt(weatherOpacity(weather)), label);
 		};
 		if (isobarCache.get(file)) draw(isobarCache.get(file));
 		else void loadIsobars(file).then(draw);
 		// The next few, so playing doesn't wait on them.
-		for (const f of list.slice(at + 1, at + 3)) if (f.lines) void loadIsobars(f.lines);
+		for (const f of list.slice(at + 1, at + 3)) {
+			const next = overWind ? pressureLines(f.t) : f.lines;
+			if (next) void loadIsobars(next);
+		}
 	});
 	/** Where the picture stops being drawn: where it has faded out, or where the snow
 	 *  total's terrain-adjusted tiles take over. */
@@ -1888,6 +2024,8 @@
 		if (!ready || !map) return;
 		overlay?.setOpacity(o);
 		overlay?.setMaxZoom(max);
+		fineOverlay?.setOpacity(o);
+		fineOverlay?.setMaxZoom(max);
 	});
 	$effect(() => {
 		const use = glRadar;
@@ -2283,6 +2421,7 @@
 		if (!on || !want) {
 			++showToken;
 			overlay?.draw(null, null, stillMotion ? 0 : 150);
+			fineOverlay?.draw(null, null, stillMotion ? 0 : 150);
 			shown = null;
 			return;
 		}
@@ -2295,16 +2434,31 @@
 			return;
 		}
 		const token = ++showToken;
+		// The wind aloft: the region's fine picture at the same time, over the world's.
+		const fine = fineOverlay && !pick ? (current?.fine ?? null) : null;
 		let bmp: ImageBitmap | null;
+		let fineBmp: ImageBitmap | null;
 		try {
-			bmp = await store.bitmap(want);
+			[bmp, fineBmp] = await Promise.all([
+				store.bitmap(want),
+				fine ? store.bitmap({ file: fine }) : Promise.resolve(null)
+			]);
 		} catch (e) {
 			console.error('weather picture', e);
 			return;
 		}
 		if (token !== showToken || !overlay) return;
 		if (!bmp) return; // not downloaded: the picture on screen stays, and it's tried again
-		overlay.draw(want.file, bmp, fadeMs());
+		const fade = fadeMs();
+		// Under the fine picture the coarse one gives way, so the two don't stack up.
+		overlay.setHole(
+			fineBmp && timeline ? timeline.bounds : null,
+			FINE_FEATHER,
+			// As strong as it is where the seam shows (zoomed out).
+			opacityAt(weatherOpacity(weather), 0)
+		);
+		overlay.draw(want.file, bmp, fade);
+		fineOverlay?.draw(fineBmp ? fine : null, fineBmp, fade);
 		shown = want.file;
 		if (bmp && !firstFrame) {
 			firstFrame = true;
@@ -2315,6 +2469,7 @@
 		// Have the next one decoded before it's asked for.
 		const next = looping ? frames[(frame + 1) % count] : undefined;
 		if (next) void store.bitmap(next);
+		if (next?.fine && fineOverlay) void store.bitmap({ file: next.fine });
 	}
 
 	/**
@@ -2353,7 +2508,7 @@
 			.map((x) => x.f);
 		await Promise.all(
 			order.map((f) =>
-				store.blob(f).then(() => {
+				Promise.all([store.blob(f), f.fine ? store.blob({ file: f.fine }) : null]).then(() => {
 					// eslint-disable-next-line svelte/prefer-svelte-reactivity -- replaced wholesale
 					if (run === fetchRun) ready_ = new Set(ready_).add(f.file);
 				})
@@ -2415,6 +2570,7 @@
 			const same = next.frames.findIndex((f) => f.t === before);
 			frame = atNow || same < 0 ? Math.max(0, next.now) : same;
 			placeOverlay(tl);
+			placeFine(tl);
 			void show();
 		} catch (e) {
 			loadError =
@@ -2954,6 +3110,7 @@
 			runner = null;
 			analysisLayer = null;
 			overlay = null;
+			fineOverlay = null;
 			overlayBox = '';
 			store.clear();
 			for (const m of markers) m.remove();
@@ -3167,7 +3324,7 @@
 				? frameSource(current)
 				: ''
 			: looping
-				? layerSource(weather, prefs.mapWind, current)
+				? layerSource(weather, prefs.mapWind, current, units)
 				: (pick?.sources ?? '')
 	);
 	const radarShown = $derived(!!current && current.kind !== 'forecast');
@@ -3572,6 +3729,12 @@
 						<p class="faint">
 							Every 3 hours to 3½ days, every 6 hours to 16 days, then twice a day to about 5 weeks.
 							Tap the map for the numbers there.
+						</p>
+					{:else if aloft}
+						<p class="faint">
+							Round the world every 3 hours to 3½ days, then every 6 hours to 16 days; sharper over
+							the map's area for the first 3½ days. Arrows point the way it blows. Tap the map for
+							the numbers there.
 						</p>
 					{:else if weather !== 'clouds'}
 						<p class="faint">Every 3 hours to about 3½ days. Tap the map for the numbers there.</p>

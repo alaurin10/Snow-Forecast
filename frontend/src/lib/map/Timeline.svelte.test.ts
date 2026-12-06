@@ -159,11 +159,21 @@ describe('Timeline (weather controls)', () => {
 		expect(screen.getByText(/Below 0°C down to sea level/)).toBeTruthy();
 	});
 
-	it('switches the wind between gusts and ridge level', async () => {
+	it('switches the wind between gusts and low, mid and high aloft', async () => {
 		render(Timeline, { ...base, weather: 'wind', view: weatherView(tl, 'wind', 'gust') });
 		expect(screen.getByText("This layer isn't drawn yet.")).toBeTruthy();
-		await fireEvent.click(screen.getByRole('button', { name: 'Ridge' }));
+		expect(
+			screen.getAllByRole('button', { name: /^(Gusts|Low|Mid|High)$/ }).map((b) => b.textContent)
+		).toEqual(['Gusts', 'Low', 'Mid', 'High']);
+		expect(screen.getByRole('button', { name: 'High' }).title).toContain('250 hPa');
+		await fireEvent.click(screen.getByRole('button', { name: 'Mid' }));
 		expect(prefs.mapWind).toBe('ridge');
 		expect(screen.getByLabelText('Key, km/h')).toBeTruthy();
+		expect(screen.queryByText('300')).toBeNull();
+		// The jet stream's own key, two or three times faster.
+		await fireEvent.click(screen.getByRole('button', { name: 'High' }));
+		expect(prefs.mapWind).toBe('high');
+		expect(screen.getByText('300')).toBeTruthy();
+		prefs.setMapWind('gust');
 	});
 });

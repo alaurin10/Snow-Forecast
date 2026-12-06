@@ -181,7 +181,8 @@ export function pressureAt(mslHpa: number, m: number, tempC?: number | null): nu
 /** The cooling with height the temperature layer assumes, °C a metre (the server's too). */
 export const LAPSE_C_PER_M = 0.0065;
 
-/** Wind (gusts, or the ridge-level wind), lower bound in km/h; clear below 20. */
+/** Wind (gusts, or the wind at the low and mid heights), lower bound in km/h; clear below
+ *  20. */
 export const WIND: RampStep[] = [
 	{ from: 20, color: '#d9f0d3' },
 	{ from: 30, color: '#acdca5' },
@@ -192,6 +193,55 @@ export const WIND: RampStep[] = [
 	{ from: 100, color: '#a3243f' },
 	{ from: 120, color: '#6b1f5c' }
 ];
+
+/**
+ * The jet stream (the wind at 250 hPa, about 10,000 m), lower bound in km/h; clear below 90
+ * (backend palette.JET). Winds up there run two or three times those lower down, so a ramp
+ * of their own, in blues and purples.
+ */
+export const JET: RampStep[] = [
+	{ from: 90, color: '#d4ecf5' },
+	{ from: 120, color: '#a3d0e8' },
+	{ from: 150, color: '#6fafd9' },
+	{ from: 180, color: '#4c86c9' },
+	{ from: 210, color: '#5a5cb7' },
+	{ from: 240, color: '#7a3fa3' },
+	{ from: 270, color: '#9f2c88' },
+	{ from: 300, color: '#c8246f' }
+];
+
+/** One height of the wind aloft. */
+export interface WindLevel {
+	id: Exclude<MapWind, 'gust'>;
+	/** The pressure level (hPa). */
+	hpa: number;
+	/** The index's layers: fine pictures over the region (RDPS, ~3½ days) and coarse
+	 *  ones over the world (GFS at 1°, 16 days). */
+	local: string;
+	wide: string;
+	/** Its button. */
+	label: string;
+	/** About how high it is (m above sea level). */
+	m: number;
+	ramp: RampStep[];
+}
+
+/** The wind aloft's heights, low to high (backend layers.LEVELS). */
+export const WIND_LEVELS: WindLevel[] = [
+	{ id: 'low', hpa: 850, local: 'wind850', wide: 'wide850', label: 'Low', m: 1500, ramp: WIND },
+	{ id: 'ridge', hpa: 700, local: 'ridge', wide: 'wide700', label: 'Mid', m: 3000, ramp: WIND },
+	{ id: 'high', hpa: 250, local: 'wind250', wide: 'wide250', label: 'High', m: 10400, ramp: JET }
+];
+
+/** The height a wind choice shows, or null for the gusts. */
+export const windLevel = (wind: MapWind): WindLevel | null =>
+	WIND_LEVELS.find((l) => l.id === wind) ?? null;
+
+/** "about 1,500 m", "about 34,000 ft": a height aloft, rounded as loosely as it's known. */
+export function aloftHeight(m: number, units: UnitSystem): string {
+	const v = units === 'imperial' ? Math.round(mToFt(m) / 1000) * 1000 : Math.round(m / 500) * 500;
+	return `about ${v.toLocaleString('en-US')} ${units === 'imperial' ? 'ft' : 'm'}`;
+}
 
 /** Snow on the ground, lower bound in cm, on whole inches (1, 4, 8, 12, 24 … 120). */
 export const DEPTH: RampStep[] = [
@@ -317,9 +367,10 @@ const NONE: WeatherView = {
 	steps: null
 };
 
-/** Which layer of the index a weather choice shows. */
+/** Which layer of the index a weather choice shows (for the wind aloft, the region's fine
+ *  pictures: `windFrames` lays them over the world's). */
 export function layerName(weather: MapWeather, wind: MapWind): string | null {
-	if (weather === 'wind') return wind === 'ridge' ? 'ridge' : 'gust';
+	if (weather === 'wind') return windLevel(wind)?.local ?? 'gust';
 	if (weather === 'snowlevel' || weather === 'clouds' || weather === 'temp') return weather;
 	if (weather === 'pressure') return weather;
 	if (weather === 'depth' || weather === 'snowfall') return weather;
@@ -339,17 +390,40 @@ export function asFrame(f: LayerFrame): Frame {
 		src: f.src,
 		valid: f.t,
 		...(f.data ? { data: f.data } : {}),
-		...(f.lines ? { lines: f.lines } : {})
+		...(f.lines ? { lines: f.lines } : {}),
+		...(f.vectors ? { vectors: f.vectors } : {})
 	};
 }
 
-/** The box a layer's pictures cover: its own (pressure's, the world), or the
- *  index's. */
+/**
+ * One height's frames: the world's coarse pictures (GFS, to 16 days), each with the
+ * region's fine picture at the same time laid over it while there is one (RDPS, ~3½
+ * days); just the fine ones from a server without the world's.
+ */
+export function windFrames(tl: Timeline, level: WindLevel): Frame[] {
+	const fine = tl.layers[level.local] ?? [];
+	const wide = tl.layers[level.wide] ?? [];
+	if (!wide.length) return fine.map(asFrame);
+	const byT = new Map(fine.map((f) => [f.t, f]));
+	return wide.map((w) => {
+		const over = byT.get(w.t);
+		return {
+			...asFrame(w),
+			...(over ? { fine: over.file } : {}),
+			...(over?.vectors ? { fineVectors: over.vectors } : {})
+		};
+	});
+}
+
+/** The box a layer's pictures cover: its own (pressure's and the wind aloft's, the
+ *  world), or the index's. */
 export function pictureBox(
 	tl: Timeline,
-	weather: MapWeather
+	weather: MapWeather,
+	wind: MapWind = 'gust'
 ): { bounds: Timeline['bounds']; width: number; height: number } {
-	const name = layerName(weather, 'gust');
+	const level = weather === 'wind' ? windLevel(wind) : null;
+	const name = level ? level.wide : layerName(weather, wind);
 	const own = name ? tl.layers[name]?.find((f) => f.bounds && f.size) : undefined;
 	return own?.bounds && own.size
 		? { bounds: own.bounds, width: own.size[0], height: own.size[1] }
@@ -438,8 +512,9 @@ export function weatherView(tl: Timeline | null, weather: MapWeather, wind: MapW
 				: null;
 		return { ...NONE, mode: 'pick', picks: picks(tl, weather), steps };
 	}
+	const level = weather === 'wind' ? windLevel(wind) : null;
 	const name = layerName(weather, wind)!;
-	const frames = (tl.layers[name] ?? []).map(asFrame);
+	const frames = level ? windFrames(tl, level) : (tl.layers[name] ?? []).map(asFrame);
 	return {
 		...NONE,
 		mode: 'loop',
@@ -498,8 +573,33 @@ const MODELS: Record<string, string> = {
 	gefs: "the average of NOAA's GEFS ensemble"
 };
 
+/** What a height of the wind aloft is good for, in a sentence. */
+const ALOFT_ABOUT: Record<WindLevel['id'], string> = {
+	low: 'The flow over the valleys and passes, below most summits: where it meets the mountains it is pushed up, and that is where the snow falls.',
+	ridge:
+		'Ridge level, what the summits feel and what loads the slopes: snow is moved off the side it comes from onto the other.',
+	high: 'The jet stream, which steers the storms: they form and deepen under its bends and fastest streaks, and follow it. Its own colours, as it runs two or three times faster than the wind lower down.'
+};
+
+/** Where the wind aloft's frame on screen came from, and what it shows. */
+export function aloftSource(level: WindLevel, f: Frame | undefined, units: UnitSystem): string {
+	const where = `Wind at ${aloftHeight(level.m, units)} (${level.hpa} hPa), as it blows in the open air above the terrain. ${ALOFT_ABOUT[level.id]}`;
+	const from =
+		f?.src.north === 'gfs'
+			? f.fine
+				? " Over the map's area from Environment Canada's RDPS (10 km); beyond it from NOAA's GFS at 1°, coarse but round the world."
+				: " From NOAA's GFS at 1°, round the world: coarse, so it shows the pattern rather than the wind over a single range."
+			: " From Environment Canada's RDPS (10 km), which covers the whole map's area.";
+	return `${where}${from} The arrows point the way it blows; the isobars, where shown, are the sea-level pressure's at the same time.`;
+}
+
 /** Where a frame of one of the loop layers came from, for the map's info panel. */
-export function layerSource(weather: MapWeather, wind: MapWind, f: Frame | undefined): string {
+export function layerSource(
+	weather: MapWeather,
+	wind: MapWind,
+	f: Frame | undefined,
+	units: UnitSystem = 'metric'
+): string {
 	if (weather === 'clouds') {
 		if (f && !f.past) {
 			const north = MODELS[f.src.north ?? ''] ?? f.src.north ?? '';
@@ -521,9 +621,8 @@ export function layerSource(weather: MapWeather, wind: MapWind, f: Frame | undef
 		north && south && north !== south
 			? `${north} in Canada, ${south} in the US, blended across the border`
 			: north || south;
-	if (weather === 'wind' && wind === 'ridge') {
-		return `Wind at ridge level (700 hPa, about 3,000 m) from the ${north || 'Canadian RDPS'} model, which covers the whole map.`;
-	}
+	const level = weather === 'wind' ? windLevel(wind) : null;
+	if (level) return aloftSource(level, f, units);
 	if (weather === 'wind') return `Wind gusts near the ground (10 m): ${models}.`;
 	if (weather === 'snowlevel') {
 		return `Snow level: what falls where, from the snow level (the height where falling snow turns to rain) of ${models}. Snow where the ground stands more than 150 m (500 ft) above it, mix within 150 m of it, rain below; zoomed in, each spot by its own height. The snow level sits below where the air is 32 °F (the temperature layer's line), usually by about 300 m (1,000 ft) and sometimes much more: snow takes a while to melt as it falls into warmer air.`;

@@ -246,10 +246,13 @@ class LayerFrame:
     data: str = ""
     # Lines and labels the map draws over the picture (pressure: isobars.py).
     lines: str = ""
-    # A frame drawn over a box of its own rather than the index's (pressure, over the wide
-    # box): [[south, west], [north, east]] and [width, height] in pixels.
+    # A frame drawn over a box of its own rather than the index's (pressure and the wind
+    # aloft over the world): [[south, west], [north, east]] and [width, height] in pixels.
     bounds: list[list[float]] | None = None
     size: list[int] | None = None
+    # The wind's east and north parts on a latitude/longitude grid, for the map's arrows
+    # (the wind aloft: layers.py, `vectors_doc`).
+    vectors: str = ""
 
     @classmethod
     def load(cls, d: dict[str, Any]) -> LayerFrame:
@@ -547,15 +550,26 @@ class Renderer:
         ramp: list[tuple[float, str]],
         prefix: str,
         probe: np.ndarray | None = None,
+        probe_step: int | None = None,
     ) -> str:
         """Values painted on one of the palette's ramps, with the values (or `probe`) as
-        the probe. Straight to palette indices: these layers are solid everywhere, where
-        matching each pixel's colour (`snap`) costs seconds."""
+        the probe, every `probe_step` pixels (the renderer's own by default). Straight to
+        palette indices: these layers are solid everywhere, where matching each pixel's
+        colour (`snap`) costs seconds."""
         data = encode(index_ramp(values, ramp))
         name = f"{prefix}-{hashlib.sha1(data).hexdigest()[:12]}.png"
         self._store(name, data)
         keep = values if probe is None else probe
-        self._write_probe(name, probe_sample(keep, self.probe_step).astype(np.float16))
+        step = probe_step or self.probe_step
+        self._write_probe(name, probe_sample(keep, step).astype(np.float16))
+        return name
+
+    def _save_vectors(self, doc: dict[str, Any], prefix: str) -> str:
+        """A wind frame's vectors (layers.vectors_doc) as compact JSON, named by its
+        bytes."""
+        data = json.dumps(doc, separators=(",", ":")).encode()
+        name = f"{prefix}-{hashlib.sha1(data).hexdigest()[:12]}.json"
+        self._store(name, data)
         return name
 
     def _save_pressure(
@@ -638,6 +652,8 @@ class Renderer:
             *self.dir.glob("*.webp"),
             *self.dir.glob(f"*.{dataframe.EXT}"),
             *self.dir.glob("p*l-*.json"),  # the pressure layer's lines
+            *self.dir.glob("v[lmh]*-*.json"),  # the wind aloft's vectors, over the region
+            *self.dir.glob("u[lmh]*-*.json"),  # and over the world
             *self.dir.glob("*.tmp"),
             *self.dir.glob("probe/*.npy"),
             *self.dir.glob("probe/*.tmp"),
@@ -674,8 +690,8 @@ class Renderer:
         return self.snow_totals(region)
 
     def layers(self, region: Region) -> dict[str, Any]:
-        """Snow level, wind, snow on the ground, observed snowfall, clouds, temperature
-        and pressure (layers.py)."""
+        """Snow level, wind (gusts, and aloft at three heights), snow on the ground,
+        observed snowfall, clouds, temperature and pressure (layers.py)."""
         from snowwatch.maps import layers
 
         index = self._commit(region, set(), None, None, layers.draw(self, region))
@@ -1709,6 +1725,7 @@ def _files(index: dict[str, Any]) -> set[str]:
             out |= {f.get("file") for f in layer.get("frames", [])}
             out |= {f.get("data") for f in layer.get("frames", [])}
             out |= {f.get("lines") for f in layer.get("frames", [])}
+            out |= {f.get("vectors") for f in layer.get("frames", [])}
     steps = index.get("steps")
     if isinstance(steps, dict):
         out |= {s.get("data") for s in steps.get("steps", []) if isinstance(s, dict)}

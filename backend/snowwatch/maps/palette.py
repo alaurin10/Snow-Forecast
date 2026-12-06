@@ -78,6 +78,19 @@ WIND: list[tuple[float, str]] = [
     (100, "#a3243f"),
     (120, "#6b1f5c"),
 ]
+# The jet stream (wind at 250 hPa, about 10,000 m): lower bound in km/h, clear below 90.
+# Winds up there run two or three times those near the ground, so a ramp of their own,
+# in blues and purples so it isn't mistaken for the wind lower down.
+JET: list[tuple[float, str]] = [
+    (90, "#d4ecf5"),
+    (120, "#a3d0e8"),
+    (150, "#6fafd9"),
+    (180, "#4c86c9"),
+    (210, "#5a5cb7"),
+    (240, "#7a3fa3"),
+    (270, "#9f2c88"),
+    (300, "#c8246f"),
+]
 # Snow on the ground: lower bound in cm, on whole inches (1, 4, 8, 12, 24, 36, 48, 72, 96,
 # 120 in).
 DEPTH: list[tuple[float, str]] = [
@@ -151,7 +164,8 @@ PRESSURE_COLOURS: list[tuple[float, str]] = [
 ISOBAR_HPA = 4.0
 # The pressure probes keep the pressure less this (float16 then holds it to ~0.01 hPa).
 PRESSURE_REF = 1000.0
-_RAMPS = (SNOW, MIX, RAIN, TOTAL, SNOWLEVEL, WIND, DEPTH, TEMP, SNOWLINE)
+# New ramps go at the end, so the colours already drawn keep their places.
+_RAMPS = (SNOW, MIX, RAIN, TOTAL, SNOWLEVEL, WIND, DEPTH, TEMP, SNOWLINE, JET)
 
 
 def hex_rgb(h: str) -> RGB:

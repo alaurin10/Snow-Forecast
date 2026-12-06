@@ -293,6 +293,20 @@ Notable changes to Snow Watch. The format follows
   grid no longer gets stuck there; its dates stay pinned at the top of the screen.
 
 ### Added
+- **Map: the wind low, mid and high aloft, round the world, with the pressure over it.**
+  The Wind layer has four choices: Gusts (as before), and **Low**, **Mid** and **High**,
+  the wind in the open air at about 1,500 m (850 hPa: the flow over the valleys and
+  passes, which piles snow up against the ranges), 3,000 m (700 hPa: ridge level, what
+  was "Ridge") and 10,400 m (250 hPa: the jet stream that steers the storms, on its own
+  colours to 300 km/h). Each is drawn round the world from NOAA's GFS at 1° every 3
+  hours to 3½ days, then every 6 hours to 16 days, with Environment Canada's RDPS at
+  10 km laid over it across the map's area for the first 3½ days (the two fade into
+  each other at its edge). Arrows show which way it blows, larger where it's stronger,
+  and the sea-level pressure's isobars and highs and lows are drawn over it at the same
+  time (Layers → Weather: "Isobars" or "Wind only"), so a low and the jet over it can be
+  followed together. A tap gives all three heights' wind, and beyond the map's area the
+  pressure and the wind aloft rather than nothing. Coarse round the world, fine only
+  over the region: ~33 MB of GFS a run, no files kept, a few seconds to draw.
 - **Air pressure, at every elevation and as far ahead as there is any.** The forecast now
   carries the air pressure at base, mid and summit (each at its own height) and at sea
   level. On a location's page: a **Pressure** card on the forecast chart (the pressure at
