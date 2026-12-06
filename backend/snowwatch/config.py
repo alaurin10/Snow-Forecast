@@ -110,6 +110,10 @@ class MapConfig(BaseModel):
     # read in a headless browser this often while a location is in NWAC's area.
     nwac_obs: bool = True
     nwac_obs_minutes: int = Field(180, ge=60)
+    # ECMWF's weeks ahead against the usual (the Long range layer, snowwatch/longrange.py):
+    # 0.5° over the box from a self-hosted Open-Meteo server, else 2° from the public API
+    # every other day (~380 calls a day, kept aside from the ensembles' budget).
+    long_range: bool = True
 
     @field_validator("region")
     @classmethod

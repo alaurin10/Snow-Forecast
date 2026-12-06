@@ -517,6 +517,7 @@ export interface PointOut {
 	inside: boolean;
 	lat: number;
 	lon: number;
+	long_range?: LongRangePoint | null;
 	min_snow_cm: number;
 	min_wind_kmh: number;
 	observed: PointObserved[];
@@ -568,6 +569,34 @@ export interface PointDepth {
 export interface PointValue {
 	t: number;
 	value: number | null;
+}
+/**
+ * EC46's weeks at a point: the area's pattern, from cells ~36 km across.
+ *
+ * This interface was referenced by `ApiTypes`'s JSON-Schema
+ * via the `definition` "LongRangePoint".
+ */
+export interface LongRangePoint {
+	model?: string;
+	run: number;
+	weeks: LongRangeWeek[];
+}
+/**
+ * One week of EC46 at a point (GET /api/map/point).
+ *
+ * This interface was referenced by `ApiTypes`'s JSON-Schema
+ * via the `definition` "LongRangeWeek".
+ */
+export interface LongRangeWeek {
+	msl_anom_hpa: number | null;
+	precip_mm: number | null;
+	precip_usual_mm: number | null;
+	precip_wetter_pct: number | null;
+	snow_mm: number | null;
+	snow_usual_mm: number | null;
+	start: number;
+	t_anom_c: number | null;
+	t_warmer_pct: number | null;
 }
 /**
  * This interface was referenced by `ApiTypes`'s JSON-Schema

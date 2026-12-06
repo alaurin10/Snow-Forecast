@@ -59,10 +59,14 @@ def test_systems_served_locally_cost_nothing() -> None:
 
 def test_without_a_server_the_forecasts_come_first_and_there_are_no_spots() -> None:
     plan = budget.plan(many(6), CFG, budget=10_000, public=ALL, local_forecasts=False)
+    from snowwatch.longrange import daily_reserve
     from snowwatch.sources.openmeteo import local_daily_weight
 
     fc = sum(local_daily_weight(loc, CFG) for loc in many(6))
-    assert plan.available == pytest.approx(9000 - fc, abs=0.2) and plan.tier.n == 1
+    # The Long range layer's public calls are kept aside too (longrange.py).
+    lr = daily_reserve(CFG, many(6), local=False)
+    assert lr > 300
+    assert plan.available == pytest.approx(9000 - fc - lr, abs=0.2) and plan.tier.n == 1
 
 
 def test_tiers_and_their_runs() -> None:

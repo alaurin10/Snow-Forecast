@@ -303,6 +303,97 @@ def paint_pressure(hpa: np.ndarray) -> np.ndarray:
     return out
 
 
+# ---- The Long range layer: ECMWF's weeks against the usual (longrange.py) ----------------
+# Its pictures are WebP with their own alpha, not palette PNGs. The map's key (frontend
+# map/weather.ts) has the same colours.
+
+# Snowfall as % of the usual, blended between these on log2(% / 100): 25 % (-2) to 400 %
+# (2), brown for less, blue for more, near white close to usual.
+LONG_SNOW: list[tuple[float, str]] = [
+    (-2.0, "#7f3b08"),
+    (-1.2, "#b35806"),
+    (-0.6, "#e0a35a"),
+    (-0.2, "#f1e6d4"),
+    (0.2, "#e6eef8"),
+    (0.6, "#9ecae1"),
+    (1.0, "#4f9bd0"),
+    (1.4, "#2a5fb0"),
+    (2.0, "#3f007d"),
+]
+LONG_SNOW_ALPHA = 0.9
+# The storm pattern: the week colder, near or milder than usual (by PATTERN_T_C) and
+# drier, near or wetter (by PATTERN_PRECIP of the usual), nine classes keyed (temperature,
+# precipitation), 0 colder / drier, 1 near, 2 milder / wetter. Near both is clear.
+PATTERN_T_C = 0.75
+PATTERN_PRECIP = 0.15
+PATTERN: dict[tuple[int, int], str] = {
+    (0, 2): "#3d3f9e",  # cold and wet: snowy
+    (1, 2): "#4f86c6",  # wetter
+    (2, 2): "#1f9e89",  # wet but mild: a high snow line
+    (0, 1): "#86a9e6",  # colder
+    (2, 1): "#f2b27e",  # milder
+    (0, 0): "#b7acd6",  # cold and dry
+    (1, 0): "#e3cf9f",  # drier
+    (2, 0): "#d9772b",  # warm and dry
+}
+# The colour is as strong as the ensemble is sure: this opacity at a 50 % chance of
+# above-usual, up to PATTERN_ALPHA_MIN + PATTERN_ALPHA_SPAN at 10 % or 90 % and beyond.
+PATTERN_ALPHA_MIN = 0.3
+PATTERN_ALPHA_SPAN = 0.62
+
+
+def sureness(chance: np.ndarray) -> np.ndarray:
+    """How sure the members are, 0 (a 50 % chance of above-usual) to 1 (10 % or 90 %)."""
+    out: np.ndarray = np.clip(np.abs(np.nan_to_num(chance, nan=50.0) - 50) / 40, 0, 1)
+    return out
+
+
+def paint_long_snow(pct: np.ndarray, valid: np.ndarray, land: np.ndarray | None) -> np.ndarray:
+    """Snowfall as % of the usual to RGBA on LONG_SNOW. `valid` (0..1) is how much of a
+    pixel has a usual worth comparing, which fades the edges where little snow falls;
+    `land` (0..1, or None) keeps it to land."""
+    stops = [v for v, _ in LONG_SNOW]
+    rgb = np.array([hex_rgb(c) for _, c in LONG_SNOW], dtype=np.float64)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        lr = np.log2(np.clip(np.nan_to_num(pct, nan=100.0), 20, 500) / 100)
+    out = np.zeros((*pct.shape, 4), np.uint8)
+    for k in range(3):
+        out[..., k] = np.rint(np.interp(lr, stops, rgb[:, k])).astype(np.uint8)
+    alpha = LONG_SNOW_ALPHA * np.clip((np.nan_to_num(valid) - 0.35) / 0.3, 0, 1)
+    if land is not None and land.shape == pct.shape:
+        alpha = alpha * np.clip(land * 1.4, 0, 1)
+    out[..., 3] = np.rint(np.where(np.isfinite(pct), alpha, 0) * 255).astype(np.uint8)
+    return out
+
+
+def pattern_classes(t_anom: np.ndarray, ratio: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Each pixel's temperature and precipitation class (0, 1, 2) from the temperature
+    anomaly (°C) and the precipitation's share of the usual (1 = usual)."""
+    tc = np.where(t_anom <= -PATTERN_T_C, 0, np.where(t_anom >= PATTERN_T_C, 2, 1))
+    pc = np.where(ratio <= 1 - PATTERN_PRECIP, 0, np.where(ratio >= 1 + PATTERN_PRECIP, 2, 1))
+    return tc.astype(np.uint8), pc.astype(np.uint8)
+
+
+def paint_pattern(
+    t_anom: np.ndarray, t_chance: np.ndarray, ratio: np.ndarray, p_chance: np.ndarray
+) -> np.ndarray:
+    """The storm pattern to RGBA (PATTERN), each class as strong as the members are sure
+    of what makes it: the temperature's chance, the precipitation's, or both's average."""
+    tc, pc = pattern_classes(t_anom, ratio)
+    sure_t, sure_p = sureness(t_chance), sureness(p_chance)
+    out = np.zeros((*t_anom.shape, 4), np.uint8)
+    known = np.isfinite(t_anom) & np.isfinite(ratio)
+    for (a, b), colour in PATTERN.items():
+        m = known & (tc == a) & (pc == b)
+        if not m.any():
+            continue
+        out[m, :3] = hex_rgb(colour)
+        sure = sure_p if a == 1 else sure_t if b == 1 else (sure_t + sure_p) / 2
+        alpha = PATTERN_ALPHA_MIN + PATTERN_ALPHA_SPAN * sure
+        out[m, 3] = np.rint(alpha[m] * 255).astype(np.uint8)
+    return out
+
+
 def paint_total(cm: np.ndarray) -> np.ndarray:
     """Snow totals (cm) to RGBA on the TOTAL ramp; below the first step is clear."""
     return paint_ramp(cm, TOTAL)

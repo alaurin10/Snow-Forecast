@@ -422,6 +422,9 @@ class Worker:
                     outlook_dir=self.settings.outlook_dir,
                     pressure_box=self.cfg.map.pressure_region,
                     land=self.settings.config_dir / "land.geojson",
+                    longrange_dir=(
+                        self.settings.longrange_dir if self.cfg.map.long_range else None
+                    ),
                 )
                 job = {
                     "radar": r.radar,
@@ -556,6 +559,28 @@ class Worker:
             log.exception("pressure outlook failed")
             return
         if run is not None and redraw:
+            self.weather_layers()
+
+    def long_range(self) -> None:
+        """ECMWF's weeks ahead against the usual (longrange.py): each new run from a
+        self-hosted server, every other one from the public API, its calls in the usage
+        ledger. A new run redraws the map's layers at once. Failures are only logged."""
+        from snowwatch import longrange
+
+        if not self.cfg.map.long_range:
+            return
+        try:
+            with self._fetcher() as fetcher:
+                try:
+                    run = longrange.refresh(
+                        self.settings.longrange_dir, self._map_box(), fetcher, int(time.time())
+                    )
+                finally:
+                    repo.record_usage(connect(self.settings.database), fetcher)
+        except Exception:
+            log.exception("long range failed")
+            return
+        if run is not None:
             self.weather_layers()
 
     def past_check(self) -> None:
@@ -870,6 +895,7 @@ def build_scheduler(worker: Worker) -> BlockingScheduler:
         (worker.snow_stations, mc.stations_minutes, "snow_stations", 0),
         (worker.past_grids, 60, "past_grids", 3),
         (worker.pressure_outlook, 60, "pressure_outlook", 2),
+        (worker.long_range, 60, "long_range", 4),
         (worker.observations, mc.obs_minutes, "observations", 0),
         (worker.nwac_observations, mc.nwac_obs_minutes, "nwac_observations", 8),
     ):

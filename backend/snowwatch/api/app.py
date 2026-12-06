@@ -21,7 +21,7 @@ from starlette.datastructures import Headers, MutableHeaders
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from snowwatch import __version__, observations, overlays, spots, webcams
+from snowwatch import __version__, longrange, observations, overlays, spots, webcams
 from snowwatch.api.admin import make_admin_router
 from snowwatch.api.auth import MIN_PASSWORD, make_auth_router
 from snowwatch.api.models import MetaOut
@@ -326,16 +326,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         bc = app.state.forecast_config.backcountry
         wide_dir = settings.precip_dir / "wide"
         wide = cached_index("wide", wide_dir / "index.json")
-        return point_probe(
+        now = time.time()
+        out = point_probe(
             hit[1],
             settings.precip_dir,
             settings.map_work_dir / "totals",
             lat,
             lon,
-            time.time(),
+            now,
             bc,
             (wide, wide_dir) if wide is not None else None,
         )
+        if app.state.forecast_config.map.long_range:
+            out.long_range = longrange.point(settings.longrange_dir, lat, lon, now)
+        return out
 
     def cached_index(key: str, path: Path) -> dict[str, Any] | None:
         """An index read once per change of the file (None if it isn't there)."""

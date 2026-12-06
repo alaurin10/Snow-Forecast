@@ -196,6 +196,11 @@ class Settings(BaseSettings):
         return self.data_dir / "outlook"
 
     @property
+    def longrange_dir(self) -> Path:
+        """ECMWF's weeks ahead against the usual (see snowwatch/longrange.py)."""
+        return self.data_dir / "longrange"
+
+    @property
     def overlays_dir(self) -> Path:
         """ATES ratings the owner supplies, as KMZ, KML or GeoJSON (see snowwatch/overlays.py)."""
         return self.data_dir / "overlays"

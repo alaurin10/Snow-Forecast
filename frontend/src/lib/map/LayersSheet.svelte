@@ -129,6 +129,13 @@
 			name: 'Air pressure',
 			about:
 				'Sea-level pressure round the world with isobars to 16 days (GFS), then averages to about 2 months.'
+		},
+		{
+			id: 'longrange',
+			label: 'Long range',
+			name: "Long range (ECMWF's weeks ahead)",
+			about:
+				"The next six weeks against the usual, from ECMWF's 46-day ensemble: snowier or less snowy, or colder or milder and wetter or drier, as sure as its members are."
 		}
 	];
 	const OVERLAYS = $derived<Choice<MapOverlay>[]>(
@@ -380,8 +387,9 @@
 					</div>
 				{/if}
 			</div>
-			<!-- Five across: the nine choices fit in two rows, as eight did four across. -->
-			<div class="mp-tiles" style:--cols="5" role="group" aria-label="Weather">
+			<!-- Four across: the eleven choices in three rows (six across would cut "Observed"
+			     and "Pressure" short). -->
+			<div class="mp-tiles" style:--cols="4" role="group" aria-label="Weather">
 				{#each WEATHER as w (w.id)}
 					{@render tileButton(
 						w.label,
@@ -427,7 +435,9 @@
 				<h4 class="eyebrow">Show</h4>
 				{@render infoButton('show', 'what’s shown')}
 			</div>
-			<div class="mp-tiles" style:--cols="3" role="group" aria-label="Show on the map">
+			<!-- Four across: with ATES and Names both offered, eleven in three rows, so the
+			     sheet still fits a 375 x 667 phone beside three rows of Weather. -->
+			<div class="mp-tiles" style:--cols="4" role="group" aria-label="Show on the map">
 				{#each FEATURES as f (f.id)}
 					{@render tileButton(
 						f.label,
@@ -619,8 +629,8 @@
 			background: var(--text-3);
 			opacity: 0.45;
 		}
-		/* Room for a fourth row of Show tiles (ATES and Names both offered) on a
-		   375 x 667 phone. */
+		/* Room for three rows of Weather and three of Show (ATES and Names both offered)
+		   on a 375 x 667 phone. */
 		.body {
 			gap: 8px;
 			padding-top: 8px;
