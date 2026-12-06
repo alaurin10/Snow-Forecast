@@ -1979,11 +1979,11 @@
 		}
 		return p;
 	}
-	// The pressure layer covers the world: the map goes round it, so the Pacific can sit in
-	// the middle rather than at an edge. Every other layer covers the West, so the map
-	// stops at the world's edges as before.
+	// The pressure layer and the wind aloft cover the world: the map goes round it, so the
+	// Pacific can sit in the middle rather than at an edge. Every other layer covers the
+	// West, so the map stops at the world's edges as before.
 	$effect(() => {
-		const round = weather === 'pressure' && on;
+		const round = (weather === 'pressure' || !!aloft) && on;
 		if (!ready || !map) return;
 		if (map.getRenderWorldCopies() !== round) map.setRenderWorldCopies(round);
 	});
@@ -2904,9 +2904,11 @@
 				maxTileCacheSize: phone ? 60 : 160,
 				attributionControl: false,
 				scrollZoom: radar,
-				// Round the world under the pressure layer (the effect below); from the start,
-				// so the view kept from last time isn't held inside one world's edges.
-				renderWorldCopies: weather === 'pressure',
+				// Round the world under the pressure layer and the wind aloft (the effect
+				// below); from the start, so the view kept from last time isn't held inside
+				// one world's edges.
+				renderWorldCopies:
+					weather === 'pressure' || (weather === 'wind' && !!windLevel(prefs.mapWind)),
 				fadeDuration: 150
 			});
 			// The elevation's source changed (terrain/dem.ts): every tile again, from it.

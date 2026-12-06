@@ -100,3 +100,35 @@ test('the jet stream has its own key, and the isobars can be left off', async ({
 	expect(await page.evaluate(() => localStorage.getItem('sw.mapWindIsobars'))).toBe('off');
 	expect(problems).toEqual([]);
 });
+
+test('the map goes round the world under the wind aloft', async ({ page }) => {
+	const problems = watch(page);
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await page.addInitScript(() => {
+		localStorage.setItem('sw.mapWeather', 'wind');
+		localStorage.setItem('sw.mapWind', 'ridge');
+		// Kept from last time: over the Pacific, near 180°.
+		const view = { lng: 170, lat: 30, zoom: 2, bearing: 0, pitch: 0 };
+		if (!sessionStorage.getItem('sw.mapView'))
+			sessionStorage.setItem('sw.mapView', JSON.stringify(view));
+	});
+	// The world's vectors, for the arrows on either side of 180°.
+	const vectors = page.waitForResponse(file('um', 'json'), { timeout: 30_000 });
+	await page.goto('/map', { waitUntil: 'networkidle' });
+	await expect(page.getByRole('slider', { name: 'Time' })).toBeVisible({ timeout: 30_000 });
+	await vectors;
+	const canvas = page.locator('.maplibregl-canvas');
+	const box = (await canvas.boundingBox())!;
+	const y = box.y + box.height * 0.4;
+	// Dragged west, the map carries on east past 180° rather than stopping at its edge.
+	await page.mouse.move(box.x + box.width * 0.6, y);
+	await page.mouse.down();
+	await page.mouse.move(box.x + box.width * 0.6 - 200, y, { steps: 10 });
+	await page.mouse.up();
+	const lng = async () => {
+		const v = await page.evaluate(() => JSON.parse(sessionStorage.getItem('sw.mapView')!));
+		return ((((v.lng + 180) % 360) + 360) % 360) - 180; // as -180..180
+	};
+	await expect.poll(lng, { timeout: 10_000 }).toBeLessThan(-120);
+	expect(problems).toEqual([]);
+});
