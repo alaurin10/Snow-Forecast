@@ -78,15 +78,14 @@ test("the long range: ECMWF's weeks and months ahead in five views, and a spot's
 	expect((await lines).ok()).toBe(true);
 	expect((await arrows).ok()).toBe(true);
 	await expect(key).toContainText('Pressure vs usual');
-	await expect(key).toContainText('dashed below usual');
+	await expect(key).toContainText('+12 hPa');
 
 	// The months after the weeks: the last frame is SEAS5's, labelled as a month.
 	await views.getByRole('button', { name: 'Temp' }).click();
 	await expect(key).toContainText('Temperature vs usual');
-	await expect(key).toContainText('Fainter: the members are less sure');
+	await expect(key).not.toContainText('Tap the map'); // just the colours
 	await slider.focus();
 	await page.keyboard.press('End');
-	await expect(key).toContainText('one strength'); // a month: no chances
 	// It folds away to its title.
 	await key.getByRole('button', { name: /Temperature vs usual/ }).click();
 	await expect(key).not.toContainText('+4 °C');

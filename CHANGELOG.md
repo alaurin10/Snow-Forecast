@@ -325,8 +325,7 @@ Notable changes to Snow Watch. The format follows
   aren't fetched, about 95 calls a day on average (the layer's share of the budget is
   now about 480 a day). The switch under the slider has the five views, and each view's
   key is a box at the map's top right with every colour in words ("200 %", "Cold and
-  wet: snowy", "−6 hPa"), what fainter colours mean and how to read the lines and
-  arrows; it folds away to its title.
+  wet: snowy", "−6 hPa"), and nothing else; it folds away to its title.
 - **Map: Long range, ECMWF's weeks ahead against the usual.** A new Weather layer with
   a picture for each of the next six weeks (Monday to Sunday) from ECMWF's 46-day
   ensemble (EC46, via Open-Meteo), in two views: **Snow**, snowfall as a share of the

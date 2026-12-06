@@ -17,14 +17,12 @@
 		zoom: number;
 		/** The Long range view on show, or null. */
 		long?: MapLongRange | null;
-		/** Whether the long range's frame on show is a month (SEAS5). */
-		month?: boolean;
 	}
 
-	let { overlay, units, zoom, long = null, month = false }: Props = $props();
+	let { overlay, units, zoom, long = null }: Props = $props();
 	const bands = $derived(elevationBands(units).bands.slice().reverse());
 	const terrain = $derived(overlay === 'slope' || overlay === 'aspect' || overlay === 'bands');
-	const key = $derived(long ? longLegend(long, units, month) : null);
+	const key = $derived(long ? longLegend(long, units) : null);
 
 	const FOLD = 'sw.longKeyFolded';
 	let folded = $state(read());
@@ -65,9 +63,6 @@
 							>
 						{/each}
 					</span>
-					{#each key.notes as n (n)}
-						<span class="hint faint">{n}</span>
-					{/each}
 				{/if}
 			</div>
 		{/if}
