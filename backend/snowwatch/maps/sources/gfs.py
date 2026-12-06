@@ -98,6 +98,38 @@ def msl_hpa(
     return pa / 100.0
 
 
+# The wind aloft over the world (layers.py): the 1° files, a sixteenth the size of the
+# 0.25° ones. The wind's east and north parts at one pressure level are ~50–80 KB a message
+# each (probed 5 Dec 2026, f024: 850 hPa 78 + 80 KB, 700 hPa 77 + 78 KB, 250 hPa 53 + 53
+# KB), so the three levels cost ~420 KB a forecast hour, ~33 MB a run every 3 h to 84 h and
+# every 6 h to 384 h. The 1° files are 3-hourly to 384 h, like the 0.5° ones.
+WIND_RES = "1p00"
+
+
+def wind_patterns(hpa: int, fhour: int) -> list[str]:
+    """The `.idx` patterns of the wind's east (UGRD) and north (VGRD) parts at a pressure
+    level and lead."""
+    return [rf":{var}:{hpa} mb:{fhour} hour fcst:" for var in ("UGRD", "VGRD")]
+
+
+def wind_fields(
+    net: Net, run: int, fhour: int, levels: Sequence[int]
+) -> dict[int, tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]]:
+    """The wind (m/s, east and north parts, earth-relative) at each pressure level (hPa)
+    at a lead, on GFS's own 1° grid with its latitudes and longitudes: {hpa: (u, v, lats,
+    lons)}. One `.idx` request, then two range requests a level; a level missing either
+    part is left out. Not kept on disk: each frame is drawn once a run."""
+    patterns = [p for hpa in levels for p in wind_patterns(hpa, fhour)]
+    raw = grib.fetch_messages(net, file_url(run, fhour, WIND_RES), patterns)
+    out: dict[int, tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]] = {}
+    for i, hpa in enumerate(levels):
+        u, v = _decode(raw[2 * i]), _decode(raw[2 * i + 1])
+        if u is None or v is None or u[0].shape != v[0].shape:
+            continue
+        out[hpa] = (u[0], v[0], u[1], u[2])
+    return out
+
+
 def smooth(values: np.ndarray, passes: int) -> np.ndarray:
     """A global lat/lon field smoothed `passes` times by a 1-2-1 filter each way (round
     the globe in longitude, the poles' rows kept at the edge)."""

@@ -21,8 +21,14 @@ import {
 	pressureTick,
 	PRESSURE,
 	PRESSURE_COLOURS,
+	aloftHeight,
+	JET,
+	WIND,
 	weatherView,
 	WEATHER_CHOICES,
+	windFrames,
+	windLevel,
+	WIND_LEVELS,
 	windTick
 } from './weather';
 import { goneAt, weatherOpacity } from './style';
@@ -424,5 +430,111 @@ describe('the pressure layer', () => {
 		expect(pressureAt(1013.25, 2000)).toBeCloseTo(795, 0);
 		// Colder air is denser: the pressure falls faster with height.
 		expect(pressureAt(1013.25, 2000, -10)).toBeLessThan(pressureAt(1013.25, 2000, 10));
+	});
+});
+
+describe('the wind aloft', () => {
+	const world: [[number, number], [number, number]] = [
+		[-80, -180],
+		[80, 180]
+	];
+	const aloft = toTimeline({
+		...index,
+		layers: {
+			ridge: {
+				frames: [
+					{
+						t: T + 3 * H,
+						file: 'w1.png',
+						kind: 'forecast',
+						src: { north: 'rdps' },
+						vectors: 'vm1.json'
+					},
+					{
+						t: T + 6 * H,
+						file: 'w2.png',
+						kind: 'forecast',
+						src: { north: 'rdps' },
+						vectors: 'vm2.json'
+					}
+				]
+			},
+			wide700: {
+				frames: [
+					{
+						t: T + 3 * H,
+						file: 'gm1.png',
+						kind: 'forecast',
+						src: { north: 'gfs', south: 'gfs' },
+						vectors: 'um1.json',
+						bounds: world,
+						size: [720, 558]
+					},
+					{
+						t: T + 90 * H,
+						file: 'gm2.png',
+						kind: 'forecast',
+						src: { north: 'gfs', south: 'gfs' },
+						vectors: 'um2.json',
+						bounds: world,
+						size: [720, 558]
+					}
+				]
+			},
+			wind250: {
+				frames: [{ t: T + 3 * H, file: 'hw1.png', kind: 'forecast', src: { north: 'rdps' } }]
+			}
+		}
+	} as PrecipIndex);
+
+	it('has three heights, the jet stream in its own colours', () => {
+		expect(WIND_LEVELS.map((l) => [l.id, l.hpa, l.local, l.wide])).toEqual([
+			['low', 850, 'wind850', 'wide850'],
+			['ridge', 700, 'ridge', 'wide700'],
+			['high', 250, 'wind250', 'wide250']
+		]);
+		expect(windLevel('gust')).toBeNull();
+		expect(windLevel('high')?.ramp).toBe(JET);
+		expect(windLevel('low')?.ramp).toBe(WIND);
+		// Higher up runs faster: the jet's colours start where the wind's leave off.
+		expect(JET[0].from).toBeGreaterThan(WIND[0].from);
+		expect(JET.slice(1).every((s, i) => s.from > JET[i].from)).toBe(true);
+		expect(layerName('wind', 'low')).toBe('wind850');
+		expect(layerName('wind', 'high')).toBe('wind250');
+	});
+
+	it("lays the region's fine pictures over the world's coarse ones", () => {
+		const level = windLevel('ridge')!;
+		const frames = windFrames(aloft, level);
+		expect(frames.map((f) => [f.file, f.fine, f.vectors, f.fineVectors])).toEqual([
+			['gm1.png', 'w1.png', 'um1.json', 'vm1.json'],
+			// Past the region's 3½ days: the world's alone.
+			['gm2.png', undefined, 'um2.json', undefined]
+		]);
+		expect(weatherView(aloft, 'wind', 'ridge').frames).toEqual(frames);
+		// No world pictures (an older server): the region's, as before.
+		expect(windFrames(aloft, windLevel('high')!).map((f) => [f.file, f.fine])).toEqual([
+			['hw1.png', undefined]
+		]);
+	});
+
+	it("draws on the world's box, the gusts on the region's", () => {
+		expect(pictureBox(aloft, 'wind', 'ridge')).toEqual({ bounds: world, width: 720, height: 558 });
+		expect(pictureBox(aloft, 'wind', 'gust').width).toBe(1700);
+		expect(pictureBox(aloft, 'wind', 'high').width).toBe(1700); // no world pictures yet
+	});
+
+	it('says what each height shows and where it comes from', () => {
+		const [both, coarse] = windFrames(aloft, windLevel('ridge')!);
+		const a = layerSource('wind', 'ridge', both);
+		expect(a).toContain('about 3,000 m (700 hPa)');
+		expect(a).toContain('RDPS');
+		expect(a).toContain('GFS');
+		expect(layerSource('wind', 'ridge', coarse, 'imperial')).toContain('about 10,000 ft');
+		expect(layerSource('wind', 'ridge', coarse)).not.toContain('RDPS');
+		expect(layerSource('wind', 'high', asFrame(aloft.layers.wind250[0]))).toContain('jet stream');
+		expect(aloftHeight(1500, 'metric')).toBe('about 1,500 m');
+		expect(aloftHeight(10400, 'metric')).toBe('about 10,500 m');
+		expect(aloftHeight(10400, 'imperial')).toBe('about 34,000 ft');
 	});
 });

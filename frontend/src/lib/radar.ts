@@ -108,6 +108,13 @@ export interface Frame {
 	/** The pressure layer's isobars and highs and lows for the map to draw (under
 	 *  /api/precip/; ../map/layers/isobars.ts). */
 	lines?: string;
+	/** The wind aloft's vectors for the map's arrows (under /api/precip/;
+	 *  ../map/layers/windarrows.ts). */
+	vectors?: string;
+	/** The wind aloft: the region's fine picture at this time, laid over the frame's
+	 *  coarse one (which covers the world), and its vectors. */
+	fine?: string;
+	fineVectors?: string;
 }
 
 /** Forecast snow over a window: Canada's models north of 49°N, NOAA's blend south of it. */
@@ -170,10 +177,14 @@ export interface LayerFrame {
 	/** Lines and labels for the map to draw over the picture (pressure: its isobars and
 	 *  highs and lows, ../map/layers/isobars.ts), the file under /api/precip/. */
 	lines?: string;
-	/** A picture drawn over a box of its own rather than the index's (pressure, over the
-	 *  world): [[south, west], [north, east]], and its size in pixels. */
+	/** A picture drawn over a box of its own rather than the index's (pressure and the
+	 *  coarse wind aloft, over the world): [[south, west], [north, east]], and its size in
+	 *  pixels. */
 	bounds?: [[number, number], [number, number]];
 	size?: [number, number];
+	/** The wind aloft's vectors (east and north parts on a lat/lon grid) for the map's
+	 *  arrows, the file under /api/precip/. */
+	vectors?: string;
 }
 
 /** The index as the server writes it. Version 1 frames lack `kind`, `span_h` and `src`;
@@ -284,6 +295,7 @@ export function toTimeline(ix: PrecipIndex): Timeline {
 				runs: f.runs ?? {},
 				...(typeof f.data === 'string' && f.data ? { data: f.data } : {}),
 				...(typeof f.lines === 'string' && f.lines ? { lines: f.lines } : {}),
+				...(typeof f.vectors === 'string' && f.vectors ? { vectors: f.vectors } : {}),
 				...(isBox(f.bounds, f.size) ? { bounds: f.bounds, size: f.size } : {})
 			}))
 			.sort((a, b) => a.hours - b.hours || a.t - b.t);

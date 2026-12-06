@@ -129,6 +129,80 @@ export class FrameStore {
 	}
 }
 
+/** Fade a canvas's picture out over `px` pixels towards each edge (to clear at the edge). */
+export function featherEdges(ctx: CanvasRenderingContext2D, w: number, h: number, px: number) {
+	const f = Math.min(px, w / 2, h / 2);
+	if (f <= 0) return;
+	ctx.save();
+	ctx.globalCompositeOperation = 'destination-out';
+	const edge = (x0: number, y0: number, x1: number, y1: number) => {
+		const g = ctx.createLinearGradient(x0, y0, x1, y1);
+		g.addColorStop(0, 'rgba(0, 0, 0, 1)');
+		g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+		return g;
+	};
+	ctx.fillStyle = edge(0, 0, f, 0);
+	ctx.fillRect(0, 0, f, h);
+	ctx.fillStyle = edge(w, 0, w - f, 0);
+	ctx.fillRect(w - f, 0, f, h);
+	ctx.fillStyle = edge(0, 0, 0, f);
+	ctx.fillRect(0, 0, w, f);
+	ctx.fillStyle = edge(0, h, 0, h - f);
+	ctx.fillRect(0, h - f, w, f);
+	ctx.restore();
+}
+
+const mercY = (lat: number) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360));
+
+/**
+ * A mask (alpha) for taking a box out of a picture under another one laid over it: fully
+ * inside, less so towards the edge over `feather` of its width, where the one over it
+ * fades out (`featherEdges`, a fade from each edge, multiplied). Both drawn at `opacity`,
+ * the one under gives way just enough that together they're as strong as either alone:
+ * where the one over has weight w, this one keeps (1 − w) / (1 − opacity · w). At least
+ * 256 pixels across, so a small box keeps a smooth edge.
+ */
+export function holeMask(
+	w: number,
+	h: number,
+	feather: number,
+	opacity: number
+): { width: number; height: number; alpha: Uint8ClampedArray } {
+	const k = Math.max(1, 256 / w);
+	const width = Math.max(1, Math.ceil(w * k));
+	const height = Math.max(1, Math.ceil(h * k));
+	const f = Math.min(feather * width, width / 2, height / 2);
+	const ramp = (d: number) => (f > 0 ? Math.min(1, d / f) : 1);
+	const op = Math.min(0.999, Math.max(0, opacity));
+	const alpha = new Uint8ClampedArray(width * height);
+	for (let j = 0; j < height; j++) {
+		const wy = ramp(j + 0.5) * ramp(height - j - 0.5);
+		for (let i = 0; i < width; i++) {
+			const wt = wy * ramp(i + 0.5) * ramp(width - i - 0.5);
+			alpha[j * width + i] = Math.round((255 * wt * (1 - op)) / (1 - op * wt));
+		}
+	}
+	return { width, height, alpha };
+}
+
+/**
+ * Where a box (`[[south, west], [north, east]]`) falls on a picture of `outer` that is
+ * `width` × `height` pixels, both in Web Mercator: x, y, width and height in its pixels.
+ */
+export function boxOn(
+	outer: [[number, number], [number, number]],
+	width: number,
+	height: number,
+	box: [[number, number], [number, number]]
+): [number, number, number, number] {
+	const [[s0, w0], [n0, e0]] = outer;
+	const [[s, w], [n, e]] = box;
+	const x = (lon: number) => ((lon - w0) / (e0 - w0)) * width;
+	const top = mercY(n0);
+	const y = (lat: number) => ((top - mercY(lat)) / (top - mercY(s0))) * height;
+	return [x(w), y(n), x(e) - x(w), y(s) - y(n)];
+}
+
 /**
  * The precipitation laid over the pictures' box in two MapLibre canvas sources, one over
  * the other. A new frame is drawn into the one not showing, which then fades in over
@@ -139,6 +213,8 @@ export class PrecipLayer {
 	/** The two layers' ids; `ID` is the lower one, which other layers are placed by. */
 	static readonly ID = 'precip';
 	static readonly IDS = ['precip', 'precip-b'] as const;
+	/** This one's two layers' ids (IDS, or another pair for a second one over it). */
+	private ids: readonly [string, string];
 	private canvases: HTMLCanvasElement[] = [];
 	private ctxs: CanvasRenderingContext2D[] = [];
 	/** Which of the two shows the frame on screen. */
@@ -150,6 +226,16 @@ export class PrecipLayer {
 	/** When the fade under way ends (performance.now()), or 0. */
 	private fadeEnds = 0;
 	private onRender: (() => void) | null = null;
+	/** Pixels over which each picture fades out towards the box's edge (0: none), so a
+	 *  picture laid over another's (the wind aloft's fine one over the world's) meets it
+	 *  without a seam. */
+	private feather: number;
+	private bounds: [[number, number], [number, number]];
+	/** Where another picture lies over this one (x, y, width, height and its feather, in
+	 *  this one's pixels): this one fades out under it as that one fades in, so the two
+	 *  don't stack up darker where they overlap. */
+	private hole: { at: [number, number, number, number]; mask: HTMLCanvasElement } | null = null;
+	private holeKey = '';
 
 	constructor(
 		private map: MlMap,
@@ -158,10 +244,14 @@ export class PrecipLayer {
 		height: number,
 		opacity: unknown,
 		beforeId?: string,
-		maxzoom = 24
+		maxzoom = 24,
+		opts: { feather?: number; ids?: readonly [string, string] } = {}
 	) {
 		this.opacity = opacity;
 		this.maxzoom = maxzoom;
+		this.feather = opts.feather ?? 0;
+		this.ids = opts.ids ?? PrecipLayer.IDS;
+		this.bounds = bounds;
 		const [[south, west], [north, east]] = bounds;
 		const coordinates: [[number, number], [number, number], [number, number], [number, number]] = [
 			[west, north],
@@ -169,7 +259,7 @@ export class PrecipLayer {
 			[east, south],
 			[west, south]
 		];
-		PrecipLayer.IDS.forEach((id, i) => {
+		this.ids.forEach((id, i) => {
 			const canvas = document.createElement('canvas');
 			canvas.width = width;
 			canvas.height = height;
@@ -202,7 +292,7 @@ export class PrecipLayer {
 	/** The pictures' opacity (by zoom), for whichever layer is showing. */
 	setOpacity(opacity: unknown) {
 		this.opacity = opacity;
-		const id = PrecipLayer.IDS[this.front];
+		const id = this.ids[this.front];
 		if (this.map.getLayer(id)) this.map.setPaintProperty(id, 'raster-opacity', opacity as number);
 	}
 
@@ -210,15 +300,42 @@ export class PrecipLayer {
 	setMaxZoom(maxzoom: number) {
 		if (maxzoom === this.maxzoom) return;
 		this.maxzoom = maxzoom;
-		for (const id of PrecipLayer.IDS)
+		for (const id of this.ids)
 			if (this.map.getLayer(id)) this.map.setLayerZoomRange(id, 0, maxzoom);
+	}
+
+	/**
+	 * The next pictures drawn give way under a box another picture covers (null: none),
+	 * faded in from its edge over `feather` of its width, as that picture fades out there.
+	 */
+	setHole(box: [[number, number], [number, number]] | null, feather = 0, opacity = 1) {
+		const c = this.canvases[0];
+		const key = JSON.stringify([box, feather, opacity]);
+		if (!box || !c) {
+			this.hole = null;
+			this.holeKey = '';
+			return;
+		}
+		if (key === this.holeKey) return;
+		const at = boxOn(this.bounds, c.width, c.height, box);
+		const { width, height, alpha } = holeMask(at[2], at[3], feather, opacity);
+		const mask = document.createElement('canvas');
+		mask.width = width;
+		mask.height = height;
+		const m = mask.getContext('2d');
+		if (!m) return;
+		const img = m.createImageData(width, height);
+		for (let i = 0; i < alpha.length; i++) img.data[i * 4 + 3] = alpha[i];
+		m.putImageData(img, 0, 0);
+		this.hole = { at, mask };
+		this.holeKey = key;
 	}
 
 	/** Show a picture (null: nothing), fading from the one on screen over `fade` ms. */
 	draw(file: string | null, bmp: ImageBitmap | null, fade = 0) {
 		const t0 = performance.now();
 		const back = 1 - this.front;
-		const [idFront, idBack] = [PrecipLayer.IDS[this.front], PrecipLayer.IDS[back]];
+		const [idFront, idBack] = [this.ids[this.front], this.ids[back]];
 		if (!this.map.getLayer(idFront) || !this.map.getLayer(idBack)) return;
 		// A fade still under way: the layer it fades out is about to be drawn into, so it
 		// goes at once rather than showing the new picture before its turn.
@@ -226,7 +343,16 @@ export class PrecipLayer {
 		const ctx = this.ctxs[back];
 		const canvas = this.canvases[back];
 		ctx.clearRect(0, 0, canvas.width, canvas.height);
-		if (bmp) ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+		if (bmp) {
+			ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+			if (this.feather > 0) featherEdges(ctx, canvas.width, canvas.height, this.feather);
+			if (this.hole) {
+				ctx.save();
+				ctx.globalCompositeOperation = 'destination-out';
+				ctx.drawImage(this.hole.mask, ...this.hole.at);
+				ctx.restore();
+			}
+		}
 		this.shown = file;
 		const src = this.map.getSource(idBack) as CanvasSource | undefined;
 		// play() marks it changed and asks for a repaint; pause() uploads it right away.
@@ -278,7 +404,7 @@ export class PrecipLayer {
 	remove() {
 		if (this.onRender) this.map.off('render', this.onRender);
 		this.onRender = null;
-		for (const id of PrecipLayer.IDS) {
+		for (const id of this.ids) {
 			if (this.map.getLayer(id)) this.map.removeLayer(id);
 			if (this.map.getSource(id)) this.map.removeSource(id);
 		}

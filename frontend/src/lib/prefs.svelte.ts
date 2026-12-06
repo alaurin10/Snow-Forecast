@@ -46,8 +46,13 @@ export const MAP_WEATHER: readonly MapWeather[] = [
 	'pressure',
 	'off'
 ] as const;
-/** The wind layer: gusts near the ground, or the free-air wind at ridge level (700 hPa). */
-export type MapWind = 'gust' | 'ridge';
+/**
+ * The wind layer: gusts near the ground, or the free-air wind at one of three heights,
+ * low (850 hPa, about 1,500 m), mid (700 hPa, about 3,000 m: ridge level, still `ridge`
+ * so the choice saved before stays) or high (250 hPa, about 10,000 m: the jet stream).
+ */
+export type MapWind = 'gust' | 'low' | 'ridge' | 'high';
+export const MAP_WINDS: readonly MapWind[] = ['gust', 'low', 'ridge', 'high'] as const;
 /** The one terrain overlay on the map. */
 export type MapOverlay =
 	'none' | 'slope' | 'aspect' | 'bands' | 'sun' | 'wind' | 'problems' | 'concern';
@@ -172,7 +177,9 @@ class Prefs {
 	snowTotal = $state<'run' | 'window'>(load('sw.snowTotal', ['run', 'window'] as const, 'run'));
 	band = $state<BandName>(load('sw.band', ['base', 'mid', 'summit'] as const, 'mid'));
 	mapWeather = $state<MapWeather>(loadWeather());
-	mapWind = $state<MapWind>(load('sw.mapWind', ['gust', 'ridge'] as const, 'gust'));
+	mapWind = $state<MapWind>(load('sw.mapWind', MAP_WINDS, 'gust'));
+	/** The sea-level pressure's isobars, highs and lows over the wind aloft. */
+	mapWindIsobars = $state<'on' | 'off'>(load('sw.mapWindIsobars', ['on', 'off'] as const, 'on'));
 	/** Radar's blind spots (blocked by ridges, overshooting valleys, out of range) filled
 	 *  from the forecast, hatched; or radar only. */
 	mapRadarGaps = $state<'on' | 'off'>(load('sw.mapRadarGaps', ['on', 'off'] as const, 'on'));
@@ -265,6 +272,11 @@ class Prefs {
 	setMapWind(w: MapWind) {
 		this.mapWind = w;
 		save('sw.mapWind', w);
+	}
+
+	setMapWindIsobars(on: boolean) {
+		this.mapWindIsobars = on ? 'on' : 'off';
+		save('sw.mapWindIsobars', this.mapWindIsobars);
 	}
 
 	setMapRadarGaps(on: boolean) {

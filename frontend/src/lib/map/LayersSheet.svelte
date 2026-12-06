@@ -100,7 +100,12 @@
 			name: 'Temperature',
 			about: 'Forecast temperature to 16 days, adjusted to the height of the terrain.'
 		},
-		{ id: 'wind', label: 'Wind', about: 'Forecast wind, to about 3½ days.' },
+		{
+			id: 'wind',
+			label: 'Wind',
+			about:
+				'Forecast gusts to about 3½ days, or the wind low, mid and high aloft round the world to 16 days, with arrows and the isobars.'
+		},
 		{
 			id: 'depth',
 			label: 'Depth',
@@ -358,6 +363,19 @@
 							aria-pressed={prefs.mapRadarGaps === 'off'}
 							title="Show only what radar sees"
 							onclick={() => prefs.setMapRadarGaps(false)}>Radar only</button
+						>
+					</div>
+				{:else if prefs.mapWeather === 'wind' && prefs.mapWind !== 'gust'}
+					<div class="seg shade" role="group" use:glide aria-label="Isobars over the wind">
+						<button
+							aria-pressed={prefs.mapWindIsobars === 'on'}
+							title="Draw the sea-level pressure's isobars over the wind, at the same time"
+							onclick={() => prefs.setMapWindIsobars(true)}>Isobars</button
+						>
+						<button
+							aria-pressed={prefs.mapWindIsobars === 'off'}
+							title="Show only the wind"
+							onclick={() => prefs.setMapWindIsobars(false)}>Wind only</button
 						>
 					</div>
 				{/if}
