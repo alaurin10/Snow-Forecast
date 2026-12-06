@@ -97,12 +97,15 @@ def plan(
 ) -> Plan:
     """The richest tier that fits. Without a self-hosted server (`local_forecasts`
     False) there are no spots (they need the server), and the forecasts' own daily
-    weight is taken off instead."""
+    weight and the Long range layer's (longrange.py) are taken off instead."""
+    from snowwatch import longrange
+
     available = USABLE_SHARE * budget
     if local_forecasts:
         available -= cfg.spots.ensemble_allowance
     else:
         available -= sum(local_daily_weight(loc, cfg) for loc in locs)
+        available -= longrange.daily_reserve(cfg, locs, local=False)
     weights = tuple((t, ensemble_weight(locs, cfg, t, public)) for t in TIERS)
     for t, w in weights:
         if w <= available:

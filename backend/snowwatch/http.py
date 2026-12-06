@@ -35,6 +35,9 @@ CONTACT_HOSTS = ("api.weather.gov",)  # NWS asks callers to identify themselves
 # the server reads holds no per-member snowfall (docs/OPEN-METEO-PLAN.md, milestone 1b).
 PUBLIC_OPEN_METEO = "https://api.open-meteo.com/v1/"
 PUBLIC_ENSEMBLE = "https://ensemble-api.open-meteo.com/v1/"
+# ECMWF's extended range and seasonal forecasts (longrange.py): the server reads them from
+# the same public data, so they go to it whenever one is set.
+PUBLIC_SEASONAL = "https://seasonal-api.open-meteo.com/v1/"
 LOCAL_TIMEOUT_S = 120.0  # an empty cache's first summit request took 52 s
 LOCAL_HOST = "local"  # the self-hosted server's row in the usage ledger
 LOCAL_SUFFIX = "-local"  # its requests' source name on the Status page: open-meteo-local
@@ -285,12 +288,13 @@ class Fetcher:
         return True
 
     def _route(self, url: str, params: dict[str, str] | None = None) -> str | None:
-        """The self-hosted URL for a public forecast or elevation URL, or an ensemble URL
-        for a system the server can answer, else None."""
+        """The self-hosted URL for a public forecast, elevation or seasonal URL, or an
+        ensemble URL for a system the server can answer, else None."""
         if not self.local_url:
             return None
-        if url.startswith(PUBLIC_OPEN_METEO):
-            return f"{self.local_url}/v1/{url[len(PUBLIC_OPEN_METEO) :]}"
+        for public in (PUBLIC_OPEN_METEO, PUBLIC_SEASONAL):
+            if url.startswith(public):
+                return f"{self.local_url}/v1/{url[len(public) :]}"
         if url.startswith(PUBLIC_ENSEMBLE) and self.local_ensemble(_system(params)):
             return f"{self.local_url}/v1/{url[len(PUBLIC_ENSEMBLE) :]}"
         return None
