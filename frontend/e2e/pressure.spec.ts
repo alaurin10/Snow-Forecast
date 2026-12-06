@@ -1,8 +1,7 @@
-// Air pressure: on a forecast page, a metric of the chart (at the elevation shown, with
-// its 3-hour tendency and the sea-level pressure) and a card of each day's average to
-// about 2 months (the forecast, then GEFS's ensemble average, then CFS's long range); on
-// the map, a layer of the sea-level pressure over the world with its isobars and highs
-// and lows, and the pressure at a tapped spot, in the unit chosen. The e2e server
+// Air pressure: on a forecast page, a card of each day's average to about 2 months (the
+// forecast, then GEFS's ensemble average, then CFS's long range); on the map, a layer of
+// the sea-level pressure over the world with its isobars and highs and lows, and the
+// pressure at a tapped spot, in the unit chosen. The e2e server
 // makes up the pressure: in the stand-in forecast server's blend
 // (e2e/openmeteo_fixture.py), the GEFS file (e2e/outlook_fixture.py) and the map's
 // pictures (e2e/precip_fixture.py).
@@ -16,7 +15,7 @@ function watch(page: Page): string[] {
 	return problems;
 }
 
-test("a forecast's air pressure: the chart, and each day's to about 2 months", async ({ page }) => {
+test("a forecast's air pressure: each day's to about 2 months", async ({ page }) => {
 	const problems = watch(page);
 	await page.addInitScript(() => localStorage.setItem('sw.units', 'metric'));
 	await page.goto(SPOT, { waitUntil: 'networkidle' });
@@ -24,16 +23,10 @@ test("a forecast's air pressure: the chart, and each day's to about 2 months", a
 		timeout: 30_000
 	});
 
-	// The chart's metric: the pressure at this elevation, with the sea-level one beside it.
+	// Not on the forecast chart: its six measures, 3 by 2.
 	const cards = page.getByRole('group', { name: 'Chart metric' });
-	await cards.getByRole('button', { name: /pressure/i }).click();
-	await expect(cards.getByRole('button', { name: /pressure/i })).toHaveAttribute(
-		'aria-pressed',
-		'true'
-	);
-	await expect(page.locator('.key').first()).toContainText('Air pressure (hPa)');
-	if (!test.info().project.name.includes('phone'))
-		await expect(cards.getByRole('button', { name: /pressure/i })).toContainText('sea level');
+	await expect(cards.getByRole('button')).toHaveCount(6);
+	await expect(cards.getByRole('button', { name: /pressure/i })).toHaveCount(0);
 
 	// The card: forecast days, then the ensemble average, then the long range, at any
 	// elevation or sea level.

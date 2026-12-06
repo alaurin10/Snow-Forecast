@@ -299,18 +299,16 @@ Notable changes to Snow Watch. The format follows
 ### Added
 - **Air pressure, at every elevation and as far ahead as there is any.** The forecast now
   carries the air pressure at base, mid and summit (each at its own height) and at sea
-  level. On a location's page: a **Pressure** card on the forecast chart (the pressure at
-  the elevation shown, whether it's rising or falling over 3 hours, and the sea-level
-  pressure), a Pressure column in "Base, mid and summit", and an **Air pressure** card of
-  each day's average for about 2 months at any elevation or at sea level: the forecast's
-  16 days, then the average of NOAA's ensemble (GEFS) to 5 weeks, dashed, then NOAA's
-  climate model (CFS, its four newest runs averaged), dotted, each with its spread
-  shaded. That far ahead the average only says whether higher or lower pressure is
-  favoured, and the card says so.
+  level. On a location's page: a Pressure column in "Base, mid and summit", and an **Air
+  pressure** card of each day's average for about 2 months at any elevation or at sea
+  level: the forecast's 16 days, then the average of NOAA's ensemble (GEFS) to 5 weeks,
+  dashed, then NOAA's climate model (CFS, its four newest runs averaged), dotted, each
+  with its spread shaded. That far ahead the average only says whether higher or lower
+  pressure is favoured, and the card says so.
 - **Pressure in the unit you choose.** Settings → Pressure: hPa, mb, inHg, mmHg or kPa,
   or Auto (inches of mercury with US units, hPa otherwise; the map's isobars in mb or
-  hPa, as weather maps label them). The chart, the cards, the map's key and isobar
-  labels and a tap's numbers all follow it.
+  hPa, as weather maps label them). The cards, the map's key and isobar labels and a
+  tap's numbers all follow it.
 - **Map: a Pressure layer.** The sea-level pressure as weather maps draw it, round the
   whole world so the storms on their way show: blue lows and red highs blended smoothly,
   isobars every 4 hPa (mb) labelled along their length, and each high (H) and low (L)

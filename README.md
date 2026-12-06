@@ -23,11 +23,11 @@ snow stations measured, and the official avalanche rating.
 - **Overview, calendar and map**: where and when the snow is, storm cycles, a
   radar and forecast precipitation map with ski runs and 3D terrain, and forecast
   snow level, wind, temperature (adjusted to the height of the terrain) and sea-level
-  pressure (the North Pacific and North America, with labelled isobars and highs and
-  lows, to about 5 weeks) layers.
-- **Air pressure at every elevation**: hour by hour on the forecast chart (with whether
-  it's rising or falling), now at base, mid and summit, and each day's average to 16
-  days, then NOAA's ensemble average to about 5 weeks.
+  pressure (the whole world, with labelled isobars and highs and lows, to about 2
+  months) layers.
+- **Air pressure at every elevation**: now at base, mid and summit, and each day's
+  average to 16 days, then NOAA's ensemble average to about 5 weeks and its climate
+  model to about 2 months.
 - **Backcountry**: avalanche danger exactly as published (marked once expired, until the next bulletin), with
   each problem's aspects and elevations drawn; recent observations nearby (NWAC's: what
   people reported, signs of instability and photos); a week of "avalanche weather" day by day

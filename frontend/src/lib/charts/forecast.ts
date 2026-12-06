@@ -5,7 +5,7 @@ import type { HourlyOut } from '../types.gen';
 import { HEAVY_CM, type PrecipKind } from '../daybars';
 import { hourOf } from '../time';
 
-export type Metric = 'precip' | 'slr' | 'temp' | 'wind' | 'cloud' | 'fl' | 'pressure';
+export type Metric = 'precip' | 'slr' | 'temp' | 'wind' | 'cloud' | 'fl';
 /** The range buttons. The chart's strip can also show any whole number of days between. */
 export const RANGES = [1, 3, 5, 10, 15] as const;
 /** Snow-to-liquid ratio used to show rain on the snow scale. */
@@ -65,15 +65,7 @@ export interface Step {
 	wetbulb: number | null;
 	/** Freezing rain or sleet in some hour of the step (freezing rain wins). */
 	frz: 'freezing_rain' | 'sleet' | null;
-	/** Air pressure (hPa) at the band's own elevation, and at sea level: the step's mean. */
-	pressure: number | null;
-	msl: number | null;
-	/** How the band's pressure changed (hPa) over the 3 hours to the step's middle. */
-	pTrend: number | null;
 }
-
-/** Hours a pressure tendency is taken over (the weather observer's 3-hour tendency). */
-export const TREND_H = 3;
 
 /** The longest range runs to the end of the data (milestone 4B: 16 days of forecast,
  *  today and the next 15). It's offered once the data reaches this far, so a forecast
@@ -139,9 +131,6 @@ export function buildSteps(h: HourlyOut, range: Range, all = false): Step[] {
 		const wbs = idx.map((i) => h.wetbulb_c?.[i]).filter(num);
 		const frzs = idx.map((i) => h.frz?.[i]);
 		const night = h.is_day[mid] === 0;
-		const press = h.pressure_hpa ?? [];
-		const pNow = press[mid];
-		const pThen = mid >= TREND_H ? press[mid - TREND_H] : null;
 		const tempKind = step === 12 ? (night ? 'low' : 'high') : 'mean';
 		steps.push({
 			i0,
@@ -178,10 +167,7 @@ export function buildSteps(h: HourlyOut, range: Range, all = false): Step[] {
 				? 'freezing_rain'
 				: frzs.includes('sleet')
 					? 'sleet'
-					: null,
-			pressure: mean(idx.map((i) => press[i]).filter(num)),
-			msl: mean(idx.map((i) => h.msl_hpa?.[i]).filter(num)),
-			pTrend: num(pNow) && num(pThen) ? pNow - pThen : null
+					: null
 		});
 	}
 	return steps;
@@ -202,12 +188,6 @@ export function niceAxis(
 	const ticks: number[] = [];
 	for (let v = a; v <= b + step / 1e6; v += step) ticks.push(Math.round(v * 1e6) / 1e6);
 	return { min: a, max: b, ticks };
-}
-
-/** Decimals that show every tick of an axis alike ("24.0", "24.2", not "24", "24.2"). */
-export function tickDigits(ticks: number[]): number {
-	const step = ticks.length > 1 ? Math.abs(ticks[1] - ticks[0]) : 1;
-	return step >= 1 || !(step > 0) ? 0 : Math.ceil(-Math.log10(step) - 1e-9);
 }
 
 /**
