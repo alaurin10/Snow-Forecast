@@ -1,0 +1,192 @@
+// The Long range layer: ECMWF's weeks ahead, from the index to the slider and a tap. Its
+// controls under the slider: Timeline.svelte.test.ts.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { toTimeline } from '../radar';
+import type { LongRangeWeek } from '../types.gen';
+import {
+	LONG_SNOW,
+	LONG_SNOW_GRADIENT,
+	longLayer,
+	longSnowColor,
+	longSource,
+	longWeekWords,
+	openingFrame,
+	patternOf,
+	PATTERN_CELLS,
+	percentOfUsual,
+	weekSpan,
+	weeksAhead
+} from './longrange';
+import { layerLabel, layerName, layerSource, pictureBox, weatherView } from './weather';
+import { weatherOpacity } from './style';
+
+const DAY = 86400;
+const at = (y: number, m: number, d: number) => Date.UTC(y, m - 1, d) / 1000;
+/** Mondays, 00 UTC. */
+const MON = at(2026, 12, 7);
+const RUN = at(2026, 12, 5);
+/** Sunday 6 Dec, noon UTC: the next Monday is tomorrow. */
+const NOW = at(2026, 12, 6) + 12 * 3600;
+
+const week = (over: Partial<LongRangeWeek> = {}): LongRangeWeek => ({
+	start: MON,
+	snow_mm: 30,
+	snow_usual_mm: 25,
+	t_anom_c: 0,
+	t_warmer_pct: 50,
+	precip_mm: 35,
+	precip_usual_mm: 30,
+	precip_wetter_pct: 70,
+	msl_anom_hpa: -1.5,
+	...over
+});
+
+const frames = (prefix: string) =>
+	[0, 1, 2, 3, 4, 5].map((i) => ({
+		t: MON + i * 7 * DAY,
+		file: `${prefix}${i}.webp`,
+		kind: 'forecast' as const,
+		src: { north: 'ec46', south: 'ec46' },
+		runs: { ec46: RUN },
+		span_h: 168,
+		bounds: [
+			[31, -134],
+			[57, -102]
+		] as [[number, number], [number, number]],
+		size: [720, 640] as [number, number]
+	}));
+
+const tl = toTimeline({
+	generated: '',
+	bounds: [
+		[30, -140],
+		[60, -100]
+	],
+	width: 10,
+	height: 10,
+	frames: [],
+	layers: { longsnow: { frames: frames('ls') }, longpattern: { frames: frames('lp') } }
+});
+
+describe('the weeks', () => {
+	it('writes a week from its Monday', () => {
+		expect(weekSpan(at(2026, 12, 21))).toBe('Dec 21–27');
+		expect(weekSpan(at(2026, 12, 28))).toBe('Dec 28 – Jan 3');
+	});
+
+	it('counts weeks from the Monday of this one', () => {
+		const wed = at(2026, 12, 9) + 15 * 3600;
+		expect(weeksAhead(MON, wed)).toBe('this week');
+		expect(weeksAhead(MON + 7 * DAY, wed)).toBe('next week');
+		expect(weeksAhead(MON + 21 * DAY, wed)).toBe('in 3 weeks');
+		// On a Sunday, tomorrow's week is next week.
+		expect(weeksAhead(MON, NOW)).toBe('next week');
+	});
+
+	it('opens at the first week past the forecast, else the last', () => {
+		const f = [0, 1, 2, 3].map((i) => ({ t: MON + i * 7 * DAY }));
+		// 13 days on from Sunday is Saturday the 19th: the week of the 21st.
+		expect(openingFrame(f, NOW)).toBe(2);
+		expect(openingFrame(f, NOW + 30 * DAY)).toBe(3);
+		expect(openingFrame([], NOW)).toBe(-1);
+	});
+});
+
+describe('the colours', () => {
+	it("blends the snow's % of usual as palette.py does, held at the ends", () => {
+		expect(longSnowColor(25)).toBe(LONG_SNOW[0][1]);
+		expect(longSnowColor(5)).toBe(LONG_SNOW[0][1]);
+		expect(longSnowColor(400)).toBe(LONG_SNOW[LONG_SNOW.length - 1][1]);
+		expect(longSnowColor(2000)).toBe(LONG_SNOW[LONG_SNOW.length - 1][1]);
+		// Usual sits half-way between the two near-white stops.
+		expect(longSnowColor(100)).toBe('#eceae6');
+		expect(LONG_SNOW_GRADIENT).toMatch(/^linear-gradient\(90deg, #7f3b08 0%, .* #3f007d 100%\)$/);
+	});
+
+	it('puts a week in one of the nine pattern classes', () => {
+		expect(PATTERN_CELLS).toHaveLength(9);
+		expect(patternOf(week({ t_anom_c: -1, precip_mm: 40, precip_usual_mm: 30 }))?.label).toBe(
+			'Cold and wet: snowy'
+		);
+		expect(patternOf(week({ t_anom_c: 1.2, precip_mm: 40, precip_usual_mm: 30 }))?.label).toBe(
+			'Wet but mild: a high snow line'
+		);
+		expect(patternOf(week({ t_anom_c: 2, precip_mm: 10, precip_usual_mm: 30 }))?.label).toBe(
+			'Warm and dry'
+		);
+		const near = patternOf(week({ t_anom_c: 0.5, precip_mm: 32, precip_usual_mm: 30 }));
+		expect(near?.label).toBe('Near usual');
+		expect(near?.color).toBeNull();
+		// Where little usually falls, only the temperature counts.
+		expect(patternOf(week({ t_anom_c: -1, precip_mm: 1.5, precip_usual_mm: 0.5 }))?.label).toBe(
+			'Colder'
+		);
+		expect(patternOf(week({ t_anom_c: null }))).toBeNull();
+	});
+});
+
+describe('a tapped spot', () => {
+	it('gives a share of the usual only where enough usually falls', () => {
+		expect(percentOfUsual(30, 25, 3)).toBe(120);
+		expect(percentOfUsual(-0.1, 25, 3)).toBe(0);
+		expect(percentOfUsual(2, 1, 3)).toBeNull();
+		expect(percentOfUsual(null, 25, 3)).toBeNull();
+	});
+
+	it('says a week in words, in either units', () => {
+		expect(longWeekWords(week(), 'metric')).toBe(
+			'Snowfall about 120 % of usual · 0 °C against the usual, a 50 % chance of milder · rain and snow 117 % of usual · pressure 2 hPa below usual'
+		);
+		const cold = week({ t_anom_c: -1, t_warmer_pct: 20, snow_usual_mm: 1, msl_anom_hpa: 0.2 });
+		expect(longWeekWords(cold, 'imperial')).toBe(
+			'Little snow usually falls · −1.8 °F against the usual, a 80 % chance of colder · rain and snow 117 % of usual'
+		);
+	});
+});
+
+describe('the layer on the map', () => {
+	beforeEach(() => {
+		vi.useFakeTimers();
+		vi.setSystemTime(NOW * 1000);
+	});
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it('reads each view from its own layer', () => {
+		expect(longLayer('snow')).toBe('longsnow');
+		expect(longLayer('pattern')).toBe('longpattern');
+		expect(layerName('longrange', 'gust', 'pattern')).toBe('longpattern');
+		const snow = weatherView(tl, 'longrange', 'gust');
+		expect(snow.mode).toBe('loop');
+		expect(snow.frames.map((f) => f.file)).toEqual([0, 1, 2, 3, 4, 5].map((i) => `ls${i}.webp`));
+		expect(weatherView(tl, 'longrange', 'gust', 'pattern').frames[0].file).toBe('lp0.webp');
+	});
+
+	it('opens at week 3 rather than now, and carries the run', () => {
+		const v = weatherView(tl, 'longrange', 'gust');
+		expect(v.now).toBe(-1);
+		expect(v.start).toBe(2);
+		expect(v.frames[0].run).toBe(RUN);
+		expect(pictureBox(tl, 'longrange').width).toBe(720);
+	});
+
+	it('labels its weeks and says where they come from', () => {
+		const v = weatherView(tl, 'longrange', 'gust');
+		expect(layerLabel(v.frames[2], NOW * 1000)).toEqual({
+			when: 'Dec 21–27',
+			rel: 'ECMWF · in 3 weeks'
+		});
+		const words = layerSource('longrange', 'gust', v.frames[2]);
+		expect(words).toContain('EC46');
+		expect(words).toContain('started Dec 5');
+		expect(words).toBe(longSource('snow', RUN));
+		expect(layerSource('longrange', 'gust', v.frames[2], 'metric', 'pattern')).toContain(
+			'storm pattern'
+		);
+	});
+
+	it('fades as the map zooms in to a valley', () => {
+		expect(weatherOpacity('longrange')).toContain(12);
+	});
+});

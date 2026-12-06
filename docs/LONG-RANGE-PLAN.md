@@ -1,6 +1,6 @@
 # Snow Watch: the long range on the map (ECMWF's weeks and months)
 
-Status: **decided, milestone 1 next** (6 Dec 2026). Every install gets the layer, the
+Status: **milestone 1 built** (Snow and Pattern from EC46, 6 Dec 2026; milestone 2 next). Every install gets the layer, the
 self-hosted ones at full detail and the public ones at 2° every other day; Snow and
 Pattern come first; nothing that needs an account (so no Copernicus C3S). See
 "Decisions". Every number and picture here comes from real runs, probed on 5 Dec 2026:
@@ -269,8 +269,17 @@ weeks 1–6, in the same consensus.
    run), a `longrange` job in `layers.py`, the layer, its switch, legend, tap and info
    panel. On for every install: with a self-hosted server at 0.5° over the box, daily;
    on the public API at 2° over the map's box every other day, counted in the budget.
-   A `LONG_RANGE` setting (`on`, `off`) to turn it off.
+   `map.long_range` in forecast.yaml (true by default) to turn it off.
    A canned-response test for the source and its failure paths.
+   *Built:* `snowwatch/longrange.py` reads EC46's meta.json, then asks for the run's
+   whole weeks (Monday to Sunday, from the first Monday on) in batches of 200 points,
+   checking each answer has the points and weeks asked for; a failed run waits an hour
+   (six on the public API) before it is tried again, and a self-hosted server that
+   fails is not covered by the public API (its 3,445 points would cost ~10,000 calls).
+   The public grid over the map's box is 255 points: ~765 calls a fetch, set aside in
+   the daily budget as ~380 a day. The pictures are 720 px wide on the region's box,
+   one a week for each view (`ls…`/`lp…` WebP), dropped as their week ends; a tap
+   reads the file itself (`long_range` in `GET /api/map/point`).
 2. **Months from SEAS5**, and the Temperature, Precipitation and Pressure views (with
    the wind arrows).
 3. **Each location's long range**: the Calendar block and the location card.

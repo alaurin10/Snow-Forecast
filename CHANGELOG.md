@@ -300,6 +300,21 @@ Notable changes to Snow Watch. The format follows
   grid no longer gets stuck there; its dates stay pinned at the top of the screen.
 
 ### Added
+- **Map: Long range, ECMWF's weeks ahead against the usual.** A new Weather layer with
+  a picture for each of the next six weeks (Monday to Sunday) from ECMWF's 46-day
+  ensemble (EC46, via Open-Meteo), in two views: **Snow**, snowfall as a share of the
+  usual for that week (brown less, blue more; land only, blank where little usually
+  falls), and **Pattern**, colder or milder (by 0.75 °C) and wetter or drier (by 15 %)
+  than usual in one of nine colours (indigo cold and wet, teal wet but mild, orange warm
+  and dry, lilac cold and dry), as strong as the members are sure. It opens where the
+  16-day forecast ends, about week 3, and the slider steps a week at a time. A tap on
+  the map adds the area's weeks: each week's snowfall as a % of usual, and the opening
+  week in words ("Snowfall about 120 % of usual · −1.0 °C against the usual, an 80 %
+  chance of colder · …"). "Usual" is the model's own climate (the same forecast re-run
+  for the past 20 years). Every install has it: with a self-hosted Open-Meteo server,
+  0.5° over the map's box with each daily run; on the public API, 2° every other run,
+  about 380 calls a day, set aside in the daily budget before the locations'. No account
+  needed. `map.long_range: false` in forecast.yaml turns it off (docs/LONG-RANGE-PLAN.md).
 - **Map: the wind low, mid and high aloft, round the world, with the pressure over it.**
   The Wind layer has four choices: Gusts (as before), and **Low**, **Mid** and **High**,
   the wind in the open air at about 1,500 m (850 hPa: the flow over the valleys and

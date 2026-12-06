@@ -33,6 +33,7 @@ export type MapWeather =
 	| 'snowfall'
 	| 'clouds'
 	| 'pressure'
+	| 'longrange'
 	| 'off';
 export const MAP_WEATHER: readonly MapWeather[] = [
 	'radar',
@@ -44,8 +45,13 @@ export const MAP_WEATHER: readonly MapWeather[] = [
 	'snowfall',
 	'clouds',
 	'pressure',
+	'longrange',
 	'off'
 ] as const;
+/** The long range layer (ECMWF's weeks ahead): snowfall against the usual, or the storm
+ *  pattern (colder or milder, wetter or drier). */
+export type MapLongRange = 'snow' | 'pattern';
+export const MAP_LONG_RANGES: readonly MapLongRange[] = ['snow', 'pattern'] as const;
 /**
  * The wind layer: gusts near the ground, or the free-air wind at one of three heights,
  * low (850 hPa, about 1,500 m), mid (700 hPa, about 3,000 m: ridge level, still `ridge`
@@ -178,6 +184,7 @@ class Prefs {
 	band = $state<BandName>(load('sw.band', ['base', 'mid', 'summit'] as const, 'mid'));
 	mapWeather = $state<MapWeather>(loadWeather());
 	mapWind = $state<MapWind>(load('sw.mapWind', MAP_WINDS, 'gust'));
+	mapLongRange = $state<MapLongRange>(load('sw.mapLongRange', MAP_LONG_RANGES, 'snow'));
 	/** The sea-level pressure's isobars, highs and lows over the wind aloft. */
 	mapWindIsobars = $state<'on' | 'off'>(load('sw.mapWindIsobars', ['on', 'off'] as const, 'on'));
 	/** Radar's blind spots (blocked by ridges, overshooting valleys, out of range) filled
@@ -272,6 +279,11 @@ class Prefs {
 	setMapWind(w: MapWind) {
 		this.mapWind = w;
 		save('sw.mapWind', w);
+	}
+
+	setMapLongRange(v: MapLongRange) {
+		this.mapLongRange = v;
+		save('sw.mapLongRange', v);
 	}
 
 	setMapWindIsobars(on: boolean) {

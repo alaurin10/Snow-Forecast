@@ -10,13 +10,16 @@ ground (the real one needs the network); and the sea-level pressure (a low drift
 east, with its isobars and probes) every 6 hours for two days, then GEFS's average; and
 the wind at ridge level (700 hPa) under a westerly jet: the region's fine pictures every
 3 hours for 12 hours, under them the world's coarse ones every 6 hours for two days,
-each with its vectors for the arrows. Written fresh each run (no binaries in git).
+each with its vectors for the arrows; and ECMWF's weeks ahead (the Long range layer): a
+made-up EC46 run kept where the worker keeps it, so a tap reads it too, and its Snow and
+Pattern pictures. Written fresh each run (no binaries in git).
 
     uv run --frozen python ../frontend/e2e/precip_fixture.py <data>/precip
 """
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import io
 import json
@@ -27,6 +30,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+from snowwatch import longrange
 from snowwatch.maps import bins, cloudheights, dataframe, layers, totaldata
 from snowwatch.maps.palette import (
     FINE_EXT,
@@ -299,6 +303,53 @@ def wind_aloft(out: Path, region, now: int) -> dict[str, list[dict]]:
     return {level.local: local, level.wide: wide}
 
 
+def long_range(out: Path, region, now: int) -> dict[str, list[dict]]:
+    """A made-up EC46 run from yesterday, kept beside the pictures' folder as the worker
+    keeps it (`<data>/longrange`, where a tap reads it): six weeks from the next Monday,
+    a cold, snowy trough over the coast that moves inland week by week, with the south
+    drier and milder; then both views drawn as layers.py draws them."""
+    folder = out.parent / "longrange"
+    run = now // 86400 * 86400 - 86400
+    weeks = longrange.run_weeks(run, run + 46 * 86400)
+    lats, lons = longrange.grid_points(WEST, longrange.PUBLIC_STEP)
+    north = np.linspace(1, 0, lats.size)[None, :, None]
+    east = np.linspace(0, 1, lons.size)[None, None, :]
+    trough = np.linspace(0.15, 0.8, len(weeks))[:, None, None]
+    cold = np.exp(-(((east - trough) / 0.22) ** 2)) * (0.3 + 0.7 * north)
+    shape = (len(weeks), lats.size, lons.size)
+    usual_snow = (5 + 25 * north) * np.ones(shape)
+    usual_precip = (12 + 30 * north) * np.ones(shape)
+    snow = usual_snow * (0.4 + 1.6 * cold)
+    precip = usual_precip * (0.7 + 0.7 * cold)
+    t_anom = 1.5 - 3.5 * cold
+    fields = {
+        "snow": snow,
+        "snow_anom": snow - usual_snow,
+        "t_anom": t_anom,
+        "t_gt0": np.clip(50 + 25 * t_anom, 5, 95),
+        "precip": precip,
+        "precip_anom": precip - usual_precip,
+        "precip_gt0": np.clip(50 + 60 * (precip / usual_precip - 1), 5, 95),
+        "msl_anom": -6 * cold + 1,
+    }
+    w = longrange.Weeks(
+        run,
+        np.asarray(weeks),
+        lats,
+        lons,
+        {k: v.astype(np.float32) for k, v in fields.items()},
+        False,
+        now,
+    )
+    longrange.save(longrange.path_for(folder, run), w)
+    r = Renderer(out, None, now=lambda: now, longrange_dir=folder)  # type: ignore[arg-type]
+    drawn = {}
+    for view, name in layers.LONG_LAYERS.items():
+        frames = layers.long_range(r, region, view, []) or []
+        drawn[name] = [dataclasses.asdict(f) for f in frames]
+    return drawn
+
+
 def main(out: Path) -> None:
     out.mkdir(parents=True, exist_ok=True)
     region = box_region(*WEST, WIDTH)
@@ -421,6 +472,7 @@ def main(out: Path) -> None:
             "snowlevel": {"frames": snow_level(out, region, now)},
             "pressure": {"frames": pressure(out, now)},
             **{k: {"frames": v} for k, v in wind_aloft(out, region, now).items()},
+            **{k: {"frames": v} for k, v in long_range(out, region, now).items()},
         },
         "attribution": [],
     }

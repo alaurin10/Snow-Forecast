@@ -77,6 +77,20 @@ export const PRESSURE_OPACITY: ExpressionSpecification = [
 	15,
 	0
 ];
+/** The long range (ECMWF's weeks ahead): its pictures carry their own transparency (as
+ *  strong as the ensemble is sure); it speaks for areas ~36 km across, so it's gone by
+ *  the time single ranges fill the screen. */
+export const LONG_RANGE_OPACITY: ExpressionSpecification = [
+	'interpolate',
+	['linear'],
+	['zoom'],
+	3,
+	0.85,
+	9,
+	0.7,
+	12,
+	0
+];
 /** Temperature: a field like the snow level, but adjusted to the terrain zoomed in, so it
  *  stays (lighter) however far in. */
 export const TEMP_OPACITY: ExpressionSpecification = [
@@ -125,6 +139,7 @@ export function weatherOpacity(w: string): ExpressionSpecification {
 	if (w === 'totals' || w === 'snowfall') return TOTAL_OPACITY;
 	if (w === 'temp') return TEMP_OPACITY;
 	if (w === 'pressure') return PRESSURE_OPACITY;
+	if (w === 'longrange') return LONG_RANGE_OPACITY;
 	return FIELD_OPACITY;
 }
 

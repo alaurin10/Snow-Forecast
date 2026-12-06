@@ -28,7 +28,7 @@ browser ─► reverse proxy or tunnel (HTTPS) ─► api :8000 (FastAPI: the ap
 | `worker` | `snowwatch worker`. Forecast runs: with a self-hosted Open-Meteo server, each location a few minutes after a model it uses has a new run (at most every 40 min, at least every 3 h; `modelwatch.py` reads each model's `meta.json` every 5 min), otherwise eight a day (every 3 hours). Avalanche checks, the job queue (every 15 s), the map's pictures (radar and nowcast every 6 min, forecast frames to 10 days every 30 min, snow totals to 10 days hourly, with the same by elevation for the terrain-adjusted map), `config/webcams.yaml` where it changed (at start and every 5 min), ski runs from OpenStreetMap (weekly), lookups (weekly), a nightly backup and retention, a weekly VACUUM, and with a self-hosted Open-Meteo server weekly calibration (each model's past bias and skill at every location's snow station, `calibrate.py`; a new location within the hour). Touches a heartbeat file every 30 s |
 | `openmeteo` | Optional (compose profile `openmeteo`, used when `OPEN_METEO_URL` is set): Open-Meteo's own server, image pinned by digest and run unmodified. It reads the public Open-Meteo data on AWS as asked and caches it in the `openmeteo-data` volume. It answers every forecast and elevation request from `worker` and `api` (Manage's auto-detect, spots); ensembles stay on the public API unless the downloader below fills its volume. No published port |
 | `openmeteo-ensembles` | Optional (compose profile `ensembles`): the same image running `docker/ensembles.sh`, which every 10 minutes downloads each new GEFS, ECMWF ENS and GEPS run (snowfall only, 16 days) from NOAA on AWS, ECMWF and Environment Canada into the `openmeteo-data` volume, where the server serves it at `/v1/ensemble` with no restart. One system at a time, 2 CPUs, a 2 h limit per download; it deletes what the server doesn't need after each run and skips runs below 5 GB free. It writes `ensembles/status.json` (each system's last run, time, size, last error) and `ensembles/disk.log` (a line a day). `worker` and `api` mount the volume read-only at `/openmeteo`; `snowwatch openmeteo status` reads it. The app uses what it downloads only with `OPEN_METEO_ENSEMBLES` (below) |
-| `./data` | `snowwatch.db`, `raw/` (6 h of upstream responses, for `snowwatch rebuild`), `backups/`, `precip/`, `maps/` (model grid maps, cached NOAA GRIB messages and GeoMet grids, snow totals as numbers and by elevation, the terrain-adjusted snow tiles drawn so far), `tiles/`, `osm/`, `outlook/` (the sea-level pressure past the forecast: GEFS's ensemble average to 35 days, then CFS's four newest runs averaged to 60, the whole world at 1°, the newest two 00z GEFS runs), `avalanche/zones.geojson` (every forecast zone in the map's box, rewritten with each avalanche check), `sat/` (the satellite index, the passes already judged and their grids, cached pass pictures, and each drawn view's tiles) |
+| `./data` | `snowwatch.db`, `raw/` (6 h of upstream responses, for `snowwatch rebuild`), `backups/`, `precip/`, `maps/` (model grid maps, cached NOAA GRIB messages and GeoMet grids, snow totals as numbers and by elevation, the terrain-adjusted snow tiles drawn so far), `tiles/`, `osm/`, `outlook/` (the sea-level pressure past the forecast: GEFS's ensemble average to 35 days, then CFS's four newest runs averaged to 60, the whole world at 1°, the newest two 00z GEFS runs), `longrange/` (EC46's six weeks over the map's box, as tenths, the newest two runs kept; `failed.json` holds a failed run back from a retry for an hour, or six on the public API), `avalanche/zones.geojson` (every forecast zone in the map's box, rewritten with each avalanche check), `sat/` (the satellite index, the passes already judged and their grids, cached pass pictures, and each drawn view's tiles) |
 
 Both run from one image (`docker/Dockerfile`: a Node stage builds the app, a
 Python 3.12 slim stage runs it, as uid 1000, read-only, with no capabilities).
@@ -52,7 +52,8 @@ backend/snowwatch/
               tiles_render.py (those painted on the terrain as tiles, by the api)
               layers.py (snow level, temperature, wind gusts and the wind low, mid and
               high aloft over the region and round the world, snow on the ground,
-              observed snowfall, clouds, sea-level pressure) isobars.py (the pressure's isobars and highs
+              observed snowfall, clouds, sea-level pressure, and the long range's
+              weeks) isobars.py (the pressure's isobars and highs
               and lows, for the map to draw) point.py (tap-for-numbers from the
               pictures' probes)
               sat.py (choosing recent Sentinel-2 views per location, daily VIIRS)
@@ -62,6 +63,10 @@ backend/snowwatch/
   outlook.py (the pressure past the forecast: GEFS's ensemble average from 15 to 35
   days, then CFS's four newest runs averaged to 60, kept hourly by the worker;
   analysis/pressure.py makes each band's day by day from it and the forecast)
+  longrange.py (ECMWF's 46-day ensemble for the map's Long range layer: each run's six
+  weeks over the map's box from Open-Meteo's seasonal API, many points a request, 0.5°
+  from a self-hosted server or 2° every other run from the public API, kept as an
+  .npz per run by the worker; read for the pictures and for a tap's weeks)
   pipeline.py scheduler.py jobs.py http.py (retries, budgets, routing to a
   self-hosted Open-Meteo with the public fallback) cli.py checks.py (check-sources,
   openmeteo status) spots.py (a forecast for any point, built on request)

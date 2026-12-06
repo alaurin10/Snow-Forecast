@@ -39,6 +39,7 @@
 		type WeatherView
 	} from './weather';
 	import { TERRAIN_NOTE } from './layers/snowtiles';
+	import { LONG_SNOW_GRADIENT, LONG_VIEWS, PATTERN_CELLS } from './longrange';
 	import { tempColor } from './precip/totalgl';
 
 	interface Props {
@@ -131,6 +132,14 @@
 	const TICK_PX = 30;
 	/** "Less certain →" at the ticks' size, and its tick mark. */
 	const LC_PX = 80;
+	/** The long range's week ticks ("Dec 21") need this much room each. */
+	const WEEK_TICK_PX = 42;
+	const weekTick = (t: number) =>
+		new Date(t * 1000).toLocaleDateString('en-US', {
+			month: 'short',
+			day: 'numeric',
+			timeZone: 'UTC'
+		});
 	/**
 	 * The second "Less certain" mark, 10 days out (milestone 4B), like the forecast chart's:
 	 * a tick, with its words after it where the slider has room for them (on a phone, the
@@ -153,6 +162,15 @@
 		const lc = lessCertain;
 		const clear = (at: number) =>
 			!lc || px(at, lc.at) >= TICK_PX / 2 || px(lc.at, at) >= (lc.after ? LC_PX : 0) + TICK_PX / 2;
+		if (weather === 'longrange') {
+			// A week a frame: each Monday's date, as many as fit.
+			frames.forEach((f, i) => {
+				const last = out[out.length - 1];
+				if ((!last || px(last.at, pct(i)) >= WEEK_TICK_PX) && clear(pct(i)))
+					out.push({ at: pct(i), name: weekTick(f.t) });
+			});
+			return out;
+		}
 		let prevDay = -1;
 		frames.forEach((f, i) => {
 			if (f.kind !== 'forecast') return;
@@ -523,7 +541,45 @@
 				{/each}
 			</div>
 		{/if}
-		{#if weather === 'snowlevel'}
+		{#if weather === 'longrange'}
+			<div class="seg sub" role="group" use:glide aria-label="Long range">
+				{#each LONG_VIEWS as v (v.id)}
+					<button
+						aria-pressed={prefs.mapLongRange === v.id}
+						onclick={() => prefs.setMapLongRange(v.id)}
+						title={v.title}>{v.label}</button
+					>
+				{/each}
+			</div>
+		{/if}
+		{#if weather === 'longrange' && prefs.mapLongRange === 'pattern'}
+			<!-- The nine classes as a small grid: milder to the right, wetter to the top. -->
+			<span class="key line-key long-key" aria-label="Key">
+				<span
+					class="pattern-grid"
+					role="img"
+					aria-label="Colder to milder across, drier to wetter up"
+				>
+					{#each PATTERN_CELLS as c (`${c.t}${c.p}`)}
+						<i title={c.label} style:background={c.color ?? 'transparent'}></i>
+					{/each}
+				</span>
+				<span class="faint">wetter ↑ milder → than usual · faded: less sure</span>
+			</span>
+		{:else if weather === 'longrange'}
+			<span class="key line-key long-key" aria-label="Key">
+				<span class="kind">Less</span>
+				<span
+					class="ramp long-ramp"
+					role="img"
+					aria-label="25 % to 400 % of the usual snowfall"
+					title="25 % to 400 % of the usual, through 100 % in the middle"
+					style:background={LONG_SNOW_GRADIENT}
+				></span>
+				<span class="kind">more snow</span>
+				<span class="faint">than usual</span>
+			</span>
+		{:else if weather === 'snowlevel'}
 			<!-- What falls at the ground: three colours, the same as the radar's. Zoomed in, the
 			     height where snow starts at the map's centre. -->
 			<span class="key line-key" aria-label="Key">
@@ -628,6 +684,27 @@
 	.foot .sub {
 		flex: 0 0 auto;
 		margin-right: 6px;
+	}
+	.long-ramp {
+		display: inline-block;
+		width: 96px;
+		height: 10px;
+		border-radius: 3px;
+		vertical-align: middle;
+	}
+	.pattern-grid {
+		display: inline-grid;
+		grid-template-columns: repeat(3, 9px);
+		gap: 1px;
+		vertical-align: middle;
+		margin-right: 4px;
+	}
+	.pattern-grid i {
+		display: block;
+		width: 9px;
+		height: 9px;
+		border-radius: 2px;
+		box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 12%, transparent);
 	}
 	.foot .sub button {
 		font-size: var(--fs-2xs);
