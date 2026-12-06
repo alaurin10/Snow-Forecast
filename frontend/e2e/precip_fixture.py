@@ -176,16 +176,17 @@ def snow_level(out: Path, region, now: int) -> list[dict]:
     return frames
 
 
-# The pressure layer's own box (config map.wide_region) and width (layers.PRESSURE_WIDTH).
-PRESSURE_BOX = (15.0, -170.0, 72.0, -50.0)
-PRESSURE_WIDTH = 600
+# The pressure layer's own box (config map.pressure_region: the world), at half the width
+# the server draws it (layers.PRESSURE_WIDTH), to start quicker.
+PRESSURE_BOX = (-80.0, -180.0, 80.0, 180.0)
+PRESSURE_WIDTH = 720
 
 
 def pressure(out: Path, now: int) -> list[dict]:
     """A 990 hPa low in the Gulf of Alaska drifting east every 6 hours for two days (GFS),
-    under a 1030 hPa high over the Great Basin, then a day of GEFS's average, flatter,
-    with its spread: drawn over the wide box as layers.py draws them (picture, isobars and
-    highs and lows, and the probes the map's tap reads)."""
+    under a 1030 hPa high over the Great Basin, then GEFS's average, flatter, with its
+    spread, and last CFS's: drawn over the world as layers.py draws them (picture,
+    isobars and highs and lows, and the probes the map's tap reads)."""
     box = box_region(*PRESSURE_BOX, PRESSURE_WIDTH)
     lons, lats = box.lonlats()
     lon, lat = np.meshgrid(lons, lats)
@@ -201,7 +202,7 @@ def pressure(out: Path, now: int) -> list[dict]:
         hpa += k * 16 * np.exp(-(((lon + 115) / 10) ** 2 + ((lat - 41) / 7) ** 2))
         probe = (hpa - 1000)[None] if not gefs else np.stack([hpa - 1000, np.full_like(hpa, 6.0)])
         name, lines = r._save_pressure(hpa, box, f"p{t}", probe)
-        src = "gefs" if gefs else "gfs"
+        src = ("cfs" if i == 11 else "gefs") if gefs else "gfs"
         frames.append(
             {
                 "t": t,

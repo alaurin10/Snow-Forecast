@@ -5592,7 +5592,8 @@
         "source": {
           "enum": [
             "forecast",
-            "ensemble"
+            "ensemble",
+            "long"
           ],
           "type": "string"
         }
@@ -5607,7 +5608,7 @@
       "type": "object"
     },
     "PressureOut": {
-      "description": "The air pressure day by day, as far ahead as there is any (snowwatch/outlook.py):\nthe forecast's days, then GEFS's ensemble average to about 35 days.",
+      "description": "The air pressure day by day, as far ahead as there is any (snowwatch/outlook.py):\nthe forecast's days, then GEFS's ensemble average to about 35 days, then CFS's\naverage to about 60.",
       "properties": {
         "days": {
           "items": {

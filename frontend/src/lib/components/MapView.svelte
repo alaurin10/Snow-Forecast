@@ -27,7 +27,7 @@
 	import type { OverviewRow } from '../types.gen';
 	import { bucket } from '../calendar';
 	import { dangerWord } from '../conditions';
-	import { snowNum, type UnitSystem } from '../units';
+	import { PRESSURE_UNITS, snowNum, type UnitSystem } from '../units';
 	import {
 		getAtes,
 		getAvalancheZones,
@@ -65,7 +65,9 @@
 		layerLabel,
 		posAt as markPosAt,
 		layerSource,
+		mapPressureDigits,
 		pictureBox,
+		pressureMapUnit,
 		tempSlider,
 		WEATHER_WORDS,
 		weatherView
@@ -1797,8 +1799,8 @@
 	let overlayBox = '';
 	/**
 	 * The pictures' canvas over the box the layer's pictures cover: the index's, which only
-	 * changes when locations do, or the layer's own (pressure's, over the North Pacific and
-	 * North America). A new box makes a new canvas, and the picture is drawn again.
+	 * changes when locations do, or the layer's own (pressure's, the world). A new box makes
+	 * a new canvas, and the picture is drawn again.
 	 */
 	function placeOverlay(tl: Timeline): boolean {
 		if (!map) return false;
@@ -1857,6 +1859,8 @@
 		const list = frames;
 		const at = list.findIndex((f) => f.file === shown);
 		const file = weather === 'pressure' && on && at >= 0 ? list[at].lines : undefined;
+		const unit = pressureMapUnit(units);
+		const label = { per: PRESSURE_UNITS[unit].per, digits: mapPressureDigits(unit) };
 		if (!ready || !map) return;
 		const m = map;
 		isobarsOn = file ?? '';
@@ -1866,7 +1870,7 @@
 		}
 		const draw = (fc: GeoJSON.FeatureCollection | null | undefined) => {
 			if (fc && isobarsOn === file && map === m)
-				setIsobars(m, fc, PRECIP_BEFORE, goneAt(weatherOpacity('pressure')));
+				setIsobars(m, fc, PRECIP_BEFORE, goneAt(weatherOpacity('pressure')), label);
 		};
 		if (isobarCache.get(file)) draw(isobarCache.get(file));
 		else void loadIsobars(file).then(draw);

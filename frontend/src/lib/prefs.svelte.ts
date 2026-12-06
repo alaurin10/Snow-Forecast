@@ -1,6 +1,11 @@
 // Per-device viewer preferences, kept in localStorage (which can be missing
 // or blocked, so every access is guarded).
-import type { UnitSystem } from './units';
+import {
+	PRESSURE_CHOICES,
+	readPressureChoiceFrom,
+	type PressureChoice,
+	type UnitSystem
+} from './units';
 import { readGroups, type Group } from './compare';
 
 /** Colour mode. */
@@ -155,6 +160,8 @@ function save(key: string, value: string): void {
 
 class Prefs {
 	units = $state<UnitSystem>(load('sw.units', ['imperial', 'metric'] as const, 'imperial'));
+	/** The air pressure's unit: "auto" follows `units`. */
+	pressureUnit = $state<PressureChoice>(load('sw.pressureUnit', PRESSURE_CHOICES, 'auto'));
 	theme = $state<Theme>(load('sw.theme', ['auto', 'light', 'dark'] as const, 'auto'));
 	themeFamily = $state<ThemeFamily>(load('sw.themeFamily', THEME_FAMILIES, 'sky'));
 	motion = $state<Motion>(load('sw.motion', ['full', 'subtle', 'off'] as const, 'full'));
@@ -213,6 +220,11 @@ class Prefs {
 	setUnits(u: UnitSystem) {
 		this.units = u;
 		save('sw.units', u);
+	}
+
+	setPressureUnit(u: PressureChoice) {
+		this.pressureUnit = u;
+		save('sw.pressureUnit', u);
 	}
 
 	setTheme(t: Theme) {
@@ -301,3 +313,4 @@ class Prefs {
 }
 
 export const prefs = new Prefs();
+readPressureChoiceFrom(() => prefs.pressureUnit);

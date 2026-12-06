@@ -3,11 +3,12 @@
 The forecast's days come from the high-resolution blend, which gives the pressure at
 each band's own elevation (Open-Meteo works it out from the sea-level pressure for the
 requested height and temperature) and at sea level. Past the forecast's 16 days, NOAA's
-GEFS ensemble average carries the sea-level pressure on to about 35 days
-(snowwatch/outlook.py reads it); each band follows it at the ratio between the band's
-pressure and the sea level's over the forecast's last days, so the line doesn't jump
-where one meets the other. The ensemble average smooths a pattern out; that far ahead it
-says only whether higher or lower pressure is favoured, and its spread says how sure.
+GEFS ensemble average carries the sea-level pressure on to about 35 days, and NOAA's CFS
+(four runs averaged) on to about 60 (snowwatch/outlook.py reads them); each band follows
+it at the ratio between the band's pressure and the sea level's over the forecast's last
+days, so the line doesn't jump where one meets the other. An average smooths a pattern
+out; that far ahead it says only whether higher or lower pressure is favoured, and its
+spread says how sure.
 """
 
 from __future__ import annotations
@@ -34,13 +35,15 @@ STD_EXP = 5.25588
 
 @dataclass(frozen=True)
 class Outlook:
-    """GEFS's ensemble average at a point (snowwatch/outlook.py): sea-level pressure (hPa)
-    and the members' standard deviation about it, at each valid time."""
+    """The outlook at a point (snowwatch/outlook.py): sea-level pressure (hPa) and the
+    members' standard deviation about it, at each valid time; GEFS's, then from
+    `long_from` CFS's."""
 
-    run: int  # the run's start (Unix seconds)
+    run: int  # the GEFS run's start (Unix seconds)
     times: list[int]
     mean: list[float | None]
     sd: list[float | None]
+    long_from: int | None = None  # the first time from CFS; None without any
 
 
 def standard_ratio(elev_m: float) -> float:
@@ -101,10 +104,13 @@ def pressure_days(
         for sp, b, e in zip(sps, blends, elevs, strict=True)
     ]
     ahead: dict[date, list[tuple[float, float | None]]] = defaultdict(list)
+    long_days: set[date] = set()
     for t, m, s in zip(outlook.times, outlook.mean, outlook.sd, strict=False):
         d = local(t, tz).date()
         if m is not None and d > last_day:
             ahead[d].append((m, s))
+            if outlook.long_from is not None and t >= outlook.long_from:
+                long_days.add(d)
     for d, vals in sorted(ahead.items()):
         m = sum(v for v, _ in vals) / len(vals)
         sds = [s for _, s in vals if s is not None]
@@ -114,7 +120,7 @@ def pressure_days(
         days.append(
             PressureDay(
                 date=d.isoformat(),
-                source="ensemble",
+                source="long" if d in long_days else "ensemble",
                 msl=r(m),
                 msl_lo=r(lo),
                 msl_hi=r(hi),

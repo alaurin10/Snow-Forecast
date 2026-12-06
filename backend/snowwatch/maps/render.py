@@ -144,6 +144,7 @@ ATTRIBUTION = {
     "nbm": "Forecast: NOAA National Blend of Models (NOAA Open Data Dissemination)",
     "gfs": "Forecast: NOAA GFS (NOAA Open Data Dissemination)",
     "gefs": "Pressure past 16 days: NOAA GEFS ensemble average (NOAA Open Data Dissemination)",
+    "cfs": "Pressure past 35 days: NOAA CFS, four runs averaged (NOAA Open Data Dissemination)",
     "snodas": "Snow on the ground: NOAA NOHRSC SNODAS (US), via NSIDC",
     "caldas": "Snow on the ground: Environment and Climate Change Canada CaLDAS",
     "nohrsc": "Observed snowfall: NOAA NOHRSC National Snowfall Analysis (US)",
@@ -296,12 +297,12 @@ class Renderer:
         pressure_box: tuple[float, float, float, float] | None = None,
     ) -> None:
         self.dir = out_dir
-        # GEFS's pressure past 16 days, kept by the worker (snowwatch/outlook.py), for the
-        # pressure layer's last weeks.
+        # GEFS's and CFS's pressure past 16 days, kept by the worker (snowwatch/outlook.py),
+        # for the pressure layer's last weeks.
         self.outlook_dir = outlook_dir
-        # The pressure layer's own box (south, west, north, east; config map.wide_region):
-        # highs and lows are ~1000 km across, so it takes in the whole North Pacific and
-        # North America. None: the region's.
+        # The pressure layer's own box (south, west, north, east; map.pressure_region):
+        # highs and lows are ~1000 km across and come from far away, so the world. None:
+        # the region's.
         self.pressure_box = pressure_box
         # Every how many pixels a frame's probe keeps (point.py reads any step): the wide
         # loop's pixels are ~4 km, so it keeps every one.

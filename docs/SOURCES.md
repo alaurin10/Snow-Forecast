@@ -189,25 +189,42 @@ A frame is only redrawn when its inputs change: a new radar scan or type picture
     - **Temperature** (`temp`, every 3 h to RDPS's end, then every 6 h to GDPS's, 10 days, and GFS's, 16 days; `maps/layers.py` `temperature`, `maps/elevation.py`), probed 21 Nov 2026. °C, a band every 2 °C from −30 to 30. Canada: `HRDPS.CONTINENTAL_TT` (hourly to 48 h, 0 outside its domain, so weighted by HRDPS's domain) over `RDPS_10km_AirTemp_2m` (to 84 h), then `GDPS_15km_AirTemp_2m` (3-hourly to 240 h), then (milestone 4B) GFS's `TMP:2 m above ground` every 6 h to 384 h in both countries (NBM over it in the US to 264 h), taken to sea level from GFS's own `HGT:surface`. Each is taken to sea level at 6.5 °C/km from its model's ground: `HRDPS-WEonG_2.5km_Orography`, `RDPS-WEonG_10km_Orography`, `GDPS-WEonG_15km_Orography` (m; listed hourly with the WEonG runs, the GDPS one only to 144 h, but static, so fetched once per job at the run's first hour and kept on disk for when GeoMet doesn't answer; the raw `AirTemp_2m` layers are the same models). US: NBM `TMP:2 m above ground` (**kelvin**; every file to 264 h, ~2 MB; an `ens std dev` message of the same name follows it, which `grib.find` skips), already fitted to NBM's 2.5 km terrain, so taken to sea level from the real ground. Blended across 48.5–49.5°N as the other layers, then brought to the mean ground under each pixel: Mapterhorn's Terrarium tiles at zoom 6 over the West box (~1.2 km pixels against the pictures' ~2.5 km; ~50 tiles, 404 over open sea = sea level; below sea level taken as 0), averaged, kept as `data/precip/.work/grids/elev-<hash>.npy`. Checked on 21 Nov 2026 18 UTC + 6 h: Rainier's pixel (mean ground 4,019 m) −8 °C, Seattle 8.5 °C, Snoqualmie Pass 1 °C; HRDPS's ground there 2,841 m, RDPS's 1,634 m, GDPS's 1,487 m. The probe keeps the temperature at the pixel's ground and at sea level.
     - **Forecast clouds with their heights** (probed 21 Nov 2026). After the satellite, the forecast cloud cover (HRDPS → RDPS → GDPS in Canada, NBM `TCDC:surface` in the US) every 3 h to ~84 h, then 6-hourly to 10 days, then (milestone 4B) GFS's 6-hour average `TCDC:entire atmosphere` every 6 h to 384 h in both countries (NBM over it in the US to 264 h); no heights past 84 h, as before. Each forecast frame also has a numbers file (`kh<t>-<hash>.bin`, `maps/cloudheights.py`, ~200–330 KB): the total cover and, where NBM reaches (its grid runs to ~55–56°N across BC and Alberta, so nearly the whole box), the low cloud's base, top and cover and the cover of the cloud above it, in metres above sea level, at a quarter of the box's resolution. NBM's files carry, **to 36 h**, up to three cloud layers as its own level types 195, 196 and 197 (wgrib2's index calls each `reserved`, so they are told apart by their order and checked by the level type in section 4): `CDCB` (base), `CDCTOP` (top), both metres **above the ground**, and `TCDC` (cover, %), ~1–2 MB each, plus `TCDC:high cloud layer`; a missing layer has its base at 7,620 m and its top at 13,716 m. **To 84 h** only `CEIL:cloud base` (the lowest cloud's base above the ground, ~3 MB; 88,888 where there is none, ~30 m where the ground is in cloud). Over Colorado's high terrain bases read 77–689 m, so the heights are above the model's ground: adding the ground (the mean of Mapterhorn's elevation under each pixel, `maps/elevation.py`, the Temperature layer's grid) gives heights above sea level. New downloads ~180 MB per NBM run (2 a day). Zoomed in, the map holds each pixel's elevation against the cloud's top: the cover holds over everything beneath it, and ground above it shows through (only with tops, to 36 h).
   - **Pressure** (`pressure`, `maps/layers.py` `pressure`, `maps/isobars.py`), probed
-    4–5 Dec 2026. The sea-level pressure over a box of its own, the wide one
-    (`map.wide_region`, 15–72° N, 170–50° W: highs and lows are ~1000 km across), 600
-    pixels wide (~0.2°; the field is smooth and the map blends the pixels): each frame a
-    WebP picture blended smoothly from deep blue (960 hPa) through pale (1013) to dark
-    red (1048), ~7 KB, and a lines file (`p<t>l-<hash>.json`, ~15 KB, ~6 KB sent
+    4–5 Dec 2026. The sea-level pressure over a box of its own, the whole world to 80°
+    (`map.pressure_region`; highs and lows are ~1000 km across and come from far away),
+    1440 pixels wide (0.25°; the field is smooth and the map blends the pixels): each
+    frame a WebP picture blended smoothly from deep blue (960 hPa) through pale (1013) to
+    dark red (1048), ~40 KB, and a lines file (`p<t>l-<hash>.json`, ~100 KB, ~35 KB sent
     gzipped) the map draws itself: the isobars every 4 hPa by marching squares on every
     2nd pixel, thinned to 0.12 of that grid (Douglas-Peucker), and the highs and lows
-    (the lowest or highest point within 20 of those cells, ~800 km, at least 4.5 hPa
-    below or above the average within 40, not within 3 of the edge), coordinates in
-    hundredths of a degree. Each frame names its box (`bounds`, `size`) in the index;
+    (the lowest or highest point within 8° of longitude, ~650 km, at least 4.5 hPa below
+    or above the average within twice that, not within 3 cells of the edge), coordinates
+    in hundredths of a degree. Round the world, the west edge's column is drawn again
+    past the east one so the isobars meet at 180°, and a high or low on the seam is found
+    from both sides. Each frame names its box (`bounds`, `size`) in the index;
     tap-for-numbers reads the pressure on it, so beyond the region too. NOAA GFS 0.5°
     (`gfs.tHHz.pgrb2.0p50.fFFF`, `PRMSL:mean sea level`, ~0.26 MB a message, every cycle
-    to 384 h) every 3 h to 84 h and every 6 h to 384 h from its newest run, then GEFS's
-    average from the outlook file every 12 h to 840 h. Taking the pressure down to sea
-    level under high ground leaves small wiggles over the mountains, so GFS's field is
-    smoothed by three passes of a 1-2-1 filter on its own grid before it's put on the
-    map's (bilinear). The probe keeps the pressure less 1,000 hPa (float16) and, for
-    GEFS, the spread; a tap gives the pressure at the spot's own height from it and the
-    temperature layer there.
+    to 384 h) every 3 h to 84 h and every 6 h to 384 h from its newest run, then from the
+    outlook file GEFS's average every 12 h to 840 h and CFS's daily to 1440 h. Taking the
+    pressure down to sea level under high ground leaves small wiggles over the mountains,
+    so GFS's field is smoothed by three passes of a 1-2-1 filter on its own grid before
+    it's put on the map's (bilinear). The probe keeps the pressure less 1,000 hPa
+    (float16) and, past GFS, the spread; a tap gives the pressure at the spot's own height
+    from it and the temperature layer there. The map draws the coasts over the colours
+    (`GET /api/map/coastline.geojson`: Natural Earth's 1:50m coastline, public domain,
+    simplified to ~3 km by `backend/scripts/make_coastline.py` into
+    `config/coastline.geojson`, 426 KB, 140 KB gzipped, fetched with the layer and faded
+    out by zoom 9).
+  - **Pressure past the forecast** (`backend/snowwatch/outlook.py`, the worker's
+    `pressure_outlook` job hourly; `snowwatch` CLI `outlook`), probed 5 Dec 2026. NOAA
+    GEFS's ensemble mean and spread (`noaa-gefs-pds`, `geavg`/`gespr.t00z.pgrb2a.0p50`,
+    `PRMSL`, ~175 and ~145 KB a message; only the 00z run reaches 840 h) every 12 h from
+    360 to 840 h, then NOAA CFSv2 (`noaa-cfs-pds`,
+    `cfs.YYYYMMDD/HH/6hrly_grib_01/pgbf<valid>.01.<run>.grb2`, `PRMSL:mean sea level`,
+    1°, ~60 KB a message; all four cycles reach ~5 months) daily from 864 to 1440 h: the
+    average and sample spread of its four newest runs (a day of starts). Fewer than two
+    CFS runs found: the outlook ends with GEFS. About 19 MB a day. Kept as the whole
+    world on whole degrees (GEFS's every other point), tenths of a hPa, one file a GEFS
+    run (`data/outlook/msl-<YYYYMMDD>.npz`, the newest two).
   - Tap-for-numbers (`GET /api/map/point?lat=&lon=`, `backend/snowwatch/maps/point.py`): beside every picture the worker keeps every 4th pixel each way as numbers (`data/precip/probe/<file>.npy`: palette indices for precipitation (on the frame's own palette), values for the other layers, about 0.2–0.4 MB each), and the API reads one cell of each, memory-mapped, plus the snow totals' full grids (`data/maps/totals`). Answers the precipitation timeline as typed rate bands (the ramp's step holding the rate; the forecast's first 2 hours after the last nowcast frame are mixed with it, as the map shows them), totals per window, snow level, gusts, ridge wind and direction, the temperature (at the pixel's ground and at sea level, with the 6.5 °C/km it assumes, so the Inspector gives it at the tapped spot's own height), snow on the ground and observed snowfall, with loading roses for the next 24 and 72 hours (the ridge wind's direction weighted by each forecast frame's snow, the amount scaled to the window's snow total), for the wind-effect layer away from saved locations. ~35 ms with a warm disk cache; rate limited (3 a second, bursts of 40); never cached by the service worker.
   - Rain/snow line on the terrain: with Snow level on and the map zoomed in past 10, a colour-relief layer on the elevation tiles tints terrain above the snow level at the map's centre (for the frame on the slider) white and the ±150 m where rain and snow mix pink.
   - Temperature drawn by the map: each temperature frame is also written as numbers (`maps/totaldata.py` `encode_temp`: the snow total's step container with codes linear in °C, −70 °C every 0.5 °C; the area plane is the temperature at the mean ground at half the grid's resolution, and two bands at a quarter of it hold the temperature at sea level and at 4,500 m). The map draws them with the snow total's shader (`frontend/src/lib/map/precip/totalgl.ts` `TEMP_SCALE`): blended between the frames either side of the slider, coloured smoothly between the key's colours with a sharp break at 0 °C, and from zoom 8 each pixel reads the bands at its own elevation (the terrain worker's tiles). The slider is continuous, marks at now, 12 h, 1, 2, 3, 5, 7 and 10 days evenly spaced (`weather.ts` `tempSlider`). Without WebGL 2 the pictures show, as before.

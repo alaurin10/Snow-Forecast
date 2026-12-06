@@ -1,11 +1,12 @@
 """Air pressure: at every band in the forecast (Open-Meteo's blend), GEFS's ensemble
-average past it to ~35 days (outlook.py, from a real message), and the map's layer of
-the sea-level pressure over its own wide box, with its isobars and highs and lows
-(isobars.py) and tap-for-numbers."""
+average past it to ~35 days and CFS's to ~60 (outlook.py, from real messages), and the
+map's layer of the sea-level pressure over its own box (the world), with its isobars and
+highs and lows (isobars.py) and tap-for-numbers."""
 
 from __future__ import annotations
 
 import dataclasses
+import itertools
 import json
 from datetime import date
 from pathlib import Path
@@ -30,6 +31,7 @@ from tests.helpers import captured_at, config, fixture_inputs, seed
 FIXTURES = Path(__file__).parent / "fixtures" / "grib"
 MEAN = FIXTURES / "gefs_20261204t00z_f840_prmsl_mean.grib2"  # the members' average, 840 h
 IDX = FIXTURES / "gefs_20261204t00z_f840_excerpt.idx"
+CFS = FIXTURES / "cfs_20261204t00z_f1488_prmsl.grib2"  # one CFS run's, 62 days
 RUN = 1_796_342_400  # 2026-12-04 00 UTC
 H = 3600
 DAY = 86400
@@ -107,6 +109,17 @@ def test_the_ensemble_carries_on_past_the_forecast_at_each_bands_ratio() -> None
     assert all(d.source == "forecast" for d in out.days)
 
 
+def test_the_days_from_cfs_are_long_range() -> None:
+    last = START + 16 * DAY
+    times = [last + k * DAY for k in range(1, 7)]
+    ens = Outlook(run=RUN, times=times, mean=[1015.0] * 6, sd=[4.0] * 6, long_from=times[3])
+    out = pressure_days(blends(), [900, 1400, 1900], TZ, date(2026, 12, 1), ens)
+    assert out is not None
+    tail = [d.source for d in out.days if d.source != "forecast"]
+    assert tail == ["ensemble"] * 3 + ["long"] * 3
+    assert out.days[-1].msl_lo == 1011.0
+
+
 def test_a_band_without_its_own_pressure_takes_the_standard_atmospheres_ratio() -> None:
     assert standard_ratio(0) == 1.0
     assert standard_ratio(1500) == pytest.approx(0.8345, abs=1e-4)
@@ -178,7 +191,11 @@ def test_file_names() -> None:
         "https://noaa-gefs-pds.s3.amazonaws.com/gefs.20261204/00/atmos/pgrb2ap5/"
         "geavg.t00z.pgrb2a.0p50.f840"
     )
-    assert outlook.path_for(Path("x"), RUN) == Path("x/pressure-20261204.npz")
+    assert outlook.path_for(Path("x"), RUN) == Path("x/msl-20261204.npz")
+    assert outlook.cfs_url(RUN + 6 * H, RUN + 62 * DAY) == (
+        "https://noaa-cfs-pds.s3.amazonaws.com/cfs.20261204/06/6hrly_grib_01/"
+        "pgbf2027020400.01.2026120406.grb2"
+    )
 
 
 def test_a_real_message_decodes_to_hpa_and_crops_to_the_box() -> None:
@@ -193,20 +210,60 @@ def test_a_real_message_decodes_to_hpa_and_crops_to_the_box() -> None:
     assert part.shape == (la.size, lo.size)
     assert np.all(np.diff(lo) > 0)
     assert outlook._decode(b"GRIB nonsense") is None
+    # On whole degrees, as CFS's own grid is.
+    whole, wla, wlo = outlook.whole_degrees(values, lats, lons)
+    assert whole.shape == (181, 360) and wla[1] - wla[0] == -1 and wlo[1] - wlo[0] == 1
+    cfs = outlook._decode(CFS.read_bytes())
+    assert cfs is not None and cfs[0].shape == whole.shape
+    assert np.array_equal(cfs[1], wla) and np.array_equal(cfs[2], wlo)
+
+
+def datetime_stamp(t: int) -> str:
+    from datetime import UTC, datetime
+
+    return f"{datetime.fromtimestamp(t, UTC):%Y%m%d%H}"
+
+
+def _when(stamp: str) -> int:
+    from datetime import UTC, datetime
+
+    return int(datetime.strptime(stamp, "%Y%m%d%H").replace(tzinfo=UTC).timestamp())
 
 
 class GefsNet(Net):
     """GEFS's files: every step's average is the real 840 h message; the spread files are
-    missing unless `spread`; nothing at all for the steps in `missing`."""
+    missing unless `spread`; nothing at all for the steps in `missing`. CFS's: the real
+    62-day message for every run in `cfs` (run start times) at any lead, and none for
+    others."""
 
-    def __init__(self, spread: bool = False, missing: tuple[int, ...] = ()) -> None:
+    def __init__(
+        self,
+        spread: bool = False,
+        missing: tuple[int, ...] = (),
+        cfs: tuple[int, ...] = (),
+    ) -> None:
         self.spread = spread
         self.missing = missing
+        self.cfs = cfs
         self.asked: list[str] = []
         self.raw = MEAN.read_bytes()
+        self.cfs_raw = CFS.read_bytes()
+
+    def _cfs(self, url: str) -> tuple[int, int] | None:
+        """A CFS file's run and lead (hours), or None if it isn't one we have."""
+        name = url.rsplit("/", 1)[-1].replace(".idx", "")
+        valid, _, init = name.removeprefix("pgbf").split(".")[:3]
+        run = _when(init)
+        return (run, (_when(valid) - run) // H) if run in self.cfs else None
 
     def get(self, url: str, params: dict[str, str] | None = None, tries: int = 3) -> Any:
         self.asked.append(url)
+        if "noaa-cfs-pds" in url:
+            got = self._cfs(url)
+            if got is None:
+                return None
+            line = f"1:0:d=x:PRMSL:mean sea level:{got[1]} hour fcst:\n"
+            return type("R", (), {"text": line + f"2:{len(self.cfs_raw)}:d=x:X:y:z:\n"})()
         fhour = int(url.split(".f")[-1].split(".")[0])
         if fhour in self.missing or ("gespr" in url and not self.spread):
             return None
@@ -215,6 +272,9 @@ class GefsNet(Net):
         return type("R", (), {"text": line + f"2:{len(self.raw)}:d=2026120400:X:y:z:\n"})()
 
     def range(self, url: str, start: int, end: int | None, tries: int = 3) -> bytes | None:
+        if "noaa-cfs-pds" in url:
+            got = self._cfs(url)
+            return None if got is None else self.cfs_raw
         return self.raw
 
 
@@ -235,13 +295,15 @@ def test_refresh_keeps_the_box_and_reads_it_at_a_point(tmp_path: Path) -> None:
     assert grid is not None and grid.run == RUN
     steps = list(range(360, 841, 12))
     assert [int(t) for t in grid.times] == [RUN + h * H for h in steps]
+    assert grid.long_from == 0 and grid.model(0) == "gefs"
     at = outlook.point(folder, 47.0, -121.5)
-    assert at is not None and len(at.mean) == len(steps)
+    assert at is not None and len(at.mean) == len(steps) and at.long_from is None
     assert at.mean[0] is not None and 960 < at.mean[0] < 1060
-    # The decoded message, between its four points (0.1 hPa kept).
+    # The decoded message on whole degrees, halfway between two points (0.1 hPa kept).
     values, _, _ = outlook._decode(MEAN.read_bytes())  # type: ignore[misc]
-    i, j = int((90 - 47.0) / 0.5), int((360 - 121.5) / 0.5)
-    assert at.mean[0] == pytest.approx(float(values[i, j]), abs=0.06)
+    i, j = int((90 - 47.0) / 0.5), int((360 - 122) / 0.5)
+    want = (float(values[i, j]) + float(values[i, j + 2])) / 2
+    assert at.mean[0] == pytest.approx(want, abs=0.06)
     assert outlook.point(folder, 30.0, -121.5) is None  # outside the box
 
 
@@ -259,8 +321,8 @@ def test_refresh_needs_every_average_but_not_the_spread(tmp_path: Path) -> None:
     later = RUN + DAY
     net = GefsNet()
     assert outlook.refresh(folder, BOX, net, later + 4 * H) == later
-    kept = sorted(p.name for p in folder.glob("pressure-*.npz"))
-    assert kept == ["pressure-20261204.npz", "pressure-20261205.npz"]
+    kept = sorted(p.name for p in folder.glob("msl-*.npz"))
+    assert kept == ["msl-20261204.npz", "msl-20261205.npz"]
 
 
 def test_the_outlook_on_the_maps_grid(tmp_path: Path) -> None:
@@ -274,6 +336,78 @@ def test_the_outlook_on_the_maps_grid(tmp_path: Path) -> None:
     row = mean[REGION.height // 2]
     assert np.isfinite(row[0]) and np.isnan(row[-1])
     assert np.nanmin(mean) > 960 and np.nanmax(sd) > 900  # the spread is the same message here
+
+
+def test_cfs_carries_the_outlook_on_to_sixty_days(tmp_path: Path) -> None:
+    folder = tmp_path / "outlook"
+    now = RUN + 4 * H
+    # The newest four runs out by now: the day before's 18z back to its 00z.
+    runs = tuple(RUN - DAY + c * H for c in (18, 12, 6, 0))
+    net = GefsNet(spread=True, cfs=(*runs, RUN - 2 * DAY))
+    assert outlook.cfs_runs(net, now, RUN + 60 * DAY) == list(runs)
+    assert outlook.refresh(folder, BOX, net, now) == RUN
+    grid = outlook.load(folder)
+    assert grid is not None
+    gefs = list(range(360, 841, 12))
+    cfs = list(range(864, 1441, 24))
+    assert [int(t) for t in grid.times] == [RUN + h * H for h in gefs + cfs]
+    assert grid.long_from == RUN + 864 * H
+    assert grid.model(len(gefs) - 1) == "gefs" and grid.model(len(gefs)) == "cfs"
+    # Each CFS step averages the four runs (their messages are the same here: no spread).
+    values, _lats, _lons = outlook.whole_degrees(*outlook._decode(CFS.read_bytes()))  # type: ignore[misc]
+    i, j = (90 - 47), (360 - 121)
+    at = outlook.point(folder, 47.0, -121.0)
+    assert at is not None and at.long_from == RUN + 864 * H
+    assert at.mean[-1] == pytest.approx(float(values[i, j]), abs=0.06)
+    assert at.sd[-1] == 0.0
+    # Every run's file at every step was looked up; none of the older run's.
+    asked = set(net.asked)
+    assert all(outlook.cfs_url(r, RUN + h * H) + ".idx" in asked for r in runs for h in cfs)
+    assert not any(f".{datetime_stamp(RUN - 2 * DAY)}." in u for u in asked)
+
+
+def test_a_cfs_run_missing_a_step_leaves_it_to_the_others(tmp_path: Path) -> None:
+    runs = tuple(RUN - DAY + c * H for c in (18, 12, 6, 0))
+
+    class Patchy(GefsNet):
+        """The 18z run hasn't the first CFS step; the 12z, 6z and 0z have every step."""
+
+        def _cfs(self, url: str) -> tuple[int, int] | None:
+            got = super()._cfs(url)
+            first = f"pgbf{datetime_stamp(RUN + 864 * H)}.01.{datetime_stamp(runs[0])}"
+            return None if got is None or first in url else got
+
+    folder = tmp_path / "outlook"
+    assert outlook.refresh(folder, BOX, Patchy(cfs=runs), RUN + 4 * H) == RUN
+    grid = outlook.load(folder)
+    assert grid is not None and grid.long_from == RUN + 864 * H
+    # Two runs aren't enough at any step: tried again later.
+    folder2 = tmp_path / "outlook2"
+    assert outlook.refresh(folder2, BOX, Patchy(cfs=runs[:2]), RUN + 4 * H) is None
+
+
+def test_without_enough_cfs_runs_the_outlook_ends_with_gefs(tmp_path: Path) -> None:
+    folder = tmp_path / "outlook"
+    net = GefsNet(cfs=(RUN - DAY,))  # one run only
+    assert outlook.refresh(folder, BOX, net, RUN + 4 * H) == RUN
+    grid = outlook.load(folder)
+    assert grid is not None and grid.long_from == 0
+    assert int(grid.times[-1]) == RUN + 840 * H
+
+
+def test_a_world_grid_wraps_round_180(tmp_path: Path) -> None:
+    folder = tmp_path / "outlook"
+    assert outlook.refresh(folder, outlook.WORLD, GefsNet(), RUN + 4 * H) == RUN
+    grid = outlook.load(folder)
+    assert grid is not None
+    assert grid.lons[0] == -180 and grid.lons[-1] == 180 and grid.lats.size == 181
+    assert np.array_equal(grid.mean[:, :, 0], grid.mean[:, :, -1])
+    # Between 179.5° E and 179.5° W: points either side, the same both ways round.
+    east, west = outlook.point(folder, 50.0, 179.5), outlook.point(folder, 50.0, -180.5)
+    assert east is not None and west is not None and east.mean == west.mean
+    region = box_region(-80, -180, 80, 180, 72)
+    mean, _ = grid.on_region(0, region)
+    assert np.isfinite(mean).all()
 
 
 # ---- The map's layer ---------------------------------------------------------------------
@@ -353,6 +487,34 @@ def test_the_highs_and_lows_and_not_the_edge_of_a_slope() -> None:
     assert isobars.centres(np.full((50, 50), np.nan)) == []
 
 
+def test_round_the_world_a_low_on_the_seam_is_found() -> None:
+    y, x = np.mgrid[0:60, 0:200].astype(float)
+    # A low centred on the last column, reaching round to the first.
+    dx = np.minimum(abs(x - 199), 200 - abs(x - 199))
+    z = 1012.0 - 20 * np.exp(-(dx**2 + (y - 30) ** 2) / 150)
+    assert isobars.centres(z, 20) == []  # at the edge: not on a box
+    got = isobars.centres(z, 20, wrap=True)
+    assert [(k, i, j) for k, _, i, j in got] == [("L", 30, 199)]
+
+
+def test_on_the_world_the_lines_meet_at_180() -> None:
+    region = box_region(-80, -180, 80, 180, 360)
+    lon, lat = gfs.region_lonlat(region)
+    dlon = 180 - abs(lon)  # degrees from 180°
+    hpa = 1000.0 + 0.2 * (dlon[None, :] ** 2 + (lat[:, None] - 45) ** 2)
+    iso = isobars.draw(hpa, region)
+    # A low on 180°: its 1004 hPa isobar a ring round it in two pieces, the east one
+    # running on past 180° to where the west one starts, so no gap is drawn.
+    at = [pts for p, pts in iso.lines if p == 1004]
+    assert len(at) == 2
+    past = np.concatenate([pts[pts[:, 0] > 180] for pts in at])
+    west = np.concatenate([pts[pts[:, 0] < -175] for pts in at])
+    assert past.size
+    for x, y in past:
+        assert np.hypot(west[:, 0] - (x - 360), west[:, 1] - y).min() < 0.01
+    assert [(k, round(x)) for k, _, x, _ in iso.centres] in ([("L", 180)], [("L", -180)])
+
+
 def test_the_lines_file_in_degrees() -> None:
     region = box_region(30, -150, 60, -100, 120)
     lons, lats = region.lonlats()
@@ -420,6 +582,7 @@ def test_the_layer_runs_gfs_then_gefs_to_five_weeks(
     assert leads == [*range(3, 85, 3), *range(90, 385, 6)]
     far = [f for f in frames if f.src["north"] == "gefs"]
     assert far and far[0].t > T0 + 384 * H and far[-1].t == RUN + 840 * H
+    assert not [f for f in frames if f.src["north"] == "cfs"]  # no CFS runs here
     assert far[0].runs == {"gefs": RUN} and frames[0].runs == {"gfs": T0}
     # Each a picture and its lines, on the region (no box of its own given).
     assert all((out / f.file).exists() and (out / f.lines).exists() for f in frames)
@@ -436,6 +599,24 @@ def test_the_layer_runs_gfs_then_gefs_to_five_weeks(
     again = layers.pressure(r, REGION, frames)
     assert again is not None and [f.file for f in again] == [f.file for f in frames]
     assert len(asked) == n
+
+
+def test_the_layer_runs_on_to_sixty_days_with_cfs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = tmp_path / "outlook"
+    runs = tuple(RUN - DAY + c * H for c in (18, 12, 6, 0))
+    outlook.refresh(folder, BOX, GefsNet(spread=True, cfs=runs), RUN + 4 * H)
+    fake_gfs(monkeypatch, [])
+    out = tmp_path / "precip"
+    out.mkdir()
+    r = Renderer(out, Net.__new__(Net), now=lambda: NOW, outlook_dir=folder)
+    frames = layers.pressure(r, REGION, [])
+    assert frames is not None
+    long = [f for f in frames if f.src["north"] == "cfs"]
+    assert long[0].t == RUN + 864 * H and long[-1].t == RUN + 1440 * H
+    assert all(b.t - a.t == DAY for a, b in itertools.pairwise(long))
+    assert long[0].runs == {"cfs": RUN} and "|cfs:" in long[0].key
 
 
 def test_without_a_gfs_run_or_an_outlook(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -517,3 +698,18 @@ def test_a_tap_reads_the_pressure(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     assert off.pressure[0].msl is not None and off.pressure[-1].msl is None
     # Beyond its box too: nothing.
     assert point.probe(index, out, tmp_path, 20.0, -135.0, NOW, BackcountryConfig()).pressure == []
+
+
+def test_the_coastline_is_served_for_the_pressure_layer(tmp_path: Path) -> None:
+    from fastapi.testclient import TestClient
+
+    from snowwatch.api.app import create_app
+    from snowwatch.settings import Settings
+
+    client = TestClient(create_app(Settings(data_dir=tmp_path)))
+    r = client.get("/api/map/coastline.geojson")
+    assert r.status_code == 200
+    (coast,) = r.json()["features"]
+    assert coast["geometry"]["type"] == "MultiLineString"
+    assert len(coast["geometry"]["coordinates"]) > 1000  # every island
+    assert "max-age=86400" in r.headers["cache-control"]

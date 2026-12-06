@@ -540,10 +540,11 @@ class PressureDay(BaseModel):
 
     date: str
     # "forecast": the hourly forecast (the high-resolution blend); "ensemble": past its end,
-    # NOAA's GEFS ensemble average, a rough guide to the pattern (highs and lows) only.
-    source: Literal["forecast", "ensemble"]
+    # NOAA's GEFS ensemble average, a rough guide to the pattern (highs and lows) only;
+    # "long": past GEFS's 35 days, NOAA's CFS (four runs averaged), rougher still.
+    source: Literal["forecast", "ensemble", "long"]
     msl: float | None  # at sea level
-    # Ensemble days: the members' spread about their average (one standard deviation
+    # Ensemble and long-range days: the members' spread about their average (one standard deviation
     # either side, about two in three members); None on forecast days.
     msl_lo: float | None = None
     msl_hi: float | None = None
@@ -555,7 +556,8 @@ class PressureDay(BaseModel):
 
 class PressureOut(BaseModel):
     """The air pressure day by day, as far ahead as there is any (snowwatch/outlook.py):
-    the forecast's days, then GEFS's ensemble average to about 35 days."""
+    the forecast's days, then GEFS's ensemble average to about 35 days, then CFS's
+    average to about 60."""
 
     days: list[PressureDay]
     # The GEFS run the ensemble days come from (UTC, ISO); None without them.

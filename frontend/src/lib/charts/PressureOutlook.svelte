@@ -1,8 +1,9 @@
 <!-- Air pressure day by day, as far ahead as there is any: the forecast's days (16), then
-     NOAA's ensemble average (GEFS) to about 5 weeks, at any of the location's elevations
-     or at sea level. The ensemble part is dashed, with the members' spread (one standard
-     deviation either side) shaded: that far ahead it says only whether high or low
-     pressure is favoured. One y scale, in the chosen unit. -->
+     NOAA's ensemble average (GEFS) to about 5 weeks, then its climate model (CFS, four runs
+     averaged) to about 2 months, at any of the location's elevations or at sea level.
+     Past the forecast the line is dashed (fainter for the long range), with the spread
+     (one standard deviation either side) shaded: that far ahead it says only whether high
+     or low pressure is favoured. One y scale, in the chosen unit. -->
 <script lang="ts">
 	import { scaleBand, scaleLinear } from 'd3-scale';
 	import Frame from './Frame.svelte';
@@ -39,16 +40,17 @@
 	const mid = $derived(days.map((d) => conv(level === SEA ? d.msl : d.bands[level])));
 	const lo = $derived(
 		days.map((d) =>
-			d.source === 'ensemble' ? conv(level === SEA ? d.msl_lo : d.bands_lo?.[level]) : null
+			d.source !== 'forecast' ? conv(level === SEA ? d.msl_lo : d.bands_lo?.[level]) : null
 		)
 	);
 	const hi = $derived(
 		days.map((d) =>
-			d.source === 'ensemble' ? conv(level === SEA ? d.msl_hi : d.bands_hi?.[level]) : null
+			d.source !== 'forecast' ? conv(level === SEA ? d.msl_hi : d.bands_hi?.[level]) : null
 		)
 	);
-	/** The first ensemble day (-1 without any). */
-	const split = $derived(days.findIndex((d) => d.source === 'ensemble'));
+	/** The first day past the forecast, and the first long-range one (-1 without any). */
+	const split = $derived(days.findIndex((d) => d.source !== 'forecast'));
+	const longSplit = $derived(days.findIndex((d) => d.source === 'long'));
 	const weeks = $derived(Math.round(days.length / 7));
 
 	let measured = $state(0);
@@ -59,7 +61,7 @@
 	const iw = $derived(Math.max(0, W - M.left - M.right));
 	const x = $derived(scaleBand<string>().domain(dates).range([0, iw]).paddingInner(0.1));
 	const all = $derived(finite([...mid, ...lo, ...hi]));
-	const pad = $derived(units === 'imperial' ? 0.03 : 1);
+	const pad = $derived(c.pressure(1) ?? 1); // 1 hPa either side
 	const y = $derived(
 		scaleLinear()
 			.domain(all.length ? [Math.min(...all) - pad, Math.max(...all) + pad] : [0, 1])
@@ -70,8 +72,14 @@
 	const ys = (vs: (number | null)[]) => vs.map((v) => (v === null ? null : y(v)));
 	// The forecast's line runs on to the first ensemble day so the two meet.
 	const fore = $derived(ys(mid.map((v, i) => (split < 0 || i <= split ? v : null))));
-	const ens = $derived(ys(mid.map((v, i) => (split >= 0 && i >= split ? v : null))));
-	const splitX = $derived(split > 0 ? (xs[split - 1] + xs[split]) / 2 : null);
+	const longFrom = $derived(longSplit >= 0 ? longSplit : days.length);
+	const ens = $derived(
+		ys(mid.map((v, i) => (split >= 0 && i >= split && i <= longFrom ? v : null)))
+	);
+	const far = $derived(ys(mid.map((v, i) => (longSplit >= 0 && i >= longSplit ? v : null))));
+	const between = (i: number) => (i > 0 ? (xs[i - 1] + xs[i]) / 2 : null);
+	const splitX = $derived(between(split));
+	const longX = $derived(between(longSplit));
 	const fmt = (v: number | null) =>
 		v === null ? '–' : `${v.toFixed(c.pressureDigits)} ${c.pressureUnit}`;
 	const readout = $derived.by(() => {
@@ -125,11 +133,16 @@
 					{#if splitX !== null}
 						<line class="split" x1={splitX} x2={splitX} y1={-12} y2={plotH} />
 						<text class="part" x={splitX - 4} y={-4} text-anchor="end">Forecast</text>
-						<text class="part" x={splitX + 4} y={-4}>Ensemble average</text>
+						<text class="part" x={splitX + 4} y={-4}>Ensemble</text>
+					{/if}
+					{#if longX !== null}
+						<line class="split" x1={longX} x2={longX} y1={-12} y2={plotH} />
+						<text class="part" x={longX + 4} y={-4}>Long range</text>
 					{/if}
 					<path class="spread" d={bandPath(xs, ys(lo), ys(hi))} />
 					<path class="line" d={linePath(xs, fore)} />
 					<path class="line ens" d={linePath(xs, ens)} />
+					<path class="line ens far" d={linePath(xs, far)} />
 				{:else}
 					<text class="empty" x="8" y={plotH / 2}>No pressure in this forecast.</text>
 				{/if}
@@ -146,8 +159,9 @@
 	<p class="faint small note">
 		{#if split >= 0}
 			Past the forecast: the average of NOAA’s ensemble (GEFS) of 31 runs, which smooths highs and
-			lows away. Read it as a lean toward high or low pressure; the shading is the spread between
-			runs.
+			lows away{#if longSplit >= 0}, then from 5 weeks NOAA’s climate model (CFS), its four newest
+				runs averaged{/if}. Read it as a lean toward high or low pressure; the shading is the spread
+			between runs.
 		{:else}
 			The forecast’s days; the ensemble outlook past them isn’t in yet.
 		{/if}
@@ -188,6 +202,10 @@
 	}
 	.line.ens {
 		stroke-dasharray: 6 4;
+	}
+	.line.far {
+		stroke-dasharray: 2 4;
+		opacity: 0.75;
 	}
 	.spread {
 		fill: var(--pressure);

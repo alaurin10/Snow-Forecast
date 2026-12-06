@@ -27,7 +27,7 @@ running a public or commercial installation.
 | [Mapterhorn](https://mapterhorn.com/attribution/) | Elevation: 3D terrain, hill shading, slope, aspect, contours (from USGS 3DEP, NRCan HRDEM, Copernicus GLO-30 and others) | Open data; each source under its own licence, listed by Mapterhorn |
 | [Mapzen terrain tiles on AWS](https://registry.opendata.aws/terrain-tiles/) | Backup elevation | Various open licences, see the registry |
 | [MapLibre demo tiles](https://demotiles.maplibre.org/) | Map label fonts (cached by the server) | See the MapLibre project |
-| [Natural Earth](https://www.naturalearthdata.com/) | The US and Canada outlines for forecasts anywhere (`config/borders.geojson`, simplified) | Public domain |
+| [Natural Earth](https://www.naturalearthdata.com/) | The US and Canada outlines for forecasts anywhere (`config/borders.geojson`, simplified); the coasts over the map's pressure layer (`config/coastline.geojson`, simplified) | Public domain |
 
 ## Software
 
@@ -63,6 +63,7 @@ straight from their publishers into that server:
 
 | Source | Used for | Terms |
 |---|---|---|
-| [NOAA GEFS](https://registry.opendata.aws/noaa-gefs/) (NOAA Open Data Dissemination on AWS) | GEFS ensemble members | US public domain |
+| [NOAA GEFS](https://registry.opendata.aws/noaa-gefs/) (NOAA Open Data Dissemination on AWS) | GEFS ensemble members; its ensemble-average sea-level pressure to 35 days | US public domain |
+| [NOAA CFS](https://registry.opendata.aws/noaa-cfs/) (NOAA Open Data Dissemination on AWS) | Sea-level pressure from 35 to 60 days (four runs averaged) | US public domain |
 | [ECMWF open data](https://www.ecmwf.int/en/forecasts/datasets/open-data) | ECMWF ENS ensemble members | CC BY 4.0; credit ECMWF |
 | [Environment and Climate Change Canada](https://eccc-msc.github.io/open-data/) | GEPS ensemble members | Open Government Licence – Canada |

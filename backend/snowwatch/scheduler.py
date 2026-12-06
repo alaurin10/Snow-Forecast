@@ -420,7 +420,7 @@ class Worker:
                     probe_step=probe_step,
                     snow_level_offset_m=self.cfg.snow_level_offset_m,
                     outlook_dir=self.settings.outlook_dir,
-                    pressure_box=self.cfg.map.wide_region,
+                    pressure_box=self.cfg.map.pressure_region,
                 )
                 job = {
                     "radar": r.radar,
@@ -533,21 +533,17 @@ class Worker:
             log.exception("past grids failed")
 
     def pressure_outlook(self) -> None:
-        """GEFS's ensemble-average pressure past the forecast's 16 days (outlook.py): its
-        newest 00z run over the map's wide box, once. Failures are only logged."""
+        """The pressure past the forecast's 16 days (outlook.py): GEFS's newest 00z run
+        and CFS's runs after it, the whole world, once. Failures are only logged."""
         from snowwatch import outlook
         from snowwatch.maps.geomet import Net
 
         headers = {"User-Agent": self.settings.user_agent}
         try:
-            box = avalanche_zones.map_box(
-                self.cfg.map.wide_region or self.cfg.map.region,
-                list_locations(connect(self.settings.database)),
-            )
             with httpx.Client(headers=headers, follow_redirects=True) as client:
                 outlook.refresh(
                     self.settings.outlook_dir,
-                    box,
+                    outlook.WORLD,
                     Net(client),
                     int(time.time()),
                     cache_dir=self.settings.map_work_dir / "grib",

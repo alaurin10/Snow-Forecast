@@ -79,6 +79,9 @@ class MapConfig(BaseModel):
     wide_region: tuple[float, float, float, float] | None = (15.0, -170.0, 72.0, -50.0)
     wide_width: int = Field(1800, ge=200, le=4000)  # about 4–7 km a pixel
     wide_minutes: int = Field(12, ge=1)
+    # The pressure layer's box: highs and lows are ~1000 km across and come from far
+    # away, so the whole world to 80° (Web Mercator stretches the poles out of reach).
+    pressure_region: tuple[float, float, float, float] = (-80.0, -180.0, 80.0, 180.0)
     forecast_minutes: int = Field(30, ge=5)
     totals_minutes: int = Field(60, ge=10)
     # The other weather layers: snow level, wind, snow on the ground, observed snowfall

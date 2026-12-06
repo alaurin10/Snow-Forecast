@@ -298,18 +298,26 @@ Notable changes to Snow Watch. The format follows
   level. On a location's page: a **Pressure** card on the forecast chart (the pressure at
   the elevation shown, whether it's rising or falling over 3 hours, and the sea-level
   pressure), a Pressure column in "Base, mid and summit", and an **Air pressure** card of
-  each day's average for about 5 weeks at any elevation or at sea level: the forecast's
-  16 days, then the average of NOAA's ensemble (GEFS), dashed, with its spread shaded.
-  That far ahead the average only says whether higher or lower pressure is favoured, and
-  the card says so. hPa, or inches of mercury with US units.
-- **Map: a Pressure layer.** The sea-level pressure as weather maps draw it, over the
-  whole North Pacific and North America so the storms on their way show: blue lows and
-  red highs blended smoothly, isobars every 4 hPa (mb) labelled along their length, and
-  each high (H) and low (L) marked with its central pressure, sharp at any zoom. Scroll
-  the timeline through NOAA's GFS every 3 hours to 3½ days and every 6 hours to 16 days,
-  then GEFS's average twice a day to about 5 weeks. State and country lines show over
-  it. A tap on the map gives the pressure at that spot's height, the sea-level pressure
-  and how it changes over the next day.
+  each day's average for about 2 months at any elevation or at sea level: the forecast's
+  16 days, then the average of NOAA's ensemble (GEFS) to 5 weeks, dashed, then NOAA's
+  climate model (CFS, its four newest runs averaged), dotted, each with its spread
+  shaded. That far ahead the average only says whether higher or lower pressure is
+  favoured, and the card says so.
+- **Pressure in the unit you choose.** Settings → Pressure: hPa, mb, inHg, mmHg or kPa,
+  or Auto (inches of mercury with US units, hPa otherwise; the map's isobars in mb or
+  hPa, as weather maps label them). The chart, the cards, the map's key and isobar
+  labels and a tap's numbers all follow it.
+- **Map: a Pressure layer.** The sea-level pressure as weather maps draw it, round the
+  whole world so the storms on their way show: blue lows and red highs blended smoothly,
+  isobars every 4 hPa (mb) labelled along their length, and each high (H) and low (L)
+  marked with its central pressure, sharp at any zoom. The colours are light enough for
+  the map to show through, with the coasts and state and country lines drawn over them,
+  so land and sea are plain. Scroll the timeline through NOAA's GFS every 3 hours to 3½
+  days and every 6 hours to 16 days, then GEFS's average twice a day to about 5 weeks and
+  CFS's daily to about 2 months; past a week the label gives the date, and past the
+  forecast what the frame is ("ensemble average", "long range"). A tap on the map gives
+  the pressure at that spot's height, the sea-level pressure and how it changes over the
+  next day.
 - **A calibrated consensus, and each model's record from day one** (milestone 5, using
   calibration). With `calibration: score` (the default) each run also stores a consensus
   that scales every model by how high or low it has run at the location's snow station

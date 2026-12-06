@@ -10,6 +10,49 @@ export const kmhToMph = (kmh: number): number => kmh * 0.621371;
 /** Air pressure: hectopascals (= millibars) to inches of mercury, as US forecasts give it. */
 export const hpaToInHg = (hpa: number): number => hpa * 0.0295300586;
 
+/** The air pressure's unit, chosen on its own in Settings; "auto" follows the units (inHg
+ *  for in/°F, hPa for cm/°C). hPa and mb are the same number. */
+export type PressureChoice = 'auto' | 'hPa' | 'mb' | 'inHg' | 'mmHg' | 'kPa';
+export const PRESSURE_CHOICES: readonly PressureChoice[] = [
+	'auto',
+	'hPa',
+	'mb',
+	'inHg',
+	'mmHg',
+	'kPa'
+] as const;
+export type PressureUnit = Exclude<PressureChoice, 'auto'>;
+
+/** Each unit: how many to a hectopascal and the digits it's shown to. */
+export const PRESSURE_UNITS: Record<PressureUnit, { per: number; digits: number }> = {
+	hPa: { per: 1, digits: 0 },
+	mb: { per: 1, digits: 0 },
+	inHg: { per: 0.0295300586, digits: 2 },
+	mmHg: { per: 0.750061683, digits: 0 },
+	kPa: { per: 0.1, digits: 1 }
+};
+
+// Where the choice is read from: prefs registers its own (a reactive read, so what shows
+// a pressure follows a change); "auto" until then (tests, the server).
+let pressureChoice: () => PressureChoice = () => 'auto';
+export function readPressureChoiceFrom(get: () => PressureChoice): void {
+	pressureChoice = get;
+}
+/** The pressure unit chosen in Settings ("auto": none). */
+export const chosenPressure = (): PressureChoice => pressureChoice();
+
+/** The pressure unit in use: the one chosen, or the units' own. */
+export function pressureUnit(
+	units: UnitSystem,
+	choice: PressureChoice = pressureChoice()
+): PressureUnit {
+	if (choice !== 'auto') return choice;
+	return units === 'imperial' ? 'inHg' : 'hPa';
+}
+
+/** A pressure (hPa) in a unit. */
+export const hpaTo = (hpa: number, unit: PressureUnit): number => hpa * PRESSURE_UNITS[unit].per;
+
 /** Round to a step, e.g. elevations to the nearest 50 ft. */
 export const roundTo = (value: number, step: number): number => Math.round(value / step) * step;
 
@@ -22,20 +65,21 @@ const conv =
 
 export function converters(units: UnitSystem) {
 	const imp = units === 'imperial';
+	const pu = pressureUnit(units);
 	return {
 		snow: conv((cm) => (imp ? cmToIn(cm) : cm)),
 		water: conv((mm) => (imp ? mmToIn(mm) : mm)),
 		temp: conv((c) => (imp ? cToF(c) : c)),
 		height: conv((m) => (imp ? mToFt(m) : m)),
 		speed: conv((kmh) => (imp ? kmhToMph(kmh) : kmh)),
-		pressure: conv((hpa) => (imp ? hpaToInHg(hpa) : hpa)),
+		pressure: conv((hpa) => hpaTo(hpa, pu)),
 		snowUnit: imp ? 'in' : 'cm',
 		waterUnit: imp ? 'in' : 'mm',
 		tempUnit: imp ? '°F' : '°C',
 		heightUnit: imp ? 'ft' : 'm',
 		speedUnit: imp ? 'mph' : 'km/h',
-		pressureUnit: imp ? 'inHg' : 'hPa',
-		pressureDigits: imp ? 2 : 0,
+		pressureUnit: pu as string,
+		pressureDigits: PRESSURE_UNITS[pu].digits,
 		freezing: imp ? 32 : 0,
 		snowDigits: imp ? 1 : 0,
 		waterDigits: imp ? 2 : 1
@@ -75,20 +119,27 @@ export function speed(kmh: number | null | undefined, units: UnitSystem): string
 	return units === 'imperial' ? `${Math.round(kmhToMph(kmh))} mph` : `${Math.round(kmh)} km/h`;
 }
 
-/** Air pressure: "1016 hPa" or "30.00 inHg". */
-export function pressure(hpa: number | null | undefined, units: UnitSystem): string {
+/** Air pressure in the unit in use: "1016 hPa", "30.00 inHg", "762 mmHg", "101.6 kPa". */
+export function pressure(
+	hpa: number | null | undefined,
+	units: UnitSystem,
+	unit: PressureUnit = pressureUnit(units)
+): string {
 	if (hpa === null || hpa === undefined) return '–';
-	return units === 'imperial' ? `${hpaToInHg(hpa).toFixed(2)} inHg` : `${Math.round(hpa)} hPa`;
+	return `${hpaTo(hpa, unit).toFixed(PRESSURE_UNITS[unit].digits)} ${unit}`;
 }
 
 /** A change in air pressure, signed: "+2 hPa" or "−0.06 inHg" ("0 hPa" when steady). */
-export function pressureChange(dHpa: number, units: UnitSystem): string {
-	const imp = units === 'imperial';
-	const v = imp ? hpaToInHg(dHpa) : dHpa;
-	const shown = imp ? v.toFixed(2) : String(Math.round(v));
+export function pressureChange(
+	dHpa: number,
+	units: UnitSystem,
+	unit: PressureUnit = pressureUnit(units)
+): string {
+	const v = hpaTo(dHpa, unit);
+	const shown = v.toFixed(PRESSURE_UNITS[unit].digits);
 	const zero = Number(shown) === 0;
 	const sign = zero ? '' : v > 0 ? '+' : '−';
-	return `${sign}${shown.replace('-', '')} ${imp ? 'inHg' : 'hPa'}`;
+	return `${sign}${shown.replace('-', '')} ${unit}`;
 }
 
 export function water(mm: number | null | undefined, units: UnitSystem): string {

@@ -24,11 +24,13 @@ from snowwatch.maps.region import WORLD, Region
 # Contour every STEP-th pixel of the frame each way: the field is smooth (GFS's 0.5°
 # grid, smoothed), so this loses nothing and keeps the file small.
 STEP = 2
-# A centre is the lowest (highest) point within CENTRE_RADIUS coarse cells (~800 km
-# mid-latitude), and at least CENTRE_DEPTH hPa below (above) the average of twice as far
-# round (a broad high stands out from that, not from its own top). Not within
-# CENTRE_EDGE cells of the edge.
+# A centre is the lowest (highest) point within CENTRE_RADIUS_DEG degrees of longitude
+# (~650 km mid-latitude; CENTRE_RADIUS coarse cells without a region), and at least
+# CENTRE_DEPTH hPa below (above) the average of twice as far round (a broad high stands
+# out from that, not from its own top). Not within CENTRE_EDGE cells of the edge, but
+# round the world's seam (180°) on a map of the whole world.
 CENTRE_RADIUS = 20
+CENTRE_RADIUS_DEG = 8.0
 CENTRE_DEPTH = 4.5
 CENTRE_EDGE = 3
 # Lines are thinned (Douglas-Peucker) to within this many coarse cells; shorter ones than
@@ -219,10 +221,17 @@ def centres(
     radius: int = CENTRE_RADIUS,
     depth: float = CENTRE_DEPTH,
     edge: int = CENTRE_EDGE,
+    wrap: bool = False,
 ) -> list[tuple[str, float, int, int]]:
-    """The highs and lows: ("H" or "L", hPa, row, column), the deepest first."""
+    """The highs and lows: ("H" or "L", hPa, row, column), the deepest first. With `wrap`
+    the columns go round the globe, so one near the east edge sees the west's."""
     if z.shape[0] <= 2 * edge or z.shape[1] <= 2 * edge or not np.isfinite(z).any():
         return []
+    if wrap and z.shape[1] > 4 * radius:
+        pad = 2 * radius
+        n = z.shape[1]
+        got = centres(np.concatenate([z[:, -pad:], z, z[:, :pad]], axis=1), radius, depth, edge)
+        return [(k, v, i, j - pad) for k, v, i, j in got if pad <= j < pad + n]
     filled = np.where(np.isfinite(z), z, np.nanmean(z))
     hi = _sliding(np.where(np.isfinite(z), z, -np.inf), radius, "max")
     lo = _sliding(np.where(np.isfinite(z), z, np.inf), radius, "min")
@@ -253,6 +262,14 @@ def draw(hpa: np.ndarray, region: Region, every: float = ISOBAR_HPA) -> Isobars:
     out = Isobars(every=every)
     if not np.isfinite(z).any():
         return out
+    span = (region.x1 - region.x0) * 180 / WORLD  # degrees of longitude across
+    wrap = abs(span - 360) < 1e-6
+    radius = max(4, round(CENTRE_RADIUS_DEG * z.shape[1] / span))
+    found = centres(z, radius, wrap=wrap)
+    if wrap:
+        # The world round: the west edge's column again past the east one, so the lines
+        # meet themselves at 180° (the map draws past it seamlessly).
+        z = np.concatenate([z, z[:, :1]], axis=1)
 
     def lonlat(cols: np.ndarray, rows: np.ndarray) -> np.ndarray:
         """Coarse-grid positions to degrees (pixel centres: Web Mercator rows)."""
@@ -275,7 +292,7 @@ def draw(hpa: np.ndarray, region: Region, every: float = ISOBAR_HPA) -> Isobars:
                 continue
             out.lines.append((round(level), lonlat(pts[:, 0], pts[:, 1])))
         level += every
-    for kind, v, i, j in centres(z):
+    for kind, v, i, j in found:
         ll = lonlat(np.array([float(j)]), np.array([float(i)]))[0]
         out.centres.append((kind, round(v), float(ll[0]), float(ll[1])))
     return out

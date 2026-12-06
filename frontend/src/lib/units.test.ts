@@ -9,6 +9,9 @@ import {
 	mmToIn,
 	pressure,
 	pressureChange,
+	pressureUnit,
+	readPressureChoiceFrom,
+	type PressureChoice,
 	snow,
 	speed,
 	temperature
@@ -60,5 +63,32 @@ describe('air pressure', () => {
 		expect(c.pressure(1000)).toBeCloseTo(29.53, 2);
 		expect([c.pressureUnit, c.pressureDigits]).toEqual(['inHg', 2]);
 		expect(converters('metric').pressure(1000)).toBe(1000);
+	});
+
+	it('gives any unit chosen, whatever the units', () => {
+		expect(pressure(1013.25, 'imperial', 'mmHg')).toBe('760 mmHg');
+		expect(pressure(1013.25, 'imperial', 'kPa')).toBe('101.3 kPa');
+		expect(pressure(1013.25, 'metric', 'mb')).toBe('1013 mb');
+		expect(pressure(1013.25, 'metric', 'inHg')).toBe('29.92 inHg');
+		expect(pressureChange(-4, 'metric', 'kPa')).toBe('−0.4 kPa');
+		expect(pressureChange(4, 'imperial', 'mmHg')).toBe('+3 mmHg');
+		expect(pressureUnit('imperial', 'auto')).toBe('inHg');
+		expect(pressureUnit('metric', 'auto')).toBe('hPa');
+		expect(pressureUnit('imperial', 'mb')).toBe('mb');
+	});
+
+	it('follows the choice Settings keeps', () => {
+		let choice: PressureChoice = 'mmHg';
+		readPressureChoiceFrom(() => choice);
+		try {
+			expect(pressure(1000, 'metric')).toBe('750 mmHg');
+			const c = converters('imperial');
+			expect([c.pressureUnit, c.pressureDigits]).toEqual(['mmHg', 0]);
+			expect(c.pressure(1000)).toBeCloseTo(750.06, 2);
+			choice = 'auto';
+			expect(pressure(1000, 'metric')).toBe('1000 hPa');
+		} finally {
+			readPressureChoiceFrom(() => 'auto');
+		}
 	});
 });
