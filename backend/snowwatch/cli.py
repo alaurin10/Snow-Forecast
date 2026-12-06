@@ -312,9 +312,10 @@ def cmd_precip(args: argparse.Namespace, settings: Settings) -> int:
 
 def cmd_map(args: argparse.Namespace, settings: Settings) -> int:
     """Redraw one part of the map's pictures now (`all` is the same as `precip`; `layers` is
-    snow level, wind, snow on the ground, observed snowfall and clouds), look for new
-    satellite scenes (`sat`), or fetch the snow stations (`stations`), Avalanche
-    Canada's field reports (`obs`) or NWAC's observations (`nwac`)."""
+    snow level, wind, snow on the ground, observed snowfall, clouds, temperature and
+    pressure), look for new satellite scenes (`sat`), or fetch the snow stations
+    (`stations`), Avalanche Canada's field reports (`obs`), NWAC's observations (`nwac`)
+    or GEFS's pressure outlook past 16 days (`outlook`)."""
     from snowwatch.scheduler import Worker
 
     w = Worker(settings, get_forecast_config())
@@ -328,6 +329,7 @@ def cmd_map(args: argparse.Namespace, settings: Settings) -> int:
         "stations": w.snow_stations,
         "obs": w.observations,
         "nwac": w.nwac_observations,
+        "outlook": w.pressure_outlook,
         "all": w.precip,
     }
     jobs[args.part]()
@@ -677,6 +679,7 @@ def build_parser() -> argparse.ArgumentParser:
             "stations",
             "obs",
             "nwac",
+            "outlook",
             "all",
         ],
     )

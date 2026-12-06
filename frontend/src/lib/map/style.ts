@@ -59,6 +59,22 @@ export const FIELD_OPACITY: ExpressionSpecification = [
 	15,
 	0
 ];
+/** Sea-level pressure: the colours strong when looking at a whole continent, as weather
+ *  maps show them, fading to let the terrain through closer in (gone by 15, like the
+ *  snow level's: the pressure is the same across a valley). */
+export const PRESSURE_OPACITY: ExpressionSpecification = [
+	'interpolate',
+	['linear'],
+	['zoom'],
+	5,
+	0.7,
+	10,
+	0.6,
+	13,
+	0.45,
+	15,
+	0
+];
 /** Temperature: a field like the snow level, but adjusted to the terrain zoomed in, so it
  *  stays (lighter) however far in. */
 export const TEMP_OPACITY: ExpressionSpecification = [
@@ -106,6 +122,7 @@ export function weatherOpacity(w: string): ExpressionSpecification {
 	if (w === 'clouds') return CLOUD_OPACITY;
 	if (w === 'totals' || w === 'snowfall') return TOTAL_OPACITY;
 	if (w === 'temp') return TEMP_OPACITY;
+	if (w === 'pressure') return PRESSURE_OPACITY;
 	return FIELD_OPACITY;
 }
 

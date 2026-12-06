@@ -105,6 +105,9 @@ export interface Frame {
 	 */
 	data?: string;
 	ds?: number;
+	/** The pressure layer's isobars and highs and lows for the map to draw (under
+	 *  /api/precip/; ../map/layers/isobars.ts). */
+	lines?: string;
 }
 
 /** Forecast snow over a window: Canada's models north of 49°N, NOAA's blend south of it. */
@@ -164,6 +167,14 @@ export interface LayerFrame {
 	/** The frame as numbers, for the map to draw itself (temperature; forecast clouds with
 	 *  their heights: ../map/precip/clouds.ts), the file under /api/precip/. */
 	data?: string;
+	/** Lines and labels for the map to draw over the picture (pressure: its isobars and
+	 *  highs and lows, ../map/layers/isobars.ts), the file under /api/precip/. */
+	lines?: string;
+	/** A picture drawn over a box of its own rather than the index's (pressure, over the
+	 *  North Pacific and North America): [[south, west], [north, east]], and its size in
+	 *  pixels. */
+	bounds?: [[number, number], [number, number]];
+	size?: [number, number];
 }
 
 /** The index as the server writes it. Version 1 frames lack `kind`, `span_h` and `src`;
@@ -272,7 +283,9 @@ export function toTimeline(ix: PrecipIndex): Timeline {
 				hours: typeof f.hours === 'number' ? f.hours : 0,
 				src: f.src ?? {},
 				runs: f.runs ?? {},
-				...(typeof f.data === 'string' && f.data ? { data: f.data } : {})
+				...(typeof f.data === 'string' && f.data ? { data: f.data } : {}),
+				...(typeof f.lines === 'string' && f.lines ? { lines: f.lines } : {}),
+				...(isBox(f.bounds, f.size) ? { bounds: f.bounds, size: f.size } : {})
 			}))
 			.sort((a, b) => a.hours - b.hours || a.t - b.t);
 	}
@@ -305,6 +318,19 @@ export function toTimeline(ix: PrecipIndex): Timeline {
 		attribution: Array.isArray(ix.attribution) ? ix.attribution : [],
 		layers
 	};
+}
+
+/** A frame's own box, as the server writes it: two corners and a size. */
+function isBox(bounds: unknown, size: unknown): boolean {
+	const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
+	const pair = (v: unknown) => Array.isArray(v) && v.length === 2 && v.every(num);
+	return (
+		Array.isArray(bounds) &&
+		bounds.length === 2 &&
+		bounds.every(pair) &&
+		pair(size) &&
+		(size as number[]).every((v) => v > 0)
+	);
 }
 
 /** Why the timeline isn't available, in words for the map. */

@@ -38,7 +38,12 @@ BLEND_HOURLY = [
     "wind_gusts_10m",
     "wind_direction_10m",
     "is_day",
+    # Air pressure (hPa): at each band's own elevation (Open-Meteo works it out from the
+    # sea-level pressure for the requested elevation and temperature), and at sea level.
+    "surface_pressure",
+    "pressure_msl",
 ]
+PRESSURE_HOURLY = ("surface_pressure", "pressure_msl")
 BLEND_DAILY = ["sunrise", "sunset", "daylight_duration"]
 
 # Surface fields per model, at every band's point.

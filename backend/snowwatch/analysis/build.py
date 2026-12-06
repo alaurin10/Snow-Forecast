@@ -30,6 +30,7 @@ from snowwatch.analysis.past import (
     replace_water,
 )
 from snowwatch.analysis.periods import Period, build_periods
+from snowwatch.analysis.pressure import Outlook, pressure_days
 from snowwatch.analysis.ridge import ridge_wind
 from snowwatch.analysis.series import (
     Hourly,
@@ -141,6 +142,9 @@ class ForecastInputs:
     past_obs: dict[str, dict[int, float]] | None = None
     # Each model's bias factor and weight here (milestone 5), with `calibration` on.
     calibration: Calibration | None = None
+    # GEFS's ensemble-average sea-level pressure at the location past the forecast's 16
+    # days (snowwatch/outlook.py, from the worker's files).
+    pressure_outlook: Outlook | None = None
 
 
 @dataclass(frozen=True)
@@ -753,6 +757,9 @@ def build_snapshot(
             if apply_cal and cal is not None
             else None
         ),
+        pressure=pressure_days(
+            inputs.blend, [b.elev_m for b in loc.bands], tz, today, inputs.pressure_outlook
+        ),
     )
     # Chance that 48 h (4 periods) bring a storm's worth of snow, from the members,
     # each period's snow water at its headline ratio.
@@ -785,6 +792,17 @@ def _member_depths(
 
 def _past(series: Hourly, now_h: int, hours: int) -> list[int]:
     return [h for h in series if now_h - hours * 3600 <= h < now_h]
+
+
+def _pressure_columns(blend: PointData, hours: Sequence[int]) -> dict[str, list[float | None]]:
+    """The band's air pressure and the sea level's for HourlyOut, hour by hour (hPa);
+    empty lists where the blend has none (answers from before it was asked for)."""
+    out: dict[str, list[float | None]] = {}
+    for key, var in (("pressure_hpa", "surface_pressure"), ("msl_hpa", "pressure_msl")):
+        series = blend.get(var)
+        values = [r(series.get(h)) for h in hours]
+        out[key] = values if any(v is not None for v in values) else []
+    return out
 
 
 def _wb_split(
@@ -1669,6 +1687,7 @@ def _band_out(
         wetbulb_c=[r(w.wb.get(h)) for h in hours] if have_wb else [],
         snow_level_how=[sl_how.get(h) for h in hours],
         frz=[w.frz.get(h) for h in hours] if have_wb or w.frz else [],
+        **_pressure_columns(blend, hours),
     )
 
     first24 = hours[:24]

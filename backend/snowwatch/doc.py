@@ -118,6 +118,10 @@ class HourlyOut(BaseModel):
     wetbulb_c: list[float | None] = []
     snow_level_how: list[str | None] = []
     frz: list[str | None] = []
+    # Air pressure (hPa) at the band's own elevation (what a barometer there reads), and
+    # the same reduced to sea level (what weather maps draw). Empty without the data.
+    pressure_hpa: list[float | None] = []
+    msl_hpa: list[float | None] = []
 
 
 class ElevationOut(BaseModel):
@@ -531,6 +535,33 @@ class SnowpackOut(BaseModel):
     models: dict[str, float | None]  # each model now
 
 
+class PressureDay(BaseModel):
+    """One local day of the air pressure (hPa), its mean over the day."""
+
+    date: str
+    # "forecast": the hourly forecast (the high-resolution blend); "ensemble": past its end,
+    # NOAA's GEFS ensemble average, a rough guide to the pattern (highs and lows) only.
+    source: Literal["forecast", "ensemble"]
+    msl: float | None  # at sea level
+    # Ensemble days: the members' spread about their average (one standard deviation
+    # either side, about two in three members); None on forecast days.
+    msl_lo: float | None = None
+    msl_hi: float | None = None
+    # At each band's elevation, base first (Snapshot.bands' order), and the spread there.
+    bands: list[float | None]
+    bands_lo: list[float | None] = []
+    bands_hi: list[float | None] = []
+
+
+class PressureOut(BaseModel):
+    """The air pressure day by day, as far ahead as there is any (snowwatch/outlook.py):
+    the forecast's days, then GEFS's ensemble average to about 35 days."""
+
+    days: list[PressureDay]
+    # The GEFS run the ensemble days come from (UTC, ISO); None without them.
+    ensemble_run: str | None = None
+
+
 class Snapshot(BaseModel):
     version: int = DOC_VERSION
     location: LocationMeta
@@ -566,3 +597,5 @@ class Snapshot(BaseModel):
     past_info: PastInfo | None = None
     # Set when the consensus is calibrated from a station's past winters (milestone 5).
     calibration: CalibrationOut | None = None
+    # The air pressure day by day to ~35 days; None without pressure in the forecast.
+    pressure: PressureOut | None = None

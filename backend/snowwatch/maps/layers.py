@@ -14,6 +14,8 @@
              cloud cover to 10 days (HRDPS, RDPS, GDPS in Canada, NBM in the US)
   temp       the 2 m temperature to 10 days, every 3 h then every 6 h (the same models as
              the forecast cloud cover), moved from each model's ground to the real one
+  pressure   the sea-level pressure with isobars every 4 hPa: GFS every 3 h to 84 h, then
+             every 6 h to 16 days; then GEFS's ensemble average every 12 h to ~35 days
 
 Each picture is redrawn only when its inputs change (its key), like the frames. A layer
 whose sources don't answer keeps the pictures it has.
@@ -44,9 +46,9 @@ from snowwatch.maps.geomet import (
     ts_iso,
     wcs_grid,
 )
-from snowwatch.maps.palette import DEPTH, SNOWLEVEL, SNOWLINE, TEMP, TOTAL, WIND
-from snowwatch.maps.region import Region, spread, stitch
-from snowwatch.maps.sources import gibs, nohrsc, snodas
+from snowwatch.maps.palette import DEPTH, PRESSURE_REF, SNOWLEVEL, SNOWLINE, TEMP, TOTAL, WIND
+from snowwatch.maps.region import Region, box_region, spread, stitch
+from snowwatch.maps.sources import gfs, gibs, nohrsc, snodas
 from snowwatch.maps.sources.gfs import Gfs
 from snowwatch.maps.sources.nbm import Nbm
 
@@ -198,6 +200,7 @@ def draw(r: Renderer, region: Region) -> dict[str, list[LayerFrame]]:
         ("snowfall", lambda: snowfall(r, region, old.get("snowfall", []))),
         ("clouds", lambda: clouds(r, region, old.get("clouds", []))),
         ("temp", lambda: temperature(r, region, old.get("temp", []))),
+        ("pressure", lambda: pressure(r, region, old.get("pressure", []))),
     ]
     for name, job in parts:
         try:
@@ -216,7 +219,9 @@ def _reuse(r: Renderer, old: list[LayerFrame]) -> dict[str, LayerFrame]:
     return {
         f.key: f
         for f in old
-        if (r.dir / f.file).exists() and (not f.data or (r.dir / f.data).exists())
+        if (r.dir / f.file).exists()
+        and (not f.data or (r.dir / f.data).exists())
+        and (not f.lines or (r.dir / f.lines).exists())
     }
 
 
@@ -760,3 +765,110 @@ def model_ground(r: Renderer, region: Region, model: str) -> np.ndarray | None:
 
     got = r._once(f"ground-{model}", region, fetch)
     return got if got.size else None
+
+
+# ---- Pressure ---------------------------------------------------------------------------
+#
+# The sea-level pressure, as weather maps draw it: blue lows, red highs, the isobars every
+# 4 hPa (close together: windy) and each high and low marked with its central pressure.
+# Highs and lows are ~1000 km across, so the layer has a box of its own, the wide one
+# (config map.wide_region: the North Pacific and North America), at a few pixels a GFS
+# cell: the field is smooth and the map blends the pixels. One model over the whole box,
+# so nothing to blend: GFS's 0.5° grid (its newest run of any cycle), then past its 16
+# days GEFS's ensemble average to ~35 days, from the file the worker keeps
+# (snowwatch/outlook.py), which smooths the pattern out more the further ahead it is.
+# Each frame is a picture (the colours), its lines and labels for the map to draw
+# (isobars.py), and a probe of the pressure (less PRESSURE_REF, which float16 holds to
+# ~0.01 hPa) and, for GEFS, the members' spread; the map works out the pressure at any
+# height from it.
+
+PRESSURE_DRAWING = 2  # in each pressure frame's key: change it to draw them again
+PRESSURE_WIDTH = 600  # pixels across the pressure box (~0.2° over the wide box)
+PRESSURE_FINE_H = 84  # every 3 h this far ahead, every 6 h after
+PRESSURE_RANGE = (850.0, 1100.0)  # plausible sea-level pressures (hPa)
+GFS_CYCLES = (0, 6, 12, 18)
+
+
+def pressure_region(r: Renderer, region: Region) -> Region:
+    """The pressure layer's box: the wide one, or the region's without one."""
+    if r.pressure_box is None:
+        return region
+    return box_region(*r.pressure_box, PRESSURE_WIDTH)
+
+
+def pressure(r: Renderer, region: Region, old: list[LayerFrame]) -> list[LayerFrame] | None:
+    """Every 3 h to 84 h, every 6 h to GFS's end (384 h), then GEFS every 12 h. Without a
+    GFS run, the pictures it has are kept."""
+    from snowwatch import outlook
+    from snowwatch.maps.render import LayerFrame
+
+    now = int(r.now())
+    run = gfs.latest_run(r.net, now, GFS_CYCLES, res="0p50")
+    if run is None:
+        return None
+    grid = outlook.load(r.outlook_dir) if r.outlook_dir is not None else None
+    box = pressure_region(r, region)
+    prev = _reuse(r, old)
+
+    def plausible(hpa: np.ndarray) -> np.ndarray:
+        lo, hi = PRESSURE_RANGE
+        out: np.ndarray = np.where((hpa >= lo) & (hpa <= hi), hpa, np.nan)
+        return out
+
+    def frame(
+        t: int, key: str, hpa: np.ndarray, probe: np.ndarray, model: str, ran: int
+    ) -> LayerFrame:
+        name, lines = r._save_pressure(hpa, box, f"p{t}", probe)
+        return LayerFrame(
+            t,
+            name,
+            key,
+            "forecast",
+            0,
+            0,
+            {"north": model, "south": model},
+            {model: ran},
+            lines=lines,
+            bounds=box.bounds,
+            size=[box.width, box.height],
+        )
+
+    def from_gfs(t: int, fhour: int) -> Callable[[], LayerFrame | None]:
+        def go() -> LayerFrame | None:
+            key = f"pressure@{PRESSURE_DRAWING}|{t}|gfs:{run}|{box.key}"
+            had = prev.get(key)
+            if had is not None:
+                return had
+            hpa = gfs.msl_hpa(r.net, run, fhour, box, r.grib_dir)
+            if hpa is None:
+                return None
+            hpa = plausible(hpa)
+            return frame(t, key, hpa, (hpa - PRESSURE_REF)[None], "gfs", run)
+
+        return go
+
+    def from_gefs(g: outlook.Grid, i: int, t: int) -> Callable[[], LayerFrame | None]:
+        def go() -> LayerFrame | None:
+            key = f"pressure@{PRESSURE_DRAWING}|{t}|gefs:{g.run}|{box.key}"
+            had = prev.get(key)
+            if had is not None:
+                return had
+            mean, sd = g.on_region(i, box)
+            mean = plausible(mean)
+            if not np.isfinite(mean).any():
+                return None
+            return frame(t, key, mean, np.stack([mean - PRESSURE_REF, sd]), "gefs", g.run)
+
+        return go
+
+    jobs: list[Callable[[], LayerFrame | None]] = []
+    last = now
+    for fhour in range(1, gfs.LAST_H + 1):
+        t = run + fhour * HOUR
+        step = STEP_H if fhour <= PRESSURE_FINE_H else CLOUD_LONG_STEP_H
+        if t > now and t % (step * HOUR) == 0:
+            jobs.append(from_gfs(t, fhour))
+            last = t
+    if grid is not None:
+        jobs += [from_gefs(grid, i, int(t)) for i, t in enumerate(grid.times) if t > last]
+    return _parallel(jobs)

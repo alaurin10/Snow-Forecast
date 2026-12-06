@@ -191,6 +191,11 @@ class Settings(BaseSettings):
         return self.data_dir / "past"
 
     @property
+    def outlook_dir(self) -> Path:
+        """GEFS's ensemble-average pressure past the forecast (see snowwatch/outlook.py)."""
+        return self.data_dir / "outlook"
+
+    @property
     def overlays_dir(self) -> Path:
         """ATES ratings the owner supplies, as KMZ, KML or GeoJSON (see snowwatch/overlays.py)."""
         return self.data_dir / "overlays"

@@ -133,6 +133,10 @@ def model_past(
         snow_level_how=["fl" if level(h) is not None else None for h in hours],
         frz=[],
     )
+    # The air pressure, the model's (no station here measures it).
+    for key, var in (("pressure_hpa", "surface_pressure"), ("msl_hpa", "pressure_msl")):
+        values = [r(blend.get(var).get(h)) for h in hours]
+        setattr(hourly, key, values if any(v is not None for v in values) else [])
     if sources is None:
         model = [MODEL] * len(hours)
         sources = PastSources(water=model, temp=list(model), wind=list(model), cloud=list(model))

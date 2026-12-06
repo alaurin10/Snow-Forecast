@@ -18,6 +18,11 @@
 		hoursAt,
 		markTick,
 		posAt,
+		PRESSURE,
+		pressureCell,
+		pressureMapUnit,
+		pressureTick,
+		ISOBAR_HPA,
 		totalMarks,
 		totalUntil,
 		totalWords,
@@ -203,6 +208,8 @@
 			return { steps: WIND, tick: (v) => windTick(v, units), unit: imp ? 'mph' : 'km/h' };
 		if (weather === 'temp')
 			return { steps: TEMP, tick: (v) => tempTick(v, units), unit: imp ? '°F' : '°C' };
+		if (weather === 'pressure')
+			return { steps: PRESSURE, tick: pressureTick, unit: pressureMapUnit(units) };
 		return null;
 	});
 	/** A temperature cell runs smoothly across its 2 °C, as the map does. */
@@ -527,8 +534,11 @@
 						<span
 							class="cell"
 							class:dark={darkCell(s.color)}
-							style:background={weather === 'temp' && field ? tempCell(s.from) : s.color}
-							>{cells.tick(s.from)}</span
+							style:background={weather === 'temp' && field
+								? tempCell(s.from)
+								: weather === 'pressure'
+									? pressureCell(s.from)
+									: s.color}>{cells.tick(s.from)}</span
 						>
 					{/each}
 				</span>
@@ -563,6 +573,18 @@
 			</div>
 		{/if}
 	</div>
+	{#if weather === 'pressure'}
+		<div class="foot">
+			<span class="key line-key"
+				>Sea level · lines every {`${ISOBAR_HPA} ${pressureMapUnit(units)}`}
+				<span class="faint"
+					>{current?.src?.north === 'gefs'
+						? 'ensemble average, past 16 days'
+						: 'close lines: windy'}</span
+				></span
+			>
+		</div>
+	{/if}
 	{#if weather === 'temp' && freezeLine != null}
 		<!-- The colours' freezing line as a height, to read beside the snow level: the
 		     snow level is usually lower (see the layer's note). -->

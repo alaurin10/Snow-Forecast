@@ -31,7 +31,15 @@ from pydantic import BaseModel
 from snowwatch.analysis.backcountry import BackcountryConfig, loading_rose
 from snowwatch.doc import RoseOut
 from snowwatch.maps import bins
-from snowwatch.maps.palette import FINE, FINE_KIND, FINE_VALUE, NONE, RATE_BANDS, rate_band
+from snowwatch.maps.palette import (
+    FINE,
+    FINE_KIND,
+    FINE_VALUE,
+    NONE,
+    PRESSURE_REF,
+    RATE_BANDS,
+    rate_band,
+)
 from snowwatch.maps.region import merc_x, merc_y
 
 HOUR = 3600
@@ -74,6 +82,14 @@ class PointTemp(BaseModel):
     # PointOut.temp_lapse_c_per_km (so at a height z m: sea_c - lapse * z / 1000).
     c: float | None
     sea_c: float | None
+
+
+class PointPressure(BaseModel):
+    t: int
+    # Sea-level pressure (hPa), and past GFS's 16 days (GEFS's ensemble average) the
+    # members' standard deviation about it.
+    msl: float | None
+    sd: float | None = None
 
 
 class PointTotal(BaseModel):
@@ -119,6 +135,8 @@ class PointOut(BaseModel):
     temp: list[PointTemp] = []
     # The cooling with height the temperature layer assumes (°C a km).
     temp_lapse_c_per_km: float = round(bins.LAPSE_C_PER_M * 1000, 2)
+    # Sea-level pressure through the forecast (empty before the layer is drawn).
+    pressure: list[PointPressure] = []
     observed: list[PointObserved]
     roses: list[RoseOut]
     min_snow_cm: float
@@ -215,6 +233,26 @@ def _rates(index: dict[str, Any], probes: Probes) -> list[PointRate]:
     return out
 
 
+def _pressure(index: dict[str, Any], folder: Path, lat: float, lon: float) -> list[PointPressure]:
+    """The sea-level pressure at the point through the pressure layer's frames, each read
+    on its own box (the index's if it has none)."""
+    layer = (index.get("layers") or {}).get("pressure")
+    got = layer.get("frames", []) if isinstance(layer, dict) else []
+    out: list[PointPressure] = []
+    for f in sorted(got, key=lambda f: f.get("t", 0)):
+        box = index
+        if f.get("bounds") and f.get("size"):
+            box = {"bounds": f["bounds"], "width": f["size"][0], "height": f["size"][1]}
+        px = pixel(box, lat, lon)
+        if px is None:
+            continue
+        cell = Probes(folder, *px, int(box.get("height", 0))).cell(f["file"])
+        msl = cell[0] + PRESSURE_REF if cell is not None else None
+        sd = cell[1] if cell is not None and cell.size > 1 else None
+        out.append(PointPressure(t=f["t"], msl=_num(msl), sd=_num(sd)))
+    return out
+
+
 def probe(
     index: dict[str, Any],
     precip_dir: Path,
@@ -243,6 +281,8 @@ def probe(
         min_snow_cm=bc.rose_min_snow_cm,
         min_wind_kmh=bc.rose_min_wind_kmh,
     )
+    # The pressure has a box of its own (the wide one), so it's read beyond the region too.
+    out.pressure = _pressure(index, precip_dir, lat, lon)
     px = pixel(index, lat, lon)
     if px is None:
         wide_px = pixel(wide[0], lat, lon) if wide is not None else None

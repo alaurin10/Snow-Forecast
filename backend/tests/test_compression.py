@@ -87,3 +87,16 @@ def test_frames_as_numbers_and_the_wide_radar_are_served(settings: Settings) -> 
     assert client.get("/api/precip/wide/r1-0123456789ab.bin").status_code == 404
     assert client.get("/api/precip/r2-0123456789ab.bin?folder=wide").status_code == 404
     assert client.get("/api/precip/wide/..%2Findex.json").status_code == 404
+
+
+def test_the_pressure_layers_lines_are_served_as_json(settings: Settings) -> None:
+    d = settings.precip_dir
+    d.mkdir(parents=True)
+    lines = {"every": 4, "lines": [[1012, *range(400)]], "centres": [["H", 1032, 1, 2]]}
+    (d / "p1l-0123456789ab.json").write_text(json.dumps(lines))
+    client = TestClient(create_app(settings))
+    r = client.get("/api/precip/p1l-0123456789ab.json", headers={"Accept-Encoding": "gzip"})
+    assert r.status_code == 200 and r.headers["content-type"] == "application/json"
+    assert r.headers["content-encoding"] == "gzip" and r.json() == lines
+    assert "immutable" in r.headers["cache-control"]
+    assert client.get("/api/precip/index.json").status_code == 404  # not by that route

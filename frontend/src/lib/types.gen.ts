@@ -519,6 +519,7 @@ export interface PointOut {
 	min_snow_cm: number;
 	min_wind_kmh: number;
 	observed: PointObserved[];
+	pressure?: PointPressure[];
 	rates: PointRate[];
 	ridge: PointWind[];
 	roses: RoseOut[];
@@ -555,6 +556,15 @@ export interface PointObserved {
 	cm: number | null;
 	end: number;
 	hours: number;
+}
+/**
+ * This interface was referenced by `ApiTypes`'s JSON-Schema
+ * via the `definition` "PointPressure".
+ */
+export interface PointPressure {
+	msl: number | null;
+	sd?: number | null;
+	t: number;
 }
 /**
  * One frame of the precipitation timeline at the point.
@@ -1156,6 +1166,7 @@ export interface Snapshot {
 	now: string;
 	on_mountain?: MountainStation[];
 	past_info?: PastInfo | null;
+	pressure?: PressureOut | null;
 	ridge?: RidgeOut | null;
 	run_id: number | null;
 	snotel?: Snotel | null;
@@ -1351,7 +1362,9 @@ export interface HourlyOut {
 	frz?: (string | null)[];
 	gust_kmh: (number | null)[];
 	is_day: (number | null)[];
+	msl_hpa?: (number | null)[];
 	pop: (number | null)[];
+	pressure_hpa?: (number | null)[];
 	ptype: string[];
 	rain_mm: (number | null)[];
 	slr?: (number | null)[];
@@ -1581,6 +1594,33 @@ export interface PastInfo {
 	start: string;
 	station?: string | null;
 	station_elev_m?: number | null;
+}
+/**
+ * The air pressure day by day, as far ahead as there is any (snowwatch/outlook.py):
+ * the forecast's days, then GEFS's ensemble average to about 35 days.
+ *
+ * This interface was referenced by `ApiTypes`'s JSON-Schema
+ * via the `definition` "PressureOut".
+ */
+export interface PressureOut {
+	days: PressureDay[];
+	ensemble_run?: string | null;
+}
+/**
+ * One local day of the air pressure (hPa), its mean over the day.
+ *
+ * This interface was referenced by `ApiTypes`'s JSON-Schema
+ * via the `definition` "PressureDay".
+ */
+export interface PressureDay {
+	bands: (number | null)[];
+	bands_hi?: (number | null)[];
+	bands_lo?: (number | null)[];
+	date: string;
+	msl: number | null;
+	msl_hi?: number | null;
+	msl_lo?: number | null;
+	source: 'forecast' | 'ensemble';
 }
 /**
  * Free-air wind at summit height, aligned with each band's `hourly.t`.

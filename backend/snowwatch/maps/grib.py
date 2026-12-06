@@ -75,12 +75,14 @@ def parse_idx(text: str) -> list[IdxEntry]:
     return out
 
 
-def find(entries: list[IdxEntry], pattern: str, nth: int = 0) -> IdxEntry | None:
+def find(entries: list[IdxEntry], pattern: str, nth: int = 0, extra: str = "") -> IdxEntry | None:
     """The first plain (not probability or percentile) message whose description matches
     a regex, such as r":APCP:surface:0-1 hour acc fcst:" (matched against `IdxEntry.line`),
-    or the `nth` after it: NBM's cloud layers share one description ("reserved" level)."""
+    or the `nth` after it: NBM's cloud layers share one description ("reserved" level).
+    `extra` picks a message with that text after the description instead of a plain one
+    (GEFS's ensemble files: "ens mean", "ens std dev")."""
     rx = re.compile(pattern)
-    hits = (e for e in entries if not e.extra and rx.search(e.line))
+    hits = (e for e in entries if e.extra == extra and rx.search(e.line))
     return next(itertools.islice(hits, nth, None), None)
 
 
@@ -99,15 +101,19 @@ def fetch_messages(
     patterns: list[str],
     cache_dir: Path | None = None,
     nth: list[int] | None = None,
+    extra: str = "",
 ) -> list[bytes | None]:
     """Several messages of one GRIB2 file: one `.idx` request, then a range request each.
-    `nth` (one per pattern) takes a later match than the first (see `find`).
+    `nth` (one per pattern) takes a later match than the first, and `extra` a message
+    with that text after its description (see `find`).
 
     With `cache_dir`, messages are kept on disk by URL and pattern (model files never
     change once published), so the same field isn't downloaded twice."""
     out: list[bytes | None] = [None] * len(patterns)
     which = nth or [0] * len(patterns)
     keys = [p if n == 0 else f"{p}#{n}" for p, n in zip(patterns, which, strict=True)]
+    if extra:
+        keys = [f"{k}|{extra}" for k in keys]
     todo = list(range(len(patterns)))
     if cache_dir is not None:
         for i in list(todo):
@@ -124,7 +130,7 @@ def fetch_messages(
         return out
     entries = parse_idx(r.text)
     for i in todo:
-        entry = find(entries, patterns[i], which[i])
+        entry = find(entries, patterns[i], which[i], extra)
         if entry is None:
             log.debug("no %s in %s", patterns[i], url)
             continue

@@ -24,6 +24,7 @@ from snowwatch import budget, mountain
 from snowwatch import ensembles as ens
 from snowwatch.analysis.build import build_snapshot
 from snowwatch.analysis.flags import flag_key
+from snowwatch.analysis.pressure import Outlook
 from snowwatch.calibrate import calibration_for
 from snowwatch.capture import load_fixture
 from snowwatch.config import ForecastConfig
@@ -640,6 +641,16 @@ def _past_obs(
     return got if any(got.values()) else None
 
 
+def _pressure_outlook(loc: Location) -> Outlook | None:
+    """GEFS's ensemble-average pressure at the location past the forecast, from the
+    worker's file (snowwatch/outlook.py); None without one."""
+    from snowwatch import outlook
+    from snowwatch.settings import get_settings
+
+    mid = loc.band("mid")
+    return outlook.point(get_settings().outlook_dir, mid.lat, mid.lon)
+
+
 def _save_past_halves(conn: sqlite3.Connection, loc: Location, snap: Any) -> None:
     """The past halves this run served, for the daily check (milestone 6)."""
     from snowwatch import pastcheck
@@ -668,6 +679,7 @@ def _build_store(
             stations[loc.snotel] = meta
         inputs = inputs_from_responses(loc, responses, cfg, stations=stations, warnings=warnings)
         inputs.past_obs = _past_obs(loc, stations.get(loc.snotel or ""), now)
+        inputs.pressure_outlook = _pressure_outlook(loc)
         if cfg.calibration != "off":
             inputs.calibration = calibration_for(conn, loc.id)
         snap, records = build_snapshot(loc, inputs, cfg, now, run_id=run_id)

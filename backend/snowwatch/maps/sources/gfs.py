@@ -54,12 +54,16 @@ STEP_H = 6  # the 6-hour sums and averages this uses
 KELVIN = 273.15
 
 
-def file_url(run: int, fhour: int) -> str:
+def file_url(run: int, fhour: int, res: str = "0p25") -> str:
+    """A run's file: the 0.25° grid, or `res` "0p50" (the pressure layer's: a quarter the
+    size, and sea-level pressure has no finer detail to lose)."""
     d = datetime.fromtimestamp(run, UTC)
-    return f"{BUCKET}/gfs.{d:%Y%m%d}/{d:%H}/atmos/gfs.t{d:%H}z.pgrb2.0p25.f{fhour:03d}"
+    return f"{BUCKET}/gfs.{d:%Y%m%d}/{d:%H}/atmos/gfs.t{d:%H}z.pgrb2.{res}.f{fhour:03d}"
 
 
-def latest_run(net: Net, now: int, cycles: Iterable[int] = (0, 12)) -> int | None:
+def latest_run(
+    net: Net, now: int, cycles: Iterable[int] = (0, 12), res: str = "0p25"
+) -> int | None:
     """The newest run at one of these UTC hours whose last file is published."""
     hours = {int(c) % 24 for c in cycles}
     top = now - now % HOUR
@@ -67,9 +71,42 @@ def latest_run(net: Net, now: int, cycles: Iterable[int] = (0, 12)) -> int | Non
         run = top - back * HOUR
         if datetime.fromtimestamp(run, UTC).hour not in hours:
             continue
-        if net.get(file_url(run, LAST_H) + ".idx") is not None:
+        if net.get(file_url(run, LAST_H, res) + ".idx") is not None:
             return run
     return None
+
+
+# Passes of a 1-2-1 smoother over the 0.5° sea-level pressure before it's drawn. Taking the
+# pressure down to sea level under high ground is guesswork, and over the mountains it
+# leaves small, made-up wiggles in the isobars; weather maps smooth them out.
+MSL_SMOOTH_PASSES = 3
+
+
+def msl_hpa(
+    net: Net, run: int, fhour: int, region: Region, cache_dir: Path | None = None
+) -> np.ndarray | None:
+    """The sea-level pressure (hPa) at a lead from the run's 0.5° file (`PRMSL`, ~0.26 MB a
+    message), lightly smoothed, on the region's grid, bilinear between GFS's points; None
+    if it's missing."""
+    pattern = [rf":PRMSL:mean sea level:{fhour} hour fcst:"]
+    (raw,) = grib.fetch_messages(net, file_url(run, fhour, "0p50"), pattern, cache_dir)
+    got = _decode(raw)
+    if got is None:
+        return None
+    values, lats, lons = got
+    pa = regrid(smooth(values, MSL_SMOOTH_PASSES), lats, lons, region)
+    return pa / 100.0
+
+
+def smooth(values: np.ndarray, passes: int) -> np.ndarray:
+    """A global lat/lon field smoothed `passes` times by a 1-2-1 filter each way (round
+    the globe in longitude, the poles' rows kept at the edge)."""
+    out = values.astype(np.float64)
+    for _ in range(passes):
+        out = (np.roll(out, 1, axis=1) + 2 * out + np.roll(out, -1, axis=1)) / 4
+        padded = np.concatenate([out[:1], out, out[-1:]])
+        out = (padded[:-2] + 2 * padded[1:-1] + padded[2:]) / 4
+    return out
 
 
 def block(var: str, fhour: int, kind: str) -> str:
@@ -124,8 +161,9 @@ def regrid(values: np.ndarray, lats: np.ndarray, lons: np.ndarray, region: Regio
     return out
 
 
-def on_region(raw: bytes | None, region: Region) -> np.ndarray | None:
-    """One GFS message on the region's grid, or None if it's missing or unreadable."""
+def _decode(raw: bytes | None) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:
+    """A message's values and its latitudes and longitudes, or None if it's missing,
+    unreadable or not on a regular lat/lon grid."""
     if raw is None:
         return None
     try:
@@ -137,7 +175,13 @@ def on_region(raw: bytes | None, region: Region) -> np.ndarray | None:
     if lats.ndim != 1 or lons.ndim != 1 or values.shape != (lats.size, lons.size):
         log.warning("GFS grid isn't a regular lat/lon grid: %s", values.shape)
         return None
-    return regrid(values, lats, lons, region)
+    return values, lats, lons
+
+
+def on_region(raw: bytes | None, region: Region) -> np.ndarray | None:
+    """One GFS message on the region's grid, or None if it's missing or unreadable."""
+    got = _decode(raw)
+    return None if got is None else regrid(*got, region)
 
 
 class Gfs:

@@ -7,6 +7,8 @@ export const mmToIn = (mm: number): number => mm / 25.4;
 export const cToF = (c: number): number => (c * 9) / 5 + 32;
 export const mToFt = (m: number): number => m * 3.28084;
 export const kmhToMph = (kmh: number): number => kmh * 0.621371;
+/** Air pressure: hectopascals (= millibars) to inches of mercury, as US forecasts give it. */
+export const hpaToInHg = (hpa: number): number => hpa * 0.0295300586;
 
 /** Round to a step, e.g. elevations to the nearest 50 ft. */
 export const roundTo = (value: number, step: number): number => Math.round(value / step) * step;
@@ -26,11 +28,14 @@ export function converters(units: UnitSystem) {
 		temp: conv((c) => (imp ? cToF(c) : c)),
 		height: conv((m) => (imp ? mToFt(m) : m)),
 		speed: conv((kmh) => (imp ? kmhToMph(kmh) : kmh)),
+		pressure: conv((hpa) => (imp ? hpaToInHg(hpa) : hpa)),
 		snowUnit: imp ? 'in' : 'cm',
 		waterUnit: imp ? 'in' : 'mm',
 		tempUnit: imp ? '°F' : '°C',
 		heightUnit: imp ? 'ft' : 'm',
 		speedUnit: imp ? 'mph' : 'km/h',
+		pressureUnit: imp ? 'inHg' : 'hPa',
+		pressureDigits: imp ? 2 : 0,
 		freezing: imp ? 32 : 0,
 		snowDigits: imp ? 1 : 0,
 		waterDigits: imp ? 2 : 1
@@ -68,6 +73,22 @@ export function distance(km: number | null | undefined, units: UnitSystem): stri
 export function speed(kmh: number | null | undefined, units: UnitSystem): string {
 	if (kmh === null || kmh === undefined) return '–';
 	return units === 'imperial' ? `${Math.round(kmhToMph(kmh))} mph` : `${Math.round(kmh)} km/h`;
+}
+
+/** Air pressure: "1016 hPa" or "30.00 inHg". */
+export function pressure(hpa: number | null | undefined, units: UnitSystem): string {
+	if (hpa === null || hpa === undefined) return '–';
+	return units === 'imperial' ? `${hpaToInHg(hpa).toFixed(2)} inHg` : `${Math.round(hpa)} hPa`;
+}
+
+/** A change in air pressure, signed: "+2 hPa" or "−0.06 inHg" ("0 hPa" when steady). */
+export function pressureChange(dHpa: number, units: UnitSystem): string {
+	const imp = units === 'imperial';
+	const v = imp ? hpaToInHg(dHpa) : dHpa;
+	const shown = imp ? v.toFixed(2) : String(Math.round(v));
+	const zero = Number(shown) === 0;
+	const sign = zero ? '' : v > 0 ? '+' : '−';
+	return `${sign}${shown.replace('-', '')} ${imp ? 'inHg' : 'hPa'}`;
 }
 
 export function water(mm: number | null | undefined, units: UnitSystem): string {

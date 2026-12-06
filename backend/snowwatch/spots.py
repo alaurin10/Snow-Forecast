@@ -520,6 +520,7 @@ class SpotContext:
     stations: list[MapStation] = field(default_factory=list)
     station_hours: Callable[[str], Any] | None = None
     past_dir: Path | None = None  # the worker's MRMS hours (pastgrids.py)
+    outlook_dir: Path | None = None  # the worker's GEFS pressure outlook (outlook.py)
 
 
 PAST_STATION_KM = 15.0  # a station that may correct a point's past: this close …
@@ -737,6 +738,10 @@ def build_spot(
     if cfg.calibration == "apply" and cfg.spots.calibration and ctx.conn is not None:
         # The nearest calibrated location's model factors, if its station is close.
         inputs.calibration = spot_calibration(ctx.conn, ctx.locations, lat, lon, elevs[0])
+    if ctx.outlook_dir is not None:
+        from snowwatch import outlook
+
+        inputs.pressure_outlook = outlook.point(ctx.outlook_dir, lat, lon)
     snap, _ = build_snapshot(loc, inputs, cfg, now)
     snap.spot = SpotInfo(
         lat=lat,
@@ -1054,6 +1059,7 @@ def make_service(
                 stations=map_stations(),
                 station_hours=station_hours,
                 past_dir=settings.past_dir,
+                outlook_dir=settings.outlook_dir,
             )
             times: dict[str, float] = {}
             t0 = time.monotonic()

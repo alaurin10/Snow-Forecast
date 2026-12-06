@@ -131,6 +131,29 @@ TEMP: list[tuple[float, str]] = [
 ]
 
 
+# Sea-level pressure, blended smoothly between these (hPa), as most weather maps colour
+# it: deep blue in the lows, pale near the standard 1013 hPa, red in the highs. The
+# isobars (every ISOBAR_HPA) and the highs' and lows' labels are drawn by the map itself
+# (isobars.py). The map's key (frontend map/weather.ts) has the same stops.
+PRESSURE_COLOURS: list[tuple[float, str]] = [
+    (960, "#241b5c"),
+    (975, "#2c4a94"),
+    (990, "#3f7bb5"),
+    (1000, "#7fb0cc"),
+    (1008, "#bcd6dc"),
+    (1013, "#ece6d8"),
+    (1018, "#efcfae"),
+    (1024, "#e4a383"),
+    (1030, "#d06f5c"),
+    (1038, "#b23f43"),
+    (1048, "#7e1f33"),
+]
+ISOBAR_HPA = 4.0
+# The pressure probes keep the pressure less this (float16 then holds it to ~0.01 hPa).
+PRESSURE_REF = 1000.0
+_RAMPS = (SNOW, MIX, RAIN, TOTAL, SNOWLEVEL, WIND, DEPTH, TEMP, SNOWLINE)
+
+
 def hex_rgb(h: str) -> RGB:
     return int(h[1:3], 16), int(h[3:5], 16), int(h[5:7], 16)
 
@@ -144,11 +167,7 @@ def ramp_color(ramp: list[tuple[float, str]], value: float) -> RGB | None:
 
 
 # Every colour a frame can hold: index 0 is transparent.
-PALETTE: list[RGB] = [(0, 0, 0)] + [
-    hex_rgb(c)
-    for ramp in (SNOW, MIX, RAIN, TOTAL, SNOWLEVEL, WIND, DEPTH, TEMP, SNOWLINE)
-    for _, c in ramp
-]
+PALETTE: list[RGB] = [(0, 0, 0)] + [hex_rgb(c) for ramp in _RAMPS for _, c in ramp]
 
 # Precipitation type codes, as the compositing uses them.
 NONE, SNOW_T, MIX_T, RAIN_T = 0, 1, 2, 3
@@ -237,7 +256,7 @@ def paint_ramp(values: np.ndarray, ramp: list[tuple[float, str]]) -> np.ndarray:
 def _ramp_offset(ramp: list[tuple[float, str]]) -> int:
     """Where a ramp's first colour sits in PALETTE (0 is transparent)."""
     at = 1
-    for r in (SNOW, MIX, RAIN, TOTAL, SNOWLEVEL, WIND, DEPTH, TEMP, SNOWLINE):
+    for r in _RAMPS:
         if r is ramp:
             return at
         at += len(r)
@@ -251,6 +270,19 @@ def index_ramp(values: np.ndarray, ramp: list[tuple[float, str]]) -> np.ndarray:
     lows = np.array([low for low, _ in ramp])
     step = np.digitize(np.nan_to_num(values, nan=-1e9), lows)  # 0 = below the first step
     out: np.ndarray = np.where(step > 0, step + _ramp_offset(ramp) - 1, 0).astype(np.uint8)
+    return out
+
+
+def paint_pressure(hpa: np.ndarray) -> np.ndarray:
+    """Sea-level pressure (hPa) to RGBA, blended between PRESSURE_COLOURS (held at the
+    ends); NaN is clear."""
+    lows = [low for low, _ in PRESSURE_COLOURS]
+    rgb = np.array([hex_rgb(c) for _, c in PRESSURE_COLOURS], dtype=np.float64)
+    v = np.nan_to_num(hpa, nan=lows[0])
+    out = np.zeros((*hpa.shape, 4), np.uint8)
+    for k in range(3):
+        out[..., k] = np.rint(np.interp(v, lows, rgb[:, k])).astype(np.uint8)
+    out[..., 3] = np.where(np.isfinite(hpa), 255, 0)
     return out
 
 
