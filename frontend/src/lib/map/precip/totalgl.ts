@@ -29,6 +29,7 @@ import {
 	TEMP_STEP
 } from './steps';
 import type { StepPlanes } from './steps';
+import { FLAT_PLACE, GlobeProgram, type GlobeFrame, type VertexSource } from './globe';
 
 // The codes' scales as GLSL float literals.
 const CM_MIN_GLSL = CM_MIN.toFixed(6);
@@ -50,9 +51,10 @@ export interface StepScale {
 	first: number;
 }
 
-const VERT = `#version 300 es
+const vert: VertexSource = (head, place) => `#version 300 es
+${head}
 in vec2 a_pos;          // 0..1 across the quad: x east, y south
-uniform mat4 u_matrix;  // the quad to clip space
+uniform mat4 u_matrix;  // the quad to clip space (flat)
 uniform vec4 u_quad;    // the quad in the box's uv: x0, y0, width, height
 uniform vec3 u_elevq;   // the quad in its elevation tile's uv: x0, y0, size
 out vec2 v_box;
@@ -60,7 +62,7 @@ out vec2 v_elev;
 void main() {
 	v_box = u_quad.xy + a_pos * u_quad.zw;
 	v_elev = u_elevq.xy + a_pos * u_elevq.z;
-	gl_Position = u_matrix * vec4(a_pos, 0.0, 1.0);
+	gl_Position = ${place};
 }`;
 
 const frag = (scale: StepScale) => `#version 300 es
@@ -247,6 +249,8 @@ export interface Draw {
 	/** 0: the plain total, 1: the snow at each pixel's elevation. */
 	adjust: number;
 	opacity: number;
+	/** Drawn on the globe (the matrix is then unused): ./globe.ts. */
+	globe?: GlobeFrame;
 }
 
 const UNIFORMS = [
@@ -291,6 +295,7 @@ export class TotalGl {
 	private loc = {} as Record<(typeof UNIFORMS)[number], WebGLUniformLocation | null>;
 	private vao: WebGLVertexArrayObject;
 	private quad: WebGLBuffer;
+	private globe: GlobeProgram<(typeof UNIFORMS)[number]>;
 	private lut: WebGLTexture;
 	/** Stand-ins for a missing band set or elevation tile. */
 	private none3d: WebGLTexture;
@@ -303,7 +308,7 @@ export class TotalGl {
 		private boxHeight: number,
 		private scale: StepScale = CM_SCALE
 	) {
-		const vs = compile(gl, gl.VERTEX_SHADER, VERT);
+		const vs = compile(gl, gl.VERTEX_SHADER, vert('', FLAT_PLACE));
 		const fs = compile(gl, gl.FRAGMENT_SHADER, frag(scale));
 		const program = gl.createProgram()!;
 		gl.attachShader(program, vs);
@@ -316,6 +321,7 @@ export class TotalGl {
 			throw new Error(`snow total program: ${gl.getProgramInfoLog(program)}`);
 		this.program = program;
 		for (const name of UNIFORMS) this.loc[name] = gl.getUniformLocation(program, name);
+		this.globe = new GlobeProgram(gl, vert, frag(scale), UNIFORMS);
 
 		this.vao = gl.createVertexArray()!;
 		this.quad = gl.createBuffer()!;
@@ -439,10 +445,12 @@ export class TotalGl {
 	 */
 	draw(a: StepTex | null, b: StepTex, mix: number, d: Draw) {
 		const gl = this.gl;
-		const u = this.loc;
-		gl.useProgram(this.program);
-		gl.bindVertexArray(this.vao);
-		gl.uniformMatrix4fv(u.u_matrix, false, d.matrix);
+		const u = d.globe ? this.globe.use(d.globe) : this.loc;
+		if (!d.globe) {
+			gl.useProgram(this.program);
+			gl.bindVertexArray(this.vao);
+			gl.uniformMatrix4fv(u.u_matrix, false, d.matrix);
+		}
 		gl.uniform4f(u.u_quad, ...d.quad);
 		gl.uniform3f(u.u_elevq, ...(d.elev?.at ?? [0, 0, 1]));
 		const A = a ?? b;
@@ -474,7 +482,8 @@ export class TotalGl {
 		gl.uniform1f(u.u_adjust, d.elev ? d.adjust : 0);
 		gl.uniform1f(u.u_opacity, d.opacity);
 		gl.uniform1f(u.u_first, this.scale.first);
-		gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+		if (d.globe) this.globe.draw();
+		else gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 		gl.bindVertexArray(null);
 		gl.activeTexture(gl.TEXTURE0);
 	}
@@ -484,6 +493,7 @@ export class TotalGl {
 		gl.deleteProgram(this.program);
 		gl.deleteVertexArray(this.vao);
 		gl.deleteBuffer(this.quad);
+		this.globe.dispose();
 		for (const t of [this.lut, this.none2d, this.none3d]) gl.deleteTexture(t);
 	}
 }

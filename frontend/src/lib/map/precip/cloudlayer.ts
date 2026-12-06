@@ -7,7 +7,8 @@
 // heights: the elevation comes from the terrain worker, one map tile at a time (the tiles
 // 3D and the hill shading use, so they are usually on hand already).
 //
-// Flat, MapLibre calls `render`: zoomed out the box is drawn in one go, zoomed in tile by
+// Flat, MapLibre calls `render`: zoomed out the box is drawn in one go (on the globe
+// through MapLibre's projection: ./globe.ts), zoomed in tile by
 // tile (each with its own elevation). With 3D terrain it calls `renderToTerrainTile` once
 // for each terrain tile. All work in the map's WebGL context happens inside MapLibre's
 // calls to us; what arrives from the workers waits in a queue until the next one.
@@ -16,6 +17,7 @@ import type { CloudPlanes } from './clouds';
 import { CloudGl, type CloudDraw, type CloudTex } from './cloudgl';
 import { FrameLoader, frameWorker, type Want, type WorkerLike } from './loader';
 import { elevationFor, type ElevationSource } from './totallayer';
+import { globeFrame } from './globe';
 
 /** One frame of the slider, as the layer needs it. */
 export interface CloudFrameRef {
@@ -351,7 +353,13 @@ export class CloudLayer {
 		const { x0, y0, dx, dy } = this.box;
 		const opacity = this.opts.opacity(zoom);
 		if (adjust <= 0) {
-			this.gfx.draw(t, { matrix: place(x0, y0, dx, dy), quad: [0, 0, 1, 1], adjust: 0, opacity });
+			this.gfx.draw(t, {
+				matrix: place(x0, y0, dx, dy),
+				quad: [0, 0, 1, 1],
+				adjust: 0,
+				opacity,
+				globe: globeFrame(args, [x0, y0, dx, dy])
+			});
 			return;
 		}
 		for (const tile of this.flatTiles(zoom)) {
@@ -363,7 +371,8 @@ export class CloudLayer {
 				quad: [(tx - x0) / dx, (ty - y0) / dy, size / dx, size / dy],
 				elev: this.elevation(tile.z, tile.x, tile.y),
 				adjust,
-				opacity
+				opacity,
+				globe: globeFrame(args, [tx, ty, size, size])
 			});
 		}
 	}

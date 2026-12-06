@@ -3,7 +3,8 @@
 // either side of it (./gl.ts). Moving the slider costs one draw: nothing is decoded,
 // copied or uploaded, so it follows a finger however fast it goes.
 //
-// Flat, MapLibre calls `render` and the box is drawn with the map's own matrix. With 3D
+// Flat, MapLibre calls `render` and the box is drawn with the map's own matrix (zoomed
+// out, on the globe, through MapLibre's projection instead: ./globe.ts). With 3D
 // terrain on it calls `renderToTerrainTile` once for each terrain tile, and drapes what
 // we draw with the layers round us; `terrainTileRevision` tells it when to ask again.
 // Both go through the same shader with a different matrix, so they cannot disagree.
@@ -14,6 +15,7 @@
 import type { CustomLayerInterface, CustomRenderMethodInput, Map as MlMap } from 'maplibre-gl';
 import type { Planes } from './codec';
 import { PrecipGl, type FrameTex } from './gl';
+import { globeFrame } from './globe';
 import { FrameLoader, frameWorker, type Want, type WorkerLike } from './loader';
 
 /** One frame of the timeline, as the layer needs it. */
@@ -431,7 +433,17 @@ export class RadarLayer {
 		}
 		// Hatching about 6 px apart on screen, whatever the pixel density.
 		const hatch = 6 * (this.map.getPixelRatio?.() ?? 1);
-		this.gfx.draw(out, p.a, p.b, p.f, this.opts.opacity(this.map.getZoom()), this.gaps(), hatch);
+		const globe = globeFrame(args, [x0, y0, dx, dy]);
+		this.gfx.draw(
+			out,
+			p.a,
+			p.b,
+			p.f,
+			this.opts.opacity(this.map.getZoom()),
+			this.gaps(),
+			hatch,
+			globe
+		);
 		this.timed(t0, false);
 	}
 

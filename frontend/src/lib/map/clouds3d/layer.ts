@@ -264,6 +264,10 @@ export class Clouds3dLayer {
 		const zoom = map.getZoom();
 		const fade = smoothstep(CLOUDS3D_MIN_ZOOM, CLOUDS3D_MIN_ZOOM + 1, zoom);
 		if (fade <= 0) return;
+		// Only on the flat map: the globe (../style.ts) has flattened before CLOUDS3D_MIN_ZOOM,
+		// and these puffs are placed in flat map pixels.
+		const variant = args.shaderData?.variantName;
+		if (variant && variant !== 'mercator') return;
 		if (this.gfx && this.gfx.gl.isContextLost()) this.gfx = null;
 		this.gfx ??= this.setup(gl);
 		const g = this.gfx;

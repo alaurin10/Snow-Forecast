@@ -11,10 +11,12 @@
 // One program draws everything, flat and draped on 3D terrain: a quad (the whole box, or
 // one map tile) with a matrix to clip space and its place in the box.
 import { COVER_FULL, FEATHER_M, type CloudPlanes } from './clouds';
+import { FLAT_PLACE, GlobeProgram, type GlobeFrame, type VertexSource } from './globe';
 
-const VERT = `#version 300 es
+const vert: VertexSource = (head, place) => `#version 300 es
+${head}
 in vec2 a_pos;          // 0..1 across the quad: x east, y south
-uniform mat4 u_matrix;  // the quad to clip space
+uniform mat4 u_matrix;  // the quad to clip space (flat)
 uniform vec4 u_quad;    // the quad in the box's uv: x0, y0, width, height
 uniform vec3 u_elevq;   // the quad in its elevation tile's uv: x0, y0, size
 out vec2 v_box;
@@ -22,7 +24,7 @@ out vec2 v_elev;
 void main() {
 	v_box = u_quad.xy + a_pos * u_quad.zw;
 	v_elev = u_elevq.xy + a_pos * u_elevq.z;
-	gl_Position = u_matrix * vec4(a_pos, 0.0, 1.0);
+	gl_Position = ${place};
 }`;
 
 const FRAG = `#version 300 es
@@ -112,6 +114,8 @@ export interface CloudDraw {
 	/** 0: the cover, 1: the cloud against the terrain. */
 	adjust: number;
 	opacity: number;
+	/** Drawn on the globe (the matrix is then unused): ./globe.ts. */
+	globe?: GlobeFrame;
 }
 
 const UNIFORMS = [
@@ -147,6 +151,7 @@ export class CloudGl {
 	private loc = {} as Record<(typeof UNIFORMS)[number], WebGLUniformLocation | null>;
 	private vao: WebGLVertexArrayObject;
 	private quad: WebGLBuffer;
+	private globe: GlobeProgram<(typeof UNIFORMS)[number]>;
 	private none2d: WebGLTexture;
 
 	constructor(
@@ -155,7 +160,7 @@ export class CloudGl {
 		private boxWidth: number,
 		private boxHeight: number
 	) {
-		const vs = compile(gl, gl.VERTEX_SHADER, VERT);
+		const vs = compile(gl, gl.VERTEX_SHADER, vert('', FLAT_PLACE));
 		const fs = compile(gl, gl.FRAGMENT_SHADER, FRAG);
 		const program = gl.createProgram()!;
 		gl.attachShader(program, vs);
@@ -168,6 +173,7 @@ export class CloudGl {
 			throw new Error(`cloud program: ${gl.getProgramInfoLog(program)}`);
 		this.program = program;
 		for (const name of UNIFORMS) this.loc[name] = gl.getUniformLocation(program, name);
+		this.globe = new GlobeProgram(gl, vert, FRAG, UNIFORMS);
 
 		this.vao = gl.createVertexArray()!;
 		this.quad = gl.createBuffer()!;
@@ -256,10 +262,12 @@ export class CloudGl {
 	/** Draw a frame. Blending is left as the caller set it. */
 	draw(t: CloudTex, d: CloudDraw) {
 		const gl = this.gl;
-		const u = this.loc;
-		gl.useProgram(this.program);
-		gl.bindVertexArray(this.vao);
-		gl.uniformMatrix4fv(u.u_matrix, false, d.matrix);
+		const u = d.globe ? this.globe.use(d.globe) : this.loc;
+		if (!d.globe) {
+			gl.useProgram(this.program);
+			gl.bindVertexArray(this.vao);
+			gl.uniformMatrix4fv(u.u_matrix, false, d.matrix);
+		}
 		gl.uniform4f(u.u_quad, ...d.quad);
 		gl.uniform3f(u.u_elevq, ...(d.elev?.at ?? [0, 0, 1]));
 		const bind = (unit: number, tex: WebGLTexture, loc: WebGLUniformLocation | null) => {
@@ -276,7 +284,8 @@ export class CloudGl {
 		gl.uniform1f(u.u_tops, t.tops ? 1 : 0);
 		gl.uniform1f(u.u_adjust, d.elev && t.hasHeights && t.tops ? d.adjust : 0);
 		gl.uniform1f(u.u_opacity, d.opacity);
-		gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+		if (d.globe) this.globe.draw();
+		else gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 		gl.bindVertexArray(null);
 		gl.activeTexture(gl.TEXTURE0);
 	}
@@ -286,6 +295,7 @@ export class CloudGl {
 		gl.deleteProgram(this.program);
 		gl.deleteVertexArray(this.vao);
 		gl.deleteBuffer(this.quad);
+		this.globe.dispose();
 		gl.deleteTexture(this.none2d);
 	}
 }
