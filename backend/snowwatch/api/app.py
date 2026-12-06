@@ -276,17 +276,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def _precip_file(name: str, folder: Path) -> FileResponse:
         """A picture or frame file from `folder` (never from the request: only the
         routes above choose it), checked by name."""
-        m = re.fullmatch(r"[a-z]{1,2}\d+-[0-9a-f]{12}\.(png|webp|bin)", name)
+        m = re.fullmatch(r"[a-z]{1,2}\d+l?-[0-9a-f]{12}\.(png|webp|bin|json)", name)
         if not m:
             raise HTTPException(404)
         path = folder / name
         if not path.exists():
             raise HTTPException(404)
         ext = m.group(1)
+        types = {
+            # A frame as numbers (maps/dataframe.py), a gzip stream as it is.
+            "bin": "application/gzip",
+            # The pressure layer's isobars and highs and lows (maps/isobars.py).
+            "json": "application/json",
+        }
         return FileResponse(
             path,
-            # ".bin": a frame as numbers (maps/dataframe.py), a gzip stream as it is.
-            media_type="application/gzip" if ext == "bin" else f"image/{ext}",
+            media_type=types.get(ext, f"image/{ext}"),
             headers={"Cache-Control": "public, max-age=31536000, immutable"},
         )
 

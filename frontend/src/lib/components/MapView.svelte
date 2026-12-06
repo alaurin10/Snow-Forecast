@@ -65,10 +65,12 @@
 		layerLabel,
 		posAt as markPosAt,
 		layerSource,
+		pictureBox,
 		tempSlider,
 		WEATHER_WORDS,
 		weatherView
 	} from '../map/weather';
+	import { isobarFeatures, setIsobars, type IsobarsDoc } from '../map/layers/isobars';
 	import { viewport } from '../viewport.svelte';
 	import { RAIL_FOLDED_DROP, RAIL_FOLDED_INSET, RAIL_OPEN_INSET, railUi } from '../railui.svelte';
 	import {
@@ -475,8 +477,11 @@
 		map.setPaintProperty('otm', 'raster-opacity', off ? 1 : OTM_OPACITY);
 		map.setLayoutProperty('sat', 'visibility', sat ? 'visible' : 'none');
 		const names = img && namesOn;
+		// State and country lines over imagery, and over the pressure's colours (which
+		// cover the base map's own, a continent at a time).
+		const borders = img || weather === 'pressure';
 		for (const id of SAT_BORDER_LAYERS)
-			map.setLayoutProperty(id, 'visibility', img ? 'visible' : 'none');
+			map.setLayoutProperty(id, 'visibility', borders ? 'visible' : 'none');
 		for (const id of SAT_NAME_LAYERS)
 			map.setLayoutProperty(id, 'visibility', names ? 'visible' : 'none');
 	});
@@ -1788,6 +1793,86 @@
 
 	const store = new FrameStore();
 	let overlay: PrecipLayer | null = null;
+	/** The box the overlay was made for (pictureBox, as JSON). */
+	let overlayBox = '';
+	/**
+	 * The pictures' canvas over the box the layer's pictures cover: the index's, which only
+	 * changes when locations do, or the layer's own (pressure's, over the North Pacific and
+	 * North America). A new box makes a new canvas, and the picture is drawn again.
+	 */
+	function placeOverlay(tl: Timeline): boolean {
+		if (!map) return false;
+		const box = pictureBox(tl, weather);
+		const key = JSON.stringify(box);
+		if (overlay && key === overlayBox) return false;
+		overlay?.remove();
+		// Over the base map, under the satellite labels and the ski runs.
+		overlay = new PrecipLayer(
+			map,
+			box.bounds,
+			box.width,
+			box.height,
+			weatherOpacity(weather),
+			PRECIP_BEFORE,
+			pictureMaxZoom()
+		);
+		overlayBox = key;
+		shown = null;
+		return true;
+	}
+	// Another layer may cover another box (pressure has its own).
+	$effect(() => {
+		const tl = timeline;
+		void weather;
+		if (!ready || !map || !tl) return;
+		untrack(() => {
+			if (placeOverlay(tl)) void show();
+		});
+	});
+
+	// The pressure layer's isobars and highs and lows, for the picture on screen: each
+	// frame's small lines file (backend maps/isobars.py), fetched once and kept.
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a cache, not state
+	const isobarCache = new Map<string, GeoJSON.FeatureCollection | null>();
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a cache, not state
+	const isobarAsked = new Map<string, Promise<GeoJSON.FeatureCollection | null>>();
+	function loadIsobars(file: string): Promise<GeoJSON.FeatureCollection | null> {
+		let p = isobarAsked.get(file);
+		if (!p) {
+			p = fetch(`/api/precip/${file}`)
+				.then((r) => (r.ok ? (r.json() as Promise<IsobarsDoc>) : null))
+				.then((doc) => (doc ? isobarFeatures(doc) : null))
+				.catch(() => null)
+				.then((fc) => {
+					isobarCache.set(file, fc);
+					if (!fc) isobarAsked.delete(file); // tried again next time
+					return fc;
+				});
+			isobarAsked.set(file, p);
+		}
+		return p;
+	}
+	let isobarsOn = '';
+	$effect(() => {
+		const list = frames;
+		const at = list.findIndex((f) => f.file === shown);
+		const file = weather === 'pressure' && on && at >= 0 ? list[at].lines : undefined;
+		if (!ready || !map) return;
+		const m = map;
+		isobarsOn = file ?? '';
+		if (!file) {
+			setIsobars(m, null);
+			return;
+		}
+		const draw = (fc: GeoJSON.FeatureCollection | null | undefined) => {
+			if (fc && isobarsOn === file && map === m)
+				setIsobars(m, fc, PRECIP_BEFORE, goneAt(weatherOpacity('pressure')));
+		};
+		if (isobarCache.get(file)) draw(isobarCache.get(file));
+		else void loadIsobars(file).then(draw);
+		// The next few, so playing doesn't wait on them.
+		for (const f of list.slice(at + 1, at + 3)) if (f.lines) void loadIsobars(f.lines);
+	});
 	/** Where the picture stops being drawn: where it has faded out, or where the snow
 	 *  total's terrain-adjusted tiles take over. */
 	function pictureMaxZoom(): number {
@@ -2319,27 +2404,13 @@
 			const tl = await loadTimeline();
 			loadError = null;
 			if (wideAsked) void loadWide().then((w) => (wide = w ?? wide));
-			// The pictures' box only changes when locations do.
-			const sameBox = timeline && JSON.stringify(timeline.bounds) === JSON.stringify(tl.bounds);
 			const next = weatherView(tl, weather, prefs.mapWind);
 			timeline = tl;
 			store.keepOnly([...tl.frames, ...tl.totals, ...Object.values(tl.layers).flat()]);
 			// Keep the viewer's place if that time still exists; otherwise go to "now".
 			const same = next.frames.findIndex((f) => f.t === before);
 			frame = atNow || same < 0 ? Math.max(0, next.now) : same;
-			if (map && (!overlay || !sameBox)) {
-				overlay?.remove();
-				// Over the base map, under the satellite labels and the ski runs.
-				overlay = new PrecipLayer(
-					map,
-					tl.bounds,
-					tl.width,
-					tl.height,
-					weatherOpacity(weather),
-					PRECIP_BEFORE,
-					pictureMaxZoom()
-				);
-			}
+			placeOverlay(tl);
 			void show();
 		} catch (e) {
 			loadError =
@@ -2879,6 +2950,7 @@
 			runner = null;
 			analysisLayer = null;
 			overlay = null;
+			overlayBox = '';
 			store.clear();
 			for (const m of markers) m.remove();
 			markers = [];

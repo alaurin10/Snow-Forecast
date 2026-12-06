@@ -420,6 +420,7 @@ class Worker:
                     probe_step=probe_step,
                     snow_level_offset_m=self.cfg.snow_level_offset_m,
                     outlook_dir=self.settings.outlook_dir,
+                    pressure_box=self.cfg.map.wide_region,
                 )
                 job = {
                     "radar": r.radar,

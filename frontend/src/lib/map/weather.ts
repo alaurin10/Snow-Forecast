@@ -17,7 +17,7 @@ import {
 	type RampStep,
 	type Timeline
 } from '../radar';
-import { cToF, hpaToInHg, kmhToMph, mToFt, type UnitSystem } from '../units';
+import { cToF, kmhToMph, mToFt, type UnitSystem } from '../units';
 
 const HOUR = 3600;
 
@@ -80,41 +80,69 @@ export const TEMP: RampStep[] = [
 ];
 
 /**
- * Sea-level pressure, lower bound in hPa, a band every 4 hPa (the first also holds anything
- * lower): lows in blues and lilacs, highs in sand to rust, near-white about 1004–1008.
- * The pictures draw the isobars (every ISOBAR_HPA) over them.
+ * Sea-level pressure's colours, blended smoothly between these (hPa), as the pictures are
+ * (backend palette.PRESSURE_COLOURS): deep blue in the lows, pale near the standard
+ * 1013 hPa, red in the highs. The map draws the isobars (every ISOBAR_HPA) and the highs'
+ * and lows' labels over them (layers/isobars.ts).
  */
-export const PRESSURE: RampStep[] = [
-	{ from: 960, color: '#3f2a7a' },
-	{ from: 964, color: '#4b3b8f' },
-	{ from: 968, color: '#5a4fa3' },
-	{ from: 972, color: '#6a63b4' },
-	{ from: 976, color: '#7c78c3' },
-	{ from: 980, color: '#8f8ecf' },
-	{ from: 984, color: '#a3a3da' },
-	{ from: 988, color: '#b8b8e3' },
-	{ from: 992, color: '#cbcbea' },
-	{ from: 996, color: '#dcdcf0' },
-	{ from: 1000, color: '#e8e8f3' },
-	{ from: 1004, color: '#f1f0f2' },
-	{ from: 1008, color: '#f3efe6' },
-	{ from: 1012, color: '#f5ead4' },
-	{ from: 1016, color: '#f3dcb6' },
-	{ from: 1020, color: '#efca95' },
-	{ from: 1024, color: '#e8b577' },
-	{ from: 1028, color: '#df9e5c' },
-	{ from: 1032, color: '#d38646' },
-	{ from: 1036, color: '#c26e36' },
-	{ from: 1040, color: '#ad572b' },
-	{ from: 1044, color: '#8f4122' }
+export const PRESSURE_COLOURS: [number, string][] = [
+	[960, '#241b5c'],
+	[975, '#2c4a94'],
+	[990, '#3f7bb5'],
+	[1000, '#7fb0cc'],
+	[1008, '#bcd6dc'],
+	[1013, '#ece6d8'],
+	[1018, '#efcfae'],
+	[1024, '#e4a383'],
+	[1030, '#d06f5c'],
+	[1038, '#b23f43'],
+	[1048, '#7e1f33']
 ];
-/** The isobars' spacing (hPa) on the pressure pictures. */
+
+/** The colour of a sea-level pressure (hPa), as the pictures blend it (held at the ends). */
+export function pressureColor(hpa: number): [number, number, number] {
+	const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+	const stops = PRESSURE_COLOURS;
+	if (hpa <= stops[0][0]) return rgb(stops[0][1]) as [number, number, number];
+	for (let i = 1; i < stops.length; i++) {
+		if (hpa <= stops[i][0]) {
+			const f = (hpa - stops[i - 1][0]) / (stops[i][0] - stops[i - 1][0]);
+			const a = rgb(stops[i - 1][1]);
+			const b = rgb(stops[i][1]);
+			return a.map((v, k) => Math.round(v + (b[k] - v) * f)) as [number, number, number];
+		}
+	}
+	return rgb(stops[stops.length - 1][1]) as [number, number, number];
+}
+
+const hex = (c: number[]) => `#${c.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+
+/** The key's cells, every PRESSURE_CELL hPa from 965 to 1045, each coloured as its middle
+ *  (the key draws each blending across it: pressureCell). */
+export const PRESSURE_CELL = 5;
+export const PRESSURE: RampStep[] = Array.from({ length: 17 }, (_, i) => {
+	const from = 965 + i * PRESSURE_CELL;
+	return { from, color: hex(pressureColor(from + PRESSURE_CELL / 2)) };
+});
+
+/** A key cell's background: the colours across its 5 hPa, as the map blends them. */
+export function pressureCell(from: number): string {
+	const rgb = (c: number[]) => `rgb(${c.join(', ')})`;
+	return `linear-gradient(90deg, ${rgb(pressureColor(from))}, ${rgb(pressureColor(from + PRESSURE_CELL))})`;
+}
+
+/** The isobars' spacing (hPa) on the map. */
 export const ISOBAR_HPA = 4;
 
-/** Pressure key: a tick every 12 hPa from 964 ("976", "1000"; "29.5" … in inHg). */
-export function pressureTick(hpa: number, units: UnitSystem): string {
-	if (hpa < 964 || (hpa - 964) % 12) return '';
-	return units === 'imperial' ? hpaToInHg(hpa).toFixed(1) : String(hpa);
+/** The map's pressure unit: hPa, or for imperial units millibars (the same number), as
+ *  weather maps label isobars even where inches of mercury are the rule. */
+export function pressureMapUnit(units: UnitSystem): string {
+	return units === 'imperial' ? 'mb' : 'hPa';
+}
+
+/** Pressure key: a tick every 15 hPa from 970 ("970", "985", "1000" … in either unit). */
+export function pressureTick(hpa: number): string {
+	return hpa >= 970 && (hpa - 970) % 15 === 0 ? String(hpa) : '';
 }
 
 /**
@@ -288,8 +316,22 @@ export function asFrame(f: LayerFrame): Frame {
 		span_h: 0,
 		src: f.src,
 		valid: f.t,
-		...(f.data ? { data: f.data } : {})
+		...(f.data ? { data: f.data } : {}),
+		...(f.lines ? { lines: f.lines } : {})
 	};
+}
+
+/** The box a layer's pictures cover: its own (pressure's, over the wide box), or the
+ *  index's. */
+export function pictureBox(
+	tl: Timeline,
+	weather: MapWeather
+): { bounds: Timeline['bounds']; width: number; height: number } {
+	const name = layerName(weather, 'gust');
+	const own = name ? tl.layers[name]?.find((f) => f.bounds && f.size) : undefined;
+	return own?.bounds && own.size
+		? { bounds: own.bounds, width: own.size[0], height: own.size[1] }
+		: { bounds: tl.bounds, width: tl.width, height: tl.height };
 }
 
 const dayHour = (s: number) =>
@@ -456,8 +498,8 @@ export function layerSource(weather: MapWeather, wind: MapWind, f: Frame | undef
 	}
 	if (weather === 'pressure') {
 		if (f?.src.north === 'gefs')
-			return "Sea-level pressure past the forecast's 16 days: the average of NOAA's ensemble (GEFS) of 31 runs, to about 5 weeks. The average smooths highs and lows away, so read it as where higher or lower pressure is favoured. Isobars every 4 hPa.";
-		return "Sea-level pressure from NOAA's GFS, as weather maps show it: the air's weight brought down to sea level, so highs and lows compare across the mountains. Isobars every 4 hPa: the closer they are, the stronger the wind. Tap the map for the pressure at that spot's height.";
+			return "Sea-level pressure past the forecast's 16 days: the average of NOAA's ensemble (GEFS) of 31 runs, to about 5 weeks. The average smooths highs and lows away, so read it as where higher or lower pressure is favoured, not as a storm's track. Isobars every 4 hPa (mb).";
+		return "Sea-level pressure from NOAA's GFS, as weather maps show it: the air's weight brought down to sea level, so highs and lows compare across the mountains. H and L mark the highs and lows with their central pressure; storms form round lows and fair weather sits under highs. Isobars every 4 hPa (mb): the closer they are, the stronger the wind. Tap the map for the pressure at that spot's height.";
 	}
 	if (weather === 'temp') {
 		return `Temperature 2 m above the ground, from ${models}, moved from each model's smoothed ground to the real terrain at 6.5 °C a kilometre: colder on the ridges, warmer in the valleys. Zoomed in, each spot gets the temperature at its own height. An estimate: cold air pooled in valleys (an inversion) isn't in it.`;

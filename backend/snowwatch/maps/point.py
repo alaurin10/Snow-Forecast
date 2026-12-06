@@ -233,6 +233,26 @@ def _rates(index: dict[str, Any], probes: Probes) -> list[PointRate]:
     return out
 
 
+def _pressure(index: dict[str, Any], folder: Path, lat: float, lon: float) -> list[PointPressure]:
+    """The sea-level pressure at the point through the pressure layer's frames, each read
+    on its own box (the index's if it has none)."""
+    layer = (index.get("layers") or {}).get("pressure")
+    got = layer.get("frames", []) if isinstance(layer, dict) else []
+    out: list[PointPressure] = []
+    for f in sorted(got, key=lambda f: f.get("t", 0)):
+        box = index
+        if f.get("bounds") and f.get("size"):
+            box = {"bounds": f["bounds"], "width": f["size"][0], "height": f["size"][1]}
+        px = pixel(box, lat, lon)
+        if px is None:
+            continue
+        cell = Probes(folder, *px, int(box.get("height", 0))).cell(f["file"])
+        msl = cell[0] + PRESSURE_REF if cell is not None else None
+        sd = cell[1] if cell is not None and cell.size > 1 else None
+        out.append(PointPressure(t=f["t"], msl=_num(msl), sd=_num(sd)))
+    return out
+
+
 def probe(
     index: dict[str, Any],
     precip_dir: Path,
@@ -261,6 +281,8 @@ def probe(
         min_snow_cm=bc.rose_min_snow_cm,
         min_wind_kmh=bc.rose_min_wind_kmh,
     )
+    # The pressure has a box of its own (the wide one), so it's read beyond the region too.
+    out.pressure = _pressure(index, precip_dir, lat, lon)
     px = pixel(index, lat, lon)
     if px is None:
         wide_px = pixel(wide[0], lat, lon) if wide is not None else None
@@ -324,11 +346,6 @@ def probe(
                 sea_c=_num(cell[1]) if cell is not None and cell.size > 1 else None,
             )
         )
-    for f in frames("pressure"):
-        cell = probes.cell(f["file"])
-        msl = cell[0] + PRESSURE_REF if cell is not None else None
-        sd = cell[1] if cell is not None and cell.size > 1 else None
-        out.pressure.append(PointPressure(t=f["t"], msl=_num(msl), sd=_num(sd)))
     for f in frames("depth")[-1:]:
         cell = probes.cell(f["file"])
         out.depth = PointDepth(

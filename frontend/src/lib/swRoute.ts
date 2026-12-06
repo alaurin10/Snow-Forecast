@@ -56,7 +56,7 @@ export function route(
  *  as numbers), for pruning. */
 export function precipFiles(index: unknown): Set<string> {
 	const out = new Set<string>();
-	type Named = { file?: unknown; data?: unknown };
+	type Named = { file?: unknown; data?: unknown; lines?: unknown };
 	const ix = index as {
 		frames?: Named[];
 		totals?: Named[];
@@ -67,6 +67,7 @@ export function precipFiles(index: unknown): Set<string> {
 		for (const f of list ?? []) {
 			if (typeof f?.file === 'string') out.add(f.file);
 			if (typeof f?.data === 'string') out.add(f.data);
+			if (typeof f?.lines === 'string') out.add(f.lines);
 		}
 	};
 	add(ix?.frames);

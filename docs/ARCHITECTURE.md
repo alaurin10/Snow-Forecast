@@ -51,7 +51,8 @@ backend/snowwatch/
               bins.py terrain_totals.py (snow totals every 250 m of elevation)
               tiles_render.py (those painted on the terrain as tiles, by the api)
               layers.py (snow level, temperature, wind, snow on the ground, observed snowfall,
-              clouds, sea-level pressure with isobars) point.py (tap-for-numbers from the
+              clouds, sea-level pressure) isobars.py (the pressure's isobars and highs
+              and lows, for the map to draw) point.py (tap-for-numbers from the
               pictures' probes)
               sat.py (choosing recent Sentinel-2 views per location, daily VIIRS)
               satrender.py (drawing those views and cutting them into tiles)

@@ -47,7 +47,7 @@ from snowwatch.maps.geomet import (
     wcs_grid,
 )
 from snowwatch.maps.palette import DEPTH, PRESSURE_REF, SNOWLEVEL, SNOWLINE, TEMP, TOTAL, WIND
-from snowwatch.maps.region import Region, spread, stitch
+from snowwatch.maps.region import Region, box_region, spread, stitch
 from snowwatch.maps.sources import gfs, gibs, nohrsc, snodas
 from snowwatch.maps.sources.gfs import Gfs
 from snowwatch.maps.sources.nbm import Nbm
@@ -219,7 +219,9 @@ def _reuse(r: Renderer, old: list[LayerFrame]) -> dict[str, LayerFrame]:
     return {
         f.key: f
         for f in old
-        if (r.dir / f.file).exists() and (not f.data or (r.dir / f.data).exists())
+        if (r.dir / f.file).exists()
+        and (not f.data or (r.dir / f.data).exists())
+        and (not f.lines or (r.dir / f.lines).exists())
     }
 
 
@@ -767,18 +769,31 @@ def model_ground(r: Renderer, region: Region, model: str) -> np.ndarray | None:
 
 # ---- Pressure ---------------------------------------------------------------------------
 #
-# The sea-level pressure, as weather maps draw it: highs and lows, the isobars every 4 hPa
-# (close together: windy). One model over the whole box, so nothing to blend: GFS's 0.5°
-# grid (its newest run of any cycle), then past its 16 days GEFS's ensemble average to
-# ~35 days, from the file the worker keeps (snowwatch/outlook.py), which smooths the
-# pattern out more the further ahead it is. The probe keeps the pressure (less
-# PRESSURE_REF, which float16 holds to ~0.01 hPa) and, for GEFS, the members' spread;
-# the map works out the pressure at any height from it.
+# The sea-level pressure, as weather maps draw it: blue lows, red highs, the isobars every
+# 4 hPa (close together: windy) and each high and low marked with its central pressure.
+# Highs and lows are ~1000 km across, so the layer has a box of its own, the wide one
+# (config map.wide_region: the North Pacific and North America), at a few pixels a GFS
+# cell: the field is smooth and the map blends the pixels. One model over the whole box,
+# so nothing to blend: GFS's 0.5° grid (its newest run of any cycle), then past its 16
+# days GEFS's ensemble average to ~35 days, from the file the worker keeps
+# (snowwatch/outlook.py), which smooths the pattern out more the further ahead it is.
+# Each frame is a picture (the colours), its lines and labels for the map to draw
+# (isobars.py), and a probe of the pressure (less PRESSURE_REF, which float16 holds to
+# ~0.01 hPa) and, for GEFS, the members' spread; the map works out the pressure at any
+# height from it.
 
-PRESSURE_DRAWING = 1  # in each pressure frame's key: change it to draw them again
+PRESSURE_DRAWING = 2  # in each pressure frame's key: change it to draw them again
+PRESSURE_WIDTH = 600  # pixels across the pressure box (~0.2° over the wide box)
 PRESSURE_FINE_H = 84  # every 3 h this far ahead, every 6 h after
 PRESSURE_RANGE = (850.0, 1100.0)  # plausible sea-level pressures (hPa)
 GFS_CYCLES = (0, 6, 12, 18)
+
+
+def pressure_region(r: Renderer, region: Region) -> Region:
+    """The pressure layer's box: the wide one, or the region's without one."""
+    if r.pressure_box is None:
+        return region
+    return box_region(*r.pressure_box, PRESSURE_WIDTH)
 
 
 def pressure(r: Renderer, region: Region, old: list[LayerFrame]) -> list[LayerFrame] | None:
@@ -792,6 +807,7 @@ def pressure(r: Renderer, region: Region, old: list[LayerFrame]) -> list[LayerFr
     if run is None:
         return None
     grid = outlook.load(r.outlook_dir) if r.outlook_dir is not None else None
+    box = pressure_region(r, region)
     prev = _reuse(r, old)
 
     def plausible(hpa: np.ndarray) -> np.ndarray:
@@ -799,35 +815,49 @@ def pressure(r: Renderer, region: Region, old: list[LayerFrame]) -> list[LayerFr
         out: np.ndarray = np.where((hpa >= lo) & (hpa <= hi), hpa, np.nan)
         return out
 
+    def frame(
+        t: int, key: str, hpa: np.ndarray, probe: np.ndarray, model: str, ran: int
+    ) -> LayerFrame:
+        name, lines = r._save_pressure(hpa, box, f"p{t}", probe)
+        return LayerFrame(
+            t,
+            name,
+            key,
+            "forecast",
+            0,
+            0,
+            {"north": model, "south": model},
+            {model: ran},
+            lines=lines,
+            bounds=box.bounds,
+            size=[box.width, box.height],
+        )
+
     def from_gfs(t: int, fhour: int) -> Callable[[], LayerFrame | None]:
         def go() -> LayerFrame | None:
-            key = f"pressure@{PRESSURE_DRAWING}|{t}|gfs:{run}|{region.key}"
+            key = f"pressure@{PRESSURE_DRAWING}|{t}|gfs:{run}|{box.key}"
             had = prev.get(key)
             if had is not None:
                 return had
-            hpa = gfs.msl_hpa(r.net, run, fhour, region, r.grib_dir)
+            hpa = gfs.msl_hpa(r.net, run, fhour, box, r.grib_dir)
             if hpa is None:
                 return None
             hpa = plausible(hpa)
-            name = r._save_pressure(hpa, f"p{t}", (hpa - PRESSURE_REF)[None])
-            src = {"north": "gfs", "south": "gfs"}
-            return LayerFrame(t, name, key, "forecast", 0, 0, src, {"gfs": run})
+            return frame(t, key, hpa, (hpa - PRESSURE_REF)[None], "gfs", run)
 
         return go
 
     def from_gefs(g: outlook.Grid, i: int, t: int) -> Callable[[], LayerFrame | None]:
         def go() -> LayerFrame | None:
-            key = f"pressure@{PRESSURE_DRAWING}|{t}|gefs:{g.run}|{region.key}"
+            key = f"pressure@{PRESSURE_DRAWING}|{t}|gefs:{g.run}|{box.key}"
             had = prev.get(key)
             if had is not None:
                 return had
-            mean, sd = g.on_region(i, region)
+            mean, sd = g.on_region(i, box)
             mean = plausible(mean)
             if not np.isfinite(mean).any():
                 return None
-            name = r._save_pressure(mean, f"p{t}", np.stack([mean - PRESSURE_REF, sd]))
-            src = {"north": "gefs", "south": "gefs"}
-            return LayerFrame(t, name, key, "forecast", 0, 0, src, {"gefs": g.run})
+            return frame(t, key, mean, np.stack([mean - PRESSURE_REF, sd]), "gefs", g.run)
 
         return go
 

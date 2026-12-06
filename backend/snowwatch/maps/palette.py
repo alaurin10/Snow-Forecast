@@ -131,39 +131,27 @@ TEMP: list[tuple[float, str]] = [
 ]
 
 
-# Sea-level pressure: lower bound in hPa, a band every 4 hPa (the isobars' spacing); the
-# first band holds anything lower, the last anything higher. Low pressure runs violet,
-# high runs amber, both pale near the standard 1013 hPa so the isobars carry the shape.
-PRESSURE: list[tuple[float, str]] = [
-    (-1e6, "#3f2a7a"),
-    (964, "#4b3b8f"),
-    (968, "#5a4fa3"),
-    (972, "#6a63b4"),
-    (976, "#7c78c3"),
-    (980, "#8f8ecf"),
-    (984, "#a3a3da"),
-    (988, "#b8b8e3"),
-    (992, "#cbcbea"),
-    (996, "#dcdcf0"),
-    (1000, "#e8e8f3"),
-    (1004, "#f1f0f2"),
-    (1008, "#f3efe6"),
-    (1012, "#f5ead4"),
-    (1016, "#f3dcb6"),
-    (1020, "#efca95"),
-    (1024, "#e8b577"),
-    (1028, "#df9e5c"),
-    (1032, "#d38646"),
-    (1036, "#c26e36"),
-    (1040, "#ad572b"),
-    (1044, "#8f4122"),
+# Sea-level pressure, blended smoothly between these (hPa), as most weather maps colour
+# it: deep blue in the lows, pale near the standard 1013 hPa, red in the highs. The
+# isobars (every ISOBAR_HPA) and the highs' and lows' labels are drawn by the map itself
+# (isobars.py). The map's key (frontend map/weather.ts) has the same stops.
+PRESSURE_COLOURS: list[tuple[float, str]] = [
+    (960, "#241b5c"),
+    (975, "#2c4a94"),
+    (990, "#3f7bb5"),
+    (1000, "#7fb0cc"),
+    (1008, "#bcd6dc"),
+    (1013, "#ece6d8"),
+    (1018, "#efcfae"),
+    (1024, "#e4a383"),
+    (1030, "#d06f5c"),
+    (1038, "#b23f43"),
+    (1048, "#7e1f33"),
 ]
 ISOBAR_HPA = 4.0
 # The pressure probes keep the pressure less this (float16 then holds it to ~0.01 hPa).
 PRESSURE_REF = 1000.0
-# The isobars drawn over it, one colour.
-ISOBAR: list[tuple[float, str]] = [(0, "#2f2f3d")]
-_RAMPS = (SNOW, MIX, RAIN, TOTAL, SNOWLEVEL, WIND, DEPTH, TEMP, SNOWLINE, PRESSURE, ISOBAR)
+_RAMPS = (SNOW, MIX, RAIN, TOTAL, SNOWLEVEL, WIND, DEPTH, TEMP, SNOWLINE)
 
 
 def hex_rgb(h: str) -> RGB:
@@ -285,21 +273,16 @@ def index_ramp(values: np.ndarray, ramp: list[tuple[float, str]]) -> np.ndarray:
     return out
 
 
-def isobars(hpa: np.ndarray, every: float = ISOBAR_HPA) -> np.ndarray:
-    """Where a line of equal pressure runs, every `every` hPa: the pixels whose band
-    differs from the one to their right or below (a line about a pixel wide)."""
-    ok = np.isfinite(hpa)
-    k = np.floor(np.nan_to_num(hpa, nan=0.0) / every)
-    out = np.zeros(hpa.shape, bool)
-    out[:, :-1] |= (k[:, 1:] != k[:, :-1]) & ok[:, 1:] & ok[:, :-1]
-    out[:-1, :] |= (k[1:, :] != k[:-1, :]) & ok[1:, :] & ok[:-1, :]
-    return out
-
-
-def index_pressure(hpa: np.ndarray) -> np.ndarray:
-    """Sea-level pressure to palette indices: its band, with the isobars over it."""
-    out = index_ramp(hpa, PRESSURE)
-    out[isobars(hpa)] = _ramp_offset(ISOBAR)
+def paint_pressure(hpa: np.ndarray) -> np.ndarray:
+    """Sea-level pressure (hPa) to RGBA, blended between PRESSURE_COLOURS (held at the
+    ends); NaN is clear."""
+    lows = [low for low, _ in PRESSURE_COLOURS]
+    rgb = np.array([hex_rgb(c) for _, c in PRESSURE_COLOURS], dtype=np.float64)
+    v = np.nan_to_num(hpa, nan=lows[0])
+    out = np.zeros((*hpa.shape, 4), np.uint8)
+    for k in range(3):
+        out[..., k] = np.rint(np.interp(v, lows, rgb[:, k])).astype(np.uint8)
+    out[..., 3] = np.where(np.isfinite(hpa), 255, 0)
     return out
 
 

@@ -54,14 +54,20 @@ describe('spots', () => {
 });
 
 describe('precipFiles', () => {
-	it("lists frames, totals, layer pictures and the snow total's steps", () => {
+	it("lists frames, totals, layer pictures, pressure lines and the snow total's steps", () => {
 		const files = precipFiles({
 			frames: [{ file: 'r1-a.png', data: 'r1-d.bin' }, { file: 2 }],
 			totals: [{ file: 't24-b.png' }],
-			layers: { wind: { frames: [{ file: 'w1-c.png' }] }, empty: {} },
+			layers: {
+				wind: { frames: [{ file: 'w1-c.png' }] },
+				pressure: { frames: [{ file: 'p1-f.webp', lines: 'p1l-g.json' }] },
+				empty: {}
+			},
 			steps: { steps: [{ data: 's6-e.bin' }] }
 		});
 		expect([...files].sort()).toEqual([
+			'p1-f.webp',
+			'p1l-g.json',
 			'r1-a.png',
 			'r1-d.bin',
 			's6-e.bin',

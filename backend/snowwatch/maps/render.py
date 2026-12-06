@@ -47,6 +47,7 @@ from snowwatch.maps import (
     dataframe,
     elevation,
     grib,
+    isobars,
     terrain_totals,
     totaldata,
     totals,
@@ -76,9 +77,9 @@ from snowwatch.maps.palette import (
     encode,
     encode_fine,
     fine_index,
-    index_pressure,
     index_ramp,
     kinds_of,
+    paint_pressure,
     paint_total,
     repaint,
     snap,
@@ -242,6 +243,12 @@ class LayerFrame:
     # The same frame as numbers, for the map to draw itself (temperature: totaldata.py;
     # forecast clouds with their heights: cloudheights.py).
     data: str = ""
+    # Lines and labels the map draws over the picture (pressure: isobars.py).
+    lines: str = ""
+    # A frame drawn over a box of its own rather than the index's (pressure, over the wide
+    # box): [[south, west], [north, east]] and [width, height] in pixels.
+    bounds: list[list[float]] | None = None
+    size: list[int] | None = None
 
     @classmethod
     def load(cls, d: dict[str, Any]) -> LayerFrame:
@@ -286,11 +293,16 @@ class Renderer:
         probe_step: int = PROBE_STEP,
         snow_level_offset_m: float = 305.0,
         outlook_dir: Path | None = None,
+        pressure_box: tuple[float, float, float, float] | None = None,
     ) -> None:
         self.dir = out_dir
         # GEFS's pressure past 16 days, kept by the worker (snowwatch/outlook.py), for the
         # pressure layer's last weeks.
         self.outlook_dir = outlook_dir
+        # The pressure layer's own box (south, west, north, east; config map.wide_region):
+        # highs and lows are ~1000 km across, so it takes in the whole North Pacific and
+        # North America. None: the region's.
+        self.pressure_box = pressure_box
         # Every how many pixels a frame's probe keeps (point.py reads any step): the wide
         # loop's pixels are ~4 km, so it keeps every one.
         self.probe_step = probe_step
@@ -545,14 +557,23 @@ class Renderer:
         self._write_probe(name, probe_sample(keep, self.probe_step).astype(np.float16))
         return name
 
-    def _save_pressure(self, hpa: np.ndarray, prefix: str, probe: np.ndarray) -> str:
-        """Sea-level pressure (hPa) painted in its bands with the isobars over it, and
-        `probe` (channels first) as the probe."""
-        data = encode(index_pressure(hpa))
-        name = f"{prefix}-{hashlib.sha1(data).hexdigest()[:12]}.png"
+    def _save_pressure(
+        self, hpa: np.ndarray, region: Region, prefix: str, probe: np.ndarray
+    ) -> tuple[str, str]:
+        """Sea-level pressure (hPa) on `region`: the picture, blended smoothly between its
+        colours (WebP: a PNG of a gradient is large), with `probe` (channels first) as its
+        probe; and its isobars and highs and lows for the map to draw (isobars.py).
+        Returns both files' names."""
+        buf = io.BytesIO()
+        Image.fromarray(paint_pressure(hpa), "RGBA").save(buf, "WEBP", quality=85, method=4)
+        data = buf.getvalue()
+        name = f"{prefix}-{hashlib.sha1(data).hexdigest()[:12]}.webp"
         self._store(name, data)
         self._write_probe(name, probe_sample(probe, self.probe_step).astype(np.float16))
-        return name
+        lines = isobars.encode(isobars.draw(hpa, region))
+        lines_name = f"{prefix}l-{hashlib.sha1(lines).hexdigest()[:12]}.json"
+        self._store(lines_name, lines)
+        return name, lines_name
 
     def _save_cloud(self, cover: np.ndarray, prefix: str) -> str:
         """Forecast cloud cover (%) drawn as cloud over the map, at half the grid's size
@@ -615,6 +636,7 @@ class Renderer:
             *self.dir.glob("*.png"),
             *self.dir.glob("*.webp"),
             *self.dir.glob(f"*.{dataframe.EXT}"),
+            *self.dir.glob("p*l-*.json"),  # the pressure layer's lines
             *self.dir.glob("*.tmp"),
             *self.dir.glob("probe/*.npy"),
             *self.dir.glob("probe/*.tmp"),
@@ -1685,6 +1707,7 @@ def _files(index: dict[str, Any]) -> set[str]:
         if isinstance(layer, dict):
             out |= {f.get("file") for f in layer.get("frames", [])}
             out |= {f.get("data") for f in layer.get("frames", [])}
+            out |= {f.get("lines") for f in layer.get("frames", [])}
     steps = index.get("steps")
     if isinstance(steps, dict):
         out |= {s.get("data") for s in steps.get("steps", []) if isinstance(s, dict)}

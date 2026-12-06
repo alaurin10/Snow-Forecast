@@ -26,7 +26,6 @@ import numpy as np
 from PIL import Image
 
 from snowwatch.maps import bins, cloudheights, dataframe, totaldata
-from snowwatch.maps.files import save_npy
 from snowwatch.maps.palette import (
     FINE_EXT,
     RAIN_T,
@@ -35,12 +34,11 @@ from snowwatch.maps.palette import (
     encode,
     encode_fine,
     fine_index,
-    index_pressure,
     index_ramp,
     paint_total,
 )
 from snowwatch.maps.region import WEST, box_region, merc_x, merc_y
-from snowwatch.maps.render import Renderer, probe_sample
+from snowwatch.maps.render import Renderer
 
 WIDTH = 1700  # config/forecast.yaml map.width
 RADAR = 10  # every 12 minutes
@@ -178,26 +176,31 @@ def snow_level(out: Path, region, now: int) -> list[dict]:
     return frames
 
 
-def pressure(out: Path, region, now: int) -> list[dict]:
-    """A 990 hPa low off the coast drifting east every 6 hours for two days (GFS), then
-    a day of GEFS's average, flatter, with its spread: drawn as layers.py draws them, with
-    the probes the map's tap reads."""
-    h, w = region.height, region.width
-    ys, xs = np.mgrid[0:h, 0:w].astype(np.float32)
+# The pressure layer's own box (config map.wide_region) and width (layers.PRESSURE_WIDTH).
+PRESSURE_BOX = (15.0, -170.0, 72.0, -50.0)
+PRESSURE_WIDTH = 600
+
+
+def pressure(out: Path, now: int) -> list[dict]:
+    """A 990 hPa low in the Gulf of Alaska drifting east every 6 hours for two days (GFS),
+    under a 1030 hPa high over the Great Basin, then a day of GEFS's average, flatter,
+    with its spread: drawn over the wide box as layers.py draws them (picture, isobars and
+    highs and lows, and the probes the map's tap reads)."""
+    box = box_region(*PRESSURE_BOX, PRESSURE_WIDTH)
+    lons, lats = box.lonlats()
+    lon, lat = np.meshgrid(lons, lats)
     start = now // 21600 * 21600 + 21600
-    (out / "probe").mkdir(exist_ok=True)
+    r = Renderer(out, None)  # type: ignore[arg-type]
     frames = []
     for i in range(12):
         t = start + i * 21600
         gefs = i >= 9
-        depth = 12.0 if gefs else 24.0
-        cx = 200 + 60 * i
-        hpa = 1014 - depth * np.exp(-((xs - cx) ** 2 + (ys - 700) ** 2) / (2 * 380.0**2))
-        png = encode(index_pressure(hpa))
-        name = f"p{t}-{hashlib.sha1(png).hexdigest()[:12]}.png"
-        (out / name).write_bytes(png)
+        k = 0.5 if gefs else 1.0
+        cx = -150 + 3 * i
+        hpa = 1014 - k * 24 * np.exp(-(((lon - cx) / 9) ** 2 + ((lat - 54) / 6) ** 2))
+        hpa += k * 16 * np.exp(-(((lon + 115) / 10) ** 2 + ((lat - 41) / 7) ** 2))
         probe = (hpa - 1000)[None] if not gefs else np.stack([hpa - 1000, np.full_like(hpa, 6.0)])
-        save_npy(out / "probe" / f"{name}.npy", probe_sample(probe).astype(np.float16))
+        name, lines = r._save_pressure(hpa, box, f"p{t}", probe)
         src = "gefs" if gefs else "gfs"
         frames.append(
             {
@@ -209,6 +212,9 @@ def pressure(out: Path, region, now: int) -> list[dict]:
                 "hours": 0,
                 "src": {"north": src, "south": src},
                 "runs": {src: start - 21600},
+                "lines": lines,
+                "bounds": box.bounds,
+                "size": [box.width, box.height],
             }
         )
     return frames
@@ -334,7 +340,7 @@ def main(out: Path) -> None:
         "layers": {
             "clouds": {"frames": clouds(out, region, now)},
             "snowlevel": {"frames": snow_level(out, region, now)},
-            "pressure": {"frames": pressure(out, region, now)},
+            "pressure": {"frames": pressure(out, now)},
         },
         "attribution": [],
     }

@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { toTimeline, type PrecipIndex } from '../radar';
 import type { PointOut, RoseOut } from '../types.gen';
+import { isobarFeatures } from './layers/isobars';
 import { snowLineColors } from './layers/snowline';
 import {
 	asFrame,
@@ -10,9 +11,14 @@ import {
 	layerName,
 	layerSource,
 	levelTick,
+	pictureBox,
 	pressureAt,
+	pressureCell,
+	pressureColor,
+	pressureMapUnit,
 	pressureTick,
 	PRESSURE,
+	PRESSURE_COLOURS,
 	weatherView,
 	WEATHER_CHOICES,
 	windTick
@@ -74,12 +80,29 @@ const index: PrecipIndex = {
 		},
 		pressure: {
 			frames: [
-				{ t: T + 3 * H, file: 'p1.png', kind: 'forecast', src: { north: 'gfs', south: 'gfs' } },
+				{
+					t: T + 3 * H,
+					file: 'p1.png',
+					kind: 'forecast',
+					src: { north: 'gfs', south: 'gfs' },
+					lines: 'p1l.json',
+					bounds: [
+						[15, -170],
+						[72, -50]
+					],
+					size: [600, 452]
+				},
 				{
 					t: T + 400 * H,
 					file: 'p2.png',
 					kind: 'forecast',
-					src: { north: 'gefs', south: 'gefs' }
+					src: { north: 'gefs', south: 'gefs' },
+					lines: 'p2l.json',
+					bounds: [
+						[15, -170],
+						[72, -50]
+					],
+					size: [600, 452]
 				}
 			]
 		},
@@ -273,19 +296,84 @@ describe('the pressure layer', () => {
 		expect(WEATHER_CHOICES.map((c) => c.id)).toContain('pressure');
 	});
 
-	it("keys its colours in step with the server's (palette.py: 964 to 1044 every 4)", () => {
-		expect(PRESSURE).toHaveLength(22);
-		expect(PRESSURE.slice(1).every((s, i) => s.from - PRESSURE[i].from === 4)).toBe(true);
-		expect(PRESSURE.map((s) => pressureTick(s.from, 'metric')).filter(Boolean)).toEqual([
-			'964',
-			'976',
-			'988',
+	it("carries each frame's lines and covers a box of its own", () => {
+		const v = weatherView(tl, 'pressure', 'gust');
+		expect(v.frames.map((f) => f.lines)).toEqual(['p1l.json', 'p2l.json']);
+		expect(pictureBox(tl, 'pressure')).toEqual({
+			bounds: [
+				[15, -170],
+				[72, -50]
+			],
+			width: 600,
+			height: 452
+		});
+		// Every other layer: the index's box.
+		expect(pictureBox(tl, 'snowlevel')).toEqual({
+			bounds: index.bounds,
+			width: 1700,
+			height: 1970
+		});
+		// A malformed box is left out.
+		const odd = toTimeline({
+			...index,
+			layers: { pressure: { frames: [{ t: T, file: 'p.png', bounds: [[1, 2]], size: [0, 4] }] } }
+		} as unknown as PrecipIndex);
+		expect(odd.layers.pressure[0].bounds).toBeUndefined();
+		expect(pictureBox(odd, 'pressure').width).toBe(1700);
+	});
+
+	it("blends its colours as the server does (palette.py's PRESSURE_COLOURS)", () => {
+		expect(pressureColor(1013)).toEqual([0xec, 0xe6, 0xd8]);
+		expect(pressureColor(900)).toEqual([0x24, 0x1b, 0x5c]); // held at the ends
+		expect(pressureColor(1100)).toEqual([0x7e, 0x1f, 0x33]);
+		const [a, b] = [pressureColor(1013), pressureColor(1018)];
+		expect(pressureColor(1015.5)).toEqual(a.map((v, k) => Math.round((v + b[k]) / 2)));
+		expect(PRESSURE_COLOURS.slice(1).every(([p], i) => p > PRESSURE_COLOURS[i][0])).toBe(true);
+		// The key: every 5 hPa from 965 to 1045, a tick every 15, in hPa or millibars.
+		expect(PRESSURE.map((s) => s.from)).toEqual(Array.from({ length: 17 }, (_, i) => 965 + 5 * i));
+		expect(PRESSURE.map((s) => pressureTick(s.from)).filter(Boolean)).toEqual([
+			'970',
+			'985',
 			'1000',
-			'1012',
-			'1024',
-			'1036'
+			'1015',
+			'1030',
+			'1045'
 		]);
-		expect(pressureTick(1000, 'imperial')).toBe('29.5');
+		expect(pressureCell(1010)).toBe(
+			`linear-gradient(90deg, rgb(${pressureColor(1010).join(', ')}), rgb(${pressureColor(1015).join(', ')}))`
+		);
+		expect(pressureMapUnit('metric')).toBe('hPa');
+		expect(pressureMapUnit('imperial')).toBe('mb');
+		expect(goneAt(weatherOpacity('pressure'))).toBe(15);
+	});
+
+	it('reads the isobars and the highs and lows from a lines file', () => {
+		const fc = isobarFeatures({
+			every: 4,
+			lines: [
+				[1012, -12500, 4700, 100, 0, 0, -50],
+				[1016, 1, 2], // too short: left out
+				[1020, -12000, 4500, 10] // odd: left out
+			],
+			centres: [
+				['L', 988, -14500, 5500],
+				['X', 1, 2, 3] // not a high or a low
+			]
+		});
+		expect(fc.features).toHaveLength(2);
+		const [line, low] = fc.features;
+		expect(line.properties).toEqual({ p: 1012 });
+		expect(line.geometry).toEqual({
+			type: 'LineString',
+			coordinates: [
+				[-125, 47],
+				[-124, 47],
+				[-124, 46.5]
+			]
+		});
+		expect(low.properties).toEqual({ k: 'L', p: 988 });
+		expect(low.geometry).toEqual({ type: 'Point', coordinates: [-145, 55] });
+		expect(isobarFeatures(null).features).toEqual([]);
 	});
 
 	it('takes the sea-level pressure up to a height', () => {

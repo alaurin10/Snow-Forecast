@@ -1,7 +1,8 @@
 // Air pressure: on a forecast page, a metric of the chart (at the elevation shown, with
 // its 3-hour tendency and the sea-level pressure) and a card of each day's average to
 // about 5 weeks (the forecast, then GEFS's ensemble average); on the map, a layer of the
-// sea-level pressure with its isobars, and the pressure at a tapped spot. The e2e server
+// sea-level pressure over the North Pacific and North America with its isobars and highs
+// and lows, and the pressure at a tapped spot. The e2e server
 // makes up the pressure: in the stand-in forecast server's blend
 // (e2e/openmeteo_fixture.py), the GEFS file (e2e/outlook_fixture.py) and the map's
 // pictures (e2e/precip_fixture.py).
@@ -70,11 +71,20 @@ test('the map: sea-level pressure with isobars, and the pressure at a tapped spo
 		localStorage.setItem('sw.mapWeather', 'pressure');
 		localStorage.setItem('sw.units', 'metric');
 	});
+	// Each frame's isobars and highs and lows come as a small file the map draws itself.
+	const lines = page.waitForResponse(/\/api\/precip\/p\d+l-[0-9a-f]{12}\.json$/, {
+		timeout: 30_000
+	});
 	await page.goto('/map?lat=47.5&lon=-121.5', { waitUntil: 'networkidle' });
 	const slider = page.getByRole('slider', { name: 'Time' });
 	await expect(slider).toBeVisible({ timeout: 30_000 });
 	await expect(page.getByLabel('Key, hPa')).toContainText('1000');
 	await expect(page.getByText(/lines every 4 hPa/)).toBeVisible();
+	const doc = await (await lines).json();
+	expect(doc.every).toBe(4);
+	expect(doc.lines.length).toBeGreaterThan(3);
+	// The made-up low in the Gulf of Alaska and high over the Great Basin.
+	expect(doc.centres.map((c: [string, number]) => c[0]).sort()).toEqual(['H', 'L']);
 	// The last frames are the ensemble average's.
 	await slider.evaluate((el: HTMLInputElement) => {
 		el.value = el.max;

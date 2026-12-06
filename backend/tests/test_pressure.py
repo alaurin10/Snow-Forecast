@@ -1,6 +1,7 @@
 """Air pressure: at every band in the forecast (Open-Meteo's blend), GEFS's ensemble
 average past it to ~35 days (outlook.py, from a real message), and the map's layer of
-the sea-level pressure with its isobars and tap-for-numbers."""
+the sea-level pressure over its own wide box, with its isobars and highs and lows
+(isobars.py) and tap-for-numbers."""
 
 from __future__ import annotations
 
@@ -18,7 +19,7 @@ from snowwatch import outlook
 from snowwatch.analysis.build import build_snapshot
 from snowwatch.analysis.pressure import Outlook, band_ratio, pressure_days, standard_ratio
 from snowwatch.analysis.series import PointData
-from snowwatch.maps import grib, layers, palette, point
+from snowwatch.maps import grib, isobars, layers, palette, point
 from snowwatch.maps.geomet import Net
 from snowwatch.maps.region import box_region
 from snowwatch.maps.render import Renderer
@@ -278,14 +279,102 @@ def test_the_outlook_on_the_maps_grid(tmp_path: Path) -> None:
 # ---- The map's layer ---------------------------------------------------------------------
 
 
-def test_isobars_every_4_hpa_over_the_bands() -> None:
-    hpa = np.array([[1001.0, 1003.0, 1005.0, 1009.0, np.nan]], np.float32)
-    lines = palette.isobars(hpa)
-    # Between 1003 and 1005 (1004), and 1005 and 1009 (1008); nothing by the gap.
-    assert lines.tolist() == [[False, True, True, False, False]]
-    idx = palette.index_pressure(hpa)
-    isobar = palette.PALETTE.index(palette.hex_rgb(palette.ISOBAR[0][1]))
-    assert idx[0, 1] == isobar and idx[0, 0] != isobar and idx[0, 4] == 0
+def test_the_colours_blend_from_blue_lows_to_red_highs() -> None:
+    hpa = np.array([[950.0, 1013.0, 1015.5, 1060.0, np.nan]])
+    rgba = palette.paint_pressure(hpa)
+    first, mid, last = (palette.hex_rgb(c) for _, c in palette.PRESSURE_COLOURS[::5])
+    assert tuple(rgba[0, 0, :3]) == first  # held at the ends
+    assert tuple(rgba[0, 1, :3]) == mid
+    assert tuple(rgba[0, 3, :3]) == last
+    # Halfway from 1013 to the next stop (1018): halfway between their colours.
+    nxt = palette.hex_rgb(palette.PRESSURE_COLOURS[6][1])
+    got = rgba[0, 2, :3].tolist()
+    assert all(abs(v - (a + b) / 2) <= 1 for v, a, b in zip(got, mid, nxt, strict=True))
+    assert rgba[0, :4, 3].tolist() == [255] * 4 and rgba[0, 4, 3] == 0
+
+
+def bowl(n: int = 41, depth: float = 20.0) -> np.ndarray:
+    """A low in the middle of an n × n grid: 1000 hPa there, rising with the square of
+    the distance to 1000 + depth at the edge's middle."""
+    y, x = np.mgrid[0:n, 0:n] - (n - 1) / 2
+    out: np.ndarray = 1000.0 + depth * (x**2 + y**2) / ((n - 1) / 2) ** 2
+    return out
+
+
+def test_an_isobar_round_a_low_is_one_closed_line_at_the_right_distance() -> None:
+    z = bowl()
+    lines = isobars.join(isobars.segments(z, 1005.0))
+    assert len(lines) == 1
+    line = lines[0]
+    assert line[0] == line[-1]  # round to where it started
+    pts = np.array([isobars._position(z, 1005.0, e) for e in line])
+    r = np.hypot(pts[:, 0] - 20, pts[:, 1] - 20)
+    assert np.allclose(r, 10.0, atol=0.15)  # 1005 = 1000 + 20 (r / 20)²: r = 10
+
+
+def test_a_line_across_the_grid_is_open_and_missing_cells_break_it() -> None:
+    _, x = np.mgrid[0:6, 0:8]
+    z = 1000.0 + x  # rising to the east
+    lines = isobars.join(isobars.segments(z, 1003.5))
+    assert len(lines) == 1 and len(lines[0]) == 6 and lines[0][0] != lines[0][-1]
+    z[3, 3] = np.nan
+    assert len(isobars.join(isobars.segments(z, 1003.5))) == 2
+
+
+def test_a_saddle_joins_the_two_highs_when_its_middle_is_high() -> None:
+    z = np.array([[1010.0, 1000.0], [1000.0, 1010.0]])
+    up = isobars.segments(z, 1004.0)  # middle 1005: above
+    down = isobars.segments(z, 1006.0)  # below
+    assert len(up) == len(down) == 2
+    # Above: the pieces cut off the two low corners (top right, bottom left), so the
+    # top edge pairs with the right one.
+    top, right = (
+        isobars._edge_ids(np.array(0), np.array(0), 2, "T"),
+        isobars._edge_ids(np.array(0), np.array(0), 2, "R"),
+    )
+    assert any({int(a), int(b)} == {int(top), int(right)} for a, b in up)
+    assert not any({int(a), int(b)} == {int(top), int(right)} for a, b in down)
+
+
+def test_thinning_keeps_the_bends_and_the_ends() -> None:
+    pts = np.array([[0, 0], [1, 0.01], [2, 0], [3, 0], [3, 1], [3, 2]], dtype=float)
+    assert isobars.thin(pts).tolist() == [[0, 0], [3, 0], [3, 2]]
+
+
+def test_the_highs_and_lows_and_not_the_edge_of_a_slope() -> None:
+    y, x = np.mgrid[0:80, 0:120].astype(float)
+    z = 1012.0 + 0.05 * x  # rising to the east, highest at the east edge
+    z -= 20 * np.exp(-((x - 30) ** 2 + (y - 40) ** 2) / 150)  # a low
+    z += 15 * np.exp(-((x - 85) ** 2 + (y - 35) ** 2) / 200)  # a high
+    got = isobars.centres(z)
+    assert [(k, i, j) for k, _, i, j in got] == [("L", 40, 30), ("H", 35, 85)]
+    assert got[0][1] == pytest.approx(z[40, 30])
+    assert isobars.centres(np.full((50, 50), 1013.0)) == []  # flat: none
+    assert isobars.centres(np.full((50, 50), np.nan)) == []
+
+
+def test_the_lines_file_in_degrees() -> None:
+    region = box_region(30, -150, 60, -100, 120)
+    lons, lats = region.lonlats()
+    lon, lat = np.meshgrid(lons, lats)
+    # A low over 47° N 125° W, 990 hPa at its middle.
+    hpa = 1016.0 - 26 * np.exp(-(((lon + 125) / 6) ** 2 + ((lat - 47) / 5) ** 2))
+    doc = json.loads(isobars.encode(isobars.draw(hpa, region)))
+    assert doc["every"] == 4.0
+    levels = [line[0] for line in doc["lines"]]
+    assert levels and all(v % 4 == 0 for v in levels) and 992 in levels and 1012 in levels
+    for line in doc["lines"]:
+        pts = np.cumsum(np.array(line[1:]).reshape(-1, 2), axis=0) / 100
+        assert ((pts[:, 0] >= -150) & (pts[:, 0] <= -100)).all()
+        assert ((pts[:, 1] >= 30) & (pts[:, 1] <= 60)).all()
+    # 992 runs round the low: a closed line about its middle.
+    ring = next(line for line in doc["lines"] if line[0] == 992)
+    pts = np.cumsum(np.array(ring[1:]).reshape(-1, 2), axis=0) / 100
+    assert pts[0].tolist() == pts[-1].tolist()
+    assert abs(pts[:, 0].mean() + 125) < 0.5 and abs(pts[:, 1].mean() - 47) < 0.5
+    ((kind, value, clon, clat),) = doc["centres"]
+    assert (kind, value) == ("L", 990)
+    assert abs(clon / 100 + 125) < 1 and abs(clat / 100 - 47) < 1
 
 
 def test_gfs_sea_level_pressure_is_smoothed_round_the_globe() -> None:
@@ -307,7 +396,7 @@ def fake_gfs(monkeypatch: pytest.MonkeyPatch, asked: list[int]) -> None:
     def msl(net: Net, run: int, fhour: int, region: Any, cache_dir: Any = None) -> np.ndarray:
         asked.append(fhour)
         _, xs = np.mgrid[0 : region.height, 0 : region.width]
-        out: np.ndarray = (1000.0 + xs * 0.5).astype(np.float32)
+        out: np.ndarray = (1000.0 + xs * 60.0 / region.width).astype(np.float32)  # to 1060
         return out
 
     monkeypatch.setattr(gfs, "latest_run", lambda net, now, cycles=(0, 12), res="0p25": T0)
@@ -332,9 +421,15 @@ def test_the_layer_runs_gfs_then_gefs_to_five_weeks(
     far = [f for f in frames if f.src["north"] == "gefs"]
     assert far and far[0].t > T0 + 384 * H and far[-1].t == RUN + 840 * H
     assert far[0].runs == {"gefs": RUN} and frames[0].runs == {"gfs": T0}
+    # Each a picture and its lines, on the region (no box of its own given).
+    assert all((out / f.file).exists() and (out / f.lines).exists() for f in frames)
+    assert frames[0].file.endswith(".webp") and frames[0].lines.endswith(".json")
+    assert frames[0].bounds == REGION.bounds and frames[0].size == [REGION.width, REGION.height]
     # The probes hold the pressure less 1,000 hPa (and GEFS's spread).
     near = np.load(out / "probe" / f"{frames[0].file}.npy")
-    assert near.shape[0] == 1 and float(near[0, 0, 0]) == pytest.approx(1.0, abs=0.05)
+    # (the probe's first cell is the region's third column: 2 × 60 / width hPa over 1000)
+    assert near.shape[0] == 1
+    assert float(near[0, 0, 0]) == pytest.approx(2 * 60 / REGION.width, abs=0.05)
     assert np.load(out / "probe" / f"{far[0].file}.npy").shape[0] == 2
     # Drawn again later: the pictures it has are kept, nothing fetched twice.
     n = len(asked)
@@ -363,6 +458,29 @@ def test_implausible_values_are_left_clear(tmp_path: Path, monkeypatch: pytest.M
     assert frames
     probe = np.load(tmp_path / "probe" / f"{frames[0].file}.npy")
     assert np.isnan(probe.astype(np.float32)).all()
+    doc = json.loads((tmp_path / frames[0].lines).read_text())
+    assert doc["lines"] == [] and doc["centres"] == []
+
+
+WIDE = (30.0, -140.0, 60.0, -100.0)
+
+
+def test_the_layer_has_a_box_of_its_own(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    asked: list[Any] = []
+
+    def msl(net: Net, run: int, fhour: int, region: Any, cache_dir: Any = None) -> np.ndarray:
+        asked.append(region)
+        return np.full((region.height, region.width), 1013.0, np.float32)
+
+    monkeypatch.setattr(gfs, "latest_run", lambda net, now, cycles=(0, 12), res="0p25": T0)
+    monkeypatch.setattr(gfs, "msl_hpa", msl)
+    r = Renderer(tmp_path, Net.__new__(Net), now=lambda: NOW, pressure_box=WIDE)
+    frames = layers.pressure(r, REGION, [])
+    assert frames
+    box = box_region(*WIDE, layers.PRESSURE_WIDTH)
+    assert all(a == box for a in asked)
+    assert frames[0].bounds == box.bounds and frames[0].size == [box.width, box.height]
+    assert box.key in frames[0].key
 
 
 def test_a_tap_reads_the_pressure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -371,7 +489,7 @@ def test_a_tap_reads_the_pressure(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     fake_gfs(monkeypatch, [])
     out = tmp_path / "precip"
     out.mkdir()
-    r = Renderer(out, Net.__new__(Net), now=lambda: NOW, outlook_dir=folder)
+    r = Renderer(out, Net.__new__(Net), now=lambda: NOW, outlook_dir=folder, pressure_box=WIDE)
     frames = layers.pressure(r, REGION, [])
     assert frames
     index = {
@@ -388,7 +506,14 @@ def test_a_tap_reads_the_pressure(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     got = point.probe(index, out, tmp_path, 47.0, -121.5, NOW, BackcountryConfig())
     assert len(got.pressure) == len(frames)
     first = got.pressure[0]
-    assert first.msl is not None and 1000 <= first.msl <= 1000 + REGION.width * 0.5
+    assert first.msl is not None and 1000 <= first.msl <= 1060
     assert first.sd is None
     last = got.pressure[-1]
     assert last.msl is not None and 960 < last.msl < 1060 and last.sd is not None
+    # Beyond the region, but in the pressure's box: read all the same (GFS's; GEFS's
+    # file was kept over a smaller box, so none from it there).
+    off = point.probe(index, out, tmp_path, 35.0, -135.0, NOW, BackcountryConfig())
+    assert not off.inside and len(off.pressure) == len(frames)
+    assert off.pressure[0].msl is not None and off.pressure[-1].msl is None
+    # Beyond its box too: nothing.
+    assert point.probe(index, out, tmp_path, 20.0, -135.0, NOW, BackcountryConfig()).pressure == []

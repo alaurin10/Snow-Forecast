@@ -302,10 +302,14 @@ Notable changes to Snow Watch. The format follows
   16 days, then the average of NOAA's ensemble (GEFS), dashed, with its spread shaded.
   That far ahead the average only says whether higher or lower pressure is favoured, and
   the card says so. hPa, or inches of mercury with US units.
-- **Map: a Pressure layer.** The sea-level pressure as weather maps draw it, with isobars
-  every 4 hPa: NOAA's GFS every 3 hours to 3½ days and every 6 hours to 16 days, then
-  GEFS's average twice a day to about 5 weeks. A tap on the map gives the pressure at
-  that spot's height, the sea-level pressure and how it changes over the next day.
+- **Map: a Pressure layer.** The sea-level pressure as weather maps draw it, over the
+  whole North Pacific and North America so the storms on their way show: blue lows and
+  red highs blended smoothly, isobars every 4 hPa (mb) labelled along their length, and
+  each high (H) and low (L) marked with its central pressure, sharp at any zoom. Scroll
+  the timeline through NOAA's GFS every 3 hours to 3½ days and every 6 hours to 16 days,
+  then GEFS's average twice a day to about 5 weeks. State and country lines show over
+  it. A tap on the map gives the pressure at that spot's height, the sea-level pressure
+  and how it changes over the next day.
 - **A calibrated consensus, and each model's record from day one** (milestone 5, using
   calibration). With `calibration: score` (the default) each run also stores a consensus
   that scales every model by how high or low it has run at the location's snow station
