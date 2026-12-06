@@ -2940,6 +2940,131 @@
       "title": "LocationSummary",
       "type": "object"
     },
+    "LongRangePoint": {
+      "description": "EC46's weeks at a point: the area's pattern, from cells ~36 km across.",
+      "properties": {
+        "model": {
+          "default": "ecmwf_ec46",
+          "type": "string"
+        },
+        "run": {
+          "type": "integer"
+        },
+        "weeks": {
+          "items": {
+            "$ref": "#/$defs/LongRangeWeek"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "run",
+        "weeks"
+      ],
+      "title": "LongRangePoint",
+      "type": "object"
+    },
+    "LongRangeWeek": {
+      "description": "One week of EC46 at a point (GET /api/map/point).",
+      "properties": {
+        "msl_anom_hpa": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "precip_mm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "precip_usual_mm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "precip_wetter_pct": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "snow_mm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "snow_usual_mm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "start": {
+          "type": "integer"
+        },
+        "t_anom_c": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "t_warmer_pct": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "start",
+        "snow_mm",
+        "snow_usual_mm",
+        "t_anom_c",
+        "t_warmer_pct",
+        "precip_mm",
+        "precip_usual_mm",
+        "precip_wetter_pct",
+        "msl_anom_hpa"
+      ],
+      "title": "LongRangeWeek",
+      "type": "object"
+    },
     "LookupStatus": {
       "properties": {
         "avy_zones": {
@@ -5211,6 +5336,17 @@
         },
         "lon": {
           "type": "number"
+        },
+        "long_range": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LongRangePoint"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "min_snow_cm": {
           "type": "number"

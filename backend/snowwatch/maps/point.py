@@ -31,6 +31,7 @@ from pydantic import BaseModel
 
 from snowwatch.analysis.backcountry import BackcountryConfig, loading_rose
 from snowwatch.doc import RoseOut
+from snowwatch.longrange import LongRangePoint
 from snowwatch.maps import bins
 from snowwatch.maps.palette import (
     FINE,
@@ -148,6 +149,9 @@ class PointOut(BaseModel):
     pressure: list[PointPressure] = []
     # The wind aloft at each height, low to high (empty before the layers are drawn).
     aloft: list[PointAloft] = []
+    # ECMWF's weeks ahead against the usual, for the area (None without the Long range
+    # layer's file, or off its box: snowwatch/longrange.py).
+    long_range: LongRangePoint | None = None
     observed: list[PointObserved]
     roses: list[RoseOut]
     min_snow_cm: float

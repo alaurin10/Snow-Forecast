@@ -489,7 +489,7 @@
 		const names = img && namesOn;
 		// State and country lines over imagery, and over the pressure's colours (which
 		// cover the base map's own, a continent at a time).
-		const borders = img || weather === 'pressure';
+		const borders = img || weather === 'pressure' || weather === 'longrange';
 		for (const id of SAT_BORDER_LAYERS)
 			map.setLayoutProperty(id, 'visibility', borders ? 'visible' : 'none');
 		for (const id of SAT_NAME_LAYERS)
@@ -1630,7 +1630,8 @@
 		{ id: 'depth', label: 'Depth', name: 'Snow depth' },
 		{ id: 'snowfall', label: 'Observed', name: 'Observed snow' },
 		{ id: 'clouds', label: 'Clouds', name: 'Clouds' },
-		{ id: 'pressure', label: 'Pressure', name: 'Air pressure' }
+		{ id: 'pressure', label: 'Pressure', name: 'Air pressure' },
+		{ id: 'longrange', label: 'Long range', name: "Long range (ECMWF's weeks ahead)" }
 	];
 	const DOCK_TITLES: Record<string, string> = {
 		measure: 'Measure',
@@ -1706,7 +1707,7 @@
 	let ready_ = $state<Set<string>>(new Set());
 
 	/** What the chosen layer shows: a loop of frames, or pictures picked by window. */
-	const view = $derived(weatherView(timeline, weather, prefs.mapWind));
+	const view = $derived(weatherView(timeline, weather, prefs.mapWind, prefs.mapLongRange));
 	const looping = $derived(view.mode === 'loop');
 	const frames = $derived(view.frames);
 	const count = $derived(frames.length);
@@ -1812,7 +1813,7 @@
 	 */
 	function placeOverlay(tl: Timeline): boolean {
 		if (!map) return false;
-		const box = pictureBox(tl, weather, prefs.mapWind);
+		const box = pictureBox(tl, weather, prefs.mapWind, prefs.mapLongRange);
 		const key = JSON.stringify(box);
 		if (overlay && key === overlayBox) return false;
 		overlay?.remove();
@@ -1839,6 +1840,7 @@
 		const tl = timeline;
 		void weather;
 		void prefs.mapWind;
+		void prefs.mapLongRange;
 		if (!ready || !map || !tl) return;
 		untrack(() => {
 			const placed = placeOverlay(tl);
@@ -2560,23 +2562,23 @@
 		lastLayer = key;
 		frame = Math.max(
 			0,
-			untrack(() => view.now)
+			untrack(() => view.start)
 		);
 	});
 
 	async function refresh() {
 		try {
 			const before = current?.t;
-			const atNow = !timeline || frame === Math.max(0, view.now);
+			const atNow = !timeline || frame === Math.max(0, view.start);
 			const tl = await loadTimeline();
 			loadError = null;
 			if (wideAsked) void loadWide().then((w) => (wide = w ?? wide));
-			const next = weatherView(tl, weather, prefs.mapWind);
+			const next = weatherView(tl, weather, prefs.mapWind, prefs.mapLongRange);
 			timeline = tl;
 			store.keepOnly([...tl.frames, ...tl.totals, ...Object.values(tl.layers).flat()]);
 			// Keep the viewer's place if that time still exists; otherwise go to "now".
 			const same = next.frames.findIndex((f) => f.t === before);
-			frame = atNow || same < 0 ? Math.max(0, next.now) : same;
+			frame = atNow || same < 0 ? Math.max(0, next.start) : same;
 			placeOverlay(tl);
 			placeFine(tl);
 			void show();
@@ -2627,7 +2629,7 @@
 				// A few loops, then rest on "now": endless playback keeps the phone busy.
 				if (++loops >= 3) {
 					playing = false;
-					frame = Math.max(0, view.now);
+					frame = Math.max(0, view.start);
 					return;
 				}
 				end = stop >= 0 ? stop : count - 1;
@@ -3336,7 +3338,7 @@
 				? frameSource(current)
 				: ''
 			: looping
-				? layerSource(weather, prefs.mapWind, current, units)
+				? layerSource(weather, prefs.mapWind, current, units, prefs.mapLongRange)
 				: (pick?.sources ?? '')
 	);
 	const radarShown = $derived(!!current && current.kind !== 'forecast');
@@ -3741,6 +3743,11 @@
 						<p class="faint">
 							Every 3 hours to 3½ days, every 6 hours to 16 days, then twice a day to about 5 weeks.
 							Tap the map for the numbers there.
+						</p>
+					{:else if weather === 'longrange'}
+						<p class="faint">
+							A picture a week for six weeks, Monday to Sunday, from ECMWF's newest run; it opens at
+							the third, where the forecast ends. Tap the map for the area's weeks in numbers.
 						</p>
 					{:else if aloft}
 						<p class="faint">

@@ -233,6 +233,24 @@ A frame is only redrawn when its inputs change: a new radar scan or type picture
     CFS runs found: the outlook ends with GEFS. About 19 MB a day. Kept as the whole
     world on whole degrees (GEFS's every other point), tenths of a hPa, one file a GEFS
     run (`data/outlook/msl-<YYYYMMDD>.npz`, the newest two).
+  - **Long range: ECMWF's weeks ahead** (`backend/snowwatch/longrange.py`, the worker's
+    `long_range` job hourly; docs/LONG-RANGE-PLAN.md), probed 5–6 Dec 2026. The run and
+    its end from `openmeteo.s3.amazonaws.com/data/ecmwf_ec46_weekly/static/meta.json`
+    (`last_run_initialisation_time`, `data_end_time`; the 5 Dec run ends 20 Jan, six
+    whole weeks from Monday 7 Dec), then `seasonal-api.open-meteo.com/v1/seasonal?
+    models=ecmwf_ec46&weekly=…&start_date=&end_date=&timeformat=unixtime` with up to 200
+    points a request (comma-separated `latitude`/`longitude`; the answer is a list, one
+    per point, in order). Eight weekly fields: `snowfall_water_equivalent_mean` and
+    `snowfall_water_equivalent_anomaly`; `temperature_2m_anomaly` and the members'
+    chance of above usual, `temperature_2m_anomaly_gt0`; `precipitation_mean`,
+    `precipitation_anomaly` and `precipitation_anomaly_gt0`; `pressure_msl_anomaly`. The
+    usual is the mean less the anomaly (the model's climate, the same forecast re-run for
+    the past 20 years). Public weight: `points × max(1, days / 14) × max(1, fields / 10)`,
+    3 a point for six weeks; 255 points over `map.region` at 2° is ~765 a fetch, every
+    other run. A self-hosted server (`OPEN_METEO_URL`) answers the same request from the
+    same S3 data, at 0.5° (3,445 points) with each run. Kept as tenths in
+    `data/longrange/ec46-<YYYYMMDD>.npz` (the newest two); a tap reads it directly
+    (`long_range` in `GET /api/map/point`), bilinearly between the four grid points.
   - Tap-for-numbers (`GET /api/map/point?lat=&lon=`, `backend/snowwatch/maps/point.py`): beside every picture the worker keeps every 4th pixel each way as numbers (`data/precip/probe/<file>.npy`: palette indices for precipitation (on the frame's own palette), values for the other layers, about 0.2–0.4 MB each), and the API reads one cell of each, memory-mapped, plus the snow totals' full grids (`data/maps/totals`). Answers the precipitation timeline as typed rate bands (the ramp's step holding the rate; the forecast's first 2 hours after the last nowcast frame are mixed with it, as the map shows them), totals per window, snow level, gusts, ridge wind and direction, the temperature (at the pixel's ground and at sea level, with the 6.5 °C/km it assumes, so the Inspector gives it at the tapped spot's own height), snow on the ground and observed snowfall, with loading roses for the next 24 and 72 hours (the ridge wind's direction weighted by each forecast frame's snow, the amount scaled to the window's snow total), for the wind-effect layer away from saved locations. ~35 ms with a warm disk cache; rate limited (3 a second, bursts of 40); never cached by the service worker.
   - Rain/snow line on the terrain: with Snow level on and the map zoomed in past 10, a colour-relief layer on the elevation tiles tints terrain above the snow level at the map's centre (for the frame on the slider) white and the ±150 m where rain and snow mix pink.
   - Temperature drawn by the map: each temperature frame is also written as numbers (`maps/totaldata.py` `encode_temp`: the snow total's step container with codes linear in °C, −70 °C every 0.5 °C; the area plane is the temperature at the mean ground at half the grid's resolution, and two bands at a quarter of it hold the temperature at sea level and at 4,500 m). The map draws them with the snow total's shader (`frontend/src/lib/map/precip/totalgl.ts` `TEMP_SCALE`): blended between the frames either side of the slider, coloured smoothly between the key's colours with a sharp break at 0 °C, and from zoom 8 each pixel reads the bands at its own elevation (the terrain worker's tiles). The slider is continuous, marks at now, 12 h, 1, 2, 3, 5, 7 and 10 days evenly spaced (`weather.ts` `tempSlider`). Without WebGL 2 the pictures show, as before.

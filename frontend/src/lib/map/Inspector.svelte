@@ -35,6 +35,13 @@
 		temperature as fmtTemp
 	} from '../units';
 	import { aloftHeight, pressureAt, tempAt, WIND_LEVELS } from './weather';
+	import {
+		longSnowColor,
+		longWeekWords,
+		openingFrame,
+		percentOfUsual,
+		weekSpan
+	} from './longrange';
 	import { elevationLadder, snowAtElevation, TERRAIN_NOTE } from './layers/snowtiles';
 	import { areaText } from './here';
 
@@ -273,6 +280,25 @@
 					? 'Dry for the next two days'
 					: ''
 		};
+	});
+	/** ECMWF's weeks ahead for the area (the long range layer's numbers): each week's
+	 *  snowfall against the usual, and the week where the forecast ends in words. */
+	const longWeeks = $derived(
+		(point?.long_range?.weeks ?? []).map((w) => {
+			const pct = percentOfUsual(w.snow_mm, w.snow_usual_mm, 3);
+			return {
+				start: w.start,
+				pct: pct == null ? '–' : `${Math.round(pct)}%`,
+				color: pct == null ? 'transparent' : longSnowColor(pct),
+				dark: pct != null && (pct < 45 || pct > 190),
+				title: `${weekSpan(w.start)}: ${longWeekWords(w, units)}`
+			};
+		})
+	);
+	const longFocus = $derived.by(() => {
+		const ws = point?.long_range?.weeks ?? [];
+		const i = openingFrame(ws.map((w) => ({ t: w.start })));
+		return i >= 0 ? { span: weekSpan(ws[i].start), words: longWeekWords(ws[i], units) } : null;
 	});
 	const avySection = $derived(land && (!!avy || !!ates || (!!concern && concern.base != null)));
 </script>
@@ -570,6 +596,28 @@
 					</div>
 				{/if}
 			</dl>
+			{#if longWeeks.length}
+				<div class="next long">
+					<div class="cap">
+						<span>Weeks ahead · ECMWF</span>
+						<span class="faint">snowfall, % of usual</span>
+					</div>
+					<span class="weeks" role="list" aria-label="Snowfall against the usual, week by week">
+						{#each longWeeks as w (w.start)}
+							<b
+								role="listitem"
+								class:dark={w.dark}
+								style:background={w.color}
+								title={w.title}
+								aria-label={w.title}>{w.pct}</b
+							>
+						{/each}
+					</span>
+					{#if longFocus?.words}
+						<p class="faint long-words">{longFocus.span}: {longFocus.words}.</p>
+					{/if}
+				</div>
+			{/if}
 		{/if}
 	</section>
 
@@ -805,6 +853,31 @@
 	}
 	.skel-strip {
 		background: var(--grid);
+	}
+	.weeks {
+		display: flex;
+		gap: 2px;
+		width: 100%;
+	}
+	.weeks b {
+		flex: 1;
+		min-width: 0;
+		padding: 2px 0;
+		border-radius: 4px;
+		text-align: center;
+		font-size: var(--fs-2xs);
+		font-weight: 600;
+		font-variant-numeric: tabular-nums;
+		color: var(--text);
+		box-shadow: inset 0 0 0 1px var(--border);
+	}
+	.weeks b.dark {
+		color: #fff;
+	}
+	.long-words {
+		margin: 0;
+		font-size: var(--fs-2xs);
+		line-height: 1.35;
 	}
 	.beta {
 		font-size: 0.56rem;

@@ -5,7 +5,7 @@
 // snow totals, snow on the ground and observed snowfall are pictures picked by window.
 // The server draws every picture (backend/snowwatch/maps/layers.py) and lists them in the
 // same index as the precipitation frames (../radar.ts).
-import type { MapWeather, MapWind } from '../prefs.svelte';
+import type { MapLongRange, MapWeather, MapWind } from '../prefs.svelte';
 import {
 	lessCertainPos,
 	totalLabel,
@@ -28,6 +28,7 @@ import {
 	type PressureUnit,
 	type UnitSystem
 } from '../units';
+import { longLabel, longLayer, longSource, openingFrame } from './longrange';
 
 const HOUR = 3600;
 
@@ -346,6 +347,9 @@ export interface WeatherView {
 	frames: Frame[];
 	/** The frame "now" sits at, or -1 (a forecast-only loop). */
 	now: number;
+	/** The frame the loop opens at: "now" (or the first), but the long range's week 3,
+	 *  where the forecast ends. */
+	start: number;
 	nowcastEnd: number;
 	extendedFrom: number;
 	/** Where the forecast becomes less certain (10 days out) on the loop's slider: a
@@ -360,6 +364,7 @@ const NONE: WeatherView = {
 	mode: 'none',
 	frames: [],
 	now: -1,
+	start: -1,
 	nowcastEnd: -1,
 	extendedFrom: -1,
 	lessCertain: -1,
@@ -369,8 +374,13 @@ const NONE: WeatherView = {
 
 /** Which layer of the index a weather choice shows (for the wind aloft, the region's fine
  *  pictures: `windFrames` lays them over the world's). */
-export function layerName(weather: MapWeather, wind: MapWind): string | null {
+export function layerName(
+	weather: MapWeather,
+	wind: MapWind,
+	long: MapLongRange = 'snow'
+): string | null {
 	if (weather === 'wind') return windLevel(wind)?.local ?? 'gust';
+	if (weather === 'longrange') return longLayer(long);
 	if (weather === 'snowlevel' || weather === 'clouds' || weather === 'temp') return weather;
 	if (weather === 'pressure') return weather;
 	if (weather === 'depth' || weather === 'snowfall') return weather;
@@ -391,7 +401,8 @@ export function asFrame(f: LayerFrame): Frame {
 		valid: f.t,
 		...(f.data ? { data: f.data } : {}),
 		...(f.lines ? { lines: f.lines } : {}),
-		...(f.vectors ? { vectors: f.vectors } : {})
+		...(f.vectors ? { vectors: f.vectors } : {}),
+		...(f.runs?.ec46 ? { run: f.runs.ec46 } : {})
 	};
 }
 
@@ -420,10 +431,11 @@ export function windFrames(tl: Timeline, level: WindLevel): Frame[] {
 export function pictureBox(
 	tl: Timeline,
 	weather: MapWeather,
-	wind: MapWind = 'gust'
+	wind: MapWind = 'gust',
+	long: MapLongRange = 'snow'
 ): { bounds: Timeline['bounds']; width: number; height: number } {
 	const level = weather === 'wind' ? windLevel(wind) : null;
-	const name = level ? level.wide : layerName(weather, wind);
+	const name = level ? level.wide : layerName(weather, wind, long);
 	const own = name ? tl.layers[name]?.find((f) => f.bounds && f.size) : undefined;
 	return own?.bounds && own.size
 		? { bounds: own.bounds, width: own.size[0], height: own.size[1] }
@@ -491,13 +503,19 @@ function depthSources(f: LayerFrame): string {
 }
 
 /** What the controls show for a weather choice. */
-export function weatherView(tl: Timeline | null, weather: MapWeather, wind: MapWind): WeatherView {
+export function weatherView(
+	tl: Timeline | null,
+	weather: MapWeather,
+	wind: MapWind,
+	long: MapLongRange = 'snow'
+): WeatherView {
 	if (!tl || weather === 'off') return NONE;
 	if (weather === 'radar') {
 		return {
 			mode: 'loop',
 			frames: tl.frames,
 			now: tl.now,
+			start: tl.now,
 			nowcastEnd: tl.nowcastEnd,
 			extendedFrom: tl.extendedFrom,
 			lessCertain: tl.lessCertain,
@@ -513,16 +531,21 @@ export function weatherView(tl: Timeline | null, weather: MapWeather, wind: MapW
 		return { ...NONE, mode: 'pick', picks: picks(tl, weather), steps };
 	}
 	const level = weather === 'wind' ? windLevel(wind) : null;
-	const name = layerName(weather, wind)!;
+	const name = layerName(weather, wind, long)!;
 	const frames = level ? windFrames(tl, level) : (tl.layers[name] ?? []).map(asFrame);
+	// Clouds: "now" is the last satellite picture (the forecast's cloud cover follows);
+	// the forecast layers start after it.
+	const now = weather === 'clouds' ? frames.findLastIndex((f) => f.past) : -1;
+	// The long range is all past the forecast: no "Less certain" mark (which would also
+	// stop its playback at week 2), and it opens where the forecast ends.
+	const weeks = weather === 'longrange';
 	return {
 		...NONE,
 		mode: 'loop',
 		frames,
-		// Clouds: "now" is the last satellite picture (the forecast's cloud cover follows);
-		// the forecast layers start after it.
-		now: weather === 'clouds' ? frames.findLastIndex((f) => f.past) : -1,
-		lessCertain: lessCertainPos(frames, tl.lessCertainAt)
+		now,
+		start: weeks ? openingFrame(frames) : now,
+		lessCertain: weeks ? -1 : lessCertainPos(frames, tl.lessCertainAt)
 	};
 }
 
@@ -544,6 +567,7 @@ const AVERAGE: Record<string, string> = { gefs: 'ensemble average', cfs: 'long r
  * ("ensemble average · in 24 days", "long range · in 50 days").
  */
 export function layerLabel(f: Frame, now = Date.now()): { when: string; rel: string } {
+	if (f.src?.north === 'ec46') return longLabel(f, now);
 	const d = new Date(f.t * 1000);
 	if (f.past) {
 		const when = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
@@ -598,8 +622,10 @@ export function layerSource(
 	weather: MapWeather,
 	wind: MapWind,
 	f: Frame | undefined,
-	units: UnitSystem = 'metric'
+	units: UnitSystem = 'metric',
+	long: MapLongRange = 'snow'
 ): string {
+	if (weather === 'longrange') return longSource(long, f?.run);
 	if (weather === 'clouds') {
 		if (f && !f.past) {
 			const north = MODELS[f.src.north ?? ''] ?? f.src.north ?? '';
@@ -651,6 +677,7 @@ export const WEATHER_WORDS: Record<MapWeather, string> = {
 	snowfall: 'observed snowfall',
 	clouds: 'clouds',
 	pressure: 'the air pressure',
+	longrange: 'the long range',
 	off: ''
 };
 
@@ -664,7 +691,8 @@ export const WEATHER_CHOICES: { id: MapWeather; label: string }[] = [
 	{ id: 'depth', label: 'Snow depth' },
 	{ id: 'snowfall', label: 'Observed snow' },
 	{ id: 'clouds', label: 'Clouds' },
-	{ id: 'pressure', label: 'Pressure' }
+	{ id: 'pressure', label: 'Pressure' },
+	{ id: 'longrange', label: 'Long range' }
 ];
 
 // ---- The snow total's continuous slider ------------------------------------------------

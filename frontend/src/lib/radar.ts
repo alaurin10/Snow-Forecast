@@ -114,6 +114,8 @@ export interface Frame {
 	/** The wind aloft: the region's fine picture at this time, laid over the frame's
 	 *  coarse one (which covers the world), and its vectors. */
 	fine?: string;
+	/** The long range: the run of ECMWF's EC46 the week is from (Unix seconds). */
+	run?: number;
 	fineVectors?: string;
 }
 

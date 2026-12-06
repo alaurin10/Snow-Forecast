@@ -151,6 +151,7 @@ ATTRIBUTION = {
     "caldas": "Snow on the ground: Environment and Climate Change Canada CaLDAS",
     "nohrsc": "Observed snowfall: NOAA NOHRSC National Snowfall Analysis (US)",
     "goes": "Clouds: NOAA GOES-West GeoColor (CIRA), via NASA GIBS",
+    "ec46": "Long range: ECMWF's extended-range ensemble (EC46, CC BY 4.0), via Open-Meteo",
 }
 
 RADAR_KINDS = {"radar", "nowcast"}
@@ -301,6 +302,7 @@ class Renderer:
         outlook_dir: Path | None = None,
         pressure_box: tuple[float, float, float, float] | None = None,
         land: Path | None = None,
+        longrange_dir: Path | None = None,
     ) -> None:
         self.dir = out_dir
         # GEFS's and CFS's pressure past 16 days, kept by the worker (snowwatch/outlook.py),
@@ -310,6 +312,9 @@ class Renderer:
         # highs and lows are ~1000 km across and come from far away, so the world. None:
         # the region's.
         self.pressure_box = pressure_box
+        # ECMWF's weeks ahead, kept by the worker (snowwatch/longrange.py), for the Long
+        # range layer. None: the layer is off (map.long_range), and its pictures go.
+        self.longrange_dir = longrange_dir
         # The world's land (config/land.geojson, maps/land.py): the pressure's pictures are
         # fainter over it, so land and sea show through. None: even everywhere.
         self.land = land
@@ -627,6 +632,16 @@ class Renderer:
         self._store(name, data)
         return name
 
+    def _save_overlay(self, rgba: np.ndarray, prefix: str, quality: int = 85) -> str:
+        """A picture with its own transparency (the Long range layer's) as WebP, named by
+        its bytes. No probe: a tap reads the numbers themselves (longrange.point)."""
+        buf = io.BytesIO()
+        Image.fromarray(rgba, "RGBA").save(buf, "WEBP", quality=quality, method=4)
+        data = buf.getvalue()
+        name = f"{prefix}-{hashlib.sha1(data).hexdigest()[:12]}.webp"
+        self._store(name, data)
+        return name
+
     def _save_webp(self, img: np.ndarray, prefix: str, quality: int = 72) -> str:
         """A colour picture (satellite imagery) as WebP, named by its bytes."""
         buf = io.BytesIO()
@@ -703,7 +718,8 @@ class Renderer:
 
     def layers(self, region: Region) -> dict[str, Any]:
         """Snow level, wind (gusts, and aloft at three heights), snow on the ground,
-        observed snowfall, clouds, temperature and pressure (layers.py)."""
+        observed snowfall, clouds, temperature, pressure and the long range
+        (layers.py)."""
         from snowwatch.maps import layers
 
         index = self._commit(region, set(), None, None, layers.draw(self, region))

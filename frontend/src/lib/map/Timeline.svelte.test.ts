@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { prefs } from '../prefs.svelte';
 import { toTimeline } from '../radar';
 import Timeline from './Timeline.svelte';
-import { weatherView } from './weather';
+import { layerLabel, weatherView } from './weather';
 
 const H = 3600;
 const T = 1_800_000_000;
@@ -175,5 +175,58 @@ describe('Timeline (weather controls)', () => {
 		expect(prefs.mapWind).toBe('high');
 		expect(screen.getByText('300')).toBeTruthy();
 		prefs.setMapWind('gust');
+	});
+
+	it('switches the long range between Snow and Pattern, each with its own key', async () => {
+		const MON = Date.UTC(2026, 11, 7) / 1000;
+		const weeks = toTimeline({
+			generated: '',
+			bounds: [
+				[31, -134],
+				[57, -102]
+			],
+			width: 10,
+			height: 10,
+			frames: [],
+			layers: Object.fromEntries(
+				['longsnow', 'longpattern'].map((name) => [
+					name,
+					{
+						frames: [0, 1, 2, 3, 4, 5].map((i) => ({
+							t: MON + i * 7 * 86400,
+							file: `${name[4]}${i}.webp`,
+							kind: 'forecast' as const,
+							src: { north: 'ec46', south: 'ec46' },
+							runs: { ec46: MON - 2 * 86400 },
+							span_h: 168
+						}))
+					}
+				])
+			)
+		});
+		const view = weatherView(weeks, 'longrange', 'gust');
+		const current = view.frames[2];
+		render(Timeline, {
+			...base,
+			frame: 2,
+			weather: 'longrange',
+			view,
+			current,
+			label: layerLabel(current, (MON - 86400) * 1000)
+		});
+		expect(screen.getByRole('group', { name: 'Long range' }).textContent).toContain('Snow');
+		expect(screen.getByRole('img', { name: '25 % to 400 % of the usual snowfall' })).toBeTruthy();
+		// Its ticks are Mondays' dates (as many as fit: the first, with no width to lay them
+		// out here), and the week shown is labelled by its dates.
+		expect(screen.getByText('Dec 7')).toBeTruthy();
+		expect(screen.getByText('Dec 21–27')).toBeTruthy();
+		expect(screen.getByText('ECMWF · in 3 weeks')).toBeTruthy();
+		await fireEvent.click(screen.getByRole('button', { name: 'Pattern' }));
+		expect(prefs.mapLongRange).toBe('pattern');
+		expect(
+			screen.getByRole('img', { name: 'Colder to milder across, drier to wetter up' })
+		).toBeTruthy();
+		expect(screen.queryByRole('img', { name: '25 % to 400 % of the usual snowfall' })).toBeNull();
+		prefs.setMapLongRange('snow');
 	});
 });

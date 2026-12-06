@@ -214,6 +214,10 @@ map:
   # headless browser while a location is in the Pacific Northwest. false: off.
   nwac_obs: true
   nwac_obs_minutes: 180  # at least 60
+  # The Long range layer: ECMWF's next six weeks against the usual (EC46). From a
+  # self-hosted Open-Meteo server at 0.5°, free; else from the public API at 2° every
+  # other day, about 380 calls a day. false: off.
+  long_range: true
 
 # The map's avalanche terrain layers (see docs/MAP-PLAN.md, B7). Treeline bands are in
 # config/treeline.yaml.
