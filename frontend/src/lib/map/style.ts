@@ -289,10 +289,13 @@ export function basePaint(dark: boolean, darkBrightness = 0.72) {
  * The full map is a globe zoomed out and flat (Web Mercator) zoomed in: fully round out to
  * GLOBE_UNTIL, easing to flat by FLAT_FROM. The globe ends before anything that is only
  * drawn up close (3D clouds, the clouds against the terrain, the terrain layers), so the
- * zoomed-in map and the 3D view draw exactly as they would on a flat map.
+ * zoomed-in map and the 3D view draw exactly as they would on a flat map. It is flat by
+ * the view the map opens on (Washington: about zoom 4 on the narrowest phone, 6 on a
+ * desktop) too: a frame of the globe costs about twice a flat one where the graphics are
+ * drawn without a graphics chip.
  */
-export const GLOBE_UNTIL = 5;
-export const FLAT_FROM = 7;
+export const GLOBE_UNTIL = 2.5;
+export const FLAT_FROM = 4;
 export const PROJECTION: StyleSpecification['projection'] = {
 	type: [
 		'interpolate',

@@ -7,11 +7,11 @@ Notable changes to Snow Watch. The format follows
 ## [Unreleased]
 
 ### Changed
-- **Map: a globe when zoomed out.** Zoomed out past zoom 5 the full map is a globe,
+- **Map: a globe when zoomed out.** Zoomed out to zoom 2.5 the full map is a globe,
   with the radar, snow totals and clouds curved onto it and the far side hidden; it
-  eases flat between zoom 5 and 7. From zoom 7 in, and in 3D, the map is flat and draws
-  exactly as before (the globe has gone before 3D clouds and the terrain-adjusted
-  layers appear). The small maps elsewhere stay flat.
+  eases flat between zoom 2.5 and 4. From zoom 4 in (the view the map opens on
+  included), and in 3D, the map is flat and draws exactly as before. The small maps
+  elsewhere stay flat.
 
 ### Fixed
 - **Map: place names in English round the world.** Cities, regions, seas and parks are
