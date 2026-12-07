@@ -7,6 +7,16 @@ Notable changes to Snow Watch. The format follows
 ## [Unreleased]
 
 ### Changed
+- **Map: a round globe or a flat map, never stuck part way.** Between about zoom 2.5 and
+  4 the map used to be drawn part globe, part flat: the globe squashed into an egg, and
+  town names, names along lines and the location markers placed as if on the round
+  globe, so on a big screen they slid hundreds of pixels off the places they name. Now
+  the map is a round globe zoomed out and flat zoomed in at every zoom, and changes
+  between the two in one short animation as it's zoomed past 4 (back at 3.6, so a
+  wavering pinch doesn't flip it), during which the names stay on their places. It's
+  held flat in 3D. Layers › Show has a new choice, Globe or Flat map: the flat map stays
+  flat however far out it's zoomed, out to the world's whole width. Zoom out now works
+  at once when its limit moves further out.
 - **Map: every weather type within reach on a desktop.** A mouse can now scroll the row of
   types (and the snow total's windows, and the row of tabs): drag it sideways, or use the
   ordinary wheel over it. A drag doesn't pick the type it started on. On a wide window
@@ -17,7 +27,7 @@ Notable changes to Snow Watch. The format follows
   north or south no longer bends it towards flat or round on the way (MapLibre changes
   its zoom number with the latitude to keep the globe the same size, and the globe's
   shape followed that number). It now follows the globe's size, and pans evenly up and
-  down. The map is still flat from zoom 4 in.
+  down.
 - **Map: smoother on a desktop.** The moving wind lines cost the most on a big screen:
   there they're now a little further apart, drawn on a canvas held to a budget of pixels,
   and wherever frames come too slowly fewer are drawn until they don't. A big

@@ -8,7 +8,7 @@
 // frame is a single draw into one canvas, so scrubbing is instant and memory stays flat.
 import type { CanvasSource, Map as MlMap } from 'maplibre-gl';
 import { frameUrl } from './radar';
-import { FLAT_FROM } from './map/style';
+import { globeSwitchOf, isFlat } from './map/globezoom';
 import { GlobePicture, mercBox } from './map/precip/globepicture';
 
 /** Anything with a picture file under /api/precip/: a frame or a snow total. */
@@ -276,14 +276,15 @@ export class PrecipLayer {
 	 *  don't stack up darker where they overlap. */
 	private hole: { at: [number, number, number, number]; mask: HTMLCanvasElement } | null = null;
 	private holeKey = '';
-	/** A picture round the whole world on the globe: drawn there by this instead (zoomed
-	 *  out of FLAT_FROM), the canvas sources only on the flat map. */
+	/** A picture round the whole world on the globe: drawn there by this instead (until the
+	 *  map is fully flat, ./map/globezoom.ts), the canvas sources only on the flat map. */
 	private globe: GlobePicture | null = null;
 	/** Canvases drawn into while their source was hidden (on the globe), so not uploaded:
 	 *  uploaded when the map is flat again. */
 	private stale = new Set<number>();
+	private offSwitch: (() => void) | null = null;
 	private onFlat = () => {
-		if (!this.stale.size || this.map.getZoom() < FLAT_FROM) return;
+		if (!this.stale.size || !isFlat(this.map)) return;
 		const srcs = [...this.stale].map((i) => this.map.getSource(this.ids[i]) as CanvasSource);
 		this.stale.clear();
 		// Uploaded with the next frame drawn, now the layer shows again, and once more as
@@ -352,6 +353,12 @@ export class PrecipLayer {
 			// Just over the two (only one or the other draws at any zoom).
 			map.addLayer(this.globe.layer, beforeId);
 			map.on('render', this.onFlat);
+			// Flat or not, which shows before the frame that's drawn so.
+			this.offSwitch =
+				globeSwitchOf(map)?.onChange(() => {
+					this.zoomRanges();
+					this.onFlat();
+				}) ?? null;
 			this.zoomRanges();
 		}
 	}
@@ -369,15 +376,16 @@ export class PrecipLayer {
 		return typeof v === 'number' ? v : 0;
 	}
 
-	/** Shown up to `maxzoom`; a picture round the world, from FLAT_FROM in (on the globe
-	 *  it's GlobePicture's). */
+	/** Shown up to `maxzoom`; a picture round the world only once the map is fully flat
+	 *  (on the globe, and on the way between, it's GlobePicture's, which draws nothing
+	 *  flat). */
 	private zoomRanges() {
-		const from = this.globe ? FLAT_FROM : 0;
+		const hidden = !!this.globe && !isFlat(this.map);
 		for (const id of this.ids)
-			if (this.map.getLayer(id)) this.map.setLayerZoomRange(id, from, this.maxzoom);
+			if (this.map.getLayer(id))
+				this.map.setLayerZoomRange(id, hidden ? 24 : 0, hidden ? 24 : this.maxzoom);
 		const g = this.globe?.layer.id;
-		if (g && this.map.getLayer(g))
-			this.map.setLayerZoomRange(g, 0, Math.min(FLAT_FROM, this.maxzoom));
+		if (g && this.map.getLayer(g)) this.map.setLayerZoomRange(g, 0, this.maxzoom);
 	}
 
 	get showing() {
@@ -515,7 +523,7 @@ export class PrecipLayer {
 		src?.pause();
 		if (this.globe) {
 			this.globe.changed(i);
-			if (this.map.getZoom() < FLAT_FROM) this.stale.add(i);
+			if (!isFlat(this.map)) this.stale.add(i);
 		}
 	}
 
@@ -559,6 +567,8 @@ export class PrecipLayer {
 		this.onRender = null;
 		if (this.globe) {
 			this.map.off('render', this.onFlat);
+			this.offSwitch?.();
+			this.offSwitch = null;
 			const g = this.globe.layer.id;
 			if (this.map.getLayer(g)) this.map.removeLayer(g);
 			this.globe = null;

@@ -2,7 +2,15 @@
 // layers follow it (./globe.ts) without touching how they draw on the flat map.
 import { describe, expect, it } from 'vitest';
 import type { CustomRenderMethodInput } from 'maplibre-gl';
-import { mapStyle, FLAT_FROM, GLOBE_UNTIL, globeMinZoom, MIN_3D_ZOOM, PROJECTION } from '../style';
+import {
+	mapStyle,
+	FLAT_FROM,
+	GLOBE_UNTIL,
+	flatMinZoom,
+	globeMinZoom,
+	MIN_3D_ZOOM,
+	PROJECTION
+} from '../style';
 import { CLOUDS3D_MIN_ZOOM } from '../clouds3d/layer';
 import { CLOUD_ADJUST_FROM } from './cloudlayer';
 import { ADJUST_FROM } from './totallayer';
@@ -68,6 +76,12 @@ describe('the globe', () => {
 		expect(globeMinZoom(3840, 2160)).toBe(GLOBE_UNTIL);
 		expect(globeMinZoom(0, 0)).toBe(0);
 		expect(MIN_3D_ZOOM).toBeGreaterThanOrEqual(FLAT_FROM);
+	});
+
+	it('zooms out to the world’s width across the window when the flat map is chosen', () => {
+		expect(flatMinZoom(512)).toBe(0);
+		expect(flatMinZoom(2048)).toBe(2);
+		expect(flatMinZoom(390)).toBe(0);
 	});
 
 	it('leaves out what lies on the far side of the globe', () => {

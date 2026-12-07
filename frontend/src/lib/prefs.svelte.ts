@@ -197,6 +197,8 @@ class Prefs {
 	/** Radar's blind spots (blocked by ridges, overshooting valleys, out of range) filled
 	 *  from the forecast, hatched; or radar only. */
 	mapRadarGaps = $state<'on' | 'off'>(load('sw.mapRadarGaps', ['on', 'off'] as const, 'on'));
+	/** Zoomed out, the full map is a globe (round, as the Earth is) or stays flat. */
+	mapGlobe = $state<'on' | 'off'>(load('sw.mapGlobe', ['on', 'off'] as const, 'on'));
 	mapOverlay = $state<MapOverlay>(load('sw.mapOverlay', MAP_OVERLAYS, 'none'));
 	mapFeatures = $state<Set<MapFeature>>(loadFeatures());
 	mapShade = $state<MapShade>(load('sw.mapShade', ['off', 'light', 'strong'] as const, 'light'));
@@ -296,6 +298,11 @@ class Prefs {
 	setMapWindIsobars(on: boolean) {
 		this.mapWindIsobars = on ? 'on' : 'off';
 		save('sw.mapWindIsobars', this.mapWindIsobars);
+	}
+
+	setMapGlobe(on: boolean) {
+		this.mapGlobe = on ? 'on' : 'off';
+		save('sw.mapGlobe', this.mapGlobe);
 	}
 
 	setMapRadarGaps(on: boolean) {

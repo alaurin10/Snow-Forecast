@@ -91,7 +91,7 @@
 		type VectorsDoc
 	} from '../map/layers/windstreaks';
 	import { WindFlow } from '../map/layers/windflow';
-	import { steadyGlobe } from '../map/globezoom';
+	import { globeSwitch, type GlobeSwitch } from '../map/globezoom';
 	import { budgetRatio, MAP_PIXELS } from '../map/pixels';
 	import { viewport } from '../viewport.svelte';
 	import { RAIL_FOLDED_DROP, RAIL_FOLDED_INSET, RAIL_OPEN_INSET, railUi } from '../railui.svelte';
@@ -147,6 +147,7 @@
 		CLOUD_NUMBERS_OPACITY,
 		WIND_MIN_ZOOM,
 		globeMinZoom,
+		flatMinZoom,
 		MIN_3D_ZOOM
 	} from '../map/style';
 	import { AnalysisLayer, AreaRunner, viewBounds, type AreaState } from '../map/layers/analysis';
@@ -306,6 +307,8 @@
 	let el = $state<HTMLDivElement>();
 	let wrap = $state<HTMLDivElement>();
 	let map: MlMap | null = null;
+	/** The full map's globe or flat (../map/globezoom.ts). */
+	let globeSw: GlobeSwitch | null = null;
 	let ml: typeof import('maplibre-gl') | null = null;
 	let markers: Marker[] = [];
 	let popups: Popup[] = [];
@@ -1364,21 +1367,33 @@
 	}
 
 	/**
-	 * How far out the map goes: until the whole globe is in view (../map/style.ts), or in 3D
-	 * no further than MIN_3D_ZOOM, so the tilted map never becomes a globe. Turned to 3D
-	 * further out, it first eases in to there (the limit follows it in, at each rest).
+	 * How far out the map goes: until the whole globe is in view (../map/style.ts), or the
+	 * whole width of the world when the flat map is chosen; in 3D no further than
+	 * MIN_3D_ZOOM. Turned to 3D further out, it first eases in to there (the limit follows
+	 * it in, at each rest).
 	 */
 	function limitZoom() {
 		if (!map) return;
 		const c = map.getContainer();
-		const globe = globeMinZoom(c.clientWidth, c.clientHeight);
-		const min = terrainOn ? Math.min(MIN_3D_ZOOM, Math.max(globe, map.getZoom())) : globe;
-		if (Math.abs(map.getMinZoom() - min) > 0.01) map.setMinZoom(min);
+		const out =
+			prefs.mapGlobe === 'off'
+				? flatMinZoom(c.clientWidth)
+				: globeMinZoom(c.clientWidth, c.clientHeight);
+		const min = terrainOn ? Math.min(MIN_3D_ZOOM, Math.max(out, map.getZoom())) : out;
+		if (Math.abs(map.getMinZoom() - min) > 0.01) {
+			map.setMinZoom(min);
+			// The zoom buttons look again only as the map moves: a move that goes nowhere,
+			// so Zoom out works at once when the limit goes further out.
+			map.jumpTo({});
+		}
 	}
 	$effect(() => {
 		void terrainOn;
+		const flat = prefs.mapGlobe === 'off';
 		if (!ready || !map || !radar) return;
 		const m = map;
+		// The globe zoomed out, or flat at every zoom (the person's choice).
+		globeSw?.holdFlat(flat);
 		untrack(limitZoom);
 		m.on('moveend', limitZoom);
 		m.on('resize', limitZoom);
@@ -3148,8 +3163,15 @@
 					weather === 'pressure' || (weather === 'wind' && !!windLevel(prefs.mapWind)),
 				fadeDuration: 150
 			});
-			// Zoomed out, the globe keeps its shape while it's panned (../map/globezoom.ts).
-			if (radar) offGlobe = steadyGlobe(map);
+			// A round globe zoomed out and flat zoomed in, never stuck part way between
+			// (../map/globezoom.ts).
+			if (radar) {
+				const sw = (globeSw = globeSwitch(map, { holdFlat: prefs.mapGlobe === 'off' }));
+				offGlobe = () => {
+					sw.remove();
+					globeSw = null;
+				};
+			}
 			// The window grew or moved to another screen: its pixel budget again.
 			map.on('resize', () => {
 				const r = mapRatio();

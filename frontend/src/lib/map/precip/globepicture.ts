@@ -2,9 +2,9 @@
 // drawn on the globe (../../precipOverlay.ts keeps it in MapLibre canvas sources flat).
 //
 // MapLibre draws a canvas source as one picture over the box it covers, placed as if on
-// the flat map. While the globe flattens (between GLOBE_UNTIL and FLAT_FROM) a box round
-// the whole world then has its end at the date line dragged across the view, a smeared
-// second globe over the first. So zoomed out the same canvases are drawn here instead,
+// the flat map. While the globe flattens (../globezoom.ts) a box round the whole world
+// then has its end at the date line dragged across the view, a smeared second globe over
+// the first. So until the map is fully flat the same canvases are drawn here instead,
 // through MapLibre's projection like the other weather layers (./globe.ts), placed round
 // the view (`placed`) and without their far side.
 import type { CustomLayerInterface, CustomRenderMethodInput, Map as MlMap } from 'maplibre-gl';

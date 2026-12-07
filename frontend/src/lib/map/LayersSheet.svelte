@@ -434,6 +434,19 @@
 			<div class="shead">
 				<h4 class="eyebrow">Show</h4>
 				{@render infoButton('show', 'what’s shown')}
+				<!-- Zoomed out: a round globe, or the flat map at every zoom (../map/globezoom.ts). -->
+				<div class="seg shade" role="group" use:glide aria-label="Zoomed out">
+					<button
+						aria-pressed={prefs.mapGlobe === 'on'}
+						title="Zoomed out, the map is a globe: round, as the Earth is"
+						onclick={() => prefs.setMapGlobe(true)}>Globe</button
+					>
+					<button
+						aria-pressed={prefs.mapGlobe === 'off'}
+						title="The map stays flat however far out it goes"
+						onclick={() => prefs.setMapGlobe(false)}>Flat map</button
+					>
+				</div>
 			</div>
 			<!-- Four across: with ATES and Names both offered, eleven in three rows, so the
 			     sheet still fits a 375 x 667 phone beside three rows of Weather. -->
@@ -449,7 +462,10 @@
 				{/each}
 			</div>
 			{#if info.show}
-				<p class="about">{shownFeatures || 'Nothing extra is shown.'}</p>
+				<p class="about">
+					{shownFeatures || 'Nothing extra is shown.'} Zoomed out the map is a globe, and flat from a
+					zoom in; or flat at every zoom.
+				</p>
 			{/if}
 		</section>
 	</div>
