@@ -25,11 +25,13 @@ Notable changes to Snow Watch. The format follows
   one per screen pixel). With a mouse, the rail and the controls over the map are no
   longer frosted, only denser: the blur had to be worked out again for every frame the
   map moved under it, which halved the frame rate in testing.
-- **Map: Wind, Pressure and Long range flow from frame to frame.** Like the radar, their
-  pictures now blend from one frame into the next as the slider moves or plays, rather
-  than stepping, and the slider moves freely between frames. The moving wind lines follow
-  the wind blended between the two frames, and the isobars cross-fade from one frame's to
-  the next. With less motion asked for, whole frames as before.
+- **Map: the wind flows from frame to frame.** Like the radar, its pictures now blend
+  from one frame into the next as the slider moves or plays, rather than stepping, and
+  the slider moves freely between frames. The moving lines follow the wind blended
+  between the two frames, and the isobars over it cross-fade from one frame's to the
+  next. Pressure and Long range step a frame at a time as before: their broad colours
+  and bold lines move too far between frames to blend cleanly. With less motion asked
+  for, whole frames as before.
 - **Map: the weather types in groups.** The row of weather types (and the Layers sheet)
   lists the snow forecast first (Radar, Snow total, Snow level, Temp, Clouds), then what's
   on the ground (Depth, Observed), then the bigger picture together at the end (Wind,

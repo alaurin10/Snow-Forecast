@@ -2561,19 +2561,16 @@
 		return Math.min(260, 0.6 * frameMs(a && b && b.t > a.t ? b.t - a.t : 3600));
 	}
 
-	// ---- Wind, pressure and the long range, blended from frame to frame ----------------
+	// ---- The wind, blended from frame to frame -----------------------------------------
 	/**
-	 * Their pictures blend from one frame into the next as the slider moves or plays, as the
-	 * radar's do, so the weather flows rather than stepping (PrecipLayer.blend): the slider
-	 * moves freely, and the moving lines and the isobars follow. Whole frames when asked
-	 * for less motion.
+	 * Its pictures blend from one frame into the next as the slider moves or plays, as the
+	 * radar's do, so the wind flows rather than stepping (PrecipLayer.blend): the slider
+	 * moves freely, and the moving lines and the isobars over it follow. Not Pressure or
+	 * the long range: their broad colours and bold lines move too far between frames, and
+	 * blended they only smear; they step a whole frame at a time. Whole frames too when
+	 * asked for less motion.
 	 */
-	const blendPics = $derived(
-		looping &&
-			on &&
-			!stillMotion &&
-			(weather === 'wind' || weather === 'pressure' || weather === 'longrange')
-	);
+	const blendPics = $derived(looping && on && !stillMotion && weather === 'wind');
 	/** The blend on screen: the frames either side of the slider and how far on to the later
 	 *  (0: the earlier alone). */
 	let blendAt = $state.raw<{ a: number; b: number; t: number } | null>(null);
@@ -2875,7 +2872,7 @@
 	// with the clock (quicker through 6- and 12-minute radar than hourly forecast), and the
 	// layer blends the frames either side of it. It waits a little for frames still on
 	// their way, rests on "now" and at the end, and stops after a few loops.
-	// Wind, pressure and the long range play the same way, their pictures blended.
+	// The wind plays the same way, its pictures blended.
 	$effect(() => {
 		const radar = glRadar;
 		if (!ready || !playing || !(radar || blendPics) || count < 2) return;
