@@ -493,6 +493,17 @@
 		max-width: none;
 		margin: 0;
 	}
+	/* With a mouse, nothing over the map is frosted: a blur is worked out again for every
+	   frame the map under it moves (each frame of a pan, of a played loop, of the wind's
+	   moving lines), over the rail and the controls, at the desktop screen's density. It
+	   halved the frames on a desktop's graphics. Denser instead, so they still read. */
+	@media (hover: hover) and (pointer: fine) {
+		.app.overmap {
+			--blur-glass: none;
+			--blur-panel: none;
+			--glass: color-mix(in srgb, var(--surface) 86%, transparent);
+		}
+	}
 	/* Folded: the first of the map's buttons, the same size, at the head of their column. */
 	.railfold {
 		position: fixed;

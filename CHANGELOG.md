@@ -7,6 +7,24 @@ Notable changes to Snow Watch. The format follows
 ## [Unreleased]
 
 ### Changed
+- **Map: every weather type within reach on a desktop.** A mouse can now scroll the row of
+  types (and the snow total's windows, and the row of tabs): drag it sideways, or use the
+  ordinary wheel over it. A drag doesn't pick the type it started on. On a wide window
+  the weather and terrain controls are wide enough to show every type at once, Pressure
+  and Long range included. Scrolled along, the row's start fades too, to show there's
+  more back that way.
+- **Map: the globe keeps its shape while it's panned.** Zoomed out, dragging the globe
+  north or south no longer bends it towards flat or round on the way (MapLibre changes
+  its zoom number with the latitude to keep the globe the same size, and the globe's
+  shape followed that number). It now follows the globe's size, and pans evenly up and
+  down. The map is still flat from zoom 4 in.
+- **Map: smoother on a desktop.** The moving wind lines cost the most on a big screen:
+  there they're now a little further apart, drawn on a canvas held to a budget of pixels,
+  and wherever frames come too slowly fewer are drawn until they don't. A big
+  high-density window draws the map itself within a budget of pixels too (never below
+  one per screen pixel). With a mouse, the rail and the controls over the map are no
+  longer frosted, only denser: the blur had to be worked out again for every frame the
+  map moved under it, which halved the frame rate in testing.
 - **Map: Wind, Pressure and Long range flow from frame to frame.** Like the radar, their
   pictures now blend from one frame into the next as the slider moves or plays, rather
   than stepping, and the slider moves freely between frames. The moving wind lines follow

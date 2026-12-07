@@ -91,6 +91,8 @@
 		type VectorsDoc
 	} from '../map/layers/windstreaks';
 	import { WindFlow } from '../map/layers/windflow';
+	import { steadyGlobe } from '../map/globezoom';
+	import { budgetRatio, MAP_PIXELS } from '../map/pixels';
 	import { viewport } from '../viewport.svelte';
 	import { RAIL_FOLDED_DROP, RAIL_FOLDED_INSET, RAIL_OPEN_INSET, railUi } from '../railui.svelte';
 	import {
@@ -235,6 +237,7 @@
 	import CompassDial from '../map/CompassDial.svelte';
 	import { headingName } from '../map/compass';
 	import { hscroll } from '../hscroll';
+	import { dragscroll } from '../dragscroll';
 	import StationCard from '../map/StationCard.svelte';
 	import ReportCard from '../map/ReportCard.svelte';
 	import { plainLine, setMeasure, setMeasureHover } from '../map/layers/measure';
@@ -3088,12 +3091,17 @@
 
 	const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
+	/** The map's pixel ratio for its size now (../map/pixels.ts). */
+	const mapRatio = () =>
+		budgetRatio(el?.clientWidth ?? 0, el?.clientHeight ?? 0, devicePixelRatio, MAP_PIXELS);
+
 	$effect(() => {
 		if (!el) return;
 		let cancelled = false;
 		/** Lets go of the terrain worker (it stops once no map holds it). */
 		let releaseTerrain: (() => void) | null = null;
 		let offDem: (() => void) | null = null;
+		let offGlobe: (() => void) | null = null;
 		import('maplibre-gl').then(async (mod) => {
 			if (cancelled || !el) return;
 			ml = (mod as unknown as { default?: typeof mod }).default ?? mod;
@@ -3130,7 +3138,8 @@
 				maxZoom: 18,
 				maxPitch: 80,
 				// Phones draw at 2x, not 3x: less than half the pixels, and it still looks sharp.
-				pixelRatio: Math.min(devicePixelRatio, 2),
+				// A big high-density desktop window is held to a budget (../map/pixels.ts).
+				pixelRatio: mapRatio(),
 				// Fewer tiles kept in memory on phones.
 				maxTileCacheSize: phone ? 60 : 160,
 				attributionControl: false,
@@ -3141,6 +3150,13 @@
 				renderWorldCopies:
 					weather === 'pressure' || (weather === 'wind' && !!windLevel(prefs.mapWind)),
 				fadeDuration: 150
+			});
+			// Zoomed out, the globe keeps its shape while it's panned (../map/globezoom.ts).
+			if (radar) offGlobe = steadyGlobe(map);
+			// The window grew or moved to another screen: its pixel budget again.
+			map.on('resize', () => {
+				const r = mapRatio();
+				if (map && Math.abs(map.getPixelRatio() - r) > 0.01) map.setPixelRatio(r);
 			});
 			// The elevation's source changed (terrain/dem.ts): every tile again, from it.
 			offDem = onDemSourceChange(() => {
@@ -3362,6 +3378,8 @@
 			probeMarker = null;
 			offDem?.();
 			offDem = null;
+			offGlobe?.();
+			offGlobe = null;
 			flow?.remove();
 			flow = null;
 			map?.remove();
@@ -4059,6 +4077,7 @@
 				use:glide
 				aria-label={name}
 				use:hscroll
+				use:dragscroll
 				use:showPressed={value}
 			>
 				{#each types as t (t.id)}
@@ -4358,6 +4377,13 @@
 		max-width: 640px;
 		pointer-events: auto;
 	}
+	/* Desktop: a control with a row of types is wide enough to show them all, if the
+	   window is (else the row scrolls, by mouse too: ../dragscroll.ts). */
+	@media (min-width: 1100px) {
+		.dock > :global(:has(> .types)) {
+			max-width: 840px;
+		}
+	}
 	/* The row of tabs no wider than the dock: on the narrowest phones it scrolls. On phones
 	   and tablets it moves left, or drops the folded tabs' ^, rather than crowd the map's
 	   buttons off Layers (tabslot.ts). At once, not animated: a label that grows grows at
@@ -4382,6 +4408,39 @@
 	}
 	.types::-webkit-scrollbar {
 		display: none;
+	}
+	/* Scrolled along, the start fades too: there's more back that way. */
+	.types:global([data-scrolled]) {
+		-webkit-mask-image: linear-gradient(to right, transparent, #000 28px);
+		mask-image: linear-gradient(to right, transparent, #000 28px);
+	}
+	.types:global([data-scrolled][data-more]) {
+		-webkit-mask-image: linear-gradient(
+			to right,
+			transparent,
+			#000 28px,
+			#000 calc(100% - 36px),
+			transparent
+		);
+		mask-image: linear-gradient(
+			to right,
+			transparent,
+			#000 28px,
+			#000 calc(100% - 36px),
+			transparent
+		);
+	}
+	/* A mouse drags it sideways (../dragscroll.ts). */
+	@media (hover: hover) and (pointer: fine) {
+		.types:global([data-more]),
+		.types:global([data-scrolled]) {
+			cursor: grab;
+		}
+	}
+	.types:global([data-dragging]),
+	.types:global([data-dragging]) button {
+		cursor: grabbing;
+		user-select: none;
 	}
 	.types button {
 		flex: none;
