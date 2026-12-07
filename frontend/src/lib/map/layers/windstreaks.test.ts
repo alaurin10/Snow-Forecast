@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	CALM_KMH,
+	lerpGrid,
 	sample,
 	spacingDeg,
 	streakFeatures,
@@ -26,6 +27,21 @@ function world(u: number, v: number): VectorsDoc {
 }
 
 describe('wind streaks', () => {
+	it('blends the wind between two frames, point by point', () => {
+		const a = toGrid(world(10, 0))!;
+		const b = toGrid(world(30, -20))!;
+		const mid = lerpGrid(a, b, 0.25);
+		expect(mid.u[5]).toBeCloseTo(15);
+		expect(mid.v[5]).toBeCloseTo(-5);
+		expect(mid.round).toBe(true);
+		expect(lerpGrid(a, b, 0)).toBe(a);
+		expect(lerpGrid(a, b, 1)).toBe(b);
+		// Laid out differently: the nearer one.
+		const part = toGrid({ ...world(1, 1), cols: 2, u: [1, 2, 3, 4, 5, 6], v: [0, 0, 0, 0, 0, 0] })!;
+		expect(lerpGrid(a, part, 0.4)).toBe(a);
+		expect(lerpGrid(a, part, 0.6)).toBe(part);
+	});
+
 	it('reads a vectors file, and refuses a malformed one', () => {
 		const g = toGrid(world(10, 0))!;
 		expect(g.round).toBe(true);

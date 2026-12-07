@@ -73,10 +73,17 @@
 		weatherView,
 		windLevel
 	} from '../map/weather';
-	import { DIVIDER_HPA, isobarFeatures, setIsobars, type IsobarsDoc } from '../map/layers/isobars';
+	import {
+		DIVIDER_HPA,
+		isobarFeatures,
+		mixIsobars,
+		setIsobars,
+		type IsobarsDoc
+	} from '../map/layers/isobars';
 	import { LONG_WIND_CALM_KMH, LONG_WIND_TOP_KMH } from '../map/longrange';
 	import {
 		CALM_KMH,
+		lerpGrid,
 		setStreaks,
 		streakFeatures,
 		toGrid,
@@ -1626,6 +1633,8 @@
 		label: string;
 		name: string;
 		worker?: boolean;
+		/** It starts a group of its own, set a little apart from the ones before. */
+		gap?: boolean;
 	}
 	const TERRAIN_TYPES = $derived<DockType<MapOverlay>[]>([
 		{ id: 'none', label: 'None', name: 'No terrain overlay' },
@@ -1653,16 +1662,18 @@
 		{ id: 'satellite', label: 'Satellite', name: 'Satellite (detailed, undated)', online: true },
 		{ id: 'recent', label: 'Recent', name: 'Recent satellite', online: true }
 	];
+	/** The weather layers in three groups: the snow forecast, what's on the ground, and the
+	 *  bigger picture (the wind, pressure and the weeks ahead), together at the end. */
 	const WEATHER_TYPES: DockType<MapWeather>[] = [
 		{ id: 'off', label: 'None', name: 'No weather layer' },
 		{ id: 'radar', label: 'Radar', name: 'Radar & forecast' },
 		{ id: 'totals', label: 'Snow total', name: 'Snow total' },
 		{ id: 'snowlevel', label: 'Snow level', name: 'Snow level' },
 		{ id: 'temp', label: 'Temp', name: 'Temperature' },
-		{ id: 'wind', label: 'Wind', name: 'Wind' },
-		{ id: 'depth', label: 'Depth', name: 'Snow depth' },
-		{ id: 'snowfall', label: 'Observed', name: 'Observed snow' },
 		{ id: 'clouds', label: 'Clouds', name: 'Clouds' },
+		{ id: 'depth', label: 'Depth', name: 'Snow depth', gap: true },
+		{ id: 'snowfall', label: 'Observed', name: 'Observed snow' },
+		{ id: 'wind', label: 'Wind', name: 'Wind', gap: true },
 		{ id: 'pressure', label: 'Pressure', name: 'Air pressure' },
 		{
 			id: 'longrange',
@@ -1969,17 +1980,31 @@
 	let flow: WindFlow | null = null;
 	/** The long range's Pressure view: its wind against the usual as moving lines. */
 	const longWind = $derived(weather === 'longrange' && prefs.mapLongRange === 'pressure');
+	/** Between two frames, the moving lines follow the wind blended between them, in eighths
+	 *  of the way (their field is rebuilt each step, too much for every frame drawn):
+	 *  "earlier|later|share", or '' at a frame. */
+	const flowBlend = $derived.by(() => {
+		const b = blendAt;
+		if (!b || b.a === b.b) return '';
+		const t = Math.round(b.t * 8) / 8;
+		return t > 0 && t < 1 ? `${b.a}|${b.b}|${t}` : '';
+	});
 	$effect(() => {
 		const level = aloft;
 		const anomaly = longWind;
 		const list = frames;
 		const at = list.findIndex((f) => f.file === shown);
 		const f = (level || anomaly) && on && at >= 0 ? list[at] : undefined;
-		const files = f ? [f.fineVectors, f.vectors].filter((x): x is string => !!x) : [];
+		const [ia, ib, share] = flowBlend ? flowBlend.split('|').map(Number) : [];
+		const pair = f && flowBlend && list[ia] && list[ib] ? [list[ia], list[ib]] : null;
+		const vecs = (x: Frame) => [x.fineVectors, x.vectors];
+		/** The fine and the coarse vectors of the frame, or of the two either side. */
+		const sets = pair ? pair.map(vecs) : f ? [vecs(f)] : [];
+		const files = sets.flat().filter((x): x is string => !!x);
 		void viewTick;
 		if (!ready || !map) return;
 		const m = map;
-		const key = files.join('|');
+		const key = `${files.join('|')}@${pair ? share : 0}`;
 		streaksFor = key;
 		if (!(level || anomaly) || !files.length) {
 			setStreaks(m, null);
@@ -1989,8 +2014,14 @@
 		}
 		const top = level ? level.ramp[level.ramp.length - 1].from : LONG_WIND_TOP_KMH;
 		const calm = level ? CALM_KMH : LONG_WIND_CALM_KMH;
-		void Promise.all(files.map(loadVectors)).then((grids) => {
+		const load = (x: string | undefined) => (x ? loadVectors(x) : Promise.resolve(null));
+		void Promise.all(sets.map((set) => Promise.all(set.map(load)))).then((got) => {
 			if (streaksFor !== key || map !== m) return;
+			// Fine, then coarse: each blended between the two frames where both have it.
+			const grids = got[0].map((g, k) => {
+				const h = got[1]?.[k];
+				return g && h ? lerpGrid(g, h, share) : ((share >= 0.5 ? h : g) ?? g ?? h);
+			});
 			if (!still()) {
 				setStreaks(m, null);
 				flow ??= new WindFlow(m);
@@ -2048,19 +2079,22 @@
 		if (!ready || !map) return;
 		if (map.getRenderWorldCopies() !== round) map.setRenderWorldCopies(round);
 	});
+	/** A frame's isobars (lines file): the pressure's and the long range's own, or over the
+	 *  wind aloft the pressure's at its time. */
+	function linesFor(f: Frame | undefined): string | undefined {
+		if (!f || !on) return undefined;
+		if (weather === 'pressure' || weather === 'longrange') return f.lines;
+		return aloft && prefs.mapWindIsobars === 'on' ? pressureLines(f.t) : undefined;
+	}
 	let isobarsOn = '';
+	/** Bumped when the nearer frame's isobars are drawn, so the other's are mixed in over
+	 *  them. */
+	let isobarsDrawn = $state(0);
 	$effect(() => {
 		const list = frames;
 		const at = list.findIndex((f) => f.file === shown);
 		const overWind = !!aloft && prefs.mapWindIsobars === 'on';
-		const file =
-			on && at >= 0
-				? weather === 'pressure' || weather === 'longrange'
-					? list[at].lines
-					: overWind
-						? pressureLines(list[at].t)
-						: undefined
-				: undefined;
+		const file = at >= 0 ? linesFor(list[at]) : undefined;
 		const unit = pressureMapUnit(units);
 		const label = {
 			per: PRESSURE_UNITS[unit].per,
@@ -2076,18 +2110,19 @@
 			return;
 		}
 		const draw = (fc: GeoJSON.FeatureCollection | null | undefined) => {
-			if (fc && isobarsOn === file && map === m)
-				setIsobars(
-					m,
-					fc,
-					PRECIP_BEFORE,
-					goneAt(weatherOpacity(weather)),
-					label,
-					// The long range's divider is the usual itself; otherwise the standard's.
-					label.signed ? 0 : DIVIDER_HPA,
-					// Over the wind they step back, so the wind stays what you see.
-					overWind
-				);
+			if (!fc || isobarsOn !== file || map !== m) return;
+			setIsobars(
+				m,
+				fc,
+				PRECIP_BEFORE,
+				goneAt(weatherOpacity(weather)),
+				label,
+				// The long range's divider is the usual itself; otherwise the standard's.
+				label.signed ? 0 : DIVIDER_HPA,
+				// Over the wind they step back, so the wind stays what you see.
+				overWind
+			);
+			untrack(() => isobarsDrawn++);
 		};
 		if (isobarCache.get(file)) draw(isobarCache.get(file));
 		else void loadIsobars(file).then(draw);
@@ -2096,6 +2131,33 @@
 			const next = overWind ? pressureLines(f.t) : f.lines;
 			if (next) void loadIsobars(next);
 		}
+	});
+	// Between two frames, the other frame's isobars fade in over the nearer one's as it
+	// fades out (mixIsobars), so the lines flow with the colours.
+	let isobarMixOn = '';
+	$effect(() => {
+		void isobarsDrawn;
+		const b = blendAt;
+		const list = frames;
+		const near = b ? (b.t < 0.5 ? b.a : b.b) : -1;
+		const far = b ? (b.t < 0.5 ? b.b : b.a) : -1;
+		const w = b && b.a !== b.b ? Math.min(b.t, 1 - b.t) : 0;
+		const nearFile = linesFor(list[near]);
+		const file = w > 0 ? linesFor(list[far]) : undefined;
+		if (!ready || !map) return;
+		const m = map;
+		if (!file || file === nearFile) {
+			isobarMixOn = '';
+			mixIsobars(m, null, 0);
+			return;
+		}
+		isobarMixOn = file;
+		const apply = (fc: GeoJSON.FeatureCollection | null | undefined) => {
+			if (fc && isobarMixOn === file && map === m) mixIsobars(m, fc, w);
+		};
+		const have = isobarCache.get(file);
+		if (have) apply(have);
+		else void loadIsobars(file).then(apply);
 	});
 	/** Where the picture stops being drawn: where it has faded out, or where the snow
 	 *  total's terrain-adjusted tiles take over. */
@@ -2496,6 +2558,91 @@
 		return Math.min(260, 0.6 * frameMs(a && b && b.t > a.t ? b.t - a.t : 3600));
 	}
 
+	// ---- Wind, pressure and the long range, blended from frame to frame ----------------
+	/**
+	 * Their pictures blend from one frame into the next as the slider moves or plays, as the
+	 * radar's do, so the weather flows rather than stepping (PrecipLayer.blend): the slider
+	 * moves freely, and the moving lines and the isobars follow. Whole frames when asked
+	 * for less motion.
+	 */
+	const blendPics = $derived(
+		looping &&
+			on &&
+			!stillMotion &&
+			(weather === 'wind' || weather === 'pressure' || weather === 'longrange')
+	);
+	/** The blend on screen: the frames either side of the slider and how far on to the later
+	 *  (0: the earlier alone). */
+	let blendAt = $state.raw<{ a: number; b: number; t: number } | null>(null);
+	/** The frames the slider is between aren't decoded yet (playing waits a little). */
+	let blendBehind = false;
+	let blendToken = 0;
+	/** Show the pictures blended at the slider's place, from the decoded frames on hand;
+	 *  frames still to decode are asked for, and drawn when they come. */
+	function showBlend() {
+		if (!overlay || !count) return;
+		const last = count - 1;
+		const p = Math.min(Math.max(pos, 0), last);
+		const i = Math.min(Math.floor(p), Math.max(0, last - 1));
+		const j = Math.min(i + 1, last);
+		const t = j === i ? 0 : Math.min(1, p - i);
+		const fa = frames[i];
+		const fb = t > 0 ? frames[j] : undefined;
+		// The region's fine pictures over the world's, while both frames have one.
+		const fine = !!fineOverlay && !!fa.fine && (!fb || !!fb.fine);
+		const want = [
+			fa,
+			fb,
+			fine ? { file: fa.fine! } : undefined,
+			fine && fb ? { file: fb.fine! } : undefined
+		];
+		const bmps = want.map((f) => (f ? store.peek(f) : undefined));
+		const token = ++blendToken;
+		const missing = want.filter((f, k): f is { file: string } => !!f && !bmps[k]);
+		blendBehind = missing.length > 0;
+		if (missing.length)
+			void Promise.all(missing.map((f) => store.bitmap(f))).then((got) => {
+				if (token === blendToken && blendPics && got.every(Boolean)) showBlend();
+			});
+		// Nothing new to draw without the nearer frame: the pictures on screen stay.
+		const [bA, bB, bFA, bFB] = bmps;
+		const near = t < 0.5 || !fb ? 0 : 1;
+		if (!(near === 0 ? bA && (!fine || bFA) : bB && (!fine || bFB))) return;
+		const both = !!fb && !!bA && !!bB && (!fine || (!!bFA && !!bFB));
+		// The coarse picture gives way under the fine one, so the two don't stack up.
+		overlay.setHole(
+			fine && timeline ? timeline.bounds : null,
+			FINE_FEATHER,
+			opacityAt(weatherOpacity(weather), 0)
+		);
+		const nearF = near === 0 ? fa : fb!;
+		const nearB = (near === 0 ? bA : bB)!;
+		if (both) overlay.blend({ file: fa.file, bmp: bA! }, { file: fb!.file, bmp: bB! }, t);
+		else overlay.blend({ file: nearF.file, bmp: nearB }, null, 0);
+		if (fine && fineOverlay) {
+			if (both) fineOverlay.blend({ file: fa.fine!, bmp: bFA! }, { file: fb!.fine!, bmp: bFB! }, t);
+			else fineOverlay.blend({ file: nearF.fine!, bmp: (near === 0 ? bFA : bFB)! }, null, 0);
+		} else if (fineOverlay?.showing) fineOverlay.draw(null, null, 0);
+		shown = nearF.file;
+		blendAt = both ? { a: i, b: j, t } : { a: near === 0 ? i : j, b: near === 0 ? i : j, t: 0 };
+		if (!firstFrame) {
+			firstFrame = true;
+			performance.mark('map:frame');
+		}
+		// The next ones decoded before the slider gets there.
+		for (const f of frames.slice(j + 1, j + 2)) {
+			void store.bitmap(f);
+			if (f.fine && fineOverlay) void store.bitmap({ file: f.fine });
+		}
+	}
+	$effect(() => {
+		void pos;
+		if (blendPics && ready) untrack(showBlend);
+	});
+	$effect(() => {
+		if (!blendPics) blendAt = null;
+	});
+
 	/** Put the wanted picture on screen; the old one stays until the new one is decoded. */
 	let showToken = 0;
 	let firstFrame = false;
@@ -2515,6 +2662,11 @@
 			++showToken;
 			if (overlay?.showing) overlay.draw(null, null, 0);
 			shown = want.file;
+			return;
+		}
+		if (blendPics && !pick) {
+			++showToken;
+			showBlend();
 			return;
 		}
 		const token = ++showToken;
@@ -2683,7 +2835,7 @@
 	// Play: step when the next frame is on hand (or after a short wait), quicker through
 	// observations, and hold a moment on "now" and on the last frame.
 	$effect(() => {
-		if (!ready || !playing || !looping || count < 2 || glRadar || glField) return;
+		if (!ready || !playing || !looping || count < 2 || glRadar || glField || blendPics) return;
 		let hold = 0;
 		let waits = 0;
 		let loops = 0;
@@ -2720,10 +2872,13 @@
 	// with the clock (quicker through 6- and 12-minute radar than hourly forecast), and the
 	// layer blends the frames either side of it. It waits a little for frames still on
 	// their way, rests on "now" and at the end, and stops after a few loops.
+	// Wind, pressure and the long range play the same way, their pictures blended.
 	$effect(() => {
-		if (!ready || !playing || !glRadar || count < 2) return;
+		const radar = glRadar;
+		if (!ready || !playing || !(radar || blendPics) || count < 2) return;
 		const last = count - 1;
 		const nowAt = view.now;
+		const rest = Math.max(0, view.start);
 		let p = untrack(() => pos);
 		// It plays to the "Less certain" mark (10 days out), unless already at or past it.
 		const stop = view.lessCertain > 0 ? Math.floor(view.lessCertain) : -1;
@@ -2746,13 +2901,13 @@
 				// A few loops, then rest on "now": endless playback keeps the phone busy.
 				if (++loops >= 3) {
 					playing = false;
-					frame = Math.max(0, nowAt);
+					frame = radar ? Math.max(0, nowAt) : rest;
 					return;
 				}
 				p = 0;
 				end = stop >= 0 ? stop : last;
 			} else {
-				if (radarLayer?.waiting && stalled < 3000) {
+				if ((radar ? radarLayer?.waiting : blendBehind) && stalled < 3000) {
 					stalled += dt;
 					return;
 				}
@@ -3886,7 +4041,14 @@
 
 		{#snippet typeRow<T extends string>(
 			name: string,
-			types: { id: T; label: string; name: string; worker?: boolean; online?: boolean }[],
+			types: {
+				id: T;
+				label: string;
+				name: string;
+				worker?: boolean;
+				online?: boolean;
+				gap?: boolean;
+			}[],
 			value: T,
 			pickType: (id: T) => void,
 			noWorker: boolean
@@ -3901,6 +4063,7 @@
 			>
 				{#each types as t (t.id)}
 					<button
+						class:gap={t.gap}
 						aria-pressed={value === t.id}
 						aria-label={t.name}
 						title={t.worker && noWorker
@@ -4013,7 +4176,7 @@
 						{units}
 						bind:frame
 						bind:pos
-						smooth={glRadar}
+						smooth={glRadar || blendPics}
 						bind:playing
 						bind:pickId={() => pick?.id ?? 0, (v) => (picked = { ...picked, [weather]: v })}
 						{pick}
@@ -4224,6 +4387,20 @@
 		flex: none;
 		font-size: var(--fs-xs);
 		padding: 4px 11px;
+	}
+	/* A group's first, set apart by a faint divider in the gap before it. */
+	.types button.gap {
+		position: relative;
+		margin-left: 9px;
+	}
+	.types button.gap::before {
+		content: '';
+		position: absolute;
+		left: -6.5px;
+		top: 25%;
+		bottom: 25%;
+		border-left: 1px solid var(--border);
+		pointer-events: none;
 	}
 	.types button:disabled {
 		opacity: 0.4;

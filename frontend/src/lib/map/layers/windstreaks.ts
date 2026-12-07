@@ -62,6 +62,30 @@ export function toGrid(doc: VectorsDoc | null | undefined): VectorGrid | null {
 }
 
 /**
+ * The wind `t` of the way from one grid to the next (frames either side of the slider),
+ * point by point: one or the other, the nearer, where they aren't laid out alike.
+ */
+export function lerpGrid(a: VectorGrid, b: VectorGrid, t: number): VectorGrid {
+	if (t <= 0) return a;
+	if (t >= 1) return b;
+	const alike =
+		a.rows === b.rows &&
+		a.cols === b.cols &&
+		a.lat0 === b.lat0 &&
+		a.lon0 === b.lon0 &&
+		a.dlat === b.dlat &&
+		a.dlon === b.dlon;
+	if (!alike) return t < 0.5 ? a : b;
+	const u = new Float32Array(a.u.length);
+	const v = new Float32Array(a.v.length);
+	for (let i = 0; i < u.length; i++) {
+		u[i] = a.u[i] + (b.u[i] - a.u[i]) * t;
+		v[i] = a.v[i] + (b.v[i] - a.v[i]) * t;
+	}
+	return { ...a, u, v };
+}
+
+/**
  * The wind (km/h, east and north) at a point, between the grid's four nearest points;
  * null outside the grid or where any of them has none.
  */

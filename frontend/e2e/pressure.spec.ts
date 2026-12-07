@@ -88,7 +88,7 @@ test('the map: sea-level pressure with isobars, and the pressure at a tapped spo
 			el.dispatchEvent(new Event('input', { bubbles: true }));
 		}, back);
 	await to(1);
-	await expect(page.getByText(/^ensemble average · in /)).toBeVisible();
+	await expect(page.getByText(/^ensemble · in /)).toBeVisible();
 	await to(0);
 	await expect(page.getByText(/^long range · in /)).toBeVisible();
 

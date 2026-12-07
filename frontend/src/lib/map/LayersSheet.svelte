@@ -101,10 +101,9 @@
 			about: 'Forecast temperature to 16 days, adjusted to the height of the terrain.'
 		},
 		{
-			id: 'wind',
-			label: 'Wind',
-			about:
-				'Forecast gusts to about 3½ days, or the wind low, mid and high aloft round the world to 16 days, with moving flow lines and the isobars.'
+			id: 'clouds',
+			label: 'Clouds',
+			about: 'Satellite clouds for the last three hours (GOES-West), then the forecast to 16 days.'
 		},
 		{
 			id: 'depth',
@@ -119,9 +118,10 @@
 			about: 'Snow that fell, analysed from reports and radar (the US only).'
 		},
 		{
-			id: 'clouds',
-			label: 'Clouds',
-			about: 'Satellite clouds for the last three hours (GOES-West), then the forecast to 16 days.'
+			id: 'wind',
+			label: 'Wind',
+			about:
+				'Forecast gusts to about 3½ days, or the wind low, mid and high aloft round the world to 16 days, with moving flow lines and the isobars.'
 		},
 		{
 			id: 'pressure',

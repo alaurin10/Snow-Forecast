@@ -13,6 +13,11 @@
 // Over the wind they step back (isobarLook's light look): every 8 hPa, thin, faint and
 // unlabelled, the divider a plain dark line, the highs and lows smaller, so the wind's
 // colours and moving lines stay what you see and the pressure only frames them.
+//
+// Between two frames (the slider part way, or playing) the lines cross-fade: the nearer
+// frame's at full strength fading as the other's come up in a second copy of the lines
+// (mixIsobars), so they flow from frame to frame with the colours under them. The labels
+// and the highs and lows are the nearer frame's (MapLibre fades them as they change).
 import type { ExpressionSpecification, GeoJSONSource, Map as MlMap } from 'maplibre-gl';
 
 /** A lines file as the server writes it: degrees in hundredths, each line's points
@@ -26,6 +31,10 @@ export interface IsobarsDoc {
 }
 
 export const ISOBARS_SOURCE = 'isobars';
+/** The other frame's lines, faded in over the nearer one's between two frames. */
+const MIX_SOURCE = 'isobars-mix';
+/** Its layers' ids: the lines' own, with this after them. */
+const MIX = '-mix';
 /** A pale edge under every line, so they read over the pressure's colours. */
 const CASE = 'isobars-case';
 const LINE = 'isobars-line';
@@ -47,18 +56,29 @@ const COAST = 'coast-line';
 /** The coasts fade out by this zoom, where the 1:50m line is a few pixels off and the
  *  map's own coasts show through the fading colours. */
 export const COAST_GONE = 9;
+/** The lines (no labels): these cross-fade between two frames, as a second copy. */
+const LINE_LAYERS = [CASE, LINE, DASH, DIVIDER_CASE, DIVIDER] as const;
+/** Each one's strength as made (the look may change it: isobarLook). */
+const LINE_OPACITY: Record<(typeof LINE_LAYERS)[number], number> = {
+	[CASE]: 0.6,
+	[LINE]: 0.85,
+	[DASH]: 0.85,
+	[DIVIDER_CASE]: 0.85,
+	[DIVIDER]: 0.92
+};
 export const ISOBARS_LAYERS = [
 	COAST_HALO,
 	COAST,
-	CASE,
-	LINE,
-	DASH,
-	DIVIDER_CASE,
-	DIVIDER,
+	...LINE_LAYERS.flatMap((id) => [id, id + MIX]),
 	LABEL,
 	DIVIDER_LABEL,
 	CENTRE
 ] as const;
+const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
+/** Each map's look on show, and how far the other frame's lines have come in (0–1). */
+const state = new WeakMap<MlMap, { look: Look; mix: number }>();
+/** The other frame's lines each map's copy shows. */
+const mixData = new WeakMap<MlMap, GeoJSON.FeatureCollection | null>();
 
 /** The isobar dividing high pressure from low on the sea-level pressure's lines: the one
  *  nearest the standard 1013.25 hPa, as they're every 4 hPa. */
@@ -179,6 +199,9 @@ export function setIsobars(
 	if (!data) {
 		for (const id of ISOBARS_LAYERS) if (map.getLayer(id)) map.removeLayer(id);
 		if (src) map.removeSource(ISOBARS_SOURCE);
+		if (map.getSource(MIX_SOURCE)) map.removeSource(MIX_SOURCE);
+		state.delete(map);
+		mixData.delete(map);
 		if (map.getSource(COAST_SOURCE)) map.removeSource(COAST_SOURCE);
 		return;
 	}
@@ -193,6 +216,7 @@ export function setIsobars(
 			map.setLayoutProperty(DIVIDER_LABEL, 'text-field', labelValue(label));
 		if (map.getLayer(CENTRE)) map.setLayoutProperty(CENTRE, 'text-field', centreText(label));
 		applyLook(map, isobarLook(divider, light));
+		applyMix(map);
 		return;
 	}
 	const before = beforeId && map.getLayer(beforeId) ? beforeId : undefined;
@@ -248,79 +272,87 @@ export function setIsobars(
 		8,
 		4.6
 	];
-	map.addLayer(
-		{
-			id: CASE,
-			type: 'line',
-			source: ISOBARS_SOURCE,
-			maxzoom,
-			filter: style.label,
-			layout: { 'line-join': 'round', 'line-cap': 'round' },
-			paint: {
-				'line-color': '#ffffff',
-				'line-opacity': 0.6,
-				'line-width': ['interpolate', ['linear'], ['zoom'], 3, 3, 8, 4.2]
-			}
-		},
-		before
-	);
-	map.addLayer(
-		{
-			id: LINE,
-			type: 'line',
-			source: ISOBARS_SOURCE,
-			maxzoom,
-			filter: style.line,
-			layout: { 'line-join': 'round', 'line-cap': 'round' },
-			paint: { 'line-color': style.color, 'line-opacity': 0.85, 'line-width': lineWidth }
-		},
-		before
-	);
-	map.addLayer(
-		{
-			id: DASH,
-			type: 'line',
-			source: ISOBARS_SOURCE,
-			maxzoom,
-			filter: style.dash,
-			layout: { 'line-join': 'round' },
-			paint: {
-				'line-color': style.color,
-				'line-opacity': 0.85,
-				'line-width': lineWidth,
-				'line-dasharray': [3, 2]
-			}
-		},
-		before
-	);
-	map.addLayer(
-		{
-			id: DIVIDER_CASE,
-			type: 'line',
-			source: ISOBARS_SOURCE,
-			maxzoom,
-			filter: style.divider,
-			layout: { 'line-join': 'round', 'line-cap': 'round' },
-			paint: {
-				'line-color': '#ffffff',
-				'line-opacity': 0.85,
-				'line-width': ['interpolate', ['linear'], ['zoom'], 3, 6.4, 8, 8.6]
-			}
-		},
-		before
-	);
-	map.addLayer(
-		{
-			id: DIVIDER,
-			type: 'line',
-			source: ISOBARS_SOURCE,
-			maxzoom,
-			filter: style.divider,
-			layout: { 'line-join': 'round', 'line-cap': 'round' },
-			paint: { 'line-color': DIVIDER_INK, 'line-opacity': 0.92, 'line-width': dividerWidth }
-		},
-		before
-	);
+	map.addSource(MIX_SOURCE, { type: 'geojson', data: EMPTY });
+	mixData.delete(map);
+	// The lines, then their copy for the other frame just over them (mixIsobars).
+	for (const [suffix, source] of [
+		['', ISOBARS_SOURCE],
+		[MIX, MIX_SOURCE]
+	] as const) {
+		map.addLayer(
+			{
+				id: CASE + suffix,
+				type: 'line',
+				source,
+				maxzoom,
+				filter: style.label,
+				layout: { 'line-join': 'round', 'line-cap': 'round' },
+				paint: {
+					'line-color': '#ffffff',
+					'line-opacity': 0.6,
+					'line-width': ['interpolate', ['linear'], ['zoom'], 3, 3, 8, 4.2]
+				}
+			},
+			before
+		);
+		map.addLayer(
+			{
+				id: LINE + suffix,
+				type: 'line',
+				source,
+				maxzoom,
+				filter: style.line,
+				layout: { 'line-join': 'round', 'line-cap': 'round' },
+				paint: { 'line-color': style.color, 'line-opacity': 0.85, 'line-width': lineWidth }
+			},
+			before
+		);
+		map.addLayer(
+			{
+				id: DASH + suffix,
+				type: 'line',
+				source,
+				maxzoom,
+				filter: style.dash,
+				layout: { 'line-join': 'round' },
+				paint: {
+					'line-color': style.color,
+					'line-opacity': 0.85,
+					'line-width': lineWidth,
+					'line-dasharray': [3, 2]
+				}
+			},
+			before
+		);
+		map.addLayer(
+			{
+				id: DIVIDER_CASE + suffix,
+				type: 'line',
+				source,
+				maxzoom,
+				filter: style.divider,
+				layout: { 'line-join': 'round', 'line-cap': 'round' },
+				paint: {
+					'line-color': '#ffffff',
+					'line-opacity': 0.85,
+					'line-width': ['interpolate', ['linear'], ['zoom'], 3, 6.4, 8, 8.6]
+				}
+			},
+			before
+		);
+		map.addLayer(
+			{
+				id: DIVIDER + suffix,
+				type: 'line',
+				source,
+				maxzoom,
+				filter: style.divider,
+				layout: { 'line-join': 'round', 'line-cap': 'round' },
+				paint: { 'line-color': DIVIDER_INK, 'line-opacity': 0.92, 'line-width': dividerWidth }
+			},
+			before
+		);
+	}
 	map.addLayer(
 		{
 			id: LABEL,
@@ -386,6 +418,37 @@ export function setIsobars(
 		before
 	);
 	applyLook(map, isobarLook(divider, light));
+	applyMix(map);
+}
+
+/**
+ * Between two frames: the other frame's lines (null: none), `mix` of the way in (0–1),
+ * over the nearer frame's (setIsobars), which fade by as much.
+ */
+export function mixIsobars(map: MlMap, other: GeoJSON.FeatureCollection | null, mix: number): void {
+	const st = state.get(map);
+	const src = map.getSource(MIX_SOURCE) as GeoJSONSource | undefined;
+	if (!st || !src) return;
+	const m = other ? Math.min(1, Math.max(0, mix)) : 0;
+	if (mixData.get(map) !== other) {
+		src.setData(other ?? EMPTY);
+		mixData.set(map, other);
+	}
+	st.mix = m;
+	applyMix(map);
+}
+
+/** The lines' strengths for the look and the mix: the nearer frame's by 1 − mix, the
+ *  other's by mix. */
+function applyMix(map: MlMap): void {
+	const st = state.get(map);
+	if (!st) return;
+	for (const id of LINE_LAYERS) {
+		const base = st.look[id]?.paint?.['line-opacity'];
+		const o = typeof base === 'number' ? base : LINE_OPACITY[id];
+		if (map.getLayer(id)) map.setPaintProperty(id, 'line-opacity', o * (1 - st.mix));
+		if (map.getLayer(id + MIX)) map.setPaintProperty(id + MIX, 'line-opacity', o * st.mix);
+	}
 }
 
 /** How each layer looks: shown or not, its filter, and the paint and layout that differ
@@ -478,17 +541,23 @@ export function isobarLook(divider: number, light: boolean): Look {
 	};
 }
 
+/** Apply a look, to the lines' copy for the other frame too. */
 function applyLook(map: MlMap, look: Look): void {
-	for (const [id, l] of Object.entries(look)) {
-		if (!map.getLayer(id)) continue;
-		const visibility = l.show ? 'visible' : 'none';
-		if (map.getLayoutProperty(id, 'visibility') !== visibility)
-			map.setLayoutProperty(id, 'visibility', visibility);
-		if (!l.show) continue;
-		if (l.filter) map.setFilter(id, l.filter);
-		for (const [k, v] of Object.entries(l.paint ?? {}))
-			map.setPaintProperty(id, k as never, v as never);
-		for (const [k, v] of Object.entries(l.layout ?? {}))
-			map.setLayoutProperty(id, k as never, v as never);
+	const st = state.get(map);
+	state.set(map, { look, mix: st?.mix ?? 0 });
+	for (const [name, l] of Object.entries(look)) {
+		const ids = (LINE_LAYERS as readonly string[]).includes(name) ? [name, name + MIX] : [name];
+		for (const id of ids) {
+			if (!map.getLayer(id)) continue;
+			const visibility = l.show ? 'visible' : 'none';
+			if (map.getLayoutProperty(id, 'visibility') !== visibility)
+				map.setLayoutProperty(id, 'visibility', visibility);
+			if (!l.show) continue;
+			if (l.filter) map.setFilter(id, l.filter);
+			for (const [k, v] of Object.entries(l.paint ?? {}))
+				map.setPaintProperty(id, k as never, v as never);
+			for (const [k, v] of Object.entries(l.layout ?? {}))
+				map.setLayoutProperty(id, k as never, v as never);
+		}
 	}
 }
