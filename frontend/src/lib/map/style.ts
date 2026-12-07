@@ -296,6 +296,20 @@ export function basePaint(dark: boolean, darkBrightness = 0.72) {
  */
 export const GLOBE_UNTIL = 2.5;
 export const FLAT_FROM = 4;
+/**
+ * The farthest out the full map goes: the whole globe just inside the window's shorter
+ * side (at mid latitudes, where its locations are), and on a large window no further out
+ * than GLOBE_UNTIL, where it's fully round. Further out it would only shrink.
+ */
+export function globeMinZoom(width: number, height: number): number {
+	const side = Math.min(width, height) * 0.9;
+	// The globe's diameter in pixels is the world's width × cos(latitude) / π (45°: × √½).
+	const z = Math.log2((side * Math.PI) / (512 * Math.SQRT1_2));
+	return Math.min(GLOBE_UNTIL, Math.max(0, z));
+}
+/** In 3D the map goes no further out than this, so it never becomes a globe: tilted, a
+ *  globe shows little but sky. */
+export const MIN_3D_ZOOM = FLAT_FROM + 1;
 export const PROJECTION: StyleSpecification['projection'] = {
 	type: [
 		'interpolate',

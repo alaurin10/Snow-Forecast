@@ -8,6 +8,8 @@
 // frame is a single draw into one canvas, so scrubbing is instant and memory stays flat.
 import type { CanvasSource, Map as MlMap } from 'maplibre-gl';
 import { frameUrl } from './radar';
+import { FLAT_FROM } from './map/style';
+import { GlobePicture, mercBox } from './map/precip/globepicture';
 
 /** Anything with a picture file under /api/precip/: a frame or a snow total. */
 type Pic = { file: string };
@@ -236,6 +238,23 @@ export class PrecipLayer {
 	 *  don't stack up darker where they overlap. */
 	private hole: { at: [number, number, number, number]; mask: HTMLCanvasElement } | null = null;
 	private holeKey = '';
+	/** A picture round the whole world on the globe: drawn there by this instead (zoomed
+	 *  out of FLAT_FROM), the canvas sources only on the flat map. */
+	private globe: GlobePicture | null = null;
+	/** Canvases drawn into while their source was hidden (on the globe), so not uploaded:
+	 *  uploaded when the map is flat again. */
+	private stale = new Set<number>();
+	private onFlat = () => {
+		if (!this.stale.size || this.map.getZoom() < FLAT_FROM) return;
+		const srcs = [...this.stale].map((i) => this.map.getSource(this.ids[i]) as CanvasSource);
+		this.stale.clear();
+		// Uploaded with the next frame drawn, now the layer shows again, and once more as
+		// it stops.
+		for (const s of srcs) s?.play();
+		this.map.once('render', () => {
+			for (const s of srcs) s?.pause();
+		});
+	};
 
 	constructor(
 		private map: MlMap,
@@ -283,6 +302,44 @@ export class PrecipLayer {
 				beforeId
 			);
 		});
+		const projection = (map.getProjection?.() as { type?: unknown } | undefined)?.type;
+		if (east - west > 180 && projection !== undefined && projection !== 'mercator') {
+			this.globe = new GlobePicture(
+				map,
+				`${this.ids[0]}-globe`,
+				this.canvases,
+				mercBox(bounds),
+				(i) => this.paintOpacity(this.ids[i])
+			);
+			// Just over the two (only one or the other draws at any zoom).
+			map.addLayer(this.globe.layer, beforeId);
+			map.on('render', this.onFlat);
+			this.zoomRanges();
+		}
+	}
+
+	/** The topmost of this one's layers: one laid over it goes just above this. */
+	get topId(): string {
+		return this.globe ? this.globe.layer.id : this.ids[1];
+	}
+
+	/** A layer's opacity as MapLibre has it now (by zoom, part way through a fade). */
+	private paintOpacity(id: string): number {
+		const layer = this.map.style?.getLayer(id) as
+			{ paint?: { get(name: string): unknown } } | undefined;
+		const v = layer?.paint?.get('raster-opacity');
+		return typeof v === 'number' ? v : 0;
+	}
+
+	/** Shown up to `maxzoom`; a picture round the world, from FLAT_FROM in (on the globe
+	 *  it's GlobePicture's). */
+	private zoomRanges() {
+		const from = this.globe ? FLAT_FROM : 0;
+		for (const id of this.ids)
+			if (this.map.getLayer(id)) this.map.setLayerZoomRange(id, from, this.maxzoom);
+		const g = this.globe?.layer.id;
+		if (g && this.map.getLayer(g))
+			this.map.setLayerZoomRange(g, 0, Math.min(FLAT_FROM, this.maxzoom));
 	}
 
 	get showing() {
@@ -300,8 +357,7 @@ export class PrecipLayer {
 	setMaxZoom(maxzoom: number) {
 		if (maxzoom === this.maxzoom) return;
 		this.maxzoom = maxzoom;
-		for (const id of this.ids)
-			if (this.map.getLayer(id)) this.map.setLayerZoomRange(id, 0, maxzoom);
+		this.zoomRanges();
 	}
 
 	/**
@@ -355,9 +411,14 @@ export class PrecipLayer {
 		}
 		this.shown = file;
 		const src = this.map.getSource(idBack) as CanvasSource | undefined;
-		// play() marks it changed and asks for a repaint; pause() uploads it right away.
+		// play() marks it changed and asks for a repaint; pause() uploads it right away
+		// (unless the layer is hidden: on the globe it's drawn by `globe`).
 		src?.play();
 		src?.pause();
+		if (this.globe) {
+			this.globe.changed(back);
+			if (this.map.getZoom() < FLAT_FROM) this.stale.add(back);
+		}
 		this.setFade(idBack, this.opacity, fade);
 		this.setFade(idFront, 0, fade);
 		this.front = back;
@@ -404,6 +465,12 @@ export class PrecipLayer {
 	remove() {
 		if (this.onRender) this.map.off('render', this.onRender);
 		this.onRender = null;
+		if (this.globe) {
+			this.map.off('render', this.onFlat);
+			const g = this.globe.layer.id;
+			if (this.map.getLayer(g)) this.map.removeLayer(g);
+			this.globe = null;
+		}
 		for (const id of this.ids) {
 			if (this.map.getLayer(id)) this.map.removeLayer(id);
 			if (this.map.getSource(id)) this.map.removeSource(id);
