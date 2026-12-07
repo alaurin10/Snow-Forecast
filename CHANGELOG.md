@@ -17,6 +17,13 @@ Notable changes to Snow Watch. The format follows
   held flat in 3D. Layers › Show has a new choice, Globe or Flat map: the flat map stays
   flat however far out it's zoomed, out to the world's whole width. Zoom out now works
   at once when its limit moves further out.
+- **Map: the wind's lines turn smoothly between frames and stay while the map moves.**
+  Between two frames the moving lines now follow the wind blended continuously by the
+  slider's place, rather than in eight steps, each of which worked the whole field out
+  again and held up the frames drawn. A new pair of frames is worked out a few rows a
+  frame, with the lines carrying on. While the map is panned, zoomed or turned, the lines
+  now go along with it instead of fading away, and a fresh field is worked out once it
+  stops (in 3D, tilted, they still fade while it moves).
 - **Map: every weather type within reach on a desktop.** A mouse can now scroll the row of
   types (and the snow total's windows, and the row of tabs): drag it sideways, or use the
   ordinary wheel over it. A drag doesn't pick the type it started on. On a wide window

@@ -83,7 +83,6 @@
 	import { LONG_WIND_CALM_KMH, LONG_WIND_TOP_KMH } from '../map/longrange';
 	import {
 		CALM_KMH,
-		lerpGrid,
 		setStreaks,
 		streakFeatures,
 		toGrid,
@@ -1998,14 +1997,20 @@
 	let flow: WindFlow | null = null;
 	/** The long range's Pressure view: its wind against the usual as moving lines. */
 	const longWind = $derived(weather === 'longrange' && prefs.mapLongRange === 'pressure');
-	/** Between two frames, the moving lines follow the wind blended between them, in eighths
-	 *  of the way (their field is rebuilt each step, too much for every frame drawn):
-	 *  "earlier|later|share", or '' at a frame. */
+	/** Between two frames, the moving lines follow the wind blended between them: they're
+	 *  given both frames' wind once ("earlier|later", or '' at a frame), and the slider's
+	 *  place as it moves (flowShare), so they turn smoothly with it. */
 	const flowBlend = $derived.by(() => {
 		const b = blendAt;
-		if (!b || b.a === b.b) return '';
-		const t = Math.round(b.t * 8) / 8;
-		return t > 0 && t < 1 ? `${b.a}|${b.b}|${t}` : '';
+		return b && b.a !== b.b ? `${b.a}|${b.b}` : '';
+	});
+	/** How far the slider is from the earlier frame to the later. */
+	const flowShare = $derived.by(() => {
+		const b = blendAt;
+		return b && b.a !== b.b ? b.t : 0;
+	});
+	$effect(() => {
+		flow?.setShare(flowShare);
 	});
 	$effect(() => {
 		const level = aloft;
@@ -2013,7 +2018,7 @@
 		const list = frames;
 		const at = list.findIndex((f) => f.file === shown);
 		const f = (level || anomaly) && on && at >= 0 ? list[at] : undefined;
-		const [ia, ib, share] = flowBlend ? flowBlend.split('|').map(Number) : [];
+		const [ia, ib] = flowBlend ? flowBlend.split('|').map(Number) : [];
 		const pair = f && flowBlend && list[ia] && list[ib] ? [list[ia], list[ib]] : null;
 		const vecs = (x: Frame) => [x.fineVectors, x.vectors];
 		/** The fine and the coarse vectors of the frame, or of the two either side. */
@@ -2022,7 +2027,7 @@
 		void viewTick;
 		if (!ready || !map) return;
 		const m = map;
-		const key = `${files.join('|')}@${pair ? share : 0}`;
+		const key = files.join('|');
 		streaksFor = key;
 		if (!(level || anomaly) || !files.length) {
 			setStreaks(m, null);
@@ -2035,15 +2040,20 @@
 		const load = (x: string | undefined) => (x ? loadVectors(x) : Promise.resolve(null));
 		void Promise.all(sets.map((set) => Promise.all(set.map(load)))).then((got) => {
 			if (streaksFor !== key || map !== m) return;
-			// Fine, then coarse: each blended between the two frames where both have it.
-			const grids = got[0].map((g, k) => {
-				const h = got[1]?.[k];
-				return g && h ? lerpGrid(g, h, share) : ((share >= 0.5 ? h : g) ?? g ?? h);
-			});
 			if (!still()) {
 				setStreaks(m, null);
 				flow ??= new WindFlow(m);
-				flow.setField(grids, top, calm, pictureMaxZoom());
+				// Both frames' wind, and the slider's place between them.
+				const name = (x: Frame) => x.vectors ?? x.fineVectors ?? x.file;
+				flow.setShare(untrack(() => flowShare));
+				flow.setField(
+					got[0],
+					top,
+					calm,
+					pictureMaxZoom(),
+					pair ? got[1] : null,
+					pair ? [name(pair[0]), name(pair[1])] : [name(f!), null]
+				);
 				return;
 			}
 			flow?.remove();
@@ -2057,7 +2067,8 @@
 			];
 			setStreaks(
 				m,
-				streakFeatures(view, m.getZoom(), grids, top, calm),
+				// With less motion the wind steps a whole frame at a time: this one's.
+				streakFeatures(view, m.getZoom(), got[0], top, calm),
 				PRECIP_BEFORE,
 				pictureMaxZoom()
 			);
