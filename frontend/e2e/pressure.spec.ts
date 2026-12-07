@@ -129,8 +129,9 @@ test('the map goes round the world under the pressure layer', async ({ page }) =
 	await page.emulateMedia({ reducedMotion: 'reduce' });
 	await page.addInitScript(() => {
 		localStorage.setItem('sw.mapWeather', 'pressure');
-		// Kept from last time: over the Pacific, near 180°.
-		const view = { lng: 170, lat: 30, zoom: 2, bearing: 0, pitch: 0 };
+		// Kept from last time: over the Pacific, just short of 180°, on the flat map (the
+		// globe, which has no world's edge to be held at, is only further out).
+		const view = { lng: 178, lat: 30, zoom: 4.5, bearing: 0, pitch: 0 };
 		if (!sessionStorage.getItem('sw.mapView'))
 			sessionStorage.setItem('sw.mapView', JSON.stringify(view));
 	});
@@ -148,7 +149,7 @@ test('the map goes round the world under the pressure layer', async ({ page }) =
 		const v = await page.evaluate(() => JSON.parse(sessionStorage.getItem('sw.mapView')!));
 		return ((((v.lng + 180) % 360) + 360) % 360) - 180; // as -180..180
 	};
-	// Held inside one world, a view this wide would stop well west of 180°.
-	await expect.poll(lng, { timeout: 10_000 }).toBeLessThan(-120);
+	// About 6° east, past 180°: held inside one world, the view would stop west of it.
+	await expect.poll(lng, { timeout: 10_000 }).toBeLessThan(-170);
 	expect(problems).toEqual([]);
 });

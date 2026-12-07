@@ -6,6 +6,13 @@ Notable changes to Snow Watch. The format follows
 
 ## [Unreleased]
 
+### Changed
+- **Map: a globe when zoomed out.** Zoomed out to zoom 2.5 the full map is a globe,
+  with the radar, snow totals and clouds curved onto it and the far side hidden; it
+  eases flat between zoom 2.5 and 4. From zoom 4 in (the view the map opens on
+  included), and in 3D, the map is flat and draws exactly as before. The small maps
+  elsewhere stay flat.
+
 ### Fixed
 - **Map: place names in English round the world.** Cities, regions, seas and parks are
   named in English where OpenStreetMap has an English name (Harbin, not 哈尔滨市), else

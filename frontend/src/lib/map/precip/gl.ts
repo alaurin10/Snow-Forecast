@@ -15,14 +15,16 @@
 //   - every texture can be dropped and rebuilt (a phone drops them in the background).
 import type { Planes } from './codec';
 import { ALPHA_FROM, buildLut, CODE_FROM, CODE_SOLID, LUT_ROWS, LUT_WIDTH } from './palette';
+import { FLAT_PLACE, GlobeProgram, type GlobeFrame, type VertexSource } from './globe';
 
-const VERT = `#version 300 es
+const vert: VertexSource = (head, place) => `#version 300 es
+${head}
 in vec2 a_pos;          // 0..1 across the frames' box: x east, y south
-uniform mat4 u_matrix;  // the box to clip space
+uniform mat4 u_matrix;  // the box to clip space (flat)
 out vec2 v_uv;
 void main() {
 	v_uv = a_pos;
-	gl_Position = u_matrix * vec4(a_pos, 0.0, 1.0);
+	gl_Position = ${place};
 }`;
 
 const FRAG = `#version 300 es
@@ -173,6 +175,7 @@ export class PrecipGl {
 	private vao: WebGLVertexArrayObject;
 	private quad: WebGLBuffer;
 	private lut: WebGLTexture;
+	private globe: GlobeProgram<(typeof UNIFORMS)[number]>;
 
 	constructor(
 		readonly gl: WebGL2RenderingContext,
@@ -182,7 +185,7 @@ export class PrecipGl {
 		/** A box (uv x0, y0, x1, y1 of the frames' box) left undrawn; none by default. */
 		private hole: [number, number, number, number] = [2, 2, 2, 2]
 	) {
-		const vs = compile(gl, gl.VERTEX_SHADER, VERT);
+		const vs = compile(gl, gl.VERTEX_SHADER, vert('', FLAT_PLACE));
 		const fs = compile(gl, gl.FRAGMENT_SHADER, FRAG);
 		const program = gl.createProgram()!;
 		gl.attachShader(program, vs);
@@ -195,6 +198,7 @@ export class PrecipGl {
 			throw new Error(`precipitation program: ${gl.getProgramInfoLog(program)}`);
 		this.program = program;
 		for (const name of UNIFORMS) this.loc[name] = gl.getUniformLocation(program, name);
+		this.globe = new GlobeProgram(gl, vert, FRAG, UNIFORMS);
 
 		this.vao = gl.createVertexArray()!;
 		this.quad = gl.createBuffer()!;
@@ -293,7 +297,8 @@ export class PrecipGl {
 
 	/**
 	 * Draw frames `a` and `b` mixed (`mix` 0: all `a`) with `matrix` taking the box (0..1,
-	 * x east, y south) to clip space. Blending is left as the caller set it (premultiplied).
+	 * x east, y south) to clip space, or on the globe through MapLibre's projection (the
+	 * matrix is then unused). Blending is left as the caller set it (premultiplied).
 	 */
 	draw(
 		matrix: Float32Array | number[],
@@ -304,13 +309,16 @@ export class PrecipGl {
 		/** Show the forecast where radar is blind (hatched), or leave it out. */
 		gaps = true,
 		/** The hatching's period in drawn pixels (the screen's, or a terrain tile's). */
-		hatch = 8
+		hatch = 8,
+		globe?: GlobeFrame
 	) {
 		const gl = this.gl;
-		const u = this.loc;
-		gl.useProgram(this.program);
-		gl.bindVertexArray(this.vao);
-		gl.uniformMatrix4fv(u.u_matrix, false, matrix);
+		const u = globe ? this.globe.use(globe) : this.loc;
+		if (!globe) {
+			gl.useProgram(this.program);
+			gl.bindVertexArray(this.vao);
+			gl.uniformMatrix4fv(u.u_matrix, false, matrix);
+		}
 		const bind = (unit: number, tex: WebGLTexture, loc: WebGLUniformLocation | null) => {
 			gl.activeTexture(gl.TEXTURE0 + unit);
 			gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -334,7 +342,8 @@ export class PrecipGl {
 		gl.uniform4f(u.u_hole, ...this.hole);
 		gl.uniform1f(u.u_gaps, gaps ? 1 : 0);
 		gl.uniform1f(u.u_hatch, hatch);
-		gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+		if (globe) this.globe.draw();
+		else gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 		gl.bindVertexArray(null);
 		gl.activeTexture(gl.TEXTURE0);
 	}
@@ -345,5 +354,6 @@ export class PrecipGl {
 		gl.deleteVertexArray(this.vao);
 		gl.deleteBuffer(this.quad);
 		gl.deleteTexture(this.lut);
+		this.globe.dispose();
 	}
 }

@@ -9,7 +9,8 @@
 // and the hill shading use, so they are usually on hand already). That used to be tiles
 // the server painted on request, slow to come and fetched again for every window.
 //
-// Flat, MapLibre calls `render`: zoomed out the box is drawn in one go, zoomed in tile by
+// Flat, MapLibre calls `render`: zoomed out the box is drawn in one go (on the globe
+// through MapLibre's projection: ./globe.ts), zoomed in tile by
 // tile (each with its own elevation). With 3D terrain it calls `renderToTerrainTile` once
 // for each terrain tile. All work in the map's WebGL context happens inside MapLibre's
 // calls to us; what arrives from the workers waits in a queue until the next one.
@@ -17,6 +18,7 @@ import type { CustomLayerInterface, CustomRenderMethodInput, Map as MlMap } from
 import { FrameLoader, frameWorker, type Want, type WorkerLike } from './loader';
 import type { StepPlanes } from './steps';
 import { CM_SCALE, TotalGl, type Draw, type StepScale, type StepTex } from './totalgl';
+import { globeFrame } from './globe';
 
 /** One step of the slider, as the layer needs it. */
 export interface TotalStepRef {
@@ -414,7 +416,8 @@ export class TotalLayer {
 				matrix: place(x0, y0, dx, dy),
 				quad: [0, 0, 1, 1],
 				adjust: 0,
-				opacity
+				opacity,
+				globe: globeFrame(args, [x0, y0, dx, dy])
 			});
 			return;
 		}
@@ -427,7 +430,8 @@ export class TotalLayer {
 				quad: [(tx - x0) / dx, (ty - y0) / dy, size / dx, size / dy],
 				elev: this.elevation(t.z, t.x, t.y),
 				adjust,
-				opacity
+				opacity,
+				globe: globeFrame(args, [tx, ty, size, size])
 			});
 		}
 	}
