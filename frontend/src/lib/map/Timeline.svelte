@@ -59,7 +59,8 @@
 		pickId: number;
 		pick: Pick | undefined;
 		current: Frame | undefined;
-		label: { when: string; rel: string } | null;
+		/** The time on the slider and what it is; `about` says that in full (on hover). */
+		label: { when: string; rel: string; about?: string } | null;
 		/** The frame on the slider is still being decoded. */
 		waiting: boolean;
 		/** Frames downloaded so far (file names). */
@@ -160,8 +161,12 @@
 		if (nowAt >= 0 && nowAt < count - 1) out.push({ at: pct(nowAt), name: 'Now', now: true });
 		const px = (a: number, b: number) => ((b - a) / 100) * trackWidth;
 		const lc = lessCertain;
+		// A day's name is centred on its tick, so after the words it needs more than half a
+		// name's room to start clear of the arrow.
 		const clear = (at: number) =>
-			!lc || px(at, lc.at) >= TICK_PX / 2 || px(lc.at, at) >= (lc.after ? LC_PX : 0) + TICK_PX / 2;
+			!lc ||
+			px(at, lc.at) >= TICK_PX / 2 ||
+			px(lc.at, at) >= (lc.after ? LC_PX : 0) + TICK_PX * 0.75;
 		if (weather === 'longrange') {
 			// A week a frame, each Monday's date, then a month a frame, its name: as many as
 			// fit, and always the first month.
@@ -512,7 +517,10 @@
 				</div>
 				<div class="time" aria-live="off">
 					<strong class="num">{label.when}</strong>
-					<span class:fc={current.kind === 'forecast'} class:nc={current.kind === 'nowcast'}
+					<span
+						class:fc={current.kind === 'forecast'}
+						class:nc={current.kind === 'nowcast'}
+						title={label.about}
 						>{#if waiting}<i class="spin" aria-label="Loading"></i>{/if}{label.rel}</span
 					>
 					{#if adjusted && weather === 'clouds'}<span

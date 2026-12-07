@@ -7,6 +7,19 @@ Notable changes to Snow Watch. The format follows
 ## [Unreleased]
 
 ### Changed
+- **Map: Wind, Pressure and Long range flow from frame to frame.** Like the radar, their
+  pictures now blend from one frame into the next as the slider moves or plays, rather
+  than stepping, and the slider moves freely between frames. The moving wind lines follow
+  the wind blended between the two frames, and the isobars cross-fade from one frame's to
+  the next. With less motion asked for, whole frames as before.
+- **Map: the weather types in groups.** The row of weather types (and the Layers sheet)
+  lists the snow forecast first (Radar, Snow total, Snow level, Temp, Clouds), then what's
+  on the ground (Depth, Observed), then the bigger picture together at the end (Wind,
+  Pressure, Long range), each group set a little apart.
+- **Map: the days ahead always show past the forecast.** On the Pressure layer's frames
+  past 16 days the label beside the slider read "ensemble average · in 2…", cut short
+  before the days. It now reads "ensemble · in 20 days" (in full on hover), and day names
+  under the slider keep clear of the "Less certain →" words.
 - **Map: a globe when zoomed out.** Zoomed out to zoom 2.5 the full map is a globe,
   with the radar, snow totals and clouds curved onto it and the far side hidden; it
   eases flat between zoom 2.5 and 4. From zoom 4 in (the view the map opens on

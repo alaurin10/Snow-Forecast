@@ -557,16 +557,24 @@ function ahead(seconds: number): string {
 	return `in ${Math.round(h / 24)} days`;
 }
 
-/** What a frame past the forecast is, by its model: the pressure's averages. */
-const AVERAGE: Record<string, string> = { gefs: 'ensemble average', cfs: 'long range' };
+/** What a frame past the forecast is, by its model: the pressure's averages, in a word
+ *  short enough that the days ahead after it always show beside the slider, and in full
+ *  (on hover). */
+const AVERAGE: Record<string, { word: string; about: string }> = {
+	gefs: { word: 'ensemble', about: "The average of NOAA's GEFS ensemble" },
+	cfs: { word: 'long range', about: "The average of four runs of NOAA's climate model (CFS)" }
+};
 
 /**
  * The slider's label for a frame of one of the other layers: "Sat 5 AM" and
  * "forecast · in 4 h", or "2:30 PM" and "satellite · 40 min ago". More than a week out,
  * the date ("Jan 14") rather than the weekday, and past the forecast what the frame is
- * ("ensemble average · in 24 days", "long range · in 50 days").
+ * ("ensemble · in 24 days", "long range · in 50 days"), with what that means in `about`.
  */
-export function layerLabel(f: Frame, now = Date.now()): { when: string; rel: string } {
+export function layerLabel(
+	f: Frame,
+	now = Date.now()
+): { when: string; rel: string; about?: string } {
 	if (f.src?.north === 'ec46' || isMonth(f)) return longLabel(f, now);
 	const d = new Date(f.t * 1000);
 	if (f.past) {
@@ -584,8 +592,9 @@ export function layerLabel(f: Frame, now = Date.now()): { when: string; rel: str
 	const when = `${day} ${d
 		.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
 		.replace(':00', '')}`;
-	const what = AVERAGE[f.src?.north ?? ''] ?? 'forecast';
-	return { when, rel: `${what} · ${ahead(f.t - now / 1000)}` };
+	const avg = AVERAGE[f.src?.north ?? ''];
+	const rel = `${avg?.word ?? 'forecast'} · ${ahead(f.t - now / 1000)}`;
+	return avg ? { when, rel, about: avg.about } : { when, rel };
 }
 
 const MODELS: Record<string, string> = {
@@ -681,16 +690,17 @@ export const WEATHER_WORDS: Record<MapWeather, string> = {
 	off: ''
 };
 
-/** The weather choices, in the order the controls list them. */
+/** The weather choices, in the order the controls list them: the snow forecast, what's
+ *  on the ground, then the bigger picture (wind, pressure and the weeks ahead). */
 export const WEATHER_CHOICES: { id: MapWeather; label: string }[] = [
 	{ id: 'radar', label: 'Radar & forecast' },
 	{ id: 'totals', label: 'Snow total' },
 	{ id: 'snowlevel', label: 'Snow level' },
 	{ id: 'temp', label: 'Temperature' },
-	{ id: 'wind', label: 'Wind' },
+	{ id: 'clouds', label: 'Clouds' },
 	{ id: 'depth', label: 'Snow depth' },
 	{ id: 'snowfall', label: 'Observed snow' },
-	{ id: 'clouds', label: 'Clouds' },
+	{ id: 'wind', label: 'Wind' },
 	{ id: 'pressure', label: 'Pressure' },
 	{ id: 'longrange', label: 'Long range' }
 ];

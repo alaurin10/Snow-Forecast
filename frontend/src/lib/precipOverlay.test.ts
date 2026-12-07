@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Map as MlMap } from 'maplibre-gl';
-import { boxOn, FrameStore, holeMask, PrecipLayer } from './precipOverlay';
+import {
+	blendOpacity,
+	boxOn,
+	FrameStore,
+	holeMask,
+	PrecipLayer,
+	scaleOpacity
+} from './precipOverlay';
 
 /** Just enough of a MapLibre map for the precipitation layer. */
 function fakeMap(terrain: boolean) {
@@ -91,6 +98,40 @@ describe('PrecipLayer', () => {
 		listeners[0]();
 		expect(listeners).toHaveLength(0);
 		expect(map.triggerRepaint).toHaveBeenCalledTimes(2);
+	});
+
+	it('blends two frames by the slider, drawing only the picture that is new', () => {
+		withCanvas();
+		const { map, sources, paint } = fakeMap(false);
+		const layer = new PrecipLayer(map as unknown as MlMap, bounds, 4, 4, 0.8);
+		layer.blend({ file: 'f1.png', bmp }, { file: 'f2.png', bmp }, 0.25);
+		// One picture in each, both uploaded, the nearer one "showing".
+		expect(sources[A].pause).toHaveBeenCalledTimes(1);
+		expect(sources[B].pause).toHaveBeenCalledTimes(1);
+		expect(layer.showing).toBe('f1.png');
+		const want = blendOpacity(0.8, 0.25);
+		expect(paint[B]['raster-opacity']).toBeCloseTo(want.upper);
+		expect(paint[A]['raster-opacity']).toBeCloseTo(want.lower);
+		expect(paint[B]['raster-opacity-transition']).toEqual({ duration: 0, delay: 0 });
+		// Further on: the same two pictures, the opacities alone change.
+		layer.blend({ file: 'f1.png', bmp }, { file: 'f2.png', bmp }, 0.75);
+		expect(sources[A].pause).toHaveBeenCalledTimes(1);
+		expect(layer.showing).toBe('f2.png');
+		// The next pair: f2 stays where it is, f3 goes where f1 was.
+		layer.blend({ file: 'f2.png', bmp }, { file: 'f3.png', bmp }, 0.1);
+		expect(sources[A].pause).toHaveBeenCalledTimes(2);
+		expect(sources[B].pause).toHaveBeenCalledTimes(1);
+		// f3 is in the lower layer now: the upper (f2) keeps 0.9 of it.
+		expect(paint[B]['raster-opacity']).toBeCloseTo(blendOpacity(0.8, 0.9).upper);
+		// The opacity changing (by zoom) keeps the blend.
+		layer.setOpacity(0.5);
+		expect(paint[B]['raster-opacity']).toBeCloseTo(blendOpacity(0.5, 0.9).upper);
+		expect(paint[A]['raster-opacity']).toBeCloseTo(blendOpacity(0.5, 0.9).lower);
+		// A plain frame afterwards fades in as before.
+		layer.draw('f4.png', bmp, 0);
+		expect(layer.showing).toBe('f4.png');
+		expect(paint[A]['raster-opacity']).toBe(0.5);
+		expect(paint[B]['raster-opacity']).toBe(0);
 	});
 
 	it('in 2D there is no drape to redraw', () => {
@@ -221,5 +262,33 @@ describe("a fine picture laid over a coarse one (the wind aloft's)", () => {
 		}
 		// No feather: a plain hole.
 		expect(holeMask(10, 10, 0, op).alpha.every((a) => a === 255)).toBe(true);
+	});
+});
+
+describe('two pictures blended into one', () => {
+	it('is as strong together as either alone, where they are opaque', () => {
+		for (const o of [0.3, 0.7, 1])
+			for (const top of [0, 0.2, 0.5, 0.9, 1]) {
+				const { upper, lower } = blendOpacity(o, top);
+				// Coverage of the upper over the lower: as much as one picture at `o`.
+				expect(upper + lower * (1 - upper)).toBeCloseTo(o);
+				// The upper picture's share of what shows.
+				if (o < 1) expect(upper / o).toBeCloseTo(top);
+			}
+		expect(blendOpacity(0.8, 0)).toEqual({ upper: 0, lower: 0.8 });
+	});
+
+	it("scales an opacity ramp's values, not its zooms", () => {
+		const ramp = ['interpolate', ['linear'], ['zoom'], 5, 0.8, 10, 0];
+		expect(scaleOpacity(ramp, (o) => o / 2)).toEqual([
+			'interpolate',
+			['linear'],
+			['zoom'],
+			5,
+			0.4,
+			10,
+			0
+		]);
+		expect(scaleOpacity(0.6, (o) => o / 2)).toBe(0.3);
 	});
 });
