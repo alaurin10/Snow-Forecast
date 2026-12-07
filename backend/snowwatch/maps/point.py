@@ -30,6 +30,7 @@ import numpy as np
 from pydantic import BaseModel
 
 from snowwatch.analysis.backcountry import BackcountryConfig, loading_rose
+from snowwatch.cpc import CpcPoint
 from snowwatch.doc import RoseOut
 from snowwatch.longrange import LongRangePoint
 from snowwatch.maps import bins
@@ -152,6 +153,9 @@ class PointOut(BaseModel):
     # ECMWF's weeks ahead against the usual, for the area (None without the Long range
     # layer's file, or off its box: snowwatch/longrange.py).
     long_range: LongRangePoint | None = None
+    # NOAA's forecasters in the US: their 8–14 day and week 3–4 outlooks and heavy-snow
+    # risk (None outside the US, without the files, or with the layer off: snowwatch/cpc.py).
+    cpc: CpcPoint | None = None
     observed: list[PointObserved]
     roses: list[RoseOut]
     min_snow_cm: float

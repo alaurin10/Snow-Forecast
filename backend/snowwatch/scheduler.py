@@ -585,6 +585,33 @@ class Worker:
         if written:
             self.weather_layers()
 
+    def noaa_long_range(self) -> None:
+        """NOAA's part of the long range: NMME's seasonal systems beside SEAS5 (nmme.py),
+        and CPC's outlooks, heavy-snow risk and ENSO status in words (cpc.py). A new NMME
+        run redraws the map's layers at once. Failures are only logged."""
+        from snowwatch import cpc, nmme
+        from snowwatch.maps.geomet import Net
+
+        if not self.cfg.map.long_range:
+            return
+        headers = {"User-Agent": self.settings.user_agent}
+        folder = self.settings.longrange_dir
+        now = int(time.time())
+        run = None
+        try:
+            with httpx.Client(headers=headers, follow_redirects=True) as client:
+                net = Net(client)
+                box = self._long_range_box(self.settings.local_open_meteo)
+                try:
+                    run = nmme.refresh(folder, box, net, now)
+                except Exception:
+                    log.exception("NMME failed")
+                cpc.refresh(folder, net, now)
+        except Exception:
+            log.exception("NOAA long range failed")
+        if run is not None:
+            self.weather_layers()
+
     def _long_range_box(self, local: bool) -> tuple[float, float, float, float]:
         """The Long range layer's box: the map's, or with a self-hosted server the wider
         map.long_range_local_region taking the map's in too."""
@@ -912,6 +939,7 @@ def build_scheduler(worker: Worker) -> BlockingScheduler:
         (worker.past_grids, 60, "past_grids", 3),
         (worker.pressure_outlook, 60, "pressure_outlook", 2),
         (worker.long_range, 60, "long_range", 4),
+        (worker.noaa_long_range, 60, "noaa_long_range", 6),
         (worker.observations, mc.obs_minutes, "observations", 0),
         (worker.nwac_observations, mc.nwac_obs_minutes, "nwac_observations", 8),
     ):

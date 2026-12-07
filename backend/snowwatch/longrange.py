@@ -45,6 +45,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 from pydantic import BaseModel
 
+from snowwatch import nmme
 from snowwatch.maps.files import write_atomic
 from snowwatch.sources.openmeteo import estimate_weight
 
@@ -750,8 +751,19 @@ class LongRangeWeek(BaseModel):
     msl_anom_hpa: float | None  # sea-level pressure against the usual
 
 
+class SystemMonth(BaseModel):
+    """One of NMME's seasonal systems for a month at a point (nmme.py)."""
+
+    name: str  # "CFSv2"
+    centre: str  # "NOAA"
+    t_anom_c: float | None
+    precip_mm: float | None
+    precip_usual_mm: float | None
+
+
 class LongRangeMonth(BaseModel):
-    """One month of SEAS5 at a point: the same, without chances."""
+    """One month of SEAS5 at a point: the same, without chances; and NMME's systems for
+    the same month, when there are."""
 
     start: int  # the 1st, 00 UTC
     end: int  # the next month's 1st
@@ -761,6 +773,7 @@ class LongRangeMonth(BaseModel):
     precip_mm: float | None
     precip_usual_mm: float | None
     msl_anom_hpa: float | None
+    systems: list[SystemMonth] = []
 
 
 class LongRangePoint(BaseModel):
@@ -772,6 +785,7 @@ class LongRangePoint(BaseModel):
     weeks: list[LongRangeWeek]
     seas5_run: int | None = None
     months: list[LongRangeMonth] = []
+    nmme_run: int | None = None  # the run of NMME's systems in the months, if any
 
 
 def _usual(mean: float | None, anom: float | None) -> float | None:
@@ -825,6 +839,19 @@ def point(folder: Path | None, lat: float, lon: float, now: float) -> LongRangeP
     mrows = m.at(lat, lon) if m is not None and shown else None
     if m is not None and mrows is not None:
         months = [_month_at(int(m.starts[i]), int(m.ends[i]), mrows[i]) for i in shown]
+    nm = nmme.load(folder) if months else None
+    for month in months:
+        if nm is not None:
+            month.systems = [
+                SystemMonth(
+                    name=nmme.label(r["system"]),
+                    centre=nmme.centre(r["system"]),
+                    t_anom_c=r["t_anom"],
+                    precip_mm=r["precip"],
+                    precip_usual_mm=_usual(r["precip"], r["precip_anom"]),
+                )
+                for r in nm.at(month.start, lat, lon)
+            ]
     if not weeks and not months:
         return None
     return LongRangePoint(
@@ -832,4 +859,5 @@ def point(folder: Path | None, lat: float, lon: float, now: float) -> LongRangeP
         weeks=weeks,
         seas5_run=m.run if m is not None and months else None,
         months=months,
+        nmme_run=nm.run if nm is not None and any(x.systems for x in months) else None,
     )

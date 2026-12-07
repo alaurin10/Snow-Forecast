@@ -16,7 +16,7 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from snowwatch import budget, longrange
+from snowwatch import budget, longrange, nmme
 from snowwatch.api.app import create_app
 from snowwatch.config import ForecastConfig
 from snowwatch.http import Fetcher
@@ -27,6 +27,7 @@ from snowwatch.maps.palette import (
     MONTH_SURE,
     PATTERN,
     PATTERN_ALPHA_MIN,
+    agreement,
     hex_rgb,
     paint_long_precip,
     paint_long_snow,
@@ -646,6 +647,107 @@ def test_seas5s_months_follow_the_weeks(tmp_path: Path) -> None:
     assert frames is not None and [f.t for f in frames] == MONTHS
 
 
+def test_systems_are_as_sure_as_they_agree() -> None:
+    v = np.array(
+        [
+            [2.0, 2.0, 2.0, np.nan],
+            [1.0, -1.0, 0.1, np.nan],
+            [3.0, 1.0, 0.0, 1.0],
+            [2.0, -2.0, 0.0, np.nan],
+        ]
+    )
+    mean, sure, n = agreement(v, 0.25)
+    assert mean[0] == 2.0 and n.tolist() == [4, 4, 4, 1]
+    # All four milder: full. Two and two: faint. One milder, three near: faint.
+    assert sure[:3].tolist() == [1.0, 0.0, 0.0]
+    assert sure[3] == MONTH_SURE  # one system alone: as SEAS5 alone
+    _, sure5, _ = agreement(np.array([[1.0], [1.0], [1.0], [1.0], [1.0], [-1.0]]), 0.25)
+    assert sure5[0] == pytest.approx(2 / 3)  # five of six
+
+
+def nmme_file(folder: Path, split_west: bool = True, run: int = 1_796_688_000) -> nmme.Nmme:
+    """Five systems over the map's box at 1° for December to August: milder in the east
+    for all of them; in the west, two milder and three colder when `split_west`."""
+    lats = np.arange(58.0, 29.0, -1.0)
+    lons = np.arange(-135.0, -100.0, 1.0)
+    starts = [1_796_083_200, 1_798_761_600, *MONTHS, 1_814_400_000, 1_817_078_400]
+    ends = [*starts[1:], 1_819_756_800]
+    shape = (len(starts), lats.size, lons.size)
+    east = (lons > -118)[None, None, :] * np.ones(shape, bool)
+    t = []
+    for s in range(5):
+        west = 2.0 if (s < 2 or not split_west) else -2.0
+        t.append(np.where(east, 2.0, west))
+    n = nmme.Nmme(
+        run=run,
+        starts=np.asarray(starts, np.int64),
+        ends=np.asarray(ends, np.int64),
+        lats=lats,
+        lons=lons,
+        systems=["CFSv2", "CanESM5", "GEM5.2_NEMO", "NCAR_CCSM4", "NCAR_CESM1"],
+        t_anom=np.stack(t).astype(np.float32),
+        precip=np.full((5, *shape), 100.0, np.float32),
+        precip_anom=np.full((5, *shape), 40.0, np.float32),  # 167 % of usual
+        fetched=NOW,
+    )
+    nmme.save(nmme.path_for(folder, run), n)
+    return n
+
+
+def test_a_month_is_seas5_and_nmmes_systems_together(tmp_path: Path) -> None:
+    weeks_file(tmp_path / "lr")
+    months_file(tmp_path / "lr")
+    nmme_file(tmp_path / "lr")
+    region = box_region(*WEST, 400)
+    r = renderer(tmp_path, NOW, tmp_path / "lr")
+    keys = {nmme.key(s) for s in ("CFSv2", "CanESM5", "GEM5.2_NEMO", "NCAR_CCSM4", "NCAR_CESM1")}
+    for view in layers.LONG_LAYERS:
+        frames = layers.long_range(r, region, view, [])
+        assert frames is not None and [f.t for f in frames] == WEEKS + MONTHS, view
+        week, month = frames[0], frames[6]
+        assert week.src == {"north": "ec46", "south": "ec46"}  # the weeks stay EC46's
+        if view in layers.CONSENSUS_VIEWS:
+            assert month.src == {"north": "seas5", "south": "seas5", "with": "nmme"}
+            assert set(month.runs) == {"seas5", *keys}
+        else:  # NMME has no snowfall or pressure
+            assert month.src == {"north": "seas5", "south": "seas5"}
+            assert month.runs == {"seas5": RUN5}
+
+
+def test_a_months_colour_is_as_strong_as_the_systems_agree(tmp_path: Path) -> None:
+    from PIL import Image
+
+    months_file(tmp_path / "lr")
+    nmme_file(tmp_path / "lr")
+    region = box_region(*WEST, 400)
+    r = renderer(tmp_path, NOW, tmp_path / "lr")
+    frames = layers.long_range(r, region, "temp", [])
+    assert frames is not None
+    box = layers.long_range_region(region, longrange.load(tmp_path / "lr", longrange.SEAS5))
+    img = np.asarray(Image.open(tmp_path / "precip" / frames[0].file).convert("RGBA"))
+    lon, _ = box.lonlats()
+    row = img.shape[0] // 2
+    east = img[row, int(np.argmin(abs(lon + 106)))]
+    west = img[row, int(np.argmin(abs(lon + 128)))]
+    # East: SEAS5 (+1.4 °C there) and all five milder: red, full strength.
+    assert east[0] > east[2] and east[3] >= round(LONG_ALPHA * 255) - 2
+    # West: SEAS5 colder (−1.6 °C), two systems milder and three colder: four of six, faint.
+    assert west[3] < east[3] * 0.7
+    # When all six agree in the west too, it's as strong as the east.
+    nmme_file(tmp_path / "lr", split_west=False, run=1_799_366_400)  # a newer run
+    again = layers.long_range(r, region, "temp", frames)
+    assert again is not None and again[0].file != frames[0].file  # drawn again
+    img = np.asarray(Image.open(tmp_path / "precip" / again[0].file).convert("RGBA"))
+    assert img[row, int(np.argmin(abs(lon + 128)))][3] < east[3]  # SEAS5 still says colder
+
+
+def test_without_nmme_a_month_is_seas5_alone(tmp_path: Path) -> None:
+    months_file(tmp_path / "lr")
+    region = box_region(*WEST, 400)
+    frames = layers.long_range(renderer(tmp_path, NOW, tmp_path / "lr"), region, "precip", [])
+    assert frames is not None and frames[0].src == {"north": "seas5", "south": "seas5"}
+
+
 def test_weeks_that_are_over_leave_and_an_off_layer_is_empty(tmp_path: Path) -> None:
     weeks_file(tmp_path / "lr")
     region = box_region(*WEST, 400)
@@ -720,3 +822,40 @@ def test_the_point_api_has_the_long_range(settings: Settings) -> None:
     assert body["long_range"]["run"] == RUN
     assert len(body["long_range"]["weeks"]) >= 1
     assert client.get("/api/map/point?lat=10&lon=-118").json()["long_range"] is None
+
+
+def test_a_taps_months_list_nmmes_systems(tmp_path: Path) -> None:
+    months_file(tmp_path)
+    p = longrange.point(tmp_path, 44.0, -128.0, NOW)
+    assert p is not None and p.nmme_run is None and p.months[0].systems == []
+    nmme_file(tmp_path)
+    p = longrange.point(tmp_path, 44.0, -128.0, NOW)
+    assert p is not None and p.nmme_run == 1_796_688_000
+    systems = p.months[0].systems
+    assert [s.name for s in systems] == ["CFSv2", "CanESM5", "GEM5.2-NEMO", "CCSM4", "CESM1"]
+    assert systems[0].centre == "NOAA" and systems[1].centre == "Environment Canada"
+    assert [s.t_anom_c for s in systems] == [2.0, 2.0, -2.0, -2.0, -2.0]
+    assert (systems[0].precip_mm, systems[0].precip_usual_mm) == (100.0, 60.0)
+
+
+def test_the_point_api_has_noaas_outlooks_in_the_us(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import time
+
+    from snowwatch import cpc
+    from tests.test_cpc import NOW as CPC_NOW
+    from tests.test_cpc import serve
+
+    cpc.refresh(settings.longrange_dir, serve([]), CPC_NOW)
+    client = TestClient(create_app(settings))
+    settings.precip_dir.mkdir(parents=True)
+    region = box_region(*WEST, 100)
+    (settings.precip_dir / "index.json").write_text(
+        json.dumps({"bounds": region.bounds, "width": region.width, "height": region.height})
+    )
+    monkeypatch.setattr(time, "time", lambda: float(CPC_NOW))  # while the outlooks run
+    body = client.get("/api/map/point?lat=46.94&lon=-121.48").json()
+    assert [o["kind"] for o in body["cpc"]["outlooks"]] == ["814", "wk34"]
+    assert body["cpc"]["heavy_snow"][0]["risk"] == "slight"
+    assert client.get("/api/map/point?lat=50.06&lon=-122.95").json()["cpc"] is None

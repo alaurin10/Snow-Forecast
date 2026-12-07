@@ -387,6 +387,19 @@ Notable changes to Snow Watch. The format follows
   grid no longer gets stuck there; its dates stay pinned at the top of the screen.
 
 ### Added
+- **Map: the Long range layer's months from six seasonal models, not one.** The
+  Temp, Precip and Pattern months now show ECMWF's SEAS5 and NOAA's North American
+  Multi-Model Ensemble together (in December: NOAA's CFSv2, Environment Canada's CanESM5
+  and GEM5.2-NEMO, and NCAR's CCSM4 and CESM1). The colour is their average, as strong
+  as they agree: full where all lean the same way, faint where they split. The slider
+  says "6 models · in 2 months", the info panel names each, and a tap gives their
+  average and how many lean each way. Snow and Pressure stay SEAS5's.
+- **Map: NOAA's forecasters in a tap, in the US.** A tap with the Long range layer on
+  gives the Climate Prediction Center's 8–14 day and week 3–4 outlooks in words ("50 %
+  chance of milder than usual · 40 % chance of drier") and any heavy-snow risk for days
+  8–14.
+- **Map: El Niño or La Niña in the Long range info panel.** While one is on, the panel
+  gives NOAA's status and what such winters usually bring to the West.
 - **Map: Long range, now with the months and three more views.** After EC46's six
   weeks the slider goes on a month at a time to about six months out, from ECMWF's
   seasonal forecast (SEAS5, its run of the 1st), each month against its usual and

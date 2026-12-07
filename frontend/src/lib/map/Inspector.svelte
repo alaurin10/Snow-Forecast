@@ -36,8 +36,12 @@
 	} from '../units';
 	import { aloftHeight, pressureAt, tempAt, WIND_LEVELS } from './weather';
 	import {
+		cpcSnowWords,
+		cpcWords,
+		daySpan,
 		longSnowColor,
 		longWeekWords,
+		monthModelsWords,
 		monthName,
 		monthTick,
 		openingFrame,
@@ -311,6 +315,25 @@
 			};
 		})
 	);
+	/** The first month's seasonal models together, in words (with NMME's beside SEAS5). */
+	const monthsFocus = $derived.by(() => {
+		const m = (point?.long_range?.months ?? []).find((x) => (x.systems ?? []).length);
+		const words = m ? monthModelsWords(m, units) : '';
+		return m && words ? { name: monthName(m.start), words } : null;
+	});
+	/** NOAA's forecasters at a spot in the US: their outlooks and heavy-snow risk. */
+	const cpcRows = $derived([
+		...(point?.cpc?.outlooks ?? []).map((o) => ({
+			key: o.kind,
+			when: `${daySpan(o.start, o.end)} (${o.label.toLowerCase()})`,
+			words: cpcWords(o)
+		})),
+		...(point?.cpc?.heavy_snow ?? []).map((h, i) => ({
+			key: `snow${i}`,
+			when: '',
+			words: cpcSnowWords(h)
+		}))
+	]);
 	const longFocus = $derived.by(() => {
 		const ws = point?.long_range?.weeks ?? [];
 		const i = openingFrame(ws.map((w) => ({ t: w.start })));
@@ -655,6 +678,20 @@
 							>
 						{/each}
 					</span>
+					{#if monthsFocus}
+						<p class="faint long-words">{monthsFocus.name}: {monthsFocus.words}.</p>
+					{/if}
+				</div>
+			{/if}
+			{#if cpcRows.length}
+				<div class="next long">
+					<div class="cap">
+						<span>NOAA's forecasters</span>
+						<span class="faint">against the usual</span>
+					</div>
+					{#each cpcRows as r (r.key)}
+						<p class="faint long-words">{r.when ? `${r.when}: ` : ''}{r.words}.</p>
+					{/each}
 				</div>
 			{/if}
 		{/if}

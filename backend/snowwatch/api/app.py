@@ -21,7 +21,7 @@ from starlette.datastructures import Headers, MutableHeaders
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from snowwatch import __version__, longrange, observations, overlays, spots, webcams
+from snowwatch import __version__, cpc, longrange, observations, overlays, spots, webcams
 from snowwatch.api.admin import make_admin_router
 from snowwatch.api.auth import MIN_PASSWORD, make_auth_router
 from snowwatch.api.models import MetaOut
@@ -339,6 +339,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
         if app.state.forecast_config.map.long_range:
             out.long_range = longrange.point(settings.longrange_dir, lat, lon, now)
+            out.cpc = cpc.point(settings.longrange_dir, lat, lon, now)
         return out
 
     def cached_index(key: str, path: Path) -> dict[str, Any] | None:

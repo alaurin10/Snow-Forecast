@@ -1222,6 +1222,116 @@
       "title": "CornWindow",
       "type": "object"
     },
+    "CpcCall": {
+      "description": "One of CPC's outlooks at a point: the favoured third and its chance (%).",
+      "properties": {
+        "cat": {
+          "type": "string"
+        },
+        "prob": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "cat",
+        "prob"
+      ],
+      "title": "CpcCall",
+      "type": "object"
+    },
+    "CpcOutlook": {
+      "description": "CPC's 8\u201314 day or week 3\u20134 outlook at a point.",
+      "properties": {
+        "end": {
+          "type": "string"
+        },
+        "issued": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "precip": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CpcCall"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "start": {
+          "type": "string"
+        },
+        "temp": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CpcCall"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "label",
+        "issued",
+        "start",
+        "end",
+        "temp",
+        "precip"
+      ],
+      "title": "CpcOutlook",
+      "type": "object"
+    },
+    "CpcPoint": {
+      "description": "NOAA's forecasters at a point in the US: their outlooks and heavy-snow risk.",
+      "properties": {
+        "heavy_snow": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/CpcSnow"
+          },
+          "type": "array"
+        },
+        "outlooks": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/CpcOutlook"
+          },
+          "type": "array"
+        }
+      },
+      "title": "CpcPoint",
+      "type": "object"
+    },
+    "CpcSnow": {
+      "description": "A heavy-snow risk area over a point.",
+      "properties": {
+        "end": {
+          "type": "string"
+        },
+        "risk": {
+          "type": "string"
+        },
+        "start": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "risk",
+        "start",
+        "end"
+      ],
+      "title": "CpcSnow",
+      "type": "object"
+    },
     "DailyEns": {
       "properties": {
         "n": {
@@ -2941,7 +3051,7 @@
       "type": "object"
     },
     "LongRangeMonth": {
-      "description": "One month of SEAS5 at a point: the same, without chances.",
+      "description": "One month of SEAS5 at a point: the same, without chances; and NMME's systems for\nthe same month, when there are.",
       "properties": {
         "end": {
           "type": "integer"
@@ -2999,6 +3109,13 @@
         "start": {
           "type": "integer"
         },
+        "systems": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/SystemMonth"
+          },
+          "type": "array"
+        },
         "t_anom_c": {
           "anyOf": [
             {
@@ -3036,6 +3153,17 @@
             "$ref": "#/$defs/LongRangeMonth"
           },
           "type": "array"
+        },
+        "nmme_run": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "run": {
           "type": "integer"
@@ -5396,6 +5524,17 @@
           },
           "type": "array"
         },
+        "cpc": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CpcPoint"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "depth": {
           "anyOf": [
             {
@@ -7714,6 +7853,56 @@
         "daylight_s"
       ],
       "title": "SunDay",
+      "type": "object"
+    },
+    "SystemMonth": {
+      "description": "One of NMME's seasonal systems for a month at a point (nmme.py).",
+      "properties": {
+        "centre": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "precip_mm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "precip_usual_mm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "t_anom_c": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "centre",
+        "t_anom_c",
+        "precip_mm",
+        "precip_usual_mm"
+      ],
+      "title": "SystemMonth",
       "type": "object"
     },
     "TierOut": {

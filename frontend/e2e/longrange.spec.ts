@@ -1,7 +1,8 @@
 // The Long range layer (docs/LONG-RANGE-PLAN.md, milestones 1 and 2): ECMWF's weeks ahead
 // against the usual, then SEAS5's months, a picture each in five views (Snow, Pattern,
 // Temp, Precip, Pressure), each with its key; it opens where the forecast ends, about week
-// 3; a tap gives the area's weeks and months as numbers. The e2e server makes up an EC46
+// 3; a tap gives the area's weeks and months as numbers. The temperature and pattern
+// months are SEAS5 and NOAA's NMME models together (milestone 6). The e2e server makes up an EC46
 // and a SEAS5 run and draws them as the server does (e2e/precip_fixture.py).
 import { expect, test, type Page } from '@playwright/test';
 
@@ -90,7 +91,8 @@ test("the long range: ECMWF's weeks and months ahead in five views, and a spot's
 	await key.getByRole('button', { name: /Temperature vs usual/ }).click();
 	await expect(key).not.toContainText('+4 °C');
 	await key.getByRole('button', { name: /Temperature vs usual/ }).click();
-	await expect(page.getByText(/^ECMWF · in \d+ months$/)).toBeVisible();
+	// SEAS5 and NOAA's five NMME models together.
+	await expect(page.getByText(/^6 models · in \d+ months$/)).toBeVisible();
 	await expect(
 		page.locator('strong', {
 			hasText:
@@ -113,5 +115,6 @@ test("the long range: ECMWF's weeks and months ahead in five views, and a spot's
 	await expect(panel.getByText(/: Snowfall about \d+ % of usual · /)).toBeVisible();
 	const months = panel.getByRole('list', { name: 'Snowfall against the usual, month by month' });
 	await expect(months.getByRole('listitem')).toHaveCount(5);
+	await expect(panel.getByText(/: 6 models: [+−]\d\.\d °C on average, /)).toBeVisible();
 	expect(problems).toEqual([]);
 });

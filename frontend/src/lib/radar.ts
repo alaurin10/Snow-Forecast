@@ -92,7 +92,7 @@ export interface Frame {
 	 * The sources blended into the frame: the main one for Canada (`north`) and for the US
 	 * (`south`), e.g. "hrdps", "nbm", and one filling in where neither reaches (`fill`).
 	 */
-	src: { north?: string; south?: string; fill?: string; check?: string };
+	src: { north?: string; south?: string; fill?: string; check?: string; with?: string };
 	/**
 	 * The instant the frame stands for (Unix seconds): a scan's or a nowcast's time, the
 	 * middle of a forecast frame's span. Frames are ordered and blended by it.
@@ -116,6 +116,9 @@ export interface Frame {
 	fine?: string;
 	/** The long range: the run of ECMWF's EC46 the week is from (Unix seconds). */
 	run?: number;
+	/** The long range: a month's other seasonal models beside SEAS5, by key ("nmme-cfsv2";
+	 *  ../map/longrange.ts names them). */
+	systems?: string[];
 	fineVectors?: string;
 }
 
@@ -169,8 +172,9 @@ export interface LayerFrame {
 	kind: 'forecast' | 'observed';
 	/** Observed snowfall: the window's length in hours. */
 	hours: number;
-	/** The sources used: Canada's (`north`) and the US's (`south`). */
-	src: { north?: string; south?: string };
+	/** The sources used: Canada's (`north`) and the US's (`south`); for a long range
+	 *  month drawn with NMME's models beside SEAS5, `with: "nmme"`. */
+	src: { north?: string; south?: string; with?: string };
 	/** Each source → its run start or analysis time (Unix seconds). */
 	runs: Record<string, number>;
 	/** The frame as numbers, for the map to draw itself (temperature; forecast clouds with
@@ -210,6 +214,20 @@ export interface PrecipIndex {
 	/** Unix seconds: where the forecast becomes less certain, 10 days from the hour the
 	 *  index was written (milestone 4B; absent from older servers). */
 	less_certain_from?: number;
+	/** El Niño / La Niña, for the Long range layer's info panel (newer servers). */
+	enso?: Enso | null;
+}
+
+/** NOAA's El Niño / La Niña status, as its Climate Prediction Center words it (backend
+ *  snowwatch/cpc.py). */
+export interface Enso {
+	/** "El Niño Advisory", "La Niña Watch", "Not Active", … */
+	status: string;
+	synopsis: string;
+	/** The discussion's date, ISO. */
+	issued: string | null;
+	/** Set while an El Niño or La Niña is on or expected. */
+	phase: 'el_nino' | 'la_nina' | null;
 }
 
 export interface Timeline {
@@ -236,6 +254,8 @@ export interface Timeline {
 	attribution: string[];
 	/** The other weather layers by name, each in time order (snowfall by window). */
 	layers: Record<string, LayerFrame[]>;
+	/** El Niño / La Niña, or null. */
+	enso: Enso | null;
 }
 
 const ORDER: Record<FrameKind, number> = { radar: 0, nowcast: 1, forecast: 2 };
@@ -329,8 +349,19 @@ export function toTimeline(ix: PrecipIndex): Timeline {
 		lessCertain: lessCertainPos(frames, lessCertainAt),
 		totals,
 		attribution: Array.isArray(ix.attribution) ? ix.attribution : [],
-		layers
+		layers,
+		enso: isEnso(ix.enso) ? ix.enso : null
 	};
+}
+
+function isEnso(v: unknown): v is Enso {
+	if (!v || typeof v !== 'object') return false;
+	const e = v as Record<string, unknown>;
+	return (
+		typeof e.status === 'string' &&
+		typeof e.synopsis === 'string' &&
+		(e.phase === 'el_nino' || e.phase === 'la_nina' || e.phase === null)
+	);
 }
 
 /** A frame's own box, as the server writes it: two corners and a size. */

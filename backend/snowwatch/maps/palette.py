@@ -348,6 +348,30 @@ def sureness(chance: np.ndarray) -> np.ndarray:
     return out
 
 
+# A month from several seasonal systems (SEAS5 and NMME's) is as strong as they agree:
+# all on the same side of usual is full, half of them or fewer is faint. Where fewer than
+# AGREE_MIN_SYSTEMS have a value, MONTH_SURE (as SEAS5 alone).
+AGREE_MIN_SYSTEMS = 3
+
+
+def agreement(values: np.ndarray, near: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Several systems' values (systems first; 0 = usual): their average, how sure the
+    month is (0..1: the share on the more common side beyond `near`, 1/2 or less → 0, all
+    → 1), and how many have a value."""
+    known = np.isfinite(values)
+    n = known.sum(0)
+    with np.errstate(invalid="ignore"):
+        above = (values >= near).sum(0)
+        below = (values <= -near).sum(0)
+        share = np.maximum(above, below) / np.maximum(n, 1)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        mean = np.where(
+            n > 0, np.nansum(np.where(known, values, 0.0), 0) / np.maximum(n, 1), np.nan
+        )
+    sure = np.where(n >= AGREE_MIN_SYSTEMS, np.clip((share - 0.5) / 0.5, 0, 1), MONTH_SURE)
+    return mean.astype(np.float32), sure, n
+
+
 def paint_long_snow(pct: np.ndarray, valid: np.ndarray, land: np.ndarray | None) -> np.ndarray:
     """Snowfall as % of the usual to RGBA on LONG_SNOW. `valid` (0..1) is how much of a
     pixel has a usual worth comparing, which fades the edges where little snow falls;
@@ -379,16 +403,18 @@ def paint_pattern(
     t_chance: np.ndarray | None,
     ratio: np.ndarray,
     p_chance: np.ndarray | None,
+    sure: tuple[np.ndarray, np.ndarray] | None = None,
 ) -> np.ndarray:
     """The storm pattern to RGBA (PATTERN), each class as strong as the members are sure
     of what makes it: the temperature's chance, the precipitation's, or both's average
-    (MONTH_SURE without a chance: SEAS5's months)."""
+    (MONTH_SURE without a chance: SEAS5's months). `sure` (temperature's, precipitation's,
+    0..1) stands in for the chances: how far several systems agree (`agreement`)."""
     tc, pc = pattern_classes(t_anom, ratio)
 
     def how_sure(chance: np.ndarray | None) -> np.ndarray:
         return np.full(t_anom.shape, MONTH_SURE) if chance is None else sureness(chance)
 
-    sure_t, sure_p = how_sure(t_chance), how_sure(p_chance)
+    sure_t, sure_p = sure if sure is not None else (how_sure(t_chance), how_sure(p_chance))
     out = np.zeros((*t_anom.shape, 4), np.uint8)
     known = np.isfinite(t_anom) & np.isfinite(ratio)
     for (a, b), colour in PATTERN.items():
@@ -396,8 +422,8 @@ def paint_pattern(
         if not m.any():
             continue
         out[m, :3] = hex_rgb(colour)
-        sure = sure_p if a == 1 else sure_t if b == 1 else (sure_t + sure_p) / 2
-        alpha = PATTERN_ALPHA_MIN + PATTERN_ALPHA_SPAN * sure
+        how = sure_p if a == 1 else sure_t if b == 1 else (sure_t + sure_p) / 2
+        alpha = PATTERN_ALPHA_MIN + PATTERN_ALPHA_SPAN * how
         out[m, 3] = np.rint(alpha[m] * 255).astype(np.uint8)
     return out
 

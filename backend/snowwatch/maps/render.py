@@ -152,6 +152,9 @@ ATTRIBUTION = {
     "nohrsc": "Observed snowfall: NOAA NOHRSC National Snowfall Analysis (US)",
     "goes": "Clouds: NOAA GOES-West GeoColor (CIRA), via NASA GIBS",
     "ec46": "Long range: ECMWF's extended-range ensemble (EC46, CC BY 4.0), via Open-Meteo",
+    "seas5": "Long range: ECMWF's seasonal forecast (SEAS5, CC BY 4.0), via Open-Meteo",
+    "nmme": "Long range: NOAA CPC's North American Multi-Model Ensemble (NOAA, NCAR, NASA, "
+    "Environment and Climate Change Canada)",
 }
 
 RADAR_KINDS = {"radar", "nowcast"}
@@ -500,7 +503,16 @@ class Renderer:
             # from this hour, like the forecast chart's. Old apps ignore it.
             "less_certain_from": int(self.now()) // HOUR * HOUR + LESS_CERTAIN_H * HOUR,
             "attribution": [ATTRIBUTION[s] for s in srcs if s in ATTRIBUTION],
+            # The El Niño / La Niña status for the Long range layer's info panel (cpc.py),
+            # or None: CPC's alert status and synopsis, as it words them.
+            "enso": self._enso(),
         }
+
+    def _enso(self) -> dict[str, Any] | None:
+        from snowwatch import cpc
+
+        got = cpc.load_enso(self.longrange_dir)
+        return got.model_dump() if got is not None else None
 
     def _save(
         self,

@@ -1,7 +1,9 @@
 # Snow Watch: the long range on the map (ECMWF's weeks and months)
 
-Status: **milestones 1 and 2 built** (Snow and Pattern from EC46; SEAS5's months and the
-Temperature, Precipitation and Pressure views, 6 Dec 2026; milestone 3 next). Every install gets the layer, the
+Status: **milestones 1, 2 and 6 built** (Snow and Pattern from EC46; SEAS5's months and the
+Temperature, Precipitation and Pressure views, 6 Dec 2026; NMME's models beside SEAS5 on
+the months, with CPC's outlooks and the ENSO status in words, 7 Dec 2026; milestone 3
+next). Every install gets the layer, the
 self-hosted ones at full detail and the public ones at 2° every other day; Snow and
 Pattern come first; nothing that needs an account (so no Copernicus C3S). See
 "Decisions". Every number and picture here comes from real runs, probed on 5 Dec 2026:
@@ -255,8 +257,8 @@ and read on 7 Dec 2026. All of it is free, needs no key and comes from
 
 NMME's current systems, from their newest runs on the server: NOAA's **CFSv2**,
 Environment Canada's **CanESM5** and **GEM5.2-NEMO** (the two halves of CanSIPS), and
-NCAR's **CESM1**. NASA's **GEOS5v2** has a December run but wasn't in the averaged files on
-7 Dec. GFDL's **SPEAR** stops at May 2026. NMME has no snowfall.
+NCAR's **CCSM4** and **CESM1**: five, six with SEAS5. NASA's **GEOS5v2** has a December run
+but wasn't in the averaged files on 7 Dec. GFDL's **SPEAR** stops at May 2026. NMME has no snowfall.
 
 The 7 Dec ENSO discussion: an El Niño Advisory, "a strong-to-very strong El Niño likely
 through January–March 2027" (Niño-3.4 at +2.5 °C). A strong El Niño is when a seasonal
@@ -375,7 +377,7 @@ before shipping.
    grey where they split; a tap lists each system.
 3. Optional, with the location card (milestone 3): **CPC's call in words** for US
    locations (8–14 day, week 3–4, heavy-snow risk), and the **ENSO line** in the info
-   panel.
+   panel. Built ahead of the card, in the map's tap (see milestone 6).
 
 ## How far to trust it
 
@@ -460,10 +462,20 @@ before shipping.
 3. **Each location's long range**: the Calendar block and the location card.
 4. **Consensus A**: ECMWF and NOAA on the pressure, weeks 3–5.
 5. **Keep and score**: each run's weekly fields kept, scored after a season.
-6. **Consensus B from NMME** (proposed 7 Dec 2026, not decided): the month frames'
-   Temperature and Precipitation views as five systems (SEAS5, CFSv2, CanESM5,
-   GEM5.2-NEMO, CESM1), their average and how many agree. See "NOAA's Climate
-   Prediction Center".
+6. **Consensus B from NMME** (built 7 Dec 2026): the month frames' Temperature,
+   Precipitation and Pattern views show SEAS5 and NMME's systems together (six in
+   December: SEAS5, CFSv2, CanESM5, GEM5.2-NEMO, CCSM4, CESM1). The colour is their
+   average, as strong as they agree: the share on the more common side (beyond 0.25 °C,
+   or a tenth of a doubling of the usual for rain and snow), fading to clear where they
+   split; with fewer than three, SEAS5's own month at its one strength. Snow and
+   Pressure stay SEAS5's (NMME has neither). The slider says "6 models · in 2 months",
+   the info panel names each, and a tap gives their average and how many lean each way
+   (`systems` on each month in `long_range`). `nmme.py` reads the classic netCDF files
+   with NumPy alone, monthly, about 35 MB. With it, from CPC (`cpc.py`): its 8–14 day
+   and week 3–4 outlooks and heavy-snow risk in words in a tap in the US (`cpc` in
+   `GET /api/map/point`), and the El Niño / La Niña status in the layer's info panel
+   (`enso` in the index). The worker's `noaa_long_range` job asks hourly, each file with
+   If-Modified-Since.
 
 ## Decisions (6 Dec 2026)
 
@@ -479,7 +491,9 @@ before shipping.
 ## Licences and credit
 
 ECMWF's data: CC BY 4.0 (credit "ECMWF"). Open-Meteo: CC BY 4.0, and its API's terms
-(free for non-commercial use). Each built step adds its line to
+(free for non-commercial use). NMME and CPC: US public domain from NOAA; NMME's systems
+are credited to NOAA, NCAR and Environment and Climate Change Canada (ECCC's under its
+Open Government Licence – Canada). Each built step adds its line to
 `THIRD_PARTY_NOTICES.md`, and the layer's info panel names the source.
 
 ## How the pictures were made

@@ -27,7 +27,9 @@
   longtemp   from SEAS5, each against the usual: snowfall as % of it; the storm pattern
   longprecip (colder or milder, wetter or drier, as sure as the members are); the
   longpressure temperature; rain and snow; and the sea-level pressure, with lines every
-             2 hPa and the wind's arrows, both against the usual
+             2 hPa and the wind's arrows, both against the usual. A month's pattern,
+             temperature and rain and snow are SEAS5's and NMME's systems together
+             (nmme.py): their average, as strong as they agree
 
 Each picture is redrawn only when its inputs change (its key), like the frames. A layer
 whose sources don't answer keeps the pictures it has.
@@ -45,7 +47,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from snowwatch import longrange
+from snowwatch import longrange, nmme
 from snowwatch.maps import cloudheights, isobars, land, totaldata
 from snowwatch.maps.bins import LAPSE_C_PER_M
 from snowwatch.maps.blend import Layer, feather, feather_px, mosaic, north_weight
@@ -63,12 +65,15 @@ from snowwatch.maps.geomet import (
 from snowwatch.maps.palette import (
     DEPTH,
     JET,
+    LONG_NEAR_PRECIP,
+    LONG_NEAR_T_C,
     PRESSURE_REF,
     SNOWLEVEL,
     SNOWLINE,
     TEMP,
     TOTAL,
     WIND,
+    agreement,
     paint_long_precip,
     paint_long_pressure,
     paint_long_snow,
@@ -1227,6 +1232,48 @@ def long_range_region(region: Region, *grids: longrange.Outlook | None) -> Regio
     return Region(x0, y0, x1, y1, width, height)
 
 
+# The views a month draws from several systems (SEAS5 and NMME's): NMME has the
+# temperature and precipitation, not snowfall or pressure.
+CONSENSUS_VIEWS = {"pattern", "temp", "precip"}
+
+
+@dataclass
+class MonthSystems:
+    """A month's systems on the box: SEAS5 first, then NMME's (`names`)."""
+
+    t: np.ndarray  # (systems, rows, cols): °C against the usual
+    wet: np.ndarray  # log2 of the precipitation's share of the usual; NaN where little falls
+    names: list[str]  # NMME's systems, by file name
+    run: int  # NMME's run
+
+
+def month_systems(
+    w: longrange.Outlook, i: int, nm: nmme.Nmme | None, box: Region
+) -> MonthSystems | None:
+    """SEAS5's month i beside NMME's systems for the same month, on the box; None when
+    NMME has no such month."""
+    j = nm.month(int(w.starts[i])) if nm is not None else None
+    if nm is None or j is None:
+        return None
+    lon, lat = box.lonlats()
+
+    def log_share(mean: np.ndarray, anom: np.ndarray) -> np.ndarray:
+        pct = longrange.percent_of_usual(mean, anom, longrange.MIN_USUAL_PRECIP_MM)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            out: np.ndarray = np.log2(np.clip(pct, 20, 500) / 100).astype(np.float32)
+        return out
+
+    def on_box(a: np.ndarray, lats: np.ndarray, lons: np.ndarray) -> np.ndarray:
+        return longrange._regrid(a.astype(np.float32), lats, lons, lat, lon)
+
+    t = [w.on_region("t_anom", i, box)]
+    wet = [on_box(log_share(w.get("precip")[i], w.get("precip_anom")[i]), w.lats, w.lons)]
+    for s in range(len(nm.systems)):
+        t.append(on_box(nm.t_anom[s, j], nm.lats, nm.lons))
+        wet.append(on_box(log_share(nm.precip[s, j], nm.precip_anom[s, j]), nm.lats, nm.lons))
+    return MonthSystems(np.stack(t), np.stack(wet), list(nm.systems), nm.run)
+
+
 def _sure(w: longrange.Outlook, name: str, i: int, box: Region) -> np.ndarray | None:
     """How sure the members are of above-usual (palette.sureness) from a chance field;
     None for a system without it (SEAS5's months)."""
@@ -1261,8 +1308,17 @@ def _precip_ratio(w: longrange.Outlook, i: int) -> np.ndarray:
     return out
 
 
-def long_pattern(w: longrange.Outlook, i: int, box: Region) -> np.ndarray:
-    """Period i's storm pattern on the box (palette.PATTERN)."""
+def long_pattern(
+    w: longrange.Outlook, i: int, box: Region, systems: MonthSystems | None = None
+) -> np.ndarray:
+    """Period i's storm pattern on the box (palette.PATTERN); a month with `systems` from
+    their average, as strong as they agree."""
+    if systems is not None:
+        t, sure_t, _ = agreement(systems.t, LONG_NEAR_T_C)
+        # Where little usually falls, usual (as _precip_ratio).
+        wet = np.where(np.isnan(systems.wet) & np.isfinite(systems.t), 0.0, systems.wet)
+        lr, sure_p, _ = agreement(wet, LONG_NEAR_PRECIP)
+        return paint_pattern(t, None, np.exp2(lr), None, sure=(sure_t, sure_p))
     lon, lat = box.lonlats()
     ratio = longrange._regrid(_precip_ratio(w, i).astype(np.float32), w.lats, w.lons, lat, lon)
     return paint_pattern(
@@ -1273,19 +1329,32 @@ def long_pattern(w: longrange.Outlook, i: int, box: Region) -> np.ndarray:
     )
 
 
-def long_temp(w: longrange.Outlook, i: int, box: Region) -> np.ndarray:
-    """Period i's temperature against the usual on the box."""
+def long_temp(
+    w: longrange.Outlook, i: int, box: Region, systems: MonthSystems | None = None
+) -> np.ndarray:
+    """Period i's temperature against the usual on the box; a month with `systems` their
+    average, as strong as they agree."""
+    if systems is not None:
+        t, sure, _ = agreement(systems.t, LONG_NEAR_T_C)
+        return paint_long_temp(t, sure)
     return paint_long_temp(w.on_region("t_anom", i, box), _sure(w, "t_gt0", i, box))
 
 
-def long_precip(w: longrange.Outlook, i: int, box: Region) -> np.ndarray:
+def long_precip(
+    w: longrange.Outlook, i: int, box: Region, systems: MonthSystems | None = None
+) -> np.ndarray:
     """Period i's rain and snow as % of the usual on the box; clear where little usually
-    falls (longrange.MIN_USUAL_PRECIP_MM)."""
+    falls (longrange.MIN_USUAL_PRECIP_MM). A month with `systems`: their average (on the
+    log of the share, so 50 % and 200 % balance), as strong as they agree, clear where
+    SEAS5 says little usually falls."""
     pct = longrange.percent_of_usual(
         w.get("precip")[i], w.get("precip_anom")[i], longrange.MIN_USUAL_PRECIP_MM
     )
     lon, lat = box.lonlats()
     on_box = longrange._regrid(pct, w.lats, w.lons, lat, lon)
+    if systems is not None:
+        lr, sure, _ = agreement(systems.wet, LONG_NEAR_PRECIP)
+        return paint_long_precip(np.where(np.isfinite(on_box), 100 * np.exp2(lr), np.nan), sure)
     return paint_long_precip(on_box, _sure(w, "precip_gt0", i, box))
 
 
@@ -1329,12 +1398,20 @@ def long_range(
     box = long_range_region(region, weeks, months)
     prev = _reuse(r, old)
     land_share = land.cover(r.land, box) if view == "snow" else None
+    nm = nmme.load(r.longrange_dir) if view in CONSENSUS_VIEWS and months is not None else None
     name = LONG_LAYERS[view]
     out: list[LayerFrame] = []
     for w, i in periods:
         start, end = int(w.starts[i]), int(w.ends[i])
         where = "local" if w.local else "public"
         key = f"{name}@{LONG_DRAWING}|{start}|{w.system}:{w.run}:{where}|{box.key}"
+        systems = month_systems(w, i, nm, box) if w is months else None
+        src = {"north": w.system, "south": w.system}
+        runs = {w.system: w.run}
+        if systems is not None:
+            key += f"|nmme:{systems.run}:{'+'.join(systems.names)}"
+            src["with"] = "nmme"
+            runs |= {nmme.key(n): systems.run for n in systems.names}
         had = prev.get(key)
         if had is not None:
             out.append(had)
@@ -1344,11 +1421,11 @@ def long_range(
         if view == "snow":
             rgba = long_snow(w, i, box, land_share)
         elif view == "pattern":
-            rgba = long_pattern(w, i, box)
+            rgba = long_pattern(w, i, box, systems)
         elif view == "temp":
-            rgba = long_temp(w, i, box)
+            rgba = long_temp(w, i, box, systems)
         elif view == "precip":
-            rgba = long_precip(w, i, box)
+            rgba = long_precip(w, i, box, systems)
         else:
             anom = w.on_region("msl_anom", i, box)
             rgba = paint_long_pressure(anom)
@@ -1365,8 +1442,8 @@ def long_range(
                 "forecast",
                 (end - start) // HOUR,
                 0,
-                {"north": w.system, "south": w.system},
-                {w.system: w.run},
+                src,
+                runs,
                 lines=lines,
                 bounds=box.bounds,
                 size=[box.width, box.height],

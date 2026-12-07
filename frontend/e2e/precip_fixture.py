@@ -31,7 +31,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from snowwatch import longrange
+from snowwatch import longrange, nmme
 from snowwatch.maps import bins, cloudheights, dataframe, layers, totaldata
 from snowwatch.maps.palette import (
     FINE_EXT,
@@ -309,8 +309,8 @@ def long_range(out: Path, region, now: int) -> dict[str, list[dict]]:
     pictures' folder as the worker keeps them (`<data>/longrange`, where a tap reads them):
     six weeks from the next Monday, a cold, snowy trough over the coast that moves inland
     week by week, with the south drier and milder; then five months from the month after
-    next, a colder, wetter north fading month by month; then every view drawn as
-    layers.py draws them."""
+    next, a colder, wetter north fading month by month, and NOAA's five NMME models
+    beside it, mostly agreeing; then every view drawn as layers.py draws them."""
     folder = out.parent / "longrange"
     lats, lons = longrange.grid_points(WEST, longrange.PUBLIC_STEP)
     north = np.linspace(1, 0, lats.size)[None, :, None]
@@ -374,6 +374,36 @@ def long_range(out: Path, region, now: int) -> dict[str, list[dict]]:
         now,
     )
     longrange.save(longrange.path_for(folder, run5, longrange.SEAS5), m)
+
+    # NOAA's NMME, five models from the 8th, nine months from the run's month: each a
+    # little colder or milder than SEAS5's north, so they mostly agree.
+    day8 = day if day.day >= 8 else datetime.fromtimestamp(run5 - 86400, UTC)
+    run8 = int(datetime(day8.year, day8.month, 8, tzinfo=UTC).timestamp())
+    starts = [longrange._month(day8.year, day8.month + k) for k in range(9)]
+    south, west, north_edge, east_edge = WEST
+    nlats = np.arange(np.floor(north_edge) + 2, np.ceil(south) - 3, -1.0)
+    nlons = np.arange(np.floor(west) - 2, np.ceil(east_edge) + 3, 1.0)
+    nnorth = np.clip((nlats - south) / (north_edge - south), 0, 1)[None, None, :, None]
+    names = ["CFSv2", "CanESM5", "GEM5.2_NEMO", "NCAR_CCSM4", "NCAR_CESM1"]
+    lean = np.array([-1.2, -0.8, 0.3, -1.0, -0.6])[:, None, None, None]
+    shape = (len(names), len(starts), nlats.size, nlons.size)
+    usual = (40 + 80 * nnorth) * np.ones(shape)
+    wet = usual * (0.15 - 0.2 * lean)
+    nmme.save(
+        nmme.path_for(folder, run8),
+        nmme.Nmme(
+            run8,
+            np.asarray(starts),
+            np.asarray([nmme._month_end(t) for t in starts]),
+            nlats,
+            nlons,
+            names,
+            (lean * nnorth * np.ones(shape)).astype(np.float32),
+            (usual + wet).astype(np.float32),
+            wet.astype(np.float32),
+            now,
+        ),
+    )
 
     r = Renderer(out, None, now=lambda: now, longrange_dir=folder)  # type: ignore[arg-type]
     drawn = {}
