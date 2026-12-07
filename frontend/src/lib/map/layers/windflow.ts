@@ -12,17 +12,30 @@
 // again somewhere else. While the map moves the lines fade away, and they come back with a
 // new field once it comes to rest; a new frame on the timeline only changes the field, so
 // the lines carry on.
+//
+// It costs the most on a big screen (every line is stroked twice a frame, and its canvas
+// covers the whole map), so there it has fewer lines for its size, a canvas held to a
+// budget of pixels (../pixels.ts) and a coarser grid; and wherever frames come too slowly
+// it draws fewer lines until they don't (Pace).
 import type { Map as MlMap } from 'maplibre-gl';
+import { budgetRatio, FLOW_PIXELS } from '../pixels';
 import { sample, type VectorGrid } from './windstreaks';
 
-/** The screen grid's spacing (CSS pixels). */
+/** The screen grid's spacing (CSS pixels), at the finest. */
 export const CELL = 10;
+/** The most points in the screen grid: on a bigger screen they're spaced further apart
+ *  (each is several of MapLibre's projections, worked out when the map comes to rest). */
+const MAX_FIELD_POINTS = 12_000;
+/** The grid's spacing for a view of this size (CSS px). */
+export const cellFor = (width: number, height: number) =>
+	Math.max(CELL, Math.ceil(Math.sqrt((width * height) / MAX_FIELD_POINTS)));
 /** A line's speed on screen (px/s) at a wind against the top (0–1): a crawl in a breeze,
  *  a brisk run in the strongest. */
 export const pxPerSec = (k: number) => 14 + 96 * k;
-/** One line for about this much screen (px²), and at most MAX_LINES. */
+/** One line for about this much screen (px²), and at most MAX_LINES (a 1440 × 900
+ *  window's worth: a bigger one has them a little further apart). */
 const AREA_PER_LINE = 520;
-const MAX_LINES = 3000;
+const MAX_LINES = 2400;
 /** Each line's tail: a point kept every TAIL_EVERY seconds, TAIL of them. */
 export const TAIL = 16;
 const TAIL_EVERY = 0.04;
@@ -142,6 +155,51 @@ export function fieldAt(f: ScreenField, x: number, y: number): [number, number, 
 export const linesFor = (width: number, height: number) =>
 	Math.max(0, Math.min(MAX_LINES, Math.round((width * height) / AREA_PER_LINE)));
 
+/**
+ * How many of the lines to draw, by how fast frames come: fewer while they come slower
+ * than SLOW_MS apart, more again (up to all of them) while they come faster than FAST_MS,
+ * but not back to a number that was too many. The lines are the only thing the map draws
+ * every frame while it's still, so on a machine that can't keep up they make way. It
+ * looks at about half a second of frames at a time, each at the number it's trying.
+ */
+export class Pace {
+	/** Lines to draw now. */
+	active: number;
+	/** The most it will go back up to: just under a number that proved too many. */
+	private ceiling: number;
+	private spent = 0;
+	private frames = 0;
+	static readonly SLOW_MS = 24;
+	static readonly FAST_MS = 18;
+	/** How long (ms), and how many frames at the least, it watches before a change. */
+	static readonly WINDOW_MS = 500;
+	static readonly MIN_FRAMES = 6;
+	static readonly FLOOR = 250;
+
+	constructor(private total: number) {
+		this.active = total;
+		this.ceiling = total;
+	}
+
+	/** One frame drawn, `ms` after the one before. */
+	frame(ms: number): void {
+		// Not a frame drawn on time: a stalled tab, or the first after a pause.
+		if (!(ms > 0) || ms > 1000) return;
+		this.spent += ms;
+		if (++this.frames < Pace.MIN_FRAMES || this.spent < Pace.WINDOW_MS) return;
+		const avg = this.spent / this.frames;
+		this.spent = 0;
+		this.frames = 0;
+		const floor = Math.min(this.total, Pace.FLOOR);
+		if (avg > Pace.SLOW_MS && this.active > floor) {
+			this.ceiling = Math.max(floor, Math.round(this.active * 0.95));
+			this.active = Math.max(floor, Math.round(this.active * 0.7));
+		} else if (avg < Pace.FAST_MS && this.active < this.ceiling) {
+			this.active = Math.min(this.ceiling, Math.round(this.active * 1.1) + 1);
+		}
+	}
+}
+
 /** A line's alpha by its age: in over FADE_IN, out over FADE_OUT. */
 export function envelope(age: number, life: number): number {
 	return Math.max(0, Math.min(1, age / FADE_IN, (life - age) / FADE_OUT));
@@ -197,10 +255,11 @@ export class Swarm {
 		this.since[p] = TAIL_EVERY;
 	}
 
-	/** Move every line along the field by `dt` seconds. A line with no wind under it, off
-	 *  the screen or at the end of its life starts again elsewhere. */
-	step(f: ScreenField, dt: number): void {
-		for (let p = 0; p < this.n; p++) {
+	/** Move the first `count` lines (all of them unless told) along the field by `dt`
+	 *  seconds. A line with no wind under it, off the screen or at the end of its life
+	 *  starts again elsewhere. */
+	step(f: ScreenField, dt: number, count = this.n): void {
+		for (let p = 0; p < Math.min(count, this.n); p++) {
 			this.age[p] += dt;
 			const v = fieldAt(f, this.x[p], this.y[p]);
 			if (!v || this.age[p] >= this.life[p]) {
@@ -252,6 +311,7 @@ export class WindFlow {
 	private maxzoom = 24;
 	private field: ScreenField | null = null;
 	private swarm: Swarm | null = null;
+	private pace: Pace | null = null;
 	private width = 0;
 	private height = 0;
 	private ratio = 1;
@@ -331,7 +391,7 @@ export class WindFlow {
 			this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
 			return;
 		}
-		const ratio = Math.min(2, globalThis.devicePixelRatio || 1);
+		const ratio = budgetRatio(width, height, globalThis.devicePixelRatio || 1, FLOW_PIXELS);
 		if (width !== this.width || height !== this.height || ratio !== this.ratio) {
 			this.width = width;
 			this.height = height;
@@ -344,7 +404,7 @@ export class WindFlow {
 		this.field = screenField(
 			width,
 			height,
-			CELL,
+			cellFor(width, height),
 			(x, y) => {
 				const ll = m.unproject([x, y]);
 				return [ll.lng, ll.lat];
@@ -357,7 +417,12 @@ export class WindFlow {
 			this.top,
 			this.calm
 		);
-		if (fresh || !this.swarm) this.swarm = new Swarm(linesFor(width, height), width, height);
+		if (fresh || !this.swarm) {
+			const n = linesFor(width, height);
+			// The same view size keeps what the pace learnt.
+			if (this.swarm?.n !== n || !this.pace) this.pace = new Pace(n);
+			this.swarm = new Swarm(n, width, height);
+		}
 		this.canvas.style.opacity = '1';
 		this.start();
 	}
@@ -371,16 +436,19 @@ export class WindFlow {
 	private tick = (now: number) => {
 		this.frame = 0;
 		if (this.gone || document.hidden || !this.field || !this.swarm || !this.ctx) return;
-		const dt = Math.min(0.05, Math.max(0, (now - this.last) / 1000));
+		const ms = now - this.last;
+		const dt = Math.min(0.05, Math.max(0, ms / 1000));
 		this.last = now;
 		if (!this.moving) {
-			this.swarm.step(this.field, dt);
-			this.draw(this.ctx, this.swarm);
+			const count = this.pace?.active ?? this.swarm.n;
+			this.swarm.step(this.field, dt, count);
+			this.draw(this.ctx, this.swarm, count);
+			this.pace?.frame(ms);
 		}
 		this.frame = requestAnimationFrame(this.tick);
 	};
 
-	private draw(ctx: CanvasRenderingContext2D, s: Swarm): void {
+	private draw(ctx: CanvasRenderingContext2D, s: Swarm, count: number): void {
 		ctx.setTransform(1, 0, 0, 1, 0, 0);
 		ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
 		ctx.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
@@ -391,7 +459,7 @@ export class WindFlow {
 		const paths: Path2D[] = [];
 		for (let i = 0; i < WIDTHS.length * SHADES; i++) paths.push(new Path2D());
 		const used = new Uint8Array(WIDTHS.length * SHADES);
-		for (let p = 0; p < s.n; p++) {
+		for (let p = 0; p < Math.min(count, s.n); p++) {
 			const kept = s.kept[p];
 			if (!kept) continue;
 			const k = s.k[p];

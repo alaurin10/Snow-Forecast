@@ -2,9 +2,11 @@
 import { describe, expect, it } from 'vitest';
 import {
 	CELL,
+	cellFor,
 	envelope,
 	fieldAt,
 	linesFor,
+	Pace,
 	pxPerSec,
 	screenField,
 	Swarm,
@@ -77,8 +79,22 @@ describe('wind flow: the lines', () => {
 	it('as many as the screen holds, to a limit', () => {
 		expect(linesFor(390, 844)).toBeGreaterThan(400);
 		expect(linesFor(390, 844)).toBeLessThan(900);
-		expect(linesFor(5000, 3000)).toBe(3000);
+		expect(linesFor(1440, 900)).toBe(2400);
+		expect(linesFor(5000, 3000)).toBe(2400);
 		expect(linesFor(0, 500)).toBe(0);
+	});
+
+	it('only the first `count` move', () => {
+		const s = new Swarm(10, 200, 100, seeded(3));
+		for (let p = 0; p < s.n; p++) {
+			s.age[p] = 0;
+			s.life[p] = 100;
+			s.x[p] = 20 + p;
+		}
+		const x0 = Array.from(s.x);
+		s.step(east(), 0.1, 4);
+		for (let p = 0; p < 4; p++) expect(s.x[p]).toBeGreaterThan(x0[p]);
+		for (let p = 4; p < s.n; p++) expect(s.x[p]).toBe(x0[p]);
 	});
 
 	it('fade in, and out at the end of their lives', () => {
@@ -130,5 +146,56 @@ describe('wind flow: the lines', () => {
 		s.life[2] = 10;
 		s.step(none, 0.01);
 		expect(s.age[2]).toBe(0);
+	});
+});
+
+describe('wind flow: on a big screen', () => {
+	it('spaces the grid out past a size', () => {
+		expect(cellFor(390, 844)).toBe(CELL);
+		expect(cellFor(1280, 800)).toBe(CELL);
+		const big = cellFor(3840, 2000);
+		expect(big).toBeGreaterThan(CELL);
+		expect(Math.ceil(3840 / big) * Math.ceil(2000 / big)).toBeLessThanOrEqual(12_000);
+	});
+});
+
+describe('wind flow: the pace', () => {
+	/** `ms` apart for `seconds`. */
+	const run = (p: Pace, ms: number, seconds: number) => {
+		for (let t = 0; t < seconds * 1000; t += ms) p.frame(ms);
+	};
+
+	it('keeps every line while frames come on time', () => {
+		const p = new Pace(2000);
+		run(p, 16.7, 10);
+		expect(p.active).toBe(2000);
+	});
+
+	it('draws fewer while frames come slowly, soon, down to a floor', () => {
+		const p = new Pace(2000);
+		run(p, 40, 0.5);
+		expect(p.active).toBe(1400);
+		// Even at 10 frames a second it's at the floor within a few seconds.
+		run(p, 100, 4);
+		expect(p.active).toBe(Pace.FLOOR);
+		// A screen with fewer lines than the floor keeps them all.
+		const few = new Pace(100);
+		run(few, 40, 3);
+		expect(few.active).toBe(100);
+	});
+
+	it('comes back up when they are quick again, but not to a number that was too many', () => {
+		const p = new Pace(2000);
+		run(p, 40, 1.1);
+		expect(p.active).toBe(980);
+		run(p, 10, 30);
+		// Just under the 1400 that was too slow.
+		expect(p.active).toBe(1330);
+	});
+
+	it('ignores a stall (a hidden tab, the first frame after a pause)', () => {
+		const p = new Pace(2000);
+		for (let i = 0; i < 20; i++) p.frame(5000);
+		expect(p.active).toBe(2000);
 	});
 });

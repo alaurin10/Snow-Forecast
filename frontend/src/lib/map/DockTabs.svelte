@@ -8,6 +8,7 @@
 -->
 <script lang="ts">
 	import { glide } from '../glide';
+	import { dragscroll } from '../dragscroll';
 	interface Tab {
 		id: string;
 		title: string;
@@ -28,7 +29,7 @@
 	let { tabs, open, onpick }: Props = $props();
 </script>
 
-<div class="docktabs glass" role="group" aria-label="Map controls" use:glide>
+<div class="docktabs glass" role="group" aria-label="Map controls" use:glide use:dragscroll>
 	{#each tabs as t (t.id)}
 		{@const isOpen = open === t.id}
 		<button

@@ -9,6 +9,7 @@
 -->
 <script lang="ts">
 	import { glide } from '../glide';
+	import { dragscroll } from '../dragscroll';
 	import { elevation, type UnitSystem } from '../units';
 	import { prefs, type MapWeather } from '../prefs.svelte';
 	import { RAMPS, rampTop, TOTAL, totalTick, type Frame, type RampStep } from '../radar';
@@ -356,7 +357,7 @@
 			{:else if pick}
 				<div class="totals">
 					{#if view.picks.length > 1}
-						<div class="seg" role="group" use:glide aria-label="Window">
+						<div class="seg" role="group" use:glide use:dragscroll aria-label="Window">
 							{#each view.picks as p (p.id)}
 								<button
 									aria-pressed={p.id === pick.id}
