@@ -73,16 +73,16 @@
 		weatherView,
 		windLevel
 	} from '../map/weather';
-	import { isobarFeatures, setIsobars, type IsobarsDoc } from '../map/layers/isobars';
+	import { DIVIDER_HPA, isobarFeatures, setIsobars, type IsobarsDoc } from '../map/layers/isobars';
 	import { LONG_WIND_CALM_KMH, LONG_WIND_TOP_KMH } from '../map/longrange';
 	import {
-		arrowFeatures,
 		CALM_KMH,
-		setArrows,
+		setStreaks,
+		streakFeatures,
 		toGrid,
 		type VectorGrid,
 		type VectorsDoc
-	} from '../map/layers/windarrows';
+	} from '../map/layers/windstreaks';
 	import { viewport } from '../viewport.svelte';
 	import { RAIL_FOLDED_DROP, RAIL_FOLDED_INSET, RAIL_OPEN_INSET, railUi } from '../railui.svelte';
 	import {
@@ -1826,7 +1826,7 @@
 		// What lies over it goes too, and comes back over the new one.
 		fineOverlay?.remove();
 		fineOverlay = null;
-		setArrows(map, null);
+		setStreaks(map, null);
 		// Over the base map, under the satellite labels and the ski runs.
 		overlay = new PrecipLayer(
 			map,
@@ -1854,7 +1854,7 @@
 		});
 	});
 
-	// ---- The wind aloft: the region's fine pictures over the world's, arrows, isobars ----
+	// ---- The wind aloft: the region's fine pictures over the world's, streaks, isobars ----
 	/** The height of the wind aloft on show, or null. */
 	const aloft = $derived(weather === 'wind' ? windLevel(prefs.mapWind) : null);
 	/** Its frames lay the region's fine pictures over the world's coarse ones. */
@@ -1875,7 +1875,7 @@
 		}
 		if (!map || !overlay || !layered || fineOverlay) return false;
 		fineBox = key;
-		// Just over the coarse picture, so under the arrows and isobars whichever came first.
+		// Just over the coarse picture, so under the streaks and isobars whichever came first.
 		const style = map.getStyle().layers ?? [];
 		const top = style.findIndex((l) => l.id === PrecipLayer.IDS[1]);
 		const above = top >= 0 ? style[top + 1]?.id : PRECIP_BEFORE;
@@ -1912,7 +1912,7 @@
 				best = f;
 		return best?.lines;
 	}
-	// The vectors for the arrows: each frame's small files, fetched once and kept (the last
+	// The vectors for the streaks: each frame's small files, fetched once and kept (the last
 	// few dozen).
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a cache, not state
 	const vectorAsked = new Map<string, Promise<VectorGrid | null>>();
@@ -1932,8 +1932,8 @@
 		}
 		return p;
 	}
-	let arrowsFor = '';
-	/** The long range's Pressure view: its wind against the usual as arrows. */
+	let streaksFor = '';
+	/** The long range's Pressure view: its wind against the usual as streaks. */
 	const longWind = $derived(weather === 'longrange' && prefs.mapLongRange === 'pressure');
 	$effect(() => {
 		const level = aloft;
@@ -1946,15 +1946,15 @@
 		if (!ready || !map) return;
 		const m = map;
 		const key = files.join('|');
-		arrowsFor = key;
+		streaksFor = key;
 		if (!(level || anomaly) || !files.length) {
-			setArrows(m, null);
+			setStreaks(m, null);
 			return;
 		}
 		const top = level ? level.ramp[level.ramp.length - 1].from : LONG_WIND_TOP_KMH;
 		const calm = level ? CALM_KMH : LONG_WIND_CALM_KMH;
 		void Promise.all(files.map(loadVectors)).then((grids) => {
-			if (arrowsFor !== key || map !== m) return;
+			if (streaksFor !== key || map !== m) return;
 			const b = m.getBounds();
 			const view: [number, number, number, number] = [
 				b.getWest(),
@@ -1962,9 +1962,9 @@
 				b.getEast(),
 				b.getNorth()
 			];
-			setArrows(
+			setStreaks(
 				m,
-				arrowFeatures(view, m.getZoom(), grids, top, calm),
+				streakFeatures(view, m.getZoom(), grids, top, calm),
 				PRECIP_BEFORE,
 				pictureMaxZoom()
 			);
@@ -2033,7 +2033,15 @@
 		}
 		const draw = (fc: GeoJSON.FeatureCollection | null | undefined) => {
 			if (fc && isobarsOn === file && map === m)
-				setIsobars(m, fc, PRECIP_BEFORE, goneAt(weatherOpacity(weather)), label);
+				setIsobars(
+					m,
+					fc,
+					PRECIP_BEFORE,
+					goneAt(weatherOpacity(weather)),
+					label,
+					// The long range's divider is the usual itself; otherwise the standard's.
+					label.signed ? 0 : DIVIDER_HPA
+				);
 		};
 		if (isobarCache.get(file)) draw(isobarCache.get(file));
 		else void loadIsobars(file).then(draw);
@@ -3777,8 +3785,8 @@
 					{:else if aloft}
 						<p class="faint">
 							Round the world every 3 hours to 3½ days, then every 6 hours to 16 days; sharper over
-							the map's area for the first 3½ days. Arrows point the way it blows. Tap the map for
-							the numbers there.
+							the map's area for the first 3½ days. Streaks follow the flow, brightest at their
+							heads and longer the stronger it blows. Tap the map for the numbers there.
 						</p>
 					{:else if weather !== 'clouds'}
 						<p class="faint">Every 3 hours to about 3½ days. Tap the map for the numbers there.</p>

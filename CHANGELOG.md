@@ -101,6 +101,15 @@ Notable changes to Snow Watch. The format follows
   date like a location's strip, instead of "T.. T.. Fr S..".
 
 ### Changed
+- **Map: the wind flows in streaks.** The wind aloft's arrows are now streaks that follow
+  the flow, curving with it: a fading tail and a bright head where the air is going,
+  longer, wider and brighter the stronger it blows, and closer together. The long
+  range's wind against the usual is drawn the same way.
+- **Map: a bold divider between high and low pressure.** On the Pressure layer and over
+  the wind, the 1012 hPa isobar (the one nearest the standard 1013) is drawn bold and
+  dark on a white edge, the isobars above it deep red and below it deep blue, all on a
+  pale edge so they read over the wind's colours and streaks. On the long range's lines
+  against the usual, the usual itself is the divider.
 - **Map: Long range covers most of North America with a self-hosted server.** With
   `OPEN_METEO_URL` set, the layer's weeks and months now reach from Hawaii's latitude to
   the Arctic and from the Bering Sea to Newfoundland (the new
