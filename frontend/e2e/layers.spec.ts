@@ -541,3 +541,49 @@ test('the snow total slides smoothly from 12 hours to 10 days', async ({ page })
 	expect(between.equals(short)).toBe(false);
 	expect(between.equals(long)).toBe(false);
 });
+
+test('zoomed out the map is a globe, or flat when that is chosen, and it is remembered', async ({
+	page
+}, info) => {
+	test.skip(info.project.name !== 'desktop', 'the zoom buttons');
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await page.goto('/map', { waitUntil: 'networkidle' });
+	const zoom = () =>
+		page.evaluate(() => JSON.parse(sessionStorage.getItem('sw.mapView') ?? '{"zoom":99}').zoom);
+	/** Zoomed out as far as it goes (the button turns off there): the view's zoom. */
+	const farthest = async () => {
+		const out = page.getByRole('button', { name: 'Zoom out' });
+		for (let i = 0; i < 20 && (await out.isEnabled()); i++) {
+			await out.click();
+			await page.waitForTimeout(300);
+		}
+		await expect(out).toBeDisabled();
+		await page.waitForTimeout(600); // saved a moment after it comes to rest
+		return zoom();
+	};
+	// The globe goes out only until the whole globe shows.
+	const globe = await farthest();
+	await page.getByRole('button', { name: 'Layers' }).click();
+	const sheet = page.getByRole('dialog', { name: 'Map layers' });
+	const choice = sheet.getByRole('group', { name: 'Zoomed out' });
+	await expect(choice.getByRole('button', { name: 'Globe' })).toHaveAttribute(
+		'aria-pressed',
+		'true'
+	);
+	await choice.getByRole('button', { name: 'Flat map' }).click();
+	await expect(choice.getByRole('button', { name: 'Flat map' })).toHaveAttribute(
+		'aria-pressed',
+		'true'
+	);
+	await sheet.getByRole('button', { name: 'Close' }).click();
+	// The flat map goes out to the world's whole width.
+	expect(await farthest()).toBeLessThan(globe - 0.3);
+	await page.reload({ waitUntil: 'networkidle' });
+	await page.getByRole('button', { name: 'Layers' }).click();
+	await expect(
+		page
+			.getByRole('dialog', { name: 'Map layers' })
+			.getByRole('group', { name: 'Zoomed out' })
+			.getByRole('button', { name: 'Flat map' })
+	).toHaveAttribute('aria-pressed', 'true');
+});

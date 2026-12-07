@@ -286,8 +286,11 @@ export function basePaint(dark: boolean, darkBrightness = 0.72) {
 }
 
 /**
- * The full map is a globe zoomed out and flat (Web Mercator) zoomed in: fully round out to
- * GLOBE_UNTIL, easing to flat by FLAT_FROM. The globe ends before anything that is only
+ * The full map is a globe zoomed out and flat (Web Mercator) zoomed in. The style's
+ * projection goes from round at GLOBE_UNTIL to flat at FLAT_FROM, but the map is never
+ * drawn part way at rest: ./globezoom.ts hands it the zoom for fully round or fully flat,
+ * and changes between them in one short animation as the map is zoomed past FLAT_AT (back
+ * at GLOBE_AT). The globe ends before anything that is only
  * drawn up close (3D clouds, the clouds against the terrain, the terrain layers), so the
  * zoomed-in map and the 3D view draw exactly as they would on a flat map. It is flat by
  * the view the map opens on (Washington: about zoom 4 on the narrowest phone, 6 on a
@@ -306,6 +309,13 @@ export function globeMinZoom(width: number, height: number): number {
 	// The globe's diameter in pixels is the world's width × cos(latitude) / π (45°: × √½).
 	const z = Math.log2((side * Math.PI) / (512 * Math.SQRT1_2));
 	return Math.min(GLOBE_UNTIL, Math.max(0, z));
+}
+/**
+ * The farthest out the flat map goes when it's chosen over the globe: the world's whole
+ * width across the window (the flat map's own limits keep it filling the window's height).
+ */
+export function flatMinZoom(width: number): number {
+	return Math.max(0, Math.log2(width / 512));
 }
 /** In 3D the map goes no further out than this, so it never becomes a globe: tilted, a
  *  globe shows little but sky. */

@@ -5,7 +5,7 @@
 // eases into the flat map as the globe flattens, and leaves out what lies on the far side
 // (GLOBE_HEAD).
 //
-// Flat (every zoom from FLAT_FROM in, and the 3D view) nothing here runs: the layers draw
+// Flat (zoomed in, the 3D view, or the flat map chosen; ../globezoom.ts) nothing here runs: the layers draw
 // their quad with the map's matrix exactly as before.
 import type { CustomRenderMethodInput } from 'maplibre-gl';
 
