@@ -4,7 +4,11 @@ import {
 	CELL,
 	cellFor,
 	envelope,
+	FieldBuild,
 	fieldAt,
+	moved,
+	similarity,
+	undo,
 	linesFor,
 	Pace,
 	pxPerSec,
@@ -197,5 +201,92 @@ describe('wind flow: the pace', () => {
 		const p = new Pace(2000);
 		for (let i = 0; i < 20; i++) p.frame(5000);
 		expect(p.active).toBe(2000);
+	});
+});
+
+describe('wind flow: between two frames', () => {
+	const west = () => [50, 0] as [number, number];
+	const south = () => [0, 50] as [number, number];
+
+	it("blends the two frames by the slider's place", () => {
+		const f = screenField(100, 50, CELL, unproject, project, west, 100, 5, south);
+		const [ax, ay] = fieldAt(f, 33, 17, 0)!;
+		expect(ax).toBeCloseTo(pxPerSec(0.5), 4);
+		expect(ay).toBeCloseTo(0, 6);
+		const [bx, by] = fieldAt(f, 33, 17, 1)!;
+		expect(bx).toBeCloseTo(0, 6);
+		expect(by).toBeCloseTo(-pxPerSec(0.5), 4);
+		// Halfway: half of each, so the lines turn smoothly as the slider moves.
+		const [hx, hy] = fieldAt(f, 33, 17, 0.5)!;
+		expect(hx).toBeCloseTo(pxPerSec(0.5) / 2, 4);
+		expect(hy).toBeCloseTo(-pxPerSec(0.5) / 2, 4);
+	});
+
+	it('uses whichever frame has wind where only one does', () => {
+		const f = screenField(100, 50, CELL, unproject, project, () => null, 100, 5, south);
+		expect(fieldAt(f, 33, 17, 0)).toBeNull();
+		const [, y] = fieldAt(f, 33, 17, 0.2)!;
+		expect(y).toBeCloseTo(-pxPerSec(0.5), 4);
+	});
+
+	it('is worked out a few rows at a time, the same in the end', () => {
+		let now = 0;
+		// Each row takes 1 ms on this clock.
+		const slow = (x: number, y: number) => {
+			if (x === 0) now += 1;
+			return unproject(x, y);
+		};
+		const b = new FieldBuild(100, 50, CELL, slow, project, [west, south], 100, 5);
+		expect(b.step(2.5, () => now)).toBe(false);
+		expect(b.done).toBe(false);
+		while (!b.step(2.5, () => now));
+		const whole = screenField(100, 50, CELL, unproject, project, west, 100, 5, south);
+		expect(Array.from(b.field.vx)).toEqual(Array.from(whole.vx));
+		expect(Array.from(b.field.next!.vy)).toEqual(Array.from(whole.next!.vy));
+	});
+});
+
+describe('wind flow: going along with the map', () => {
+	it('finds how the map moved from where two points went', () => {
+		// Panned 30 px right and 10 down.
+		const pan = similarity([0, 0], [10, 0], [30, 10], [40, 10])!;
+		expect(moved(pan, 5, 5)).toEqual([35, 15]);
+		// Zoomed in 2× about (50, 50), and turned a quarter.
+		const zoom = similarity([50, 50], [60, 50], [50, 50], [50, 70])!;
+		const [x, y] = moved(zoom, 60, 50);
+		expect(x).toBeCloseTo(50, 9);
+		expect(y).toBeCloseTo(70, 9);
+		const [ux, uy] = moved(undo(zoom), 50, 70);
+		expect(ux).toBeCloseTo(60, 9);
+		expect(uy).toBeCloseTo(50, 9);
+		expect(similarity([1, 1], [1, 1], [0, 0], [3, 3])).toBeNull();
+	});
+
+	it('carries the lines and their tails with it', () => {
+		const s = new Swarm(5, 200, 100, seeded(2));
+		for (let p = 0; p < s.n; p++) {
+			s.age[p] = 0;
+			s.life[p] = 100;
+		}
+		const east = screenField(200, 100, CELL, unproject, project, () => [50, 0], 100, 5);
+		for (let i = 0; i < 10; i++) s.step(east, 1 / 60);
+		const x0 = Array.from(s.x);
+		const t0 = Array.from(s.tail);
+		s.carry(similarity([0, 0], [10, 0], [-20, 5], [-10, 5])!);
+		for (let p = 0; p < s.n; p++) expect(s.x[p]).toBeCloseTo(x0[p] - 20, 4);
+		for (let i = 0; i < t0.length; i += 2) {
+			expect(s.tail[i]).toBeCloseTo(t0[i] - 20, 4);
+			expect(s.tail[i + 1]).toBeCloseTo(t0[i + 1] + 5, 4);
+		}
+	});
+
+	it('moves along a field given as a function too', () => {
+		const s = new Swarm(1, 200, 100, seeded(4));
+		s.x[0] = 50;
+		s.y[0] = 50;
+		s.age[0] = 0;
+		s.life[0] = 100;
+		s.step(() => [60, 0, 0.5], 0.5);
+		expect(s.x[0]).toBeCloseTo(80, 6);
 	});
 });
