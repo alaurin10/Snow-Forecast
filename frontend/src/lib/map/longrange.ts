@@ -126,7 +126,7 @@ export const LONG_PRESSURE: [number, string][] = [
 /** The pressure's lines against the usual, every so many hPa (palette.py's
  *  LONG_PRESSURE_EVERY). */
 export const LONG_LINES_HPA = 2;
-/** The wind against the usual: its streaks' full length, and no streak below the calm. */
+/** The wind against the usual: its lines' fastest, and still below the calm. */
 export const LONG_WIND_TOP_KMH = 8;
 export const LONG_WIND_CALM_KMH = 1;
 
@@ -368,7 +368,7 @@ export function longSource(view: MapLongRange, run?: number, month = false): str
 	if (view === 'precip')
 		return `Rain and snow together ${each} (as water) against the usual: green and blue wetter, brown drier, clear close to usual and where little usually falls. ${sure} ${from} ${usual} ${read}`;
 	if (view === 'pressure')
-		return `Sea-level pressure ${each} against the usual: blue lower, where storms are favoured, red higher, where fair weather is. Lines every ${LONG_LINES_HPA} hPa (mb) away from usual, dashed below it, the usual itself bold; the streaks are the wind against the usual, the way the pattern leans to blow (from the south ahead of a low, from the north behind it). ${from} ${usual} ${read}`;
+		return `Sea-level pressure ${each} against the usual: blue lower, where storms are favoured, red higher, where fair weather is. Lines every ${LONG_LINES_HPA} hPa (mb) away from usual, dashed below it, the usual itself bold; the moving lines are the wind against the usual, the way the pattern leans to blow (from the south ahead of a low, from the north behind it). ${from} ${usual} ${read}`;
 	return `Snowfall ${each} (as water) against the usual: blue snowier, brown less snowy. Land only, and blank where little snow usually falls. ${from} ${usual} ${read}`;
 }
 

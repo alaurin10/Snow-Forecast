@@ -614,7 +614,7 @@ export function aloftSource(level: WindLevel, f: Frame | undefined, units: UnitS
 				? " Over the map's area from Environment Canada's RDPS (10 km); beyond it from NOAA's GFS at 1°, coarse but round the world."
 				: " From NOAA's GFS at 1°, round the world: coarse, so it shows the pattern rather than the wind over a single range."
 			: " From Environment Canada's RDPS (10 km), which covers the whole map's area.";
-	return `${where}${from} The streaks follow the way it blows, brightest at their heads; the isobars, where shown, are the sea-level pressure's at the same time, the bold one (1012 hPa) dividing the highs from the lows.`;
+	return `${where}${from} The colours are its strength and the moving lines drift the way it blows, faster where it's stronger; the isobars, where shown, are the sea-level pressure's at the same time, faint and every 8 hPa so the wind stays clear, the darker one (1012 hPa) dividing the highs from the lows.`;
 }
 
 /** Where a frame of one of the loop layers came from, for the map's info panel. */

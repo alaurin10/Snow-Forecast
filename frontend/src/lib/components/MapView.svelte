@@ -13,7 +13,7 @@
 -->
 <script lang="ts">
 	import { glide } from '../glide';
-	import { pop, rise } from '../motion';
+	import { pop, rise, still } from '../motion';
 	import 'maplibre-gl/dist/maplibre-gl.css';
 	import maplibreWorker from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 	import type {
@@ -83,6 +83,7 @@
 		type VectorGrid,
 		type VectorsDoc
 	} from '../map/layers/windstreaks';
+	import { WindFlow } from '../map/layers/windflow';
 	import { viewport } from '../viewport.svelte';
 	import { RAIL_FOLDED_DROP, RAIL_FOLDED_INSET, RAIL_OPEN_INSET, railUi } from '../railui.svelte';
 	import {
@@ -1854,7 +1855,7 @@
 		});
 	});
 
-	// ---- The wind aloft: the region's fine pictures over the world's, streaks, isobars ----
+	// ---- The wind aloft: the region's fine pictures over the world's, moving lines, isobars ----
 	/** The height of the wind aloft on show, or null. */
 	const aloft = $derived(weather === 'wind' ? windLevel(prefs.mapWind) : null);
 	/** Its frames lay the region's fine pictures over the world's coarse ones. */
@@ -1875,7 +1876,7 @@
 		}
 		if (!map || !overlay || !layered || fineOverlay) return false;
 		fineBox = key;
-		// Just over the coarse picture, so under the streaks and isobars whichever came first.
+		// Just over the coarse picture, so under the isobars whichever came first.
 		const style = map.getStyle().layers ?? [];
 		const top = style.findIndex((l) => l.id === PrecipLayer.IDS[1]);
 		const above = top >= 0 ? style[top + 1]?.id : PRECIP_BEFORE;
@@ -1912,7 +1913,7 @@
 				best = f;
 		return best?.lines;
 	}
-	// The vectors for the streaks: each frame's small files, fetched once and kept (the last
+	// The vectors for the moving lines: each frame's small files, fetched once and kept (the last
 	// few dozen).
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a cache, not state
 	const vectorAsked = new Map<string, Promise<VectorGrid | null>>();
@@ -1933,7 +1934,9 @@
 		return p;
 	}
 	let streaksFor = '';
-	/** The long range's Pressure view: its wind against the usual as streaks. */
+	/** The wind's moving lines (still streaks instead where motion is turned down). */
+	let flow: WindFlow | null = null;
+	/** The long range's Pressure view: its wind against the usual as moving lines. */
 	const longWind = $derived(weather === 'longrange' && prefs.mapLongRange === 'pressure');
 	$effect(() => {
 		const level = aloft;
@@ -1949,12 +1952,22 @@
 		streaksFor = key;
 		if (!(level || anomaly) || !files.length) {
 			setStreaks(m, null);
+			flow?.remove();
+			flow = null;
 			return;
 		}
 		const top = level ? level.ramp[level.ramp.length - 1].from : LONG_WIND_TOP_KMH;
 		const calm = level ? CALM_KMH : LONG_WIND_CALM_KMH;
 		void Promise.all(files.map(loadVectors)).then((grids) => {
 			if (streaksFor !== key || map !== m) return;
+			if (!still()) {
+				setStreaks(m, null);
+				flow ??= new WindFlow(m);
+				flow.setField(grids, top, calm, pictureMaxZoom());
+				return;
+			}
+			flow?.remove();
+			flow = null;
 			const b = m.getBounds();
 			const view: [number, number, number, number] = [
 				b.getWest(),
@@ -2040,7 +2053,9 @@
 					goneAt(weatherOpacity(weather)),
 					label,
 					// The long range's divider is the usual itself; otherwise the standard's.
-					label.signed ? 0 : DIVIDER_HPA
+					label.signed ? 0 : DIVIDER_HPA,
+					// Over the wind they step back, so the wind stays what you see.
+					overWind
 				);
 		};
 		if (isobarCache.get(file)) draw(isobarCache.get(file));
@@ -3161,6 +3176,8 @@
 			probeMarker = null;
 			offDem?.();
 			offDem = null;
+			flow?.remove();
+			flow = null;
 			map?.remove();
 			map = null;
 			releaseTerrain?.();
@@ -3785,8 +3802,8 @@
 					{:else if aloft}
 						<p class="faint">
 							Round the world every 3 hours to 3½ days, then every 6 hours to 16 days; sharper over
-							the map's area for the first 3½ days. Streaks follow the flow, brightest at their
-							heads and longer the stronger it blows. Tap the map for the numbers there.
+							the map's area for the first 3½ days. The colours are its strength; the moving lines
+							drift the way it blows, faster the stronger it is. Tap the map for the numbers there.
 						</p>
 					{:else if weather !== 'clouds'}
 						<p class="faint">Every 3 hours to about 3½ days. Tap the map for the numbers there.</p>

@@ -1,7 +1,7 @@
 // The isobars' divider between high and low pressure: which lines are which, and their colours.
 import { describe, expect, it } from 'vitest';
 import { createExpression, featureFilter } from '@maplibre/maplibre-gl-style-spec';
-import { DIVIDER_HPA, dividerStyle, HIGH_INK, LOW_INK } from './isobars';
+import { DIVIDER_HPA, dividerStyle, HIGH_INK, isobarLook, LOW_INK } from './isobars';
 
 const line = (p: number) => ({ type: 2 as const, properties: { p } });
 const point = { type: 1 as const, properties: { k: 'H', p: 1012 } };
@@ -48,5 +48,26 @@ describe('isobars: the divider', () => {
 		expect(colour(1016)).not.toBe(colour(1008));
 		expect(colour(1016)).toBe(HIGH_INK);
 		expect(colour(1008)).toBe(LOW_INK);
+	});
+
+	it('steps back over the wind: every 8 hPa, faint, unlabelled, no edges or coasts', () => {
+		const full = isobarLook(1012, false);
+		const light = isobarLook(1012, true);
+		for (const id of ['isobars-case', 'isobars-label', 'isobars-divider-case', 'coast-line']) {
+			expect(full[id].show).toBe(true);
+			expect(light[id].show).toBe(false);
+		}
+		const lines = featureFilter(light['isobars-line'].filter as never, 'layers.isobars.filter');
+		const is = (p: number) => lines.filter({ zoom: 5 }, line(p) as never);
+		expect(is(1020)).toBe(true);
+		expect(is(1004)).toBe(true);
+		expect(is(1016)).toBe(false); // 4 from the divider: left out
+		expect(is(1012)).toBe(false); // the divider draws itself
+		expect(light['isobars-line'].paint!['line-opacity']).toBeLessThan(0.5);
+		expect(light['isobars-divider'].show).toBe(true);
+		expect(light['isobars-centre'].show).toBe(true);
+		// The full look keeps every line.
+		const all = featureFilter(full['isobars-line'].filter as never, 'layers.isobars.filter');
+		expect(all.filter({ zoom: 5 }, line(1016) as never)).toBe(true);
 	});
 });

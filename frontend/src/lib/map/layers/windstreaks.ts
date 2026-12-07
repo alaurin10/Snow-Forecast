@@ -1,12 +1,13 @@
-// The wind aloft's flow as streaks over its colours. Each frame has a small vectors file
-// (backend snowwatch/maps/layers.py, `vectors_doc`): the wind's east and north parts in
-// km/h on a latitude/longitude grid, every 2° round the world (GFS) and every 0.25° over
-// the region (RDPS). The map lays the streaks out itself on a grid of whole degrees
-// that halves as you zoom in, so they stay where they are while the map pans and keep
-// about the same distance apart on screen; each reads the region's fine vectors where it
-// has them, else the world's. Each streak follows the flow from its seed, curving with
-// it: a fading tail and a bright head where the wind is going, longer, wider and brighter
-// the stronger it blows.
+// The wind aloft's vectors files, and its flow as still streaks over its colours where
+// motion is turned down (./windflow.ts draws it moving otherwise). Each frame has a small
+// vectors file (backend snowwatch/maps/layers.py, `vectors_doc`): the wind's east and
+// north parts in km/h on a latitude/longitude grid, every 2° round the world (GFS) and
+// every 0.25° over the region (RDPS). The map lays the streaks out itself on a grid of
+// whole degrees that halves as you zoom in, so they stay where they are while the map pans
+// and keep about the same distance apart on screen; each reads the region's fine vectors
+// where it has them, else the world's. Each streak follows the flow from its seed, curving
+// with it: a fading tail and a bright head where the wind is going, longer, wider and
+// brighter the stronger it blows.
 import type { ExpressionSpecification, GeoJSONSource, Map as MlMap } from 'maplibre-gl';
 
 /** A vectors file as the server writes it. */
