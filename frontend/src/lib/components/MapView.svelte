@@ -135,7 +135,9 @@
 		opacityAt,
 		goneAt,
 		CLOUD_NUMBERS_OPACITY,
-		WIND_MIN_ZOOM
+		WIND_MIN_ZOOM,
+		globeMinZoom,
+		MIN_3D_ZOOM
 	} from '../map/style';
 	import { AnalysisLayer, AreaRunner, viewBounds, type AreaState } from '../map/layers/analysis';
 	import {
@@ -1350,6 +1352,31 @@
 		probePointState = 'loading';
 	}
 
+	/**
+	 * How far out the map goes: until the whole globe is in view (../map/style.ts), or in 3D
+	 * no further than MIN_3D_ZOOM, so the tilted map never becomes a globe. Turned to 3D
+	 * further out, it first eases in to there (the limit follows it in, at each rest).
+	 */
+	function limitZoom() {
+		if (!map) return;
+		const c = map.getContainer();
+		const globe = globeMinZoom(c.clientWidth, c.clientHeight);
+		const min = terrainOn ? Math.min(MIN_3D_ZOOM, Math.max(globe, map.getZoom())) : globe;
+		if (Math.abs(map.getMinZoom() - min) > 0.01) map.setMinZoom(min);
+	}
+	$effect(() => {
+		void terrainOn;
+		if (!ready || !map || !radar) return;
+		const m = map;
+		untrack(limitZoom);
+		m.on('moveend', limitZoom);
+		m.on('resize', limitZoom);
+		return () => {
+			m.off('moveend', limitZoom);
+			m.off('resize', limitZoom);
+		};
+	});
+
 	// 3D: drape everything over the terrain and tilt the view; back to flat and north-up
 	// when it's switched off.
 	$effect(() => {
@@ -1359,8 +1386,11 @@
 			map.setTerrain({ source: 'dem', exaggeration: EXAGGERATION });
 			// A quarter of the graphics memory per terrain tile on a phone (map/drape.ts).
 			if (phone) setDrapeQuality(map);
-			// Unless a fly-to is already tilting the view.
-			if (map.getPitch() < 20 && !map.isMoving()) map.easeTo({ pitch: 60, duration: 900 });
+			// Unless a fly-to is already tilting the view; in from the globe, if it's out there.
+			const zoomIn = map.getZoom() < MIN_3D_ZOOM ? { zoom: MIN_3D_ZOOM } : {};
+			if (map.getPitch() < 20 && !map.isMoving())
+				map.easeTo({ pitch: 60, duration: 900, ...zoomIn });
+			else if (zoomIn.zoom && !map.isMoving()) map.easeTo({ duration: 900, ...zoomIn });
 		} else {
 			if (map.getTerrain()) map.setTerrain(null);
 			if (map.getPitch() > 0 || map.getBearing() !== 0)
@@ -1877,7 +1907,8 @@
 		fineBox = key;
 		// Just over the coarse picture, so under the streaks and isobars whichever came first.
 		const style = map.getStyle().layers ?? [];
-		const top = style.findIndex((l) => l.id === PrecipLayer.IDS[1]);
+		const topId = overlay.topId;
+		const top = style.findIndex((l) => l.id === topId);
 		const above = top >= 0 ? style[top + 1]?.id : PRECIP_BEFORE;
 		fineOverlay = new PrecipLayer(
 			map,

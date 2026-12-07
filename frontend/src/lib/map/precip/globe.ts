@@ -2,7 +2,8 @@
 // PROJECTION); a custom layer is then given MapLibre's own projection code to put its
 // picture on the sphere, and a box drawn as one flat quad would cut straight through it.
 // So on the globe each layer draws its box as a fine grid through `projectTile`, which
-// also hides the far side and eases into the flat map as the globe flattens.
+// eases into the flat map as the globe flattens, and leaves out what lies on the far side
+// (GLOBE_HEAD).
 //
 // Flat (every zoom from FLAT_FROM in, and the 3D view) nothing here runs: the layers draw
 // their quad with the map's matrix exactly as before.
@@ -55,7 +56,34 @@ export type VertexSource = (head: string, place: string) => string;
 /** Flat: the quad through the layer's own matrix. */
 export const FLAT_PLACE = 'u_matrix * vec4(a_pos, 0.0, 1.0)';
 /** On the globe: the quad through MapLibre's projection, from its place in Mercator. */
-export const GLOBE_PLACE = 'projectTile(u_merc.xy + a_pos * u_merc.zw)';
+export const GLOBE_PLACE = 'globePlace(a_pos)';
+
+/**
+ * What goes before a layer's vertex shader on the globe, after MapLibre's projection code.
+ * `globePlace` puts a point through `projectTile` and notes how far it lies on the near
+ * side of the globe (`v_globe_front`, negative behind it). MapLibre hides the far side
+ * only once the globe is fully round: while it flattens, the far side of a box reaching
+ * round the world lands smeared in front of the near side. Each fragment there is dropped
+ * instead (`globeFragment`).
+ */
+export const GLOBE_HEAD = `uniform vec4 u_merc;
+out float v_globe_front;
+vec4 globePlace(vec2 p) {
+	vec2 m = u_merc.xy + p * u_merc.zw;
+	vec3 s = projectToSphere(m);
+	v_globe_front = dot(s, u_projection_clipping_plane.xyz) + u_projection_clipping_plane.w;
+	return projectTile(m);
+}`;
+
+/** A layer's fragment shader for the globe: nothing drawn on the far side. */
+export function globeFragment(frag: string): string {
+	const main = /void\s+main\s*\(\s*\)\s*\{/;
+	if (!main.test(frag)) throw new Error('globe shader: no main()');
+	return frag.replace(
+		main,
+		'in float v_globe_front;\nvoid main() {\n\tif (v_globe_front < 0.0) discard;'
+	);
+}
 
 const PROJECTION = [
 	'u_projection_matrix',
@@ -127,9 +155,9 @@ export class GlobeProgram<U extends string> {
 		const have = this.programs.get(shader.variantName);
 		if (have) return have;
 		const gl = this.gl;
-		const head = `${shader.vertexShaderPrelude}\n${shader.define}\nuniform vec4 u_merc;`;
+		const head = `${shader.vertexShaderPrelude}\n${shader.define}\n${GLOBE_HEAD}`;
 		const vs = compile(gl, gl.VERTEX_SHADER, this.vert(head, GLOBE_PLACE));
-		const fs = compile(gl, gl.FRAGMENT_SHADER, this.frag);
+		const fs = compile(gl, gl.FRAGMENT_SHADER, globeFragment(this.frag));
 		const program = gl.createProgram()!;
 		gl.attachShader(program, vs);
 		gl.attachShader(program, fs);

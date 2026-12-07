@@ -11,7 +11,10 @@ Notable changes to Snow Watch. The format follows
   with the radar, snow totals and clouds curved onto it and the far side hidden; it
   eases flat between zoom 2.5 and 4. From zoom 4 in (the view the map opens on
   included), and in 3D, the map is flat and draws exactly as before. The small maps
-  elsewhere stay flat.
+  elsewhere stay flat. The map zooms out only until the whole globe shows, and 3D never
+  becomes a globe: it stops at zoom 5 (turning 3D on further out zooms in to 5). The
+  world-wide pictures (Pressure, the wind aloft) are drawn on the globe without their
+  far side, which while the globe flattened showed through as a smeared second globe.
 
 ### Fixed
 - **Map: place names in English round the world.** Cities, regions, seas and parks are
