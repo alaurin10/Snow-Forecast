@@ -9,9 +9,14 @@
 // screen, where the wind carries a line there and how fast (screenField); then each frame
 // it moves a few hundred lines along that field and draws each with a fading tail of
 // where it has been (Swarm). Each line lives a few seconds, fading in and out, and starts
-// again somewhere else. While the map moves the lines fade away, and they come back with a
-// new field once it comes to rest; a new frame on the timeline only changes the field, so
-// the lines carry on.
+// again somewhere else. Between two frames of the timeline the field holds both frames'
+// wind and the lines follow it blended by the slider's place (setShare), smoothly; a new
+// pair of frames is worked out a few rows a frame (FieldBuild), with the lines carrying on.
+// While the map pans, zooms or turns the lines go along with it, drawn with each of its
+// frames: carried as the map moved (a similarity, from where two points on screen went),
+// and following the field they had, read through the same movement, or a quick coarser
+// one once the map has moved far; a full field is worked out again once it comes to rest.
+// Tilted (3D), the screen doesn't move as one picture: there they fade while it moves.
 //
 // It costs the most on a big screen (every line is stroked twice a frame, and its canvas
 // covers the whole map), so there it has fewer lines for its size, a canvas held to a
@@ -49,89 +54,162 @@ const FADE_OUT = 0.8;
 const WIDTHS = [1, 1.4, 1.9];
 const SHADES = 16;
 
-/** The wind on screen: for each grid point (row-major, `cols` across) its velocity in
- *  px/s and its strength against the top (0–1); NaN where there's none to draw. */
-export interface ScreenField {
-	cols: number;
-	rows: number;
-	cell: number;
+/** One frame's wind on the screen grid: for each point (row-major) its velocity in px/s
+ *  and its strength against the top (0–1); NaN where there's none to draw. */
+export interface FieldSet {
 	vx: Float32Array;
 	vy: Float32Array;
 	k: Float32Array;
 }
 
+/** The wind on screen, `cols` by `rows` points `cell` px apart: a frame's (its arrays
+ *  here), and the next frame's too (`next`) while the slider is between the two. */
+export interface ScreenField extends FieldSet {
+	cols: number;
+	rows: number;
+	cell: number;
+	next?: FieldSet;
+}
+
+/** The wind (km/h, east and north) at a point, or null where there's none. */
+export type Wind = (lon: number, lat: number) => [number, number] | null;
+
 /**
- * The wind on screen over a `width` by `height` view: at each grid point, the wind there
- * (from `wind`, km/h east and north) turned into the way it runs on screen (`project` and
- * `unproject` between screen and degrees, so a turned, tilted or round map is right too)
- * and a speed by its strength against `top`. Below `calm` a line barely moves.
+ * Works out the wind on screen over a `width` by `height` view a few rows at a time
+ * (step), so a new field doesn't hold up the frames being drawn: at each grid point the
+ * wind there (from each of `winds`, km/h east and north: a frame, and the next) turned
+ * into the way it runs on screen (`project` and `unproject` between screen and degrees,
+ * so a turned, tilted or round map is right too) and a speed by its strength against
+ * `top`. Below `calm` a line barely moves.
  */
+export class FieldBuild {
+	readonly field: ScreenField;
+	private row = 0;
+	private sets: FieldSet[];
+
+	constructor(
+		width: number,
+		height: number,
+		cell: number,
+		private unproject: (x: number, y: number) => [number, number] | null,
+		private project: (lon: number, lat: number) => [number, number],
+		private winds: Wind[],
+		private top: number,
+		private calm: number
+	) {
+		const cols = Math.ceil(width / cell) + 1;
+		const rows = Math.ceil(height / cell) + 1;
+		const n = cols * rows;
+		const set = (): FieldSet => ({
+			vx: new Float32Array(n).fill(NaN),
+			vy: new Float32Array(n).fill(NaN),
+			k: new Float32Array(n).fill(NaN)
+		});
+		this.sets = winds.slice(0, 2).map(set);
+		this.field = { cols, rows, cell, ...this.sets[0], next: this.sets[1] };
+	}
+
+	get done(): boolean {
+		return this.row >= this.field.rows;
+	}
+
+	/** Work out rows until `budgetMs` has gone by (all of them by default); true once the
+	 *  whole field is. */
+	step(budgetMs = Infinity, clock: () => number = () => performance.now()): boolean {
+		const end = Number.isFinite(budgetMs) ? clock() + budgetMs : Infinity;
+		while (this.row < this.field.rows) {
+			this.doRow(this.row++);
+			if (end !== Infinity && clock() >= end) break;
+		}
+		return this.done;
+	}
+
+	private doRow(i: number): void {
+		const { cols, cell } = this.field;
+		const d = 0.01;
+		for (let j = 0; j < cols; j++) {
+			const x = j * cell;
+			const y = i * cell;
+			const ll = this.unproject(x, y);
+			if (!ll || !Number.isFinite(ll[0]) || !Number.isFinite(ll[1])) continue;
+			if (Math.abs(ll[1]) > 85) continue;
+			const p = this.project(ll[0], ll[1]);
+			// Off the edge of a round world: the point isn't where it was asked for.
+			if (!(Math.abs(p[0] - x) <= cell && Math.abs(p[1] - y) <= cell)) continue;
+			const at = i * cols + j;
+			// Which way east and north run on screen here, worked out once, if needed.
+			let basis: [number, number, number, number] | null = null;
+			for (let s = 0; s < this.sets.length; s++) {
+				const w = this.winds[s](ll[0], ll[1]);
+				if (!w) continue;
+				const set = this.sets[s];
+				const speed = Math.hypot(w[0], w[1]);
+				const strength = Math.min(1, speed / this.top);
+				set.k[at] = strength;
+				if (speed < this.calm) {
+					set.vx[at] = 0;
+					set.vy[at] = 0;
+					continue;
+				}
+				if (!basis) {
+					const e = this.project(ll[0] + d, ll[1]);
+					const nn = this.project(ll[0], ll[1] + d);
+					const ex = e[0] - p[0];
+					const ey = e[1] - p[1];
+					const nx = nn[0] - p[0];
+					const ny = nn[1] - p[1];
+					const el = Math.hypot(ex, ey) || 1;
+					const nl = Math.hypot(nx, ny) || 1;
+					basis = [ex / el, ey / el, nx / nl, ny / nl];
+				}
+				let dx = w[0] * basis[0] + w[1] * basis[2];
+				let dy = w[0] * basis[1] + w[1] * basis[3];
+				const dl = Math.hypot(dx, dy) || 1;
+				const v = pxPerSec(strength);
+				dx = (dx / dl) * v;
+				dy = (dy / dl) * v;
+				set.vx[at] = dx;
+				set.vy[at] = dy;
+			}
+		}
+	}
+}
+
+/** The wind on screen, all at once (FieldBuild): one frame's, or blending into `next`'s. */
 export function screenField(
 	width: number,
 	height: number,
 	cell: number,
 	unproject: (x: number, y: number) => [number, number] | null,
 	project: (lon: number, lat: number) => [number, number],
-	wind: (lon: number, lat: number) => [number, number] | null,
+	wind: Wind,
 	top: number,
-	calm: number
+	calm: number,
+	next?: Wind
 ): ScreenField {
-	const cols = Math.ceil(width / cell) + 1;
-	const rows = Math.ceil(height / cell) + 1;
-	const n = cols * rows;
-	const vx = new Float32Array(n).fill(NaN);
-	const vy = new Float32Array(n).fill(NaN);
-	const k = new Float32Array(n).fill(NaN);
-	const d = 0.01;
-	for (let i = 0; i < rows; i++) {
-		for (let j = 0; j < cols; j++) {
-			const x = j * cell;
-			const y = i * cell;
-			const ll = unproject(x, y);
-			if (!ll || !Number.isFinite(ll[0]) || !Number.isFinite(ll[1])) continue;
-			if (Math.abs(ll[1]) > 85) continue;
-			const p = project(ll[0], ll[1]);
-			// Off the edge of a round world: the point isn't where it was asked for.
-			if (!(Math.abs(p[0] - x) <= cell && Math.abs(p[1] - y) <= cell)) continue;
-			const w = wind(ll[0], ll[1]);
-			if (!w) continue;
-			const at = i * cols + j;
-			const speed = Math.hypot(w[0], w[1]);
-			const strength = Math.min(1, speed / top);
-			k[at] = strength;
-			if (speed < calm) {
-				vx[at] = 0;
-				vy[at] = 0;
-				continue;
-			}
-			const e = project(ll[0] + d, ll[1]);
-			const nn = project(ll[0], ll[1] + d);
-			let ex = e[0] - p[0];
-			let ey = e[1] - p[1];
-			let nx = nn[0] - p[0];
-			let ny = nn[1] - p[1];
-			const el = Math.hypot(ex, ey) || 1;
-			const nl = Math.hypot(nx, ny) || 1;
-			ex /= el;
-			ey /= el;
-			nx /= nl;
-			ny /= nl;
-			let dx = w[0] * ex + w[1] * nx;
-			let dy = w[0] * ey + w[1] * ny;
-			const dl = Math.hypot(dx, dy) || 1;
-			const s = pxPerSec(strength);
-			dx = (dx / dl) * s;
-			dy = (dy / dl) * s;
-			vx[at] = dx;
-			vy[at] = dy;
-		}
-	}
-	return { cols, rows, cell, vx, vy, k };
+	const b = new FieldBuild(
+		width,
+		height,
+		cell,
+		unproject,
+		project,
+		next ? [wind, next] : [wind],
+		top,
+		calm
+	);
+	b.step();
+	return b.field;
 }
 
-/** The field at a point on screen, between its grid's four nearest points: [vx, vy, k],
- *  or null where any of them has none. */
-export function fieldAt(f: ScreenField, x: number, y: number): [number, number, number] | null {
+/** The field at a point on screen, between its grid's four nearest points, `share` of the
+ *  way from the frame to the next (where the field has both): [vx, vy, k], or null where
+ *  neither has wind there. */
+export function fieldAt(
+	f: ScreenField,
+	x: number,
+	y: number,
+	share = 0
+): [number, number, number] | null {
 	const fj = x / f.cell;
 	const fi = y / f.cell;
 	if (!(fj >= 0 && fi >= 0 && fj <= f.cols - 1 && fi <= f.rows - 1)) return null;
@@ -148,8 +226,69 @@ export function fieldAt(f: ScreenField, x: number, y: number): [number, number, 
 	const vx = mix(f.vx);
 	const vy = mix(f.vy);
 	const k = mix(f.k);
-	return Number.isFinite(vx) && Number.isFinite(vy) && Number.isFinite(k) ? [vx, vy, k] : null;
+	const has = Number.isFinite(vx) && Number.isFinite(vy) && Number.isFinite(k);
+	const n = f.next;
+	if (!n || share <= 0) return has ? [vx, vy, k] : null;
+	const vx2 = mix(n.vx);
+	const vy2 = mix(n.vy);
+	const k2 = mix(n.k);
+	const has2 = Number.isFinite(vx2) && Number.isFinite(vy2) && Number.isFinite(k2);
+	if (has && has2) {
+		const s = Math.min(1, share);
+		return [vx + (vx2 - vx) * s, vy + (vy2 - vy) * s, k + (k2 - k) * s];
+	}
+	return has ? [vx, vy, k] : has2 ? [vx2, vy2, k2] : null;
 }
+
+/** A turn, a change of scale and a shift of the screen, z → a·z + b with points as
+ *  complex numbers (x + iy): how the map moved under the lines between two moments. */
+export interface Similarity {
+	ar: number;
+	ai: number;
+	br: number;
+	bi: number;
+}
+
+/** The similarity that takes `p0` to `q0` and `p1` to `q1` (null if p0 and p1 meet). */
+export function similarity(
+	p0: [number, number],
+	p1: [number, number],
+	q0: [number, number],
+	q1: [number, number]
+): Similarity | null {
+	const dx = p1[0] - p0[0];
+	const dy = p1[1] - p0[1];
+	const ex = q1[0] - q0[0];
+	const ey = q1[1] - q0[1];
+	const dd = dx * dx + dy * dy;
+	if (!(dd > 0)) return null;
+	const ar = (ex * dx + ey * dy) / dd;
+	const ai = (ey * dx - ex * dy) / dd;
+	const s = {
+		ar,
+		ai,
+		br: q0[0] - (ar * p0[0] - ai * p0[1]),
+		bi: q0[1] - (ar * p0[1] + ai * p0[0])
+	};
+	return Object.values(s).every(Number.isFinite) ? s : null;
+}
+
+/** Where `s` takes the point (x, y). */
+export function moved(s: Similarity, x: number, y: number): [number, number] {
+	return [s.ar * x - s.ai * y + s.br, s.ar * y + s.ai * x + s.bi];
+}
+
+/** The similarity that undoes `s`. */
+export function undo(s: Similarity): Similarity {
+	const m = s.ar * s.ar + s.ai * s.ai;
+	const ir = s.ar / m;
+	const ii = -s.ai / m;
+	return { ar: ir, ai: ii, br: -(ir * s.br - ii * s.bi), bi: -(ir * s.bi + ii * s.br) };
+}
+
+/** Near enough no movement at all. */
+const still = (s: Similarity) =>
+	Math.abs(s.ar - 1) + Math.abs(s.ai) < 1e-6 && Math.abs(s.br) + Math.abs(s.bi) < 1e-3;
 
 /** How many lines for a view of this size (CSS px). */
 export const linesFor = (width: number, height: number) =>
@@ -255,13 +394,32 @@ export class Swarm {
 		this.since[p] = TAIL_EVERY;
 	}
 
+	/** Carry every line, and its tail, with the map as it moved (`s`). */
+	carry(s: Similarity): void {
+		const { ar, ai, br, bi } = s;
+		for (let p = 0; p < this.n; p++) {
+			const x = this.x[p];
+			const y = this.y[p];
+			this.x[p] = ar * x - ai * y + br;
+			this.y[p] = ar * y + ai * x + bi;
+		}
+		const t = this.tail;
+		for (let i = 0; i < t.length; i += 2) {
+			const x = t[i];
+			const y = t[i + 1];
+			t[i] = ar * x - ai * y + br;
+			t[i + 1] = ar * y + ai * x + bi;
+		}
+	}
+
 	/** Move the first `count` lines (all of them unless told) along the field by `dt`
 	 *  seconds. A line with no wind under it, off the screen or at the end of its life
 	 *  starts again elsewhere. */
-	step(f: ScreenField, dt: number, count = this.n): void {
+	step(f: ScreenField | Sampler, dt: number, count = this.n): void {
+		const at: Sampler = typeof f === 'function' ? f : (x, y) => fieldAt(f, x, y);
 		for (let p = 0; p < Math.min(count, this.n); p++) {
 			this.age[p] += dt;
-			const v = fieldAt(f, this.x[p], this.y[p]);
+			const v = at(this.x[p], this.y[p]);
 			if (!v || this.age[p] >= this.life[p]) {
 				this.spawn(p);
 				continue;
@@ -291,6 +449,9 @@ export class Swarm {
 	}
 }
 
+/** The field at a point on screen, however it's worked out. */
+export type Sampler = (x: number, y: number) => [number, number, number] | null;
+
 /** The wind at a point from the first grid that has it, wrapping round the world. */
 function windAt(grids: VectorGrid[], lon: number, lat: number): [number, number] | null {
 	const wrapped = ((((lon + 180) % 360) + 360) % 360) - 180;
@@ -301,15 +462,49 @@ function windAt(grids: VectorGrid[], lon: number, lat: number): [number, number]
 	return null;
 }
 
+/** The most points in a quick field worked out while the map moves (coarser: it's done
+ *  between two frames of a drag). */
+const QUICK_FIELD_POINTS = 2500;
+/** Time (ms) a frame may spend on a field being worked out in the background. */
+const BUILD_BUDGET_MS = 4;
+/** While the map moves the lines ride along with it on the field they had, moved as the
+ *  map moved; once the map has moved this far from where the field was worked out (a
+ *  share of the view's shorter side, a turn in radians, a change of scale), and no
+ *  sooner than QUICK_EVERY_MS after the last, a quick one for the view as it is. */
+const DRIFT_SHIFT = 0.12;
+const DRIFT_TURN = 0.12;
+const DRIFT_SCALE = 1.2;
+const QUICK_EVERY_MS = 200;
+/** Tilted more than this (degrees), the screen doesn't move as a flat picture, so the
+ *  lines fade while the map moves, as before. */
+const FOLLOW_MAX_PITCH = 5;
+
+/** Which frames a field is of: the frame's name and the next's (null: one frame). */
+type Pair = readonly [string, string | null];
+
+/** A field and where on the map it was worked out: the places under the two anchor
+ *  points on screen then. */
+interface Placed {
+	field: ScreenField;
+	pair: Pair;
+	at: [[number, number], [number, number]];
+}
+
 /** The moving lines over a map. */
 export class WindFlow {
 	private canvas: HTMLCanvasElement;
 	private ctx: CanvasRenderingContext2D | null;
 	private grids: VectorGrid[] = [];
+	private nextGrids: VectorGrid[] | null = null;
+	private pair: Pair = ['', null];
+	/** How far the slider is from the frame to the next (0–1). */
+	private share = 0;
 	private top = 100;
 	private calm = 5;
 	private maxzoom = 24;
-	private field: ScreenField | null = null;
+	private placed: Placed | null = null;
+	/** A field being worked out a few rows a frame, to replace `placed` when done. */
+	private building: (Omit<Placed, 'field'> & { build: FieldBuild }) | null = null;
 	private swarm: Swarm | null = null;
 	private pace: Pace | null = null;
 	private width = 0;
@@ -318,6 +513,11 @@ export class WindFlow {
 	private frame = 0;
 	private last = 0;
 	private moving = false;
+	/** Moving, and the lines go along with it. */
+	private following = false;
+	/** Where the anchors were on the map at the last frame drawn (to carry the lines). */
+	private lastAt: [[number, number], [number, number]] | null = null;
+	private lastQuick = 0;
 	private gone = false;
 
 	constructor(private map: MlMap) {
@@ -339,18 +539,50 @@ export class WindFlow {
 		this.ctx = this.canvas.getContext('2d');
 		map.on('movestart', this.onMoveStart);
 		map.on('moveend', this.onMoveEnd);
-		map.on('resize', this.onMoveEnd);
+		map.on('render', this.onRender);
+		map.on('resize', this.onResize);
 		document.addEventListener('visibilitychange', this.onVisibility);
 	}
 
-	/** Draw this wind (the frame's vectors, the region's fine ones first) against `top`,
-	 *  hidden from `maxzoom` in. The lines carry on where they are. */
-	setField(grids: (VectorGrid | null | undefined)[], top: number, calm: number, maxzoom = 24) {
-		this.grids = grids.filter((g): g is VectorGrid => !!g);
+	/**
+	 * Draw this wind (the frame's vectors, the region's fine ones first) against `top`,
+	 * hidden from `maxzoom` in; with `next`, the next frame's too, blended by setShare.
+	 * `pair` names the two frames. The lines carry on where they are, and the field they
+	 * follow is worked out in the background (the one on hand till then).
+	 */
+	setField(
+		grids: (VectorGrid | null | undefined)[],
+		top: number,
+		calm: number,
+		maxzoom = 24,
+		next: (VectorGrid | null | undefined)[] | null = null,
+		pair: Pair = ['', null]
+	) {
+		const ok = (g: VectorGrid | null | undefined): g is VectorGrid => !!g;
+		const same =
+			pair[0] !== '' &&
+			pair[0] === this.pair[0] &&
+			pair[1] === this.pair[1] &&
+			top === this.top &&
+			calm === this.calm &&
+			maxzoom === this.maxzoom;
+		this.grids = grids.filter(ok);
+		this.nextGrids = next ? next.filter(ok) : null;
+		if (this.nextGrids && !this.nextGrids.length) this.nextGrids = null;
+		this.pair = this.nextGrids ? pair : [pair[0], null];
 		this.top = top;
 		this.calm = calm;
 		this.maxzoom = maxzoom;
-		if (!this.moving) this.rebuild(false);
+		if (same && (this.placed || this.building)) return;
+		// The first field, or one while the map moves: at once (a quick one if moving).
+		if (!this.placed) this.rebuild(true);
+		else if (this.moving) this.rebuildNow(true);
+		else this.startBuild();
+	}
+
+	/** How far the slider is from the frame to the next (0–1). */
+	setShare(share: number) {
+		this.share = Math.min(1, Math.max(0, share));
 	}
 
 	remove(): void {
@@ -358,18 +590,37 @@ export class WindFlow {
 		cancelAnimationFrame(this.frame);
 		this.map.off('movestart', this.onMoveStart);
 		this.map.off('moveend', this.onMoveEnd);
-		this.map.off('resize', this.onMoveEnd);
+		this.map.off('render', this.onRender);
+		this.map.off('resize', this.onResize);
 		document.removeEventListener('visibilitychange', this.onVisibility);
 		this.canvas.remove();
 	}
 
 	private onMoveStart = () => {
 		this.moving = true;
-		this.canvas.style.opacity = '0';
+		// A field half worked out is for the view the map is leaving.
+		this.building = null;
+		this.following = this.map.getPitch() <= FOLLOW_MAX_PITCH && !!this.placed;
+		this.lastQuick = performance.now();
+		if (!this.following) this.canvas.style.opacity = '0';
 	};
 
 	private onMoveEnd = () => {
+		const followed = this.following;
 		this.moving = false;
+		this.following = false;
+		// Lines that rode along carry on; faded ones start again.
+		if (followed) this.startBuild();
+		else this.rebuild(true);
+	};
+
+	/** While the map moves, the lines are drawn with each of its frames, so the two keep
+	 *  together. */
+	private onRender = () => {
+		if (this.following) this.drawFrame(performance.now());
+	};
+
+	private onResize = () => {
 		this.rebuild(true);
 	};
 
@@ -377,19 +628,51 @@ export class WindFlow {
 		if (!document.hidden) this.start();
 	};
 
-	/** A new field for the view as it is; `fresh` also starts the lines again (the view
-	 *  changed under them). */
-	private rebuild(fresh: boolean): void {
-		if (this.gone || !this.ctx) return;
+	/** The two anchor points on screen: the middle, and a little right of it (inside the
+	 *  smallest globe). */
+	private anchors(): [[number, number], [number, number]] {
+		const w = this.width;
+		const h = this.height;
+		return [
+			[w / 2, h / 2],
+			[w / 2 + Math.min(w, h) / 8, h / 2]
+		];
+	}
+
+	/** Where the anchor points are on the map now (null if either is off it). */
+	private anchorsAt(): [[number, number], [number, number]] | null {
+		const out: [number, number][] = [];
+		for (const [x, y] of this.anchors()) {
+			const ll = this.map.unproject([x, y]);
+			if (!ll || !Number.isFinite(ll.lng) || !Number.isFinite(ll.lat)) return null;
+			const back = this.map.project([ll.lng, ll.lat]);
+			if (!(Math.abs(back.x - x) < 1 && Math.abs(back.y - y) < 1)) return null;
+			out.push([ll.lng, ll.lat]);
+		}
+		return [out[0], out[1]];
+	}
+
+	/** How the map has moved since the anchors were at `at` on it (null: can't tell). */
+	private movedSince(at: [[number, number], [number, number]]): Similarity | null {
+		const [p0, p1] = this.anchors();
+		const q0 = this.map.project(at[0]);
+		const q1 = this.map.project(at[1]);
+		return similarity(p0, p1, [q0.x, q0.y], [q1.x, q1.y]);
+	}
+
+	/** The canvas fitted to the map; false if there's nothing to draw. */
+	private fit(): boolean {
+		if (this.gone || !this.ctx) return false;
 		const el = this.map.getContainer();
 		const width = el.clientWidth;
 		const height = el.clientHeight;
 		const hidden = !this.grids.length || this.map.getZoom() >= this.maxzoom || !width || !height;
 		if (hidden) {
-			this.field = null;
+			this.placed = null;
+			this.building = null;
 			this.canvas.style.opacity = '0';
 			this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-			return;
+			return false;
 		}
 		const ratio = budgetRatio(width, height, globalThis.devicePixelRatio || 1, FLOW_PIXELS);
 		if (width !== this.width || height !== this.height || ratio !== this.ratio) {
@@ -398,13 +681,23 @@ export class WindFlow {
 			this.ratio = ratio;
 			this.canvas.width = Math.round(width * ratio);
 			this.canvas.height = Math.round(height * ratio);
-			fresh = true;
+			this.swarm = null;
 		}
+		return true;
+	}
+
+	/** A field for the view as it is now, worked out a few rows at a time (`cell` apart). */
+	private newBuild(cell: number): (Omit<Placed, 'field'> & { build: FieldBuild }) | null {
+		const at = this.anchorsAt();
+		if (!at) return null;
 		const m = this.map;
-		this.field = screenField(
-			width,
-			height,
-			cellFor(width, height),
+		const winds: Wind[] = [(lon, lat) => windAt(this.grids, lon, lat)];
+		const next = this.nextGrids;
+		if (next) winds.push((lon, lat) => windAt(next, lon, lat));
+		const build = new FieldBuild(
+			this.width,
+			this.height,
+			cell,
 			(x, y) => {
 				const ll = m.unproject([x, y]);
 				return [ll.lng, ll.lat];
@@ -413,18 +706,66 @@ export class WindFlow {
 				const p = m.project([lon, lat]);
 				return [p.x, p.y];
 			},
-			(lon, lat) => windAt(this.grids, lon, lat),
+			winds,
 			this.top,
 			this.calm
 		);
-		if (fresh || !this.swarm) {
-			const n = linesFor(width, height);
-			// The same view size keeps what the pace learnt.
-			if (this.swarm?.n !== n || !this.pace) this.pace = new Pace(n);
-			this.swarm = new Swarm(n, width, height);
-		}
+		return { build, pair: this.pair, at };
+	}
+
+	/** A new field at once; `fresh` also starts the lines again. */
+	private rebuild(fresh: boolean): void {
+		if (!this.fit()) return;
+		const b = this.newBuild(cellFor(this.width, this.height));
+		if (!b) return;
+		b.build.step();
+		this.placed = { field: b.build.field, pair: b.pair, at: b.at };
+		this.building = null;
+		if (fresh || !this.swarm) this.newSwarm();
 		this.canvas.style.opacity = '1';
 		this.start();
+	}
+
+	/** A quick, coarser field at once, for the view while the map moves. */
+	private rebuildNow(quick: boolean): void {
+		if (!this.fit()) return;
+		const cell = quick
+			? Math.max(CELL, Math.ceil(Math.sqrt((this.width * this.height) / QUICK_FIELD_POINTS)))
+			: cellFor(this.width, this.height);
+		const b = this.newBuild(cell);
+		if (!b) return;
+		b.build.step();
+		this.placed = { field: b.build.field, pair: b.pair, at: b.at };
+		this.lastQuick = performance.now();
+		if (!this.swarm) this.newSwarm();
+	}
+
+	/** A field for the view as it is, worked out in the background. */
+	private startBuild(): void {
+		if (!this.fit()) return;
+		if (!this.swarm) return this.rebuild(true);
+		this.building = this.newBuild(cellFor(this.width, this.height));
+		this.canvas.style.opacity = '1';
+		this.start();
+	}
+
+	private newSwarm(): void {
+		const n = linesFor(this.width, this.height);
+		// The same view size keeps what the pace learnt.
+		if (this.swarm?.n !== n || !this.pace) this.pace = new Pace(n);
+		this.swarm = new Swarm(n, this.width, this.height);
+		this.lastAt = null;
+	}
+
+	/** How far between its two frames to read a field: the slider's share if it's of the
+	 *  frames on the slider; one that ends where they begin, at its end (till the new one
+	 *  is worked out). */
+	private shareFor(pair: Pair): number {
+		const want = this.pair;
+		if (pair[0] === want[0] && pair[1] === want[1]) return this.share;
+		if (pair[1] !== null && pair[1] === want[0]) return 1;
+		if (pair[0] === want[0]) return 0;
+		return this.share;
 	}
 
 	private start(): void {
@@ -435,18 +776,85 @@ export class WindFlow {
 
 	private tick = (now: number) => {
 		this.frame = 0;
-		if (this.gone || document.hidden || !this.field || !this.swarm || !this.ctx) return;
+		if (this.gone || document.hidden || !this.placed || !this.swarm || !this.ctx) return;
+		// Moving, the map's own frames draw the lines (onRender).
+		if (!this.moving) this.drawFrame(now);
+		this.frame = requestAnimationFrame(this.tick);
+	};
+
+	/** Move the lines on by the time since the last frame, and draw them. */
+	private drawFrame(now: number): void {
+		const swarm = this.swarm;
+		const ctx = this.ctx;
+		if (!swarm || !ctx || !this.placed) return;
+		if (this.map.getZoom() >= this.maxzoom) {
+			if (this.canvas.style.opacity !== '0') this.canvas.style.opacity = '0';
+			return;
+		}
 		const ms = now - this.last;
 		const dt = Math.min(0.05, Math.max(0, ms / 1000));
 		this.last = now;
-		if (!this.moving) {
-			const count = this.pace?.active ?? this.swarm.n;
-			this.swarm.step(this.field, dt, count);
-			this.draw(this.ctx, this.swarm, count);
-			this.pace?.frame(ms);
+
+		// The lines go with the map as it moved since the last frame.
+		if (this.lastAt) {
+			const s = this.movedSince(this.lastAt);
+			if (s && !still(s)) swarm.carry(s);
 		}
-		this.frame = requestAnimationFrame(this.tick);
-	};
+		this.lastAt = this.anchorsAt();
+
+		// A field worked out in the background, a few rows a frame.
+		if (this.building && !this.moving && this.building.build.step(BUILD_BUDGET_MS)) {
+			const b = this.building;
+			this.placed = { field: b.build.field, pair: b.pair, at: b.at };
+			this.building = null;
+		}
+
+		// Read the field through how the map moved since it was worked out.
+		let fieldMoved = this.movedSince(this.placed.at);
+		if (this.moving && fieldMoved && now - this.lastQuick > QUICK_EVERY_MS) {
+			const scale = Math.hypot(fieldMoved.ar, fieldMoved.ai);
+			const shift = Math.hypot(
+				fieldMoved.ar * (this.width / 2) -
+					fieldMoved.ai * (this.height / 2) +
+					fieldMoved.br -
+					this.width / 2,
+				fieldMoved.ar * (this.height / 2) +
+					fieldMoved.ai * (this.width / 2) +
+					fieldMoved.bi -
+					this.height / 2
+			);
+			if (
+				shift > DRIFT_SHIFT * Math.min(this.width, this.height) ||
+				Math.abs(Math.atan2(fieldMoved.ai, fieldMoved.ar)) > DRIFT_TURN ||
+				scale > DRIFT_SCALE ||
+				scale < 1 / DRIFT_SCALE
+			) {
+				this.rebuildNow(true);
+				fieldMoved = this.movedSince(this.placed.at);
+			}
+		}
+		const field = this.placed.field;
+		const share = this.shareFor(this.placed.pair);
+		let sampler: Sampler = (x, y) => fieldAt(field, x, y, share);
+		if (fieldMoved && !still(fieldMoved)) {
+			const back = undo(fieldMoved);
+			const len = Math.hypot(fieldMoved.ar, fieldMoved.ai) || 1;
+			const rr = fieldMoved.ar / len;
+			const ri = fieldMoved.ai / len;
+			sampler = (x, y) => {
+				const [ox, oy] = moved(back, x, y);
+				const v = fieldAt(field, ox, oy, share);
+				return v ? [rr * v[0] - ri * v[1], rr * v[1] + ri * v[0], v[2]] : null;
+			};
+		}
+
+		const count = this.pace?.active ?? swarm.n;
+		swarm.step(sampler, dt, count);
+		this.draw(ctx, swarm, count);
+		if (this.canvas.style.opacity !== '1') this.canvas.style.opacity = '1';
+		// Frames drawn with the map's own aren't the lines' alone to pace.
+		if (!this.moving) this.pace?.frame(ms);
+	}
 
 	private draw(ctx: CanvasRenderingContext2D, s: Swarm, count: number): void {
 		ctx.setTransform(1, 0, 0, 1, 0, 0);
