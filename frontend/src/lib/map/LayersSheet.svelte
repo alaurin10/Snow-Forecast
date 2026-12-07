@@ -104,7 +104,7 @@
 			id: 'wind',
 			label: 'Wind',
 			about:
-				'Forecast gusts to about 3½ days, or the wind low, mid and high aloft round the world to 16 days, with flow streaks and the isobars.'
+				'Forecast gusts to about 3½ days, or the wind low, mid and high aloft round the world to 16 days, with moving flow lines and the isobars.'
 		},
 		{
 			id: 'depth',

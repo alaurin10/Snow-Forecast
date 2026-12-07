@@ -1,6 +1,6 @@
 // The wind aloft: low, mid and high (850, 700 and 250 hPa) round the world, coarse, with
-// the region's own sharper pictures laid over it for the first 3½ days; arrows the way it
-// blows; and the sea-level pressure's isobars at the same time over it, to read the two
+// the region's own sharper pictures laid over it for the first 3½ days; lines moving the
+// way it blows (still streaks where motion is turned down); and the sea-level pressure's isobars at the same time over it, to read the two
 // together. The e2e server draws the wind at 700 hPa under a westerly jet
 // (e2e/precip_fixture.py): the region's for 12 hours, the world's for two days.
 import { expect, test, type Page } from '@playwright/test';
@@ -14,7 +14,7 @@ function watch(page: Page): string[] {
 const file = (prefix: string, ext: string) =>
 	new RegExp(`/api/precip/${prefix}\\d+-[0-9a-f]{12}\\.${ext}$`);
 
-test('the map: the wind aloft over the world, with arrows and isobars', async ({ page }) => {
+test('the map: the wind aloft over the world, with streaks and isobars', async ({ page }) => {
 	const problems = watch(page);
 	await page.emulateMedia({ reducedMotion: 'reduce' });
 	await page.addInitScript(() => {
@@ -41,7 +41,7 @@ test('the map: the wind aloft over the world, with arrows and isobars', async ({
 	);
 	await expect(page.getByLabel('Key, km/h')).toBeVisible();
 	await Promise.all([world, fine, isobars]);
-	// The vectors for the arrows: every 2° round the world, every 0.25° over the region.
+	// The vectors for the lines: every 2° round the world, every 0.25° over the region.
 	const w = await (await worldVectors).json();
 	expect([w.lon0, w.dlon, w.cols]).toEqual([-180, 2, 180]);
 	expect(w.u).toHaveLength(w.rows * w.cols);
@@ -70,6 +70,40 @@ test('the map: the wind aloft over the world, with arrows and isobars', async ({
 	const ridge = panel.locator('dt', { hasText: 'Ridge wind' }).locator('..');
 	await expect(ridge).toContainText(/\d+ km\/h/, { timeout: 15_000 });
 	await expect(ridge).toContainText('about 3,000 m');
+	expect(problems).toEqual([]);
+});
+
+test('the wind lines keep moving with the timeline paused', async ({ page }) => {
+	const problems = watch(page);
+	await page.emulateMedia({ reducedMotion: 'no-preference' });
+	await page.addInitScript(() => {
+		localStorage.setItem('sw.mapWeather', 'wind');
+		localStorage.setItem('sw.mapWind', 'ridge');
+	});
+	const vectors = page.waitForResponse(file('um', 'json'), { timeout: 30_000 });
+	await page.goto('/map?lat=47.5&lon=-121.5', { waitUntil: 'networkidle' });
+	await expect(page.getByRole('slider', { name: 'Time' })).toBeVisible({ timeout: 30_000 });
+	await vectors;
+	// Over the map's canvas, under nothing you can tap.
+	const flow = page.locator('canvas.wind-flow');
+	await expect(flow).toHaveCount(1, { timeout: 15_000 });
+	await expect(flow).toHaveCSS('pointer-events', 'none');
+	// Drawn, and different a moment later: the lines move on their own.
+	const pixels = () =>
+		flow.evaluate((c: HTMLCanvasElement) => {
+			const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+			let lit = 0;
+			let sum = 0;
+			for (let i = 3; i < d.length; i += 4) {
+				if (d[i] > 0) lit++;
+				sum = (sum * 31 + d[i] * (i % 9973)) % 1_000_000_007;
+			}
+			return { lit, sum };
+		});
+	await expect.poll(async () => (await pixels()).lit, { timeout: 10_000 }).toBeGreaterThan(500);
+	const before = await pixels();
+	await page.waitForTimeout(400);
+	expect((await pixels()).sum).not.toBe(before.sum);
 	expect(problems).toEqual([]);
 });
 
@@ -113,7 +147,7 @@ test('the map goes round the world under the wind aloft', async ({ page }) => {
 		if (!sessionStorage.getItem('sw.mapView'))
 			sessionStorage.setItem('sw.mapView', JSON.stringify(view));
 	});
-	// The world's vectors, for the arrows on either side of 180°.
+	// The world's vectors, for the lines on either side of 180°.
 	const vectors = page.waitForResponse(file('um', 'json'), { timeout: 30_000 });
 	await page.goto('/map', { waitUntil: 'networkidle' });
 	await expect(page.getByRole('slider', { name: 'Time' })).toBeVisible({ timeout: 30_000 });

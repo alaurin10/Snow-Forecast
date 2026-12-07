@@ -8,8 +8,11 @@
 // One isobar is the divider between high and low pressure: the one nearest the standard
 // 1013 hPa (1012), or the usual itself (0) on the long range's lines against it. It is
 // drawn bold and dark on a white edge, the lines above it a deep red and below it a deep
-// blue, so the highs and lows read apart at a glance, over the pressure's own colours and
-// the wind's streaks alike.
+// blue, so the highs and lows read apart at a glance.
+//
+// Over the wind they step back (isobarLook's light look): every 8 hPa, thin, faint and
+// unlabelled, the divider a plain dark line, the highs and lows smaller, so the wind's
+// colours and moving lines stay what you see and the pressure only frames them.
 import type { ExpressionSpecification, GeoJSONSource, Map as MlMap } from 'maplibre-gl';
 
 /** A lines file as the server writes it: degrees in hundredths, each line's points
@@ -23,7 +26,7 @@ export interface IsobarsDoc {
 }
 
 export const ISOBARS_SOURCE = 'isobars';
-/** A pale edge under every line, so they read over the wind's colours and streaks. */
+/** A pale edge under every line, so they read over the pressure's colours. */
 const CASE = 'isobars-case';
 const LINE = 'isobars-line';
 /** Lines below 0: the long range's, below the usual, dashed. */
@@ -60,6 +63,8 @@ export const ISOBARS_LAYERS = [
 /** The isobar dividing high pressure from low on the sea-level pressure's lines: the one
  *  nearest the standard 1013.25 hPa, as they're every 4 hPa. */
 export const DIVIDER_HPA = 1012;
+/** Over the wind, a line only every so many hPa from the divider. */
+export const LIGHT_EVERY = 8;
 
 /** A lines file to GeoJSON: each isobar a line with its pressure (`p`), each high and
  *  low a point with its kind (`k`) and pressure. Anything malformed is skipped. */
@@ -166,7 +171,8 @@ export function setIsobars(
 	beforeId?: string,
 	maxzoom = 24,
 	label: IsobarLabel = HPA,
-	divider = DIVIDER_HPA
+	divider = DIVIDER_HPA,
+	light = false
 ): void {
 	const style = dividerStyle(divider);
 	const src = map.getSource(ISOBARS_SOURCE) as GeoJSONSource | undefined;
@@ -186,19 +192,7 @@ export function setIsobars(
 		if (map.getLayer(DIVIDER_LABEL))
 			map.setLayoutProperty(DIVIDER_LABEL, 'text-field', labelValue(label));
 		if (map.getLayer(CENTRE)) map.setLayoutProperty(CENTRE, 'text-field', centreText(label));
-		const filters: [string, ExpressionSpecification][] = [
-			[CASE, style.label],
-			[LINE, style.line],
-			[DASH, style.dash],
-			[DIVIDER_CASE, style.divider],
-			[DIVIDER, style.divider],
-			[LABEL, style.label],
-			[DIVIDER_LABEL, style.divider]
-		];
-		for (const [id, f] of filters) if (map.getLayer(id)) map.setFilter(id, f);
-		for (const id of [LINE, DASH, LABEL])
-			if (map.getLayer(id))
-				map.setPaintProperty(id, id === LABEL ? 'text-color' : 'line-color', style.color);
+		applyLook(map, isobarLook(divider, light));
 		return;
 	}
 	const before = beforeId && map.getLayer(beforeId) ? beforeId : undefined;
@@ -391,4 +385,110 @@ export function setIsobars(
 		},
 		before
 	);
+	applyLook(map, isobarLook(divider, light));
+}
+
+/** How each layer looks: shown or not, its filter, and the paint and layout that differ
+ *  between the full look and the light one. */
+type Look = Record<
+	string,
+	{
+		show: boolean;
+		filter?: ExpressionSpecification;
+		paint?: Record<string, unknown>;
+		layout?: Record<string, unknown>;
+	}
+>;
+
+/** Over the wind the isobars step back (`light`): every other line (8 hPa apart), thin and
+ *  faint and unlabelled, the divider a plain dark line, the highs and lows smaller, and no
+ *  coasts, so the wind's colours and moving lines stay what you see. On the Pressure
+ *  layer, everything: every line, labelled, on its pale edge, the divider bold. */
+export function isobarLook(divider: number, light: boolean): Look {
+	const style = dividerStyle(divider);
+	const zoomed = (a: number, b: number): ExpressionSpecification => [
+		'interpolate',
+		['linear'],
+		['zoom'],
+		3,
+		a,
+		8,
+		b
+	];
+	if (light) {
+		const p: ExpressionSpecification = ['to-number', ['get', 'p']];
+		const sparse: ExpressionSpecification = [
+			'==',
+			['%', ['abs', ['-', p, divider]], LIGHT_EVERY],
+			0
+		];
+		const faint = {
+			'line-color': DIVIDER_INK,
+			'line-opacity': 0.32,
+			'line-width': zoomed(0.9, 1.4)
+		};
+		return {
+			[COAST_HALO]: { show: false },
+			[COAST]: { show: false },
+			[CASE]: { show: false },
+			[LINE]: { show: true, filter: ['all', style.line, sparse], paint: faint },
+			[DASH]: { show: true, filter: ['all', style.dash, sparse], paint: faint },
+			[DIVIDER_CASE]: { show: false },
+			[DIVIDER]: {
+				show: true,
+				filter: style.divider,
+				paint: { 'line-opacity': 0.6, 'line-width': zoomed(1.6, 2.4) }
+			},
+			[LABEL]: { show: false },
+			[DIVIDER_LABEL]: { show: false },
+			[CENTRE]: {
+				show: true,
+				layout: { 'text-size': zoomed(15, 21) },
+				paint: { 'text-halo-width': 1.5 }
+			}
+		};
+	}
+	return {
+		[COAST_HALO]: { show: true },
+		[COAST]: { show: true },
+		[CASE]: { show: true, filter: style.label },
+		[LINE]: {
+			show: true,
+			filter: style.line,
+			paint: { 'line-color': style.color, 'line-opacity': 0.85, 'line-width': zoomed(1.2, 2) }
+		},
+		[DASH]: {
+			show: true,
+			filter: style.dash,
+			paint: { 'line-color': style.color, 'line-opacity': 0.85, 'line-width': zoomed(1.2, 2) }
+		},
+		[DIVIDER_CASE]: { show: true, filter: style.divider },
+		[DIVIDER]: {
+			show: true,
+			filter: style.divider,
+			paint: { 'line-opacity': 0.92, 'line-width': zoomed(3.2, 4.6) }
+		},
+		[LABEL]: { show: true, filter: style.label, paint: { 'text-color': style.color } },
+		[DIVIDER_LABEL]: { show: true, filter: style.divider },
+		[CENTRE]: {
+			show: true,
+			layout: { 'text-size': zoomed(20, 28) },
+			paint: { 'text-halo-width': 2 }
+		}
+	};
+}
+
+function applyLook(map: MlMap, look: Look): void {
+	for (const [id, l] of Object.entries(look)) {
+		if (!map.getLayer(id)) continue;
+		const visibility = l.show ? 'visible' : 'none';
+		if (map.getLayoutProperty(id, 'visibility') !== visibility)
+			map.setLayoutProperty(id, 'visibility', visibility);
+		if (!l.show) continue;
+		if (l.filter) map.setFilter(id, l.filter);
+		for (const [k, v] of Object.entries(l.paint ?? {}))
+			map.setPaintProperty(id, k as never, v as never);
+		for (const [k, v] of Object.entries(l.layout ?? {}))
+			map.setLayoutProperty(id, k as never, v as never);
+	}
 }

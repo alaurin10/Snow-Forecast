@@ -108,8 +108,8 @@ export interface Frame {
 	/** The pressure layer's isobars and highs and lows for the map to draw (under
 	 *  /api/precip/; ../map/layers/isobars.ts). */
 	lines?: string;
-	/** The wind aloft's vectors for the map's streaks (under /api/precip/;
-	 *  ../map/layers/windstreaks.ts). */
+	/** The wind aloft's vectors for the map's moving lines (under /api/precip/;
+	 *  ../map/layers/windflow.ts). */
 	vectors?: string;
 	/** The wind aloft: the region's fine picture at this time, laid over the frame's
 	 *  coarse one (which covers the world), and its vectors. */

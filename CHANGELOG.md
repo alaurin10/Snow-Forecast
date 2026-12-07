@@ -111,15 +111,24 @@ Notable changes to Snow Watch. The format follows
   date like a location's strip, instead of "T.. T.. Fr S..".
 
 ### Changed
-- **Map: the wind flows in streaks.** The wind aloft's arrows are now streaks that follow
-  the flow, curving with it: a fading tail and a bright head where the air is going,
-  longer, wider and brighter the stronger it blows, and closer together. The long
-  range's wind against the usual is drawn the same way.
-- **Map: a bold divider between high and low pressure.** On the Pressure layer and over
-  the wind, the 1012 hPa isobar (the one nearest the standard 1013) is drawn bold and
-  dark on a white edge, the isobars above it deep red and below it deep blue, all on a
-  pale edge so they read over the wind's colours and streaks. On the long range's lines
-  against the usual, the usual itself is the divider.
+- **Map: the wind moves.** Fine white lines drift with the wind over its colours all the
+  time, the timeline paused or playing, as the Weather app draws it: the colours say how
+  strong it blows, the lines which way, moving faster where it's stronger. Thin, with a
+  soft dark edge, they read over every colour without hiding it. They fade while the map
+  moves and come back when it rests. With motion turned down (the device's setting or
+  Settings → Motion Off) the still streaks stay. The long range's wind against the usual
+  moves the same way.
+- **Map: the isobars step back over the wind.** Over the wind they are every 8 hPa
+  instead of 4, thin, faint and unlabelled, with no pale edges or coastlines, the
+  1012 hPa divider a plain dark line and the highs and lows smaller: the pressure frames
+  the wind instead of covering it. The Pressure layer keeps the full set.
+- **Map: the wind flows in streaks** where motion is turned down. The wind aloft's arrows
+  are now streaks that follow the flow, curving with it: a fading tail and a bright head
+  where the air is going, longer, wider and brighter the stronger it blows.
+- **Map: a bold divider between high and low pressure.** On the Pressure layer, the
+  1012 hPa isobar (the one nearest the standard 1013) is drawn bold and dark on a white
+  edge, the isobars above it deep red and below it deep blue, all on a pale edge. On the
+  long range's lines against the usual, the usual itself is the divider.
 - **Map: Long range covers most of North America with a self-hosted server.** With
   `OPEN_METEO_URL` set, the layer's weeks and months now reach from Hawaii's latitude to
   the Arctic and from the Bering Sea to Newfoundland (the new
