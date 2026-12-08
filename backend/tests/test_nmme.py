@@ -112,7 +112,7 @@ def test_a_system_without_its_precipitation_is_left_out() -> None:
 def test_a_run_is_fetched_over_the_box_and_kept(tmp_path: Path) -> None:
     calls: list[str] = []
     assert nmme.refresh(tmp_path, BOX, serve(calls), NOW) == RUN
-    assert len(nc_calls(calls)) == 15  # five systems, three files each
+    assert len(nc_calls(calls)) == 25  # five systems, five files each
     got = nmme.load(tmp_path)
     assert got is not None and got.run == RUN and got.systems == sorted(SYSTEMS)
     assert got.t_anom.shape == (5, 9, got.lats.size, got.lons.size)
@@ -147,7 +147,13 @@ def test_a_system_added_later_is_fetched_alone(tmp_path: Path) -> None:
     assert nmme.refresh(tmp_path, BOX, serve(calls), NOW + 25 * 3600) == RUN
     assert sorted(nc_calls(calls)) == sorted(
         f"NCAR_CCSM4.{f}.202612.ENSMEAN.{k}.nc"
-        for f, k in (("tmp2m", "anom"), ("prate", "anom"), ("prate", "fcst"))
+        for f, k in (
+            ("tmp2m", "anom"),
+            ("prate", "anom"),
+            ("prate", "fcst"),
+            ("tmpsfc", "anom"),
+            ("tmpsfc", "fcst"),
+        )
     )
     got = nmme.load(tmp_path)
     assert got is not None and len(got.systems) == 5
@@ -194,7 +200,7 @@ def test_a_new_box_fetches_the_run_again(tmp_path: Path) -> None:
     nmme.refresh(tmp_path, BOX, serve(calls), NOW)
     calls.clear()
     assert nmme.refresh(tmp_path, (44.0, -128.0, 54.0, -116.0), serve(calls), NOW + 3600) == RUN
-    assert len(nc_calls(calls)) == 15
+    assert len(nc_calls(calls)) == 25
 
 
 def test_two_runs_are_kept(tmp_path: Path) -> None:
@@ -219,7 +225,8 @@ def test_two_runs_are_kept(tmp_path: Path) -> None:
                 return httpx.Response(200, text=f'<a href="{ym}0800/">')
             if url.endswith(f"/{ym}0800/"):
                 return httpx.Response(200, text=names)
-            return httpx.Response(200, content=files[url.rsplit("/", 1)[-1]])
+            got = files.get(url.rsplit("/", 1)[-1])
+            return httpx.Response(404) if got is None else httpx.Response(200, content=got)
 
         return Net(httpx.Client(transport=httpx.MockTransport(handler)), sleep=lambda _: None)
 
@@ -230,3 +237,50 @@ def test_two_runs_are_kept(tmp_path: Path) -> None:
         "nmme-202611.npz",
         "nmme-202612.npz",
     ]
+
+
+def test_the_seas_temperature_comes_with_each_system_and_leaves_out_ice(tmp_path: Path) -> None:
+    calls: list[str] = []
+    assert nmme.refresh(tmp_path, BOX, serve(calls), NOW) == RUN
+    got = nmme.load(tmp_path)
+    assert got is not None and got.sst_anom is not None
+    assert got.sst_anom.shape == got.t_anom.shape
+    # Off Vancouver Island, 49° N 127° W, January: each system's own, CanESM5 the warmest.
+    i, j = int(np.argmin(abs(got.lats - 49))), int(np.argmin(abs(got.lons + 127)))
+    sea = got.sst_anom[:, 1, i, j]
+    assert np.isfinite(sea).all() and sea[got.systems.index("CanESM5")] == sea.max()
+    # Inland and high, the surface goes below freezing in January: left out, as ice is.
+    assert np.isnan(got.sst_anom[:, 1]).any()
+
+
+def test_a_system_without_the_seas_temperature_keeps_its_place(tmp_path: Path) -> None:
+    calls: list[str] = []
+    files: dict[str, bytes | int] = {"CFSv2.tmpsfc.202612.ENSMEAN.fcst.nc": 404}
+    assert nmme.refresh(tmp_path, BOX, serve(calls, files=files), NOW) == RUN
+    got = nmme.load(tmp_path)
+    assert got is not None and got.sst_anom is not None and len(got.systems) == 5
+    k = got.systems.index("CFSv2")
+    assert np.isnan(got.sst_anom[k]).all() and np.isfinite(got.sst_anom[k + 1]).any()
+
+
+def test_an_older_file_without_the_seas_temperature_is_fetched_again(tmp_path: Path) -> None:
+    calls: list[str] = []
+    nmme.refresh(tmp_path, BOX, serve(calls), NOW)
+    got = nmme.load(tmp_path)
+    assert got is not None
+    got.sst_anom = None
+    nmme.save(nmme.path_for(tmp_path, RUN), got)
+    assert nmme.load(tmp_path) is not None and nmme.load(tmp_path).sst_anom is None  # type: ignore[union-attr]
+    calls.clear()
+    assert nmme.refresh(tmp_path, BOX, serve(calls), NOW + 3600) == RUN
+    assert len(nc_calls(calls)) == 25
+    again = nmme.load(tmp_path)
+    assert again is not None and again.sst_anom is not None
+
+
+def test_the_date_line_is_the_grids_first_column() -> None:
+    lats, lons = np.array([1.0, 0.0]), np.array([0.0, 90.0, 180.0, 270.0])
+    a = np.arange(8, dtype=np.float32).reshape(1, 2, 4)
+    _, _, got_lons, got = nmme.read_field(nmme_file(lats, lons, [803], a, "K"))
+    assert got_lons.tolist() == [-180.0, -90.0, 0.0, 90.0]
+    assert got[0, 0].tolist() == [2.0, 3.0, 0.0, 1.0]

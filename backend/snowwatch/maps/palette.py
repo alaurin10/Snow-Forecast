@@ -494,6 +494,18 @@ def paint_long_temp(t_anom: np.ndarray, sure: np.ndarray | None) -> np.ndarray:
     return _paint_signed(t_anom, LONG_TEMP, LONG_NEAR_T_C, sure)
 
 
+def paint_long_sea(
+    anom: np.ndarray, sure: np.ndarray | None, land: np.ndarray | None
+) -> np.ndarray:
+    """The sea's temperature against the usual (°C) to RGBA on LONG_TEMP, as the
+    temperature is; `land` (0..1, or None) keeps it to the sea, fading over the coast."""
+    out = paint_long_temp(anom, sure)
+    if land is not None and land.shape == anom.shape:
+        sea = np.clip((0.75 - land) / 0.5, 0, 1)
+        out[..., 3] = np.rint(out[..., 3] * sea).astype(np.uint8)
+    return out
+
+
 def paint_long_precip(pct: np.ndarray, sure: np.ndarray | None) -> np.ndarray:
     """Rain and snow as % of the usual to RGBA on LONG_PRECIP; NaN (too little usually
     falls to compare) is clear."""

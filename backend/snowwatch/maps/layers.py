@@ -76,6 +76,7 @@ from snowwatch.maps.palette import (
     agreement,
     paint_long_precip,
     paint_long_pressure,
+    paint_long_sea,
     paint_long_snow,
     paint_long_temp,
     paint_pattern,
@@ -1207,8 +1208,16 @@ LONG_LAYERS = {  # view → the index's layer
     "temp": "longtemp",
     "precip": "longprecip",
     "pressure": "longpressure",
+    "sst": "longsst",
 }
-LONG_PREFIX = {"snow": "ls", "pattern": "lp", "temp": "lt", "precip": "lw", "pressure": "lm"}
+LONG_PREFIX = {
+    "snow": "ls",
+    "pattern": "lp",
+    "temp": "lt",
+    "precip": "lw",
+    "pressure": "lm",
+    "sst": "lo",
+}
 LONG_DRAWING = 1  # in each long range frame's key: change it to draw them again
 LONG_WIDTH = 720  # pixels across the region's box
 LONG_MAX_WIDTH = 2048  # and at most across a wider one
@@ -1235,6 +1244,80 @@ def long_range_region(region: Region, *grids: longrange.Outlook | None) -> Regio
 # The views a month draws from several systems (SEAS5 and NMME's): NMME has the
 # temperature and precipitation, not snowfall or pressure.
 CONSENSUS_VIEWS = {"pattern", "temp", "precip"}
+# The views drawn over the ocean too (map.long_range_ocean_region) when NMME's run is
+# there: beyond ECMWF's grid its models show alone. The sea's temperature is NMME's only.
+OCEAN_VIEWS = CONSENSUS_VIEWS | {"sst"}
+OCEAN_PX_PER_DEG = 10  # NMME is 1°: ~10 pixels a degree is smooth, and light on a phone
+
+
+def long_ocean_region(box: Region, ocean: tuple[float, float, float, float]) -> Region:
+    """The layer's box taking in the ocean's (south, west, north, east), at
+    OCEAN_PX_PER_DEG (at most LONG_MAX_WIDTH across)."""
+    south, west, north, east = ocean
+    x0, x1 = min(box.x0, merc_x(west)), max(box.x1, merc_x(east))
+    y0, y1 = min(box.y0, merc_y(south)), max(box.y1, merc_y(north))
+    degrees = (x1 - x0) / merc_x(1.0)
+    width = min(LONG_MAX_WIDTH, max(1, round(degrees * OCEAN_PX_PER_DEG)))
+    height = min(MAX_HEIGHT, max(1, round(width * (y1 - y0) / (x1 - x0))))
+    return Region(x0, y0, x1, y1, width, height)
+
+
+def long_sea(nm: nmme.Nmme, j: int, box: Region, land_share: np.ndarray | None) -> np.ndarray:
+    """NMME's month j of the sea's temperature against the usual on the box: their
+    average, as strong as they agree; the sea only (not ice, nor land)."""
+    lon, lat = box.lonlats()
+    assert nm.sst_anom is not None
+    each = np.stack(
+        [
+            longrange._regrid(nm.sst_anom[s, j].astype(np.float32), nm.lats, nm.lons, lat, lon)
+            for s in range(len(nm.systems))
+        ]
+    )
+    mean, sure, _ = agreement(each, LONG_NEAR_T_C)
+    return paint_long_sea(mean, sure, land_share)
+
+
+def long_sea_frames(
+    r: Renderer, region: Region, nm: nmme.Nmme | None, old: list[LayerFrame]
+) -> list[LayerFrame] | None:
+    """The sea's temperature a month a frame from NMME's run, its months not yet over:
+    None without a run that has it (the pictures there are kept)."""
+    from snowwatch.maps.render import LayerFrame
+
+    if nm is None or nm.sst_anom is None or not np.isfinite(nm.sst_anom).any():
+        return None
+    box = region if r.ocean_box is None else long_ocean_region(region, r.ocean_box)
+    now = int(r.now())
+    prev = _reuse(r, old)
+    land_share = land.cover(r.land, box)
+    names = list(nm.systems)
+    src = {"north": "nmme", "south": "nmme", "with": "nmme"}
+    runs = {nmme.key(n): nm.run for n in names}
+    out: list[LayerFrame] = []
+    for j, (start, end) in enumerate(zip(nm.starts.tolist(), nm.ends.tolist(), strict=True)):
+        if end <= now:
+            continue
+        key = f"longsst@{LONG_DRAWING}|{start}|nmme:{nm.run}:{'+'.join(names)}|{box.key}"
+        had = prev.get(key)
+        if had is not None:
+            out.append(had)
+            continue
+        rgba = long_sea(nm, j, box, land_share)
+        out.append(
+            LayerFrame(
+                int(start),
+                r._save_overlay(rgba, f"{LONG_PREFIX['sst']}{start}"),
+                key,
+                "forecast",
+                (int(end) - int(start)) // HOUR,
+                0,
+                dict(src),
+                dict(runs),
+                bounds=box.bounds,
+                size=[box.width, box.height],
+            )
+        )
+    return out
 
 
 @dataclass
@@ -1245,6 +1328,32 @@ class MonthSystems:
     wet: np.ndarray  # log2 of the precipitation's share of the usual; NaN where little falls
     names: list[str]  # NMME's systems, by file name
     run: int  # NMME's run
+    # SEAS5's share in the blend (0..1): 1 well inside its grid, fading to 0 over its last
+    # SEAS5_FADE_DEG, so where NMME's go on alone (over the ocean) there's no seam.
+    edge: np.ndarray
+
+    def together(self, values: np.ndarray, near: float) -> tuple[np.ndarray, np.ndarray]:
+        """Their average and how sure (palette.agreement), SEAS5 fading out at its
+        grid's edge into NMME's alone."""
+        with_s5, sure1, _ = agreement(values, near)
+        alone, sure0, _ = agreement(values[1:], near)
+        w = np.where(np.isfinite(alone), self.edge, 1.0)
+        mean = np.where(w >= 1, with_s5, np.where(w <= 0, alone, w * with_s5 + (1 - w) * alone))
+        return mean.astype(np.float32), w * sure1 + (1 - w) * sure0
+
+
+SEAS5_FADE_DEG = 3.0
+
+
+def _edge(lats: np.ndarray, lons: np.ndarray, box: Region) -> np.ndarray:
+    """Each pixel's distance inside a grid's edge, as 0..1 over SEAS5_FADE_DEG (0 off it)."""
+    lon, lat = box.lonlats()
+    if lats.size < 2 or lons.size < 2:
+        return np.zeros((lat.size, lon.size), np.float32)
+    dx = np.minimum(lon - lons.min(), lons.max() - lon)[None, :]
+    dy = np.minimum(lat - lats.min(), lats.max() - lat)[:, None]
+    out: np.ndarray = np.clip(np.minimum(dx, dy) / SEAS5_FADE_DEG, 0, 1).astype(np.float32)
+    return out
 
 
 def month_systems(
@@ -1271,7 +1380,9 @@ def month_systems(
     for s in range(len(nm.systems)):
         t.append(on_box(nm.t_anom[s, j], nm.lats, nm.lons))
         wet.append(on_box(log_share(nm.precip[s, j], nm.precip_anom[s, j]), nm.lats, nm.lons))
-    return MonthSystems(np.stack(t), np.stack(wet), list(nm.systems), nm.run)
+    return MonthSystems(
+        np.stack(t), np.stack(wet), list(nm.systems), nm.run, _edge(w.lats, w.lons, box)
+    )
 
 
 def _sure(w: longrange.Outlook, name: str, i: int, box: Region) -> np.ndarray | None:
@@ -1314,10 +1425,10 @@ def long_pattern(
     """Period i's storm pattern on the box (palette.PATTERN); a month with `systems` from
     their average, as strong as they agree."""
     if systems is not None:
-        t, sure_t, _ = agreement(systems.t, LONG_NEAR_T_C)
+        t, sure_t = systems.together(systems.t, LONG_NEAR_T_C)
         # Where little usually falls, usual (as _precip_ratio).
         wet = np.where(np.isnan(systems.wet) & np.isfinite(systems.t), 0.0, systems.wet)
-        lr, sure_p, _ = agreement(wet, LONG_NEAR_PRECIP)
+        lr, sure_p = systems.together(wet, LONG_NEAR_PRECIP)
         return paint_pattern(t, None, np.exp2(lr), None, sure=(sure_t, sure_p))
     lon, lat = box.lonlats()
     ratio = longrange._regrid(_precip_ratio(w, i).astype(np.float32), w.lats, w.lons, lat, lon)
@@ -1335,7 +1446,7 @@ def long_temp(
     """Period i's temperature against the usual on the box; a month with `systems` their
     average, as strong as they agree."""
     if systems is not None:
-        t, sure, _ = agreement(systems.t, LONG_NEAR_T_C)
+        t, sure = systems.together(systems.t, LONG_NEAR_T_C)
         return paint_long_temp(t, sure)
     return paint_long_temp(w.on_region("t_anom", i, box), _sure(w, "t_gt0", i, box))
 
@@ -1346,15 +1457,17 @@ def long_precip(
     """Period i's rain and snow as % of the usual on the box; clear where little usually
     falls (longrange.MIN_USUAL_PRECIP_MM). A month with `systems`: their average (on the
     log of the share, so 50 % and 200 % balance), as strong as they agree, clear where
-    SEAS5 says little usually falls."""
+    SEAS5 says little usually falls (past its grid, where NMME's do)."""
     pct = longrange.percent_of_usual(
         w.get("precip")[i], w.get("precip_anom")[i], longrange.MIN_USUAL_PRECIP_MM
     )
     lon, lat = box.lonlats()
     on_box = longrange._regrid(pct, w.lats, w.lons, lat, lon)
     if systems is not None:
-        lr, sure, _ = agreement(systems.wet, LONG_NEAR_PRECIP)
-        return paint_long_precip(np.where(np.isfinite(on_box), 100 * np.exp2(lr), np.nan), sure)
+        lr, sure = systems.together(systems.wet, LONG_NEAR_PRECIP)
+        # Clear where SEAS5 says little usually falls; past its grid, where NMME's do.
+        keep = np.isfinite(on_box) | (systems.edge <= 0)
+        return paint_long_precip(np.where(keep, 100 * np.exp2(lr), np.nan), sure)
     return paint_long_precip(on_box, _sure(w, "precip_gt0", i, box))
 
 
@@ -1386,6 +1499,8 @@ def long_range(
 
     if r.longrange_dir is None:
         return []
+    if view == "sst":
+        return long_sea_frames(r, region, nmme.load(r.longrange_dir), old)
     weeks = longrange.load(r.longrange_dir, longrange.EC46)
     months = longrange.load(r.longrange_dir, longrange.SEAS5)
     if weeks is None and months is None:
@@ -1399,6 +1514,11 @@ def long_range(
     prev = _reuse(r, old)
     land_share = land.cover(r.land, box) if view == "snow" else None
     nm = nmme.load(r.longrange_dir) if view in CONSENSUS_VIEWS and months is not None else None
+    ocean = nm is not None and r.ocean_box is not None
+    if ocean and r.ocean_box is not None:
+        # The weeks too, so the layer's frames share one box (the map draws them on one
+        # canvas): clear beyond EC46's grid, the months NOAA's models alone there.
+        box = long_ocean_region(box, r.ocean_box)
     name = LONG_LAYERS[view]
     out: list[LayerFrame] = []
     for w, i in periods:
@@ -1411,6 +1531,8 @@ def long_range(
         if systems is not None:
             key += f"|nmme:{systems.run}:{'+'.join(systems.names)}"
             src["with"] = "nmme"
+            if ocean:
+                src["beyond"] = "nmme"  # past ECMWF's grid, NOAA's models alone
             runs |= {nmme.key(n): systems.run for n in systems.names}
         had = prev.get(key)
         if had is not None:

@@ -125,7 +125,18 @@ class MapConfig(BaseModel):
         -50.0,
     )
 
-    @field_validator("region", "long_range_local_region")
+    # The Long range layer's months with NOAA's models over the ocean too (Temp, Precip,
+    # Pattern and the sea's temperature): the box with the layer's own, where beyond
+    # ECMWF's grid NOAA's models show alone, and down to 15° S for El Niño. NMME's whole
+    # world comes in one file, so it costs no calls. None: the layer's own box.
+    long_range_ocean_region: tuple[float, float, float, float] | None = (
+        -15.0,
+        -180.0,
+        72.0,
+        -75.0,
+    )
+
+    @field_validator("region", "long_range_local_region", "long_range_ocean_region")
     @classmethod
     def _box(
         cls, v: tuple[float, float, float, float] | None

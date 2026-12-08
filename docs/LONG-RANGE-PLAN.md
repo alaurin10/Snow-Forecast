@@ -476,6 +476,17 @@ before shipping.
    `GET /api/map/point`), and the El Niño / La Niña status in the layer's info panel
    (`enso` in the index). The worker's `noaa_long_range` job asks hourly, each file with
    If-Modified-Since.
+   **Over the ocean** (7 Dec 2026): NMME comes whole-world, so the months' Temp, Precip
+   and Pattern reach over `map.long_range_ocean_region` (15° S – 72° N, 180° – 75° W by
+   default) at no cost in calls. Past SEAS5's grid NMME's systems carry on alone; SEAS5
+   fades out over its last 3° (`SEAS5_FADE_DEG`), so there's no seam. A layer's frames
+   share one box (the map draws them on one canvas), so these views' weeks are drawn on
+   it too, clear past EC46's grid, at 10 pixels a degree (~1050 × 1200 by default, ~15 KB
+   a picture). The new **Sea temp** view (`longsst`) is NMME's `tmpsfc` against the
+   usual, its months not yet over: the systems' average, as strong as they agree, on
+   LONG_TEMP's colours; land is left clear by the app's coastlines and sea ice where the
+   surface's own temperature is below 0 °C. It shows El Niño (+3.7 to +3.9 °C in the
+   central Pacific in CFSv2 and CanESM5 for January) and the water off the coast.
 
 ## Decisions (6 Dec 2026)
 

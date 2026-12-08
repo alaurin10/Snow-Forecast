@@ -640,7 +640,14 @@ export function layerSource(
 	enso: Enso | null = null
 ): string {
 	if (weather === 'longrange')
-		return longSource(long, f?.run, !!f && isMonth(f), f?.systems ?? [], enso);
+		return longSource(
+			long,
+			f?.run,
+			!!f && isMonth(f),
+			f?.systems ?? [],
+			enso,
+			f?.src?.beyond === 'nmme'
+		);
 	if (weather === 'clouds') {
 		if (f && !f.past) {
 			const north = MODELS[f.src.north ?? ''] ?? f.src.north ?? '';

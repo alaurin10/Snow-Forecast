@@ -41,6 +41,8 @@ from snowwatch.maps.render import Renderer
 from snowwatch.settings import Settings
 from tests.conftest import make_location
 
+LAND = Path(__file__).parents[2] / "config" / "land.geojson"
+
 FIXTURES = Path(__file__).parent / "fixtures" / "longrange"
 ANSWER = json.loads((FIXTURES / "ec46_20261205_4points.json").read_text())
 META = json.loads((FIXTURES / "meta_20261205.json").read_text())
@@ -473,6 +475,29 @@ def test_a_self_hosted_server_covers_a_wider_box(
     assert worker._long_range_box(local=True) == WEST
 
 
+def test_noaas_job_fetches_nmme_over_the_layers_box_and_the_ocean(
+    settings: Settings, cfg: ForecastConfig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from snowwatch import cpc
+    from snowwatch.scheduler import Worker
+
+    worker = Worker(settings, cfg)
+    monkeypatch.setattr(worker, "_map_box", lambda: WEST)
+    asked: list[tuple[float, float, float, float]] = []
+    monkeypatch.setattr(nmme, "refresh", lambda folder, box, net, now: asked.append(box))
+    monkeypatch.setattr(cpc, "refresh", lambda folder, net, now: [])
+    assert cfg.map.long_range_ocean_region == (-15.0, -180.0, 72.0, -75.0)
+    worker.noaa_long_range()
+    assert asked == [(-15.0, -180.0, 72.0, -75.0)]  # the map's box is inside the ocean's
+    off = cfg.model_copy(
+        update={"map": cfg.map.model_copy(update={"long_range_ocean_region": None})}
+    )
+    worker = Worker(settings, off)
+    monkeypatch.setattr(worker, "_map_box", lambda: WEST)
+    worker.noaa_long_range()
+    assert asked[-1] == WEST
+
+
 # ---- The pictures ---------------------------------------------------------------------------
 
 
@@ -559,12 +584,24 @@ def months_file(folder: Path) -> longrange.Outlook:
     return m
 
 
-def renderer(tmp_path: Path, now: int, longrange_dir: Path | None) -> Renderer:
+# The views ECMWF's weeks and months draw (the sea's temperature is NMME's alone).
+ECMWF_VIEWS = [v for v in layers.LONG_LAYERS if v != "sst"]
+
+
+def renderer(
+    tmp_path: Path,
+    now: int,
+    longrange_dir: Path | None,
+    ocean: tuple[float, float, float, float] | None = None,
+    land: Path | None = None,
+) -> Renderer:
     return Renderer(
         tmp_path / "precip",
         Net(httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(404)))),
         now=lambda: now,
         longrange_dir=longrange_dir,
+        ocean_box=ocean,
+        land=land,
     )
 
 
@@ -572,7 +609,7 @@ def test_each_view_has_a_picture_a_week_on_its_own_box(tmp_path: Path) -> None:
     weeks_file(tmp_path / "lr")
     region = box_region(*WEST, 1700)
     r = renderer(tmp_path, NOW, tmp_path / "lr")
-    got = {view: layers.long_range(r, region, view, []) for view in layers.LONG_LAYERS}
+    got = {view: layers.long_range(r, region, view, []) for view in ECMWF_VIEWS}
     for view, frames in got.items():
         assert frames is not None and [f.t for f in frames] == WEEKS, view
         assert frames[0].file.startswith(f"{layers.LONG_PREFIX[view]}{WEEKS[0]}-")
@@ -633,7 +670,7 @@ def test_seas5s_months_follow_the_weeks(tmp_path: Path) -> None:
     months_file(tmp_path / "lr")
     region = box_region(*WEST, 400)
     r = renderer(tmp_path, NOW, tmp_path / "lr")
-    for view in layers.LONG_LAYERS:
+    for view in ECMWF_VIEWS:
         frames = layers.long_range(r, region, view, [])
         assert frames is not None and [f.t for f in frames] == WEEKS + MONTHS, view
         m = frames[6]
@@ -694,6 +731,116 @@ def nmme_file(folder: Path, split_west: bool = True, run: int = 1_796_688_000) -
     return n
 
 
+OCEAN = (-15.0, -180.0, 72.0, -75.0)
+ALL_MONTHS = [1_796_083_200, 1_798_761_600, *MONTHS, 1_814_400_000, 1_817_078_400]
+
+
+def nmme_ocean_file(folder: Path, sea: bool = True) -> nmme.Nmme:
+    """Five systems over the North Pacific at 1°, milder everywhere, December to August;
+    with `sea`, the sea 2.5 °C warmer than usual, frozen (NaN) north of 66° N."""
+    lats = np.arange(73.0, -17.0, -1.0)
+    lons = np.arange(-180.0, -73.0, 1.0)
+    ends = [*ALL_MONTHS[1:], 1_819_756_800]
+    shape = (5, len(ALL_MONTHS), lats.size, lons.size)
+    ice = (lats > 66)[None, None, :, None] & np.ones(shape, bool)
+    n = nmme.Nmme(
+        run=1_796_688_000,
+        starts=np.asarray(ALL_MONTHS, np.int64),
+        ends=np.asarray(ends, np.int64),
+        lats=lats,
+        lons=lons,
+        systems=["CFSv2", "CanESM5", "GEM5.2_NEMO", "NCAR_CCSM4", "NCAR_CESM1"],
+        t_anom=np.full(shape, 2.0, np.float32),
+        precip=np.full(shape, 100.0, np.float32),
+        precip_anom=np.full(shape, 40.0, np.float32),
+        fetched=NOW,
+        sst_anom=np.where(ice, np.nan, 2.5).astype(np.float32) if sea else None,
+    )
+    nmme.save(nmme.path_for(folder, n.run), n)
+    return n
+
+
+def pixel(tmp_path: Path, frame: Any, lat: float, lon: float) -> np.ndarray:
+    """A frame's picture's RGBA at a place."""
+    from PIL import Image
+
+    img = np.asarray(Image.open(tmp_path / "precip" / frame.file).convert("RGBA"))
+    (south, west), (north, east) = frame.bounds
+    h, w = img.shape[:2]
+    x = (lon - west) / (east - west) * w
+    y = (merc_y(north) - merc_y(lat)) / (merc_y(north) - merc_y(south)) * h
+    return img[min(h - 1, int(y)), min(w - 1, int(x))]
+
+
+def test_the_months_reach_over_the_pacific_with_noaas_models_alone(tmp_path: Path) -> None:
+    weeks_file(tmp_path / "lr")
+    months_file(tmp_path / "lr")
+    nmme_ocean_file(tmp_path / "lr")
+    region = box_region(*WEST, 400)
+    r = renderer(tmp_path, NOW, tmp_path / "lr", ocean=OCEAN)
+    frames = layers.long_range(r, region, "temp", [])
+    assert frames is not None and [f.t for f in frames] == WEEKS + MONTHS
+    # One box for them all (the map draws a layer's frames on one canvas): the ocean's.
+    assert {json.dumps(f.bounds) for f in frames} == {json.dumps(frames[0].bounds)}
+    (south, west), (_north, east) = frames[0].bounds
+    assert (west, east) == (-180.0, -75.0) and south == pytest.approx(-15, abs=0.01)
+    assert frames[0].size[0] == 1050  # 105° at ten pixels a degree
+    # Near Hawaii, far beyond ECMWF's grid: the weeks clear, the months NOAA's five, red.
+    week, month = pixel(tmp_path, frames[0], 21, -157), pixel(tmp_path, frames[6], 21, -157)
+    assert week[3] == 0
+    assert month[3] > 0 and month[0] > month[2]
+    assert frames[6].src == {"north": "seas5", "south": "seas5", "with": "nmme", "beyond": "nmme"}
+    # Rain and snow there too, from NOAA's alone (167 % of usual: green to blue).
+    wet = layers.long_range(r, region, "precip", [])
+    assert wet is not None and pixel(tmp_path, wet[6], 21, -157)[3] > 0
+    # No seam where ECMWF's grid ends: SEAS5 fades out over its last few degrees.
+    _, lons5 = longrange.grid_points(WEST, longrange.PUBLIC_STEP)
+    edge = float(lons5.min())
+    inside = pixel(tmp_path, frames[6], 45, edge + 0.2).astype(int)
+    outside = pixel(tmp_path, frames[6], 45, edge - 0.2).astype(int)
+    assert np.abs(inside - outside).max() <= 8
+    # Snow and pressure stay on ECMWF's own box.
+    snow = layers.long_range(r, region, "snow", [])
+    assert snow is not None and snow[0].bounds[0][1] == pytest.approx(WEST[1], abs=0.01)
+
+
+def test_the_seas_temperature_is_noaas_months_over_the_sea_only(tmp_path: Path) -> None:
+    nmme_ocean_file(tmp_path / "lr")
+    region = box_region(*WEST, 400)
+    r = renderer(tmp_path, NOW, tmp_path / "lr", ocean=OCEAN, land=LAND)
+    frames = layers.long_range(r, region, "sst", [])
+    assert frames is not None
+    # Every month not yet over, from December (the weeks have no sea temperature).
+    assert [f.t for f in frames] == ALL_MONTHS
+    keys = {nmme.key(s) for s in ("CFSv2", "CanESM5", "GEM5.2_NEMO", "NCAR_CCSM4", "NCAR_CESM1")}
+    assert frames[0].src == {"north": "nmme", "south": "nmme", "with": "nmme"}
+    assert set(frames[0].runs) == keys
+    assert frames[0].bounds[0][1] == -180.0
+    jan = frames[1]
+    # El Niño's water, all five warmer: red, full strength.
+    nino = pixel(tmp_path, jan, 0, -140)
+    assert nino[0] > nino[2] and nino[3] >= round(LONG_ALPHA * 255) - 2
+    assert pixel(tmp_path, jan, 39, -98)[3] == 0  # Kansas: land
+    assert pixel(tmp_path, jan, 70, -165)[3] == 0  # the Chukchi Sea, frozen
+    # Kept as it was while nothing changes; a month that's over leaves.
+    assert layers.long_range(r, region, "sst", frames) == frames
+    later = renderer(tmp_path, ALL_MONTHS[1] + DAY, tmp_path / "lr", ocean=OCEAN, land=LAND)
+    got = layers.long_range(later, region, "sst", frames)
+    assert got is not None and [f.t for f in got] == ALL_MONTHS[1:]
+
+
+def test_without_the_seas_temperature_its_view_keeps_what_it_had(tmp_path: Path) -> None:
+    region = box_region(*WEST, 400)
+    r = renderer(tmp_path, NOW, tmp_path / "lr", ocean=OCEAN)
+    assert layers.long_range(r, region, "sst", []) is None  # no run at all
+    nmme_ocean_file(tmp_path / "lr", sea=False)
+    assert layers.long_range(r, region, "sst", []) is None  # an older file without it
+    # Without the ocean's box, the map's.
+    nmme_ocean_file(tmp_path / "lr")
+    frames = layers.long_range(renderer(tmp_path, NOW, tmp_path / "lr"), region, "sst", [])
+    assert frames is not None and frames[0].bounds == region.bounds
+
+
 def test_a_month_is_seas5_and_nmmes_systems_together(tmp_path: Path) -> None:
     weeks_file(tmp_path / "lr")
     months_file(tmp_path / "lr")
@@ -701,7 +848,7 @@ def test_a_month_is_seas5_and_nmmes_systems_together(tmp_path: Path) -> None:
     region = box_region(*WEST, 400)
     r = renderer(tmp_path, NOW, tmp_path / "lr")
     keys = {nmme.key(s) for s in ("CFSv2", "CanESM5", "GEM5.2_NEMO", "NCAR_CCSM4", "NCAR_CESM1")}
-    for view in layers.LONG_LAYERS:
+    for view in ECMWF_VIEWS:
         frames = layers.long_range(r, region, view, [])
         assert frames is not None and [f.t for f in frames] == WEEKS + MONTHS, view
         week, month = frames[0], frames[6]
@@ -766,12 +913,13 @@ def test_the_layers_job_lists_them_and_clears_them_when_off(tmp_path: Path) -> N
     region = box_region(*WEST, 300)
     r = renderer(tmp_path, NOW, tmp_path / "lr")
     got = layers.draw(r, region)
-    for name in layers.LONG_LAYERS.values():
-        assert len(got[name]) == 11, name
+    for view in ECMWF_VIEWS:
+        assert len(got[layers.LONG_LAYERS[view]]) == 11, view
+    assert "longsst" not in got  # no NMME run: nothing yet
     r._commit(region, set(), None, None, got)
     off = renderer(tmp_path, NOW, None)
     cleared = layers.draw(off, region)
-    assert all(cleared[name] == [] for name in layers.LONG_LAYERS.values())
+    assert all(cleared.get(name, []) == [] for name in layers.LONG_LAYERS.values())
     index = off._commit(region, set(), None, None, cleared)
     assert index["layers"]["longpressure"]["frames"] == []
 

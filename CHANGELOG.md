@@ -393,7 +393,14 @@ Notable changes to Snow Watch. The format follows
   and GEM5.2-NEMO, and NCAR's CCSM4 and CESM1). The colour is their average, as strong
   as they agree: full where all lean the same way, faint where they split. The slider
   says "6 models · in 2 months", the info panel names each, and a tap gives their
-  average and how many lean each way. Snow and Pressure stay SEAS5's.
+  average and how many lean each way. Snow and Pressure stay SEAS5's. These months now
+  reach over the North Pacific, from the date line and down past the equator. Past
+  ECMWF's area NOAA's five models carry on alone, and ECMWF's fades out at its edge, so
+  there's no seam.
+- **Map: Sea temp in the Long range layer.** A new view shows the sea's surface
+  temperature against the usual, a month at a time, from NOAA's five models: red warmer,
+  blue cooler, as strong as they agree. El Niño shows as the warm band along the
+  equator. Land and sea ice are left clear.
 - **Map: NOAA's forecasters in a tap, in the US.** A tap with the Long range layer on
   gives the Climate Prediction Center's 8–14 day and week 3–4 outlooks in words ("50 %
   chance of milder than usual · 40 % chance of drier") and any heavy-snow risk for days

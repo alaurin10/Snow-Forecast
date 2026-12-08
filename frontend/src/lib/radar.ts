@@ -92,7 +92,14 @@ export interface Frame {
 	 * The sources blended into the frame: the main one for Canada (`north`) and for the US
 	 * (`south`), e.g. "hrdps", "nbm", and one filling in where neither reaches (`fill`).
 	 */
-	src: { north?: string; south?: string; fill?: string; check?: string; with?: string };
+	src: {
+		north?: string;
+		south?: string;
+		fill?: string;
+		check?: string;
+		with?: string;
+		beyond?: string;
+	};
 	/**
 	 * The instant the frame stands for (Unix seconds): a scan's or a nowcast's time, the
 	 * middle of a forecast frame's span. Frames are ordered and blended by it.
@@ -174,7 +181,7 @@ export interface LayerFrame {
 	hours: number;
 	/** The sources used: Canada's (`north`) and the US's (`south`); for a long range
 	 *  month drawn with NMME's models beside SEAS5, `with: "nmme"`. */
-	src: { north?: string; south?: string; with?: string };
+	src: { north?: string; south?: string; with?: string; beyond?: string };
 	/** Each source → its run start or analysis time (Unix seconds). */
 	runs: Record<string, number>;
 	/** The frame as numbers, for the map to draw itself (temperature; forecast clouds with

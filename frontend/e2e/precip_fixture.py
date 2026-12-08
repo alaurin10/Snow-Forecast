@@ -304,13 +304,20 @@ def wind_aloft(out: Path, region, now: int) -> dict[str, list[dict]]:
     return {level.local: local, level.wide: wide}
 
 
+# The months over the North Pacific too (config map.long_range_ocean_region), and the
+# world's land for the sea's temperature.
+OCEAN = (-15.0, -180.0, 72.0, -75.0)
+LAND = Path(__file__).resolve().parents[2] / "config" / "land.geojson"
+
+
 def long_range(out: Path, region, now: int) -> dict[str, list[dict]]:
     """A made-up EC46 run from yesterday and SEAS5 run from the 1st, kept beside the
     pictures' folder as the worker keeps them (`<data>/longrange`, where a tap reads them):
     six weeks from the next Monday, a cold, snowy trough over the coast that moves inland
     week by week, with the south drier and milder; then five months from the month after
     next, a colder, wetter north fading month by month, and NOAA's five NMME models
-    beside it, mostly agreeing; then every view drawn as layers.py draws them."""
+    beside it, mostly agreeing, over the North Pacific too, with the sea's temperature;
+    then every view drawn as layers.py draws them."""
     folder = out.parent / "longrange"
     lats, lons = longrange.grid_points(WEST, longrange.PUBLIC_STEP)
     north = np.linspace(1, 0, lats.size)[None, :, None]
@@ -380,15 +387,21 @@ def long_range(out: Path, region, now: int) -> dict[str, list[dict]]:
     day8 = day if day.day >= 8 else datetime.fromtimestamp(run5 - 86400, UTC)
     run8 = int(datetime(day8.year, day8.month, 8, tzinfo=UTC).timestamp())
     starts = [longrange._month(day8.year, day8.month + k) for k in range(9)]
-    south, west, north_edge, east_edge = WEST
-    nlats = np.arange(np.floor(north_edge) + 2, np.ceil(south) - 3, -1.0)
-    nlons = np.arange(np.floor(west) - 2, np.ceil(east_edge) + 3, 1.0)
+    south, _, north_edge, _ = WEST
+    o_south, o_west, o_north, o_east = OCEAN
+    nlats = np.arange(o_north + 1, o_south - 2, -1.0)
+    nlons = np.arange(o_west, o_east + 2, 1.0)
     nnorth = np.clip((nlats - south) / (north_edge - south), 0, 1)[None, None, :, None]
     names = ["CFSv2", "CanESM5", "GEM5.2_NEMO", "NCAR_CCSM4", "NCAR_CESM1"]
     lean = np.array([-1.2, -0.8, 0.3, -1.0, -0.6])[:, None, None, None]
     shape = (len(names), len(starts), nlats.size, nlons.size)
     usual = (40 + 80 * nnorth) * np.ones(shape)
     wet = usual * (0.15 - 0.2 * lean)
+    # The sea: an El Niño along the equator, warmer by 3 °C, cooler water off the coast;
+    # frozen north of 66° N.
+    tropics = np.exp(-((nlats / 8) ** 2))[None, None, :, None]
+    sea = 3 * tropics - 0.8 * nnorth + 0.2 * lean
+    sea = np.where((nlats > 66)[None, None, :, None], np.nan, sea * np.ones(shape))
     nmme.save(
         nmme.path_for(folder, run8),
         nmme.Nmme(
@@ -402,10 +415,18 @@ def long_range(out: Path, region, now: int) -> dict[str, list[dict]]:
             (usual + wet).astype(np.float32),
             wet.astype(np.float32),
             now,
+            sea.astype(np.float32),
         ),
     )
 
-    r = Renderer(out, None, now=lambda: now, longrange_dir=folder)  # type: ignore[arg-type]
+    r = Renderer(
+        out,
+        None,  # type: ignore[arg-type]
+        now=lambda: now,
+        longrange_dir=folder,
+        ocean_box=OCEAN,
+        land=LAND,
+    )
     drawn = {}
     for view, name in layers.LONG_LAYERS.items():
         frames = layers.long_range(r, region, view, []) or []

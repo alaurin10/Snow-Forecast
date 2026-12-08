@@ -10,6 +10,9 @@ system's own re-forecasts, the whole world at 1°, nine months ahead:
       <SYSTEM>.tmp2m.<YYYYMM>.ENSMEAN.anom.nc   2 m temperature against the usual (K)
       <SYSTEM>.prate.<YYYYMM>.ENSMEAN.anom.nc   precipitation against the usual (mm/s)
       <SYSTEM>.prate.<YYYYMM>.ENSMEAN.fcst.nc   precipitation (mm/s), for "% of usual"
+      <SYSTEM>.tmpsfc.<YYYYMM>.ENSMEAN.anom.nc  the surface's temperature against the usual
+                                                (K): over the sea, the sea's
+      <SYSTEM>.tmpsfc.<YYYYMM>.ENSMEAN.fcst.nc  the surface's temperature (K), for sea ice
 
 Free, no key, US public domain (the systems' own terms in THIRD_PARTY_NOTICES.md). The
 files are classic netCDF (`CDF\\x01`, 2.3 MB each), read here with NumPy alone. Probed
@@ -18,9 +21,10 @@ GEOS-S2S not yet; GFDL's SPEAR ended in May 2026). NMME.* is the systems' averag
 a system, and is left out.
 
 The worker reads the folder's listings (small HTML pages) to find the newest run and its
-systems, fetches what it hasn't got (about 35 MB a month), and keeps the layer's box at
-1° as one small file a run (`data/longrange/nmme-<YYYYMM>.npz`, tenths), read by the Long
-range layer's months and by a tap on the map.
+systems, fetches what it hasn't got (about 60 MB a month), and keeps the layer's box with the
+North Pacific (map.long_range_ocean_region) at 1° as one small file a run
+(`data/longrange/nmme-<YYYYMM>.npz`, tenths), read by the Long range layer's months, its
+sea temperature, and a tap on the map.
 """
 
 from __future__ import annotations
@@ -54,6 +58,7 @@ KEEP = 2  # runs kept on disk
 MISSING = -32768  # stored where there's no value (tenths otherwise)
 RETRY_S = 6 * 3600  # after a failed try, wait this long
 MISSING_SYSTEM_RETRY_S = DAY  # a run missing a system the listing has: asked again daily
+ICE_K = 273.15  # a surface colder than this over the sea is (or may be) ice: no sea temperature
 Box = tuple[float, float, float, float]  # south, west, north, east
 
 
@@ -241,7 +246,8 @@ def read_field(raw: bytes) -> tuple[list[int], np.ndarray, np.ndarray, np.ndarra
         a = a[:, 0]
     if a.shape != (len(months), lats.size, lons.size):
         raise NetCDFError(f"fcst is {a.shape}")
-    lons = np.where(lons > 180, lons - 360, lons)
+    # 180° as −180°, so a box from the date line east has its first column.
+    lons = np.where(lons >= 180, lons - 360, lons)
     order = np.argsort(lons, kind="stable")
     lons, a = lons[order], a[:, :, order]
     if lats.size > 1 and lats[0] < lats[-1]:
@@ -267,6 +273,9 @@ class Nmme:
     precip: np.ndarray  # mm over the month
     precip_anom: np.ndarray  # mm over the month against the usual
     fetched: int = 0
+    # The surface's temperature against the usual, °C: the sea's (land and ice are the
+    # map's to leave out: NaN where the surface is below freezing). None in an older file.
+    sst_anom: np.ndarray | None = None
 
     def month(self, start: int) -> int | None:
         """The index of the month starting at `start`, or None."""
@@ -398,7 +407,36 @@ def fetch_system(
     if not np.isfinite(t).any():
         log.warning("NMME %s %s came back empty over the box", run_name(run), system)
         return None
-    return months, lats_c, lons_c, {"t_anom": t, "precip_anom": pa, "precip": p}
+    out = {"t_anom": t, "precip_anom": pa, "precip": p}
+    sea = _sea(net, run, system, months, lats, lons)
+    out["sst_anom"] = _crop(lats, lons, sea, box)[2] if sea is not None else np.full_like(t, np.nan)
+    return months, lats_c, lons_c, out
+
+
+def _sea(
+    net: Net, run: int, system: str, months: list[int], lats: np.ndarray, lons: np.ndarray
+) -> np.ndarray | None:
+    """A system's surface temperature against the usual (°C), NaN where the surface is
+    below freezing (sea ice); None if its files fail or don't match its others (it then
+    has no sea temperature, but keeps its place)."""
+    got: dict[str, np.ndarray] = {}
+    for kind in ("anom", "fcst"):
+        r = net.get(file_url(run, system, "tmpsfc", kind))
+        if r is None:
+            log.warning("NMME %s %s tmpsfc %s failed", run_name(run), system, kind)
+            return None
+        try:
+            m, la, lo, a = read_field(r.content)
+        except NetCDFError as e:
+            log.warning("NMME %s %s tmpsfc %s unreadable: %s", run_name(run), system, kind, e)
+            return None
+        if m != months or not np.array_equal(la, lats) or not np.array_equal(lo, lons):
+            log.warning("NMME %s %s: tmpsfc differs in grid or months", run_name(run), system)
+            return None
+        got[kind] = a
+    with np.errstate(invalid="ignore"):
+        out: np.ndarray = np.where(got["fcst"] >= ICE_K, got["anom"], np.nan)
+    return out
 
 
 def fetch(
@@ -418,6 +456,9 @@ def fetch(
                         "t_anom": have.t_anom[s],
                         "precip_anom": have.precip_anom[s],
                         "precip": have.precip[s],
+                        "sst_anom": have.sst_anom[s]
+                        if have.sst_anom is not None
+                        else np.full_like(have.t_anom[s], np.nan),
                     },
                 )
     for name in systems:
@@ -457,6 +498,7 @@ def fetch(
         precip=stack("precip"),
         precip_anom=stack("precip_anom"),
         fetched=now,
+        sst_anom=stack("sst_anom"),
     )
 
 
@@ -473,20 +515,22 @@ def _tenths(a: np.ndarray) -> np.ndarray:
 
 
 def save(path: Path, n: Nmme) -> None:
+    doc: dict[str, Any] = {
+        "run": np.int64(n.run),
+        "starts": n.starts.astype(np.int64),
+        "ends": n.ends.astype(np.int64),
+        "lats": n.lats.astype(np.float32),
+        "lons": n.lons.astype(np.float32),
+        "systems": np.array(n.systems),
+        "fetched": np.int64(n.fetched),
+        "t_anom": _tenths(n.t_anom),
+        "precip": _tenths(n.precip),
+        "precip_anom": _tenths(n.precip_anom),
+    }
+    if n.sst_anom is not None:
+        doc["sst_anom"] = _tenths(n.sst_anom)
     buf = io.BytesIO()
-    np.savez_compressed(
-        buf,
-        run=np.int64(n.run),
-        starts=n.starts.astype(np.int64),
-        ends=n.ends.astype(np.int64),
-        lats=n.lats.astype(np.float32),
-        lons=n.lons.astype(np.float32),
-        systems=np.array(n.systems),
-        fetched=np.int64(n.fetched),
-        t_anom=_tenths(n.t_anom),
-        precip=_tenths(n.precip),
-        precip_anom=_tenths(n.precip_anom),
-    )
+    np.savez_compressed(buf, **doc)
     path.parent.mkdir(parents=True, exist_ok=True)
     write_atomic(path, buf.getvalue())
 
@@ -527,6 +571,7 @@ def _load(path: str, mtime: float) -> Nmme | None:
                 precip=back(z["precip"]),
                 precip_anom=back(z["precip_anom"]),
                 fetched=int(z["fetched"]),
+                sst_anom=back(z["sst_anom"]) if "sst_anom" in z.files else None,
             )
     except (OSError, ValueError, KeyError) as e:
         log.warning("NMME %s unreadable: %s", path, e)
@@ -590,7 +635,10 @@ def refresh(folder: Path, box: Box, net: Net, now: int) -> int | None:
         return None
     if have is not None and have.run > run:
         return None
-    same = have is not None and have.run == run and _same_box(have, box)
+    # An older file without the sea's temperature is fetched again, whole.
+    same = (
+        have is not None and have.run == run and _same_box(have, box) and have.sst_anom is not None
+    )
     if same and tried.get("run") == run and now - tried.get("at", 0) < MISSING_SYSTEM_RETRY_S:
         return None
     systems = systems_in(net, run)

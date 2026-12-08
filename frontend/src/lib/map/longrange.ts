@@ -43,6 +43,12 @@ export const LONG_VIEWS: LongView[] = [
 		layer: 'longpressure',
 		label: 'Pressure',
 		title: 'Sea-level pressure and wind against the usual'
+	},
+	{
+		id: 'sst',
+		layer: 'longsst',
+		label: 'Sea temp',
+		title: "The sea's surface temperature against the usual, a month at a time (NOAA's models)"
 	}
 ];
 
@@ -224,6 +230,27 @@ export function longLegend(view: MapLongRange, units: UnitSystem): LongLegend {
 			)
 		};
 	}
+	if (view === 'sst') {
+		const deg = (c: number) => {
+			const v = units === 'imperial' ? Math.round(c * 1.8) : c;
+			return `${c > 0 ? '+' : '−'}${Math.abs(v)} °${units === 'imperial' ? 'F' : 'C'}`;
+		};
+		return {
+			title: 'Sea temperature vs usual',
+			rows: [
+				...[4, 2.5, 1.2, 0, -1.2, -2.5, -4].map((c) =>
+					c === 0
+						? usual
+						: {
+								color: rampColor(LONG_TEMP, c),
+								label: deg(c),
+								...(c === 4 ? { note: 'warmer' } : c === -4 ? { note: 'cooler' } : {})
+							}
+				),
+				{ color: null, label: 'Land and sea ice', note: 'clear' }
+			]
+		};
+	}
 	if (view === 'pressure')
 		return {
 			title: 'Pressure vs usual',
@@ -288,8 +315,10 @@ export function weeksAhead(t: number, nowS: number): string {
 
 // ---- Months ----------------------------------------------------------------------------
 
-/** Whether a frame is one of SEAS5's months (else one of EC46's weeks). */
-export const isMonth = (f: { src?: Record<string, string> }) => f.src?.north === 'seas5';
+/** Whether a frame is a month (SEAS5's, or NOAA's alone for the sea), else one of EC46's
+ *  weeks. */
+export const isMonth = (f: { src?: Record<string, string> }) =>
+	f.src?.north === 'seas5' || f.src?.north === 'nmme';
 
 /** "February", or "January 2028" when it isn't this year or next. */
 export function monthName(t: number, nowS = Date.now() / 1000): string {
@@ -338,13 +367,16 @@ const listed = (xs: string[]) =>
 	xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
 
 /** The slider's label for a week, "Dec 21–27" and "ECMWF · in 2 weeks", or a month,
- *  "February" and "ECMWF · in 2 months" ("6 models · in 2 months" with NMME's). */
+ *  "February" and "ECMWF · in 2 months" ("6 models · in 2 months" with NMME's beside
+ *  SEAS5, "5 models" for NOAA's alone). */
 export function longLabel(f: Frame, now = Date.now()): { when: string; rel: string } {
-	if (isMonth(f))
+	if (isMonth(f)) {
+		const n = (f.systems?.length ?? 0) + (f.src?.north === 'seas5' ? 1 : 0);
 		return {
 			when: monthName(f.t, now / 1000),
-			rel: `${f.systems?.length ? `${f.systems.length + 1} models` : 'ECMWF'} · ${monthsAhead(f.t, now / 1000)}`
+			rel: `${f.systems?.length ? `${n} models` : 'ECMWF'} · ${monthsAhead(f.t, now / 1000)}`
 		};
+	}
 	return { when: weekSpan(f.t), rel: `ECMWF · ${weeksAhead(f.t, now / 1000)}` };
 }
 
@@ -392,8 +424,10 @@ export function longSource(
 	run?: number,
 	month = false,
 	systems: string[] = [],
-	enso: Enso | null = null
+	enso: Enso | null = null,
+	beyond = false
 ): string {
+	if (view === 'sst') return seaSource(systems, enso);
 	const together = month && systems.length > 0 && view !== 'snow' && view !== 'pressure';
 	const seas5 = `ECMWF's seasonal forecast (SEAS5, 51 runs of its model${run ? `, started ${runDay(run)}` : ''}), via Open-Meteo`;
 	const from = together
@@ -411,12 +445,22 @@ export function longSource(
 		: 'Weeks ahead show the pattern that is favoured, not storms: a lean, more likely than not. Cells are about 36 km across, so it speaks for an area, never a single mountain.';
 	const each = month ? 'each month' : 'each week';
 	const sure = together
-		? `The colour is their average, as strong as they agree: full where all ${systems.length + 1} lean the same way, faint where they split.`
+		? `The colour is their average, as strong as they agree: full where all ${systems.length + 1} lean the same way, faint where they split.${beyond ? " Out over the ocean, past ECMWF's area, NOAA's models go on alone." : ''}`
 		: month
 			? 'SEAS5 gives no chances, so its months are one strength throughout.'
 			: 'The colour is as strong as the members are sure.';
 	const tail = ensoWords(enso);
 	return `${longSourceBody(view, each, sure, from, usual, read)}${tail ? ` ${tail}` : ''}`;
+}
+
+/** The sea's temperature in the info panel: NOAA's models alone. */
+function seaSource(systems: string[], enso: Enso | null): string {
+	const n = systems.length;
+	const from = n
+		? `${n} seasonal models from NOAA's North American Multi-Model Ensemble: ${listed(systems.map(systemName))}.`
+		: "Seasonal models from NOAA's North American Multi-Model Ensemble.";
+	const tail = ensoWords(enso);
+	return `The sea's surface temperature each month against the usual: red warmer, blue cooler, clear within a few tenths of a degree of it, and over land and sea ice. The colour is their average, as strong as they agree: full where all ${n || 'the models'} lean the same way, faint where they split. ${from} "Usual" is each model's own climate, from its re-runs of past years. Warm water leans the air over it and downwind milder and wetter, cool water the other way; El Niño is the warm band along the equator. A month ahead is a lean at most, and cells are about 100 km across.${tail ? ` ${tail}` : ''}`;
 }
 
 function longSourceBody(

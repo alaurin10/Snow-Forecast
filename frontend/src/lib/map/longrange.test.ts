@@ -334,8 +334,16 @@ describe('the layer on the map', () => {
 		);
 	});
 
-	it('has five views, each its own layer', () => {
-		expect(LONG_VIEWS.map((v) => v.id)).toEqual(['snow', 'pattern', 'temp', 'precip', 'pressure']);
+	it('has six views, each its own layer', () => {
+		expect(LONG_VIEWS.map((v) => v.id)).toEqual([
+			'snow',
+			'pattern',
+			'temp',
+			'precip',
+			'pressure',
+			'sst'
+		]);
+		expect(longLayer('sst')).toBe('longsst');
 		expect(layerName('longrange', 'gust', 'temp')).toBe('longtemp');
 		expect(layerName('longrange', 'gust', 'precip')).toBe('longprecip');
 		expect(weatherView(tl, 'longrange', 'gust', 'temp').frames[0].file).toBe('lt0.webp');
@@ -493,5 +501,63 @@ describe("NOAA's forecasters", () => {
 				enso: { status: 1 }
 			} as never).enso
 		).toBeNull();
+	});
+});
+
+describe("the sea's temperature", () => {
+	const sea = (t: number) => ({
+		t,
+		file: `lo${t}.webp`,
+		kind: 'forecast' as const,
+		src: { north: 'nmme', south: 'nmme', with: 'nmme' },
+		runs: { 'nmme-cfsv2': RUN5, 'nmme-canesm5': RUN5, 'nmme-ccsm4': RUN5 },
+		span_h: 744,
+		bounds: [
+			[-15, -180],
+			[72, -75]
+		] as [[number, number], [number, number]],
+		size: [1050, 1200] as [number, number]
+	});
+	const seaTl = toTimeline({
+		generated: '',
+		bounds: tl.bounds,
+		width: 10,
+		height: 10,
+		frames: [],
+		layers: { longsst: { frames: [at(2026, 12, 1), ...MONTHS].map(sea) } }
+	});
+
+	it("is NOAA's months alone, labelled by how many models", () => {
+		const v = weatherView(seaTl, 'longrange', 'gust', 'sst');
+		expect(v.frames).toHaveLength(6);
+		expect(isMonth(v.frames[0])).toBe(true);
+		expect(v.frames[0].systems).toEqual(['nmme-cfsv2', 'nmme-canesm5', 'nmme-ccsm4']);
+		expect(longLabel(v.frames[1], NOW * 1000)).toEqual({
+			when: 'February',
+			rel: '3 models · in 2 months'
+		});
+		// Opens two weeks or more ahead: February here (December has begun).
+		expect(v.frames[openingFrame(v.frames, NOW)].t).toBe(MONTHS[0]);
+	});
+
+	it('says what it shows, from whom, and leaves out land and ice', () => {
+		const f = weatherView(seaTl, 'longrange', 'gust', 'sst').frames[1];
+		const words = layerSource('longrange', 'gust', f, 'metric', 'sst');
+		expect(words).toContain("The sea's surface temperature each month");
+		expect(words).toContain('over land and sea ice');
+		expect(words).toContain("NOAA's CFSv2, Environment Canada's CanESM5 and NCAR's CCSM4");
+		expect(words).toContain('El Niño is the warm band along the equator');
+		expect(words).not.toContain('ECMWF');
+		const key = longLegend('sst', 'metric');
+		expect(key.title).toBe('Sea temperature vs usual');
+		expect(key.rows[0]).toEqual({ color: LONG_TEMP[6][1], label: '+4 °C', note: 'warmer' });
+		expect(key.rows.at(-1)).toEqual({ color: null, label: 'Land and sea ice', note: 'clear' });
+		expect(longLegend('sst', 'imperial').rows[0].label).toBe('+7 °F');
+	});
+
+	it("says so where NOAA's models go on past ECMWF's area", () => {
+		const together = longSource('temp', RUN5, true, ['nmme-cfsv2'], null, true);
+		expect(together).toContain("past ECMWF's area, NOAA's models go on alone");
+		expect(longSource('temp', RUN5, true, ['nmme-cfsv2'])).not.toContain('go on alone');
 	});
 });

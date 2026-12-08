@@ -278,8 +278,14 @@ A frame is only redrawn when its inputs change: a new radar scan or type picture
     (nine, from the run's month), each system's members averaged against its own
     re-forecasts; temperature in K (an anomaly, so °C), precipitation in mm/s (× the
     month's seconds). The December run: CFSv2, CanESM5, GEM5.2-NEMO, NCAR_CCSM4 and
-    NCAR_CESM1 (NASA_GEOS5v2 missing; GFDL_SPEAR's last run was May 2026); three files a
-    system, ~35 MB a month. A system whose files fail or don't match is left out; a run
+    NCAR_CESM1 (NASA_GEOS5v2 missing; GFDL_SPEAR's last run was May 2026). Also
+    `tmpsfc` (the surface's temperature, K: the sea's over the ocean, the ground's over
+    land) as `anom` and `fcst`, for the Sea temp view; the `fcst` marks sea ice (below
+    273.15 K: no sea temperature). All five systems had it on 7 Dec. A system whose
+    `tmpsfc` fails keeps its place without a sea temperature. Five files a system, ~60 MB
+    a month. 180° is read as −180°, so a box from the date line has its first column.
+    Cropped to the layer's box with `map.long_range_ocean_region` (15° S – 72° N,
+    180° – 75° W). A system whose files fail or don't match is left out; a run
     is kept with at least one. The layer's box at 1° in
     `data/longrange/nmme-<YYYYMM>.npz` (tenths; the newest two); a tap reads it between
     the grid's points (`systems` on each month of `long_range`).
