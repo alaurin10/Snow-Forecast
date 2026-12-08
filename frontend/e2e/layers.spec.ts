@@ -546,6 +546,8 @@ test('zoomed out the map is a globe, or flat when that is chosen, and it is reme
 	page
 }, info) => {
 	test.skip(info.project.name !== 'desktop', 'the zoom buttons');
+	// Two loads and up to 40 zoom steps, each a moment apart: ~16 s alone, past 30 s on CI.
+	test.slow();
 	await page.emulateMedia({ reducedMotion: 'reduce' });
 	await page.goto('/map', { waitUntil: 'networkidle' });
 	const zoom = () =>
