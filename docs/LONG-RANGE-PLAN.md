@@ -1,12 +1,16 @@
 # Snow Watch: the long range on the map (ECMWF's weeks and months)
 
-Status: **milestones 1 and 2 built** (Snow and Pattern from EC46; SEAS5's months and the
-Temperature, Precipitation and Pressure views, 6 Dec 2026; milestone 3 next). Every install gets the layer, the
+Status: **milestones 1, 2 and 6 built** (Snow and Pattern from EC46; SEAS5's months and the
+Temperature, Precipitation and Pressure views, 6 Dec 2026; NMME's models beside SEAS5 on
+the months, with CPC's outlooks and the ENSO status in words, 7 Dec 2026; milestone 3
+next). Every install gets the layer, the
 self-hosted ones at full detail and the public ones at 2° every other day; Snow and
 Pattern come first; nothing that needs an account (so no Copernicus C3S). See
 "Decisions". Every number and picture here comes from real runs, probed on 5 Dec 2026:
 ECMWF's extended-range ensemble (EC46) of 5 Dec, its seasonal ensemble (SEAS5) of 1 Dec,
-and NOAA's GEFS of 5 Dec.
+and NOAA's GEFS of 5 Dec. NOAA's Climate Prediction Center was probed on 7 Dec 2026: see
+"NOAA's Climate Prediction Center" (its North American Multi-Model Ensemble stands in
+for C3S; its official outlooks are not worth a layer of their own).
 
 ## The question
 
@@ -222,11 +226,158 @@ Copernicus C3S gathers the monthly anomalies of up to nine systems, five of them
 average and how many agree on the sign ("7 of 9 systems: milder than usual") would suit
 the month frames. But its Climate Data Store needs an account and a token, and the owner
 wants nothing that does (6 Dec 2026). Worth another look if C3S or Open-Meteo ever serve
-it without one.
+it without one. **NOAA's NMME does the same job without an account**: four North
+American systems beside SEAS5 make five (see "NOAA's Climate Prediction Center").
 
 **C. ECMWF's AI model (watch).** AIFS Sub-seasonal is on ECMWF's charts (marked
 experimental) but not in Open-Meteo's data yet. When it is, a second ECMWF opinion for
 weeks 1–6, in the same consensus.
+
+## NOAA's Climate Prediction Center (probed 7 Dec 2026)
+
+NOAA's Climate Prediction Center ([cpc.ncep.noaa.gov]) publishes the US's official
+outlooks from 6 days to a year ahead, and the data behind several of them. Could they
+fit within the Long range layer, or make another layer? Every file below was downloaded
+and read on 7 Dec 2026. All of it is free, needs no key and comes from
+`ftp.cpc.ncep.noaa.gov` over HTTPS.
+
+[cpc.ncep.noaa.gov]: https://www.cpc.ncep.noaa.gov
+
+### What CPC publishes, and in what form
+
+| Product | What | Reach | Covers | Form | Updated |
+|---|---|---|---|---|---|
+| **6–10 and 8–14 day outlooks** (`GIS/us_tempprcpfcst/{610,814}{temp,prcp}_latest.zip`) | The chance that temperature, and separately precipitation, falls in the upper, middle or lower third of the 1991–2020 record ("above / near / below normal"), drawn by forecasters | days 6–10, 8–14 | **the US only**: the lower 48 to 49.4° N, Alaska and Hawaii, cut at the border | polygons (shapefile and KML), ~3.3 MB a zip, 12–25 polygons with the coastline in full detail | daily |
+| **Week 3–4 outlook** (`wk34{temp,prcp}_latest.zip`) | the same, over two weeks, with "EC" (equal chances) where there's no lean | days 15–28 | the US only | polygons | Fridays (4 Dec issue: 19 Dec – 1 Jan) |
+| **Monthly and seasonal outlooks** (`monthupd_*`, `seas{temp,prcp}_latest.zip`) | the same, for next month and for 13 overlapping three-month seasons | to ~13 months | the US only | polygons (13 per zip, 50 MB) | third Thursday (19 Nov), the month updated on its last day (30 Nov) |
+| **Hazards outlook** (`GIS/us_hazards/Snowprob_D8-14_latest.zip`, also days 3–7) | areas of "slight / moderate / high risk of heavy snow", and of heat, wind, rain | days 3–7, 8–14 | the US only | a few polygons (~5 KB), **in a Lambert projection in metres**, not degrees | daily (7 Dec: slight risk 15–18 Dec in the East and 17–21 Dec in the West) |
+| **NMME** (North American Multi-Model Ensemble; `NMME/realtime_anom/ENSMEAN/<YYYYMM>0800/`, `GIS/nmme/`) | each seasonal model's members averaged, against its own past forecasts (anomalies), for 2 m temperature, precipitation and sea temperature; also tercile chances for all the models together | **9 months** (the Dec run: Dec – Aug) | **the whole world, 1°** | netCDF-3 per model and field (2.3 MB); GeoTIFFs of the models together | monthly, about the 8th (the Dec run was there on 7 Dec) |
+| **Teleconnection indices** (`cwlinks/norm.daily.{ao,nao,pna,aao}.*.csv`) | the AO, NAO, PNA and AAO each day since 1950, and GEFS's 31 members' forecast of each | 15 days | indices | CSV | daily |
+| **ENSO discussion** | El Niño / La Niña status and outlook, in words | ~9 months | the tropical Pacific | a web page | monthly, second Thursday |
+
+NMME's current systems, from their newest runs on the server: NOAA's **CFSv2**,
+Environment Canada's **CanESM5** and **GEM5.2-NEMO** (the two halves of CanSIPS), and
+NCAR's **CCSM4** and **CESM1**: five, six with SEAS5. NASA's **GEOS5v2** has a December run
+but wasn't in the averaged files on 7 Dec. GFDL's **SPEAR** stops at May 2026. NMME has no snowfall.
+
+The 7 Dec ENSO discussion: an El Niño Advisory, "a strong-to-very strong El Niño likely
+through January–March 2027" (Niño-3.4 at +2.5 °C). A strong El Niño is when a seasonal
+forecast has the most to go on, so this winter the months are worth more than usual.
+
+### The official outlooks: not a layer of their own
+
+The outlook maps on CPC's home page (6–10 day, 8–14 day, week 3–4, months, seasons)
+would add little as a map layer:
+
+1. **They stop at the border.** Whistler, Revelstoke and Banff, three of the six
+   starting locations, get nothing. So does most of the Long range layer's box
+   (`long_range_local_region` reaches 72° N).
+2. **They are drawn from the models the layer already shows.** CPC's forecasters start
+   from GEFS, ECMWF's ensembles (EC46 among them), CFS and NMME. Outside the US the map
+   would go blank, and inside it would mostly repeat what the layer already shows.
+   Checked at the US starting locations against EC46's 7 Dec run:
+
+   | | CPC (issued) | EC46 (7 Dec run) |
+   |---|---|---|
+   | Crystal, 15–21 Dec | temperature above 50 %, precipitation above 40 % | +2.4 °C (94 % milder), 63 % wetter (week of 14 Dec) |
+   | Crystal, 19 Dec – 1 Jan | temperature above 33 %, precipitation EC (4 Dec) | +0.1 and +0.4 °C (59 %, 63 %); 42 %, 30 % wetter |
+   | Rainy Pass, 13–17 Dec | temperature above 60 %, precipitation above 50 % | +2.6 °C (95 %), 70 % wetter (week of 14 Dec) |
+   | Summit County CO, 19 Dec – 1 Jan | temperature below 33 %, precipitation EC (4 Dec) | −0.9 and −1.1 °C (35 %, 38 % milder) |
+   | Tahoe, 19 Dec – 1 Jan | temperature EC, precipitation above 33 % (4 Dec) | −2.0 and −1.2 °C (12 %, 34 %); 50 %, 31 % wetter |
+
+   They say the same thing, and EC46 says more: the size of the anomaly, week by
+   week, and snowfall. (The week 3–4 outlook is three days older than EC46's run, which
+   explains part of the gap at Tahoe.)
+3. **They are coarser.** Each says which third is favoured, in steps of 33, 40, 50, 60,
+   70 %, for temperature and precipitation separately. They give no amounts, no size of
+   anomaly and no snow. The Pattern view already combines the two, and the Snow view
+   says what neither of them can.
+4. **The 6–10 and 8–14 day outlooks overlap the 16-day forecast**, which the app
+   already shows in detail; the layer opens at week 3 on purpose.
+
+Where they would add something is in words, as a second, human opinion for a US
+location: "NOAA's forecasters: a 40 % chance of a milder than usual 19 Dec – 1 Jan".
+That would mean a point-in-polygon test on six small files a day, and a line on the
+location's long-range card (milestone 3). It is optional, US only, and needs no new
+dependency: shapefiles are simple to read, but a reader would be ours to write and test.
+The heavy-snow risk areas could go there too ("NOAA: a slight risk of heavy snow,
+17–21 Dec"), once reprojected from their Lambert metres.
+
+### NMME: the seasonal consensus, worth adding
+
+NMME is what "B" above wanted from C3S: several seasonal systems, each against its own
+past forecasts, gridded, worldwide, and **without an account**. It is on the same footing
+as SEAS5 (anomalies against each model's own climate) and on CFS's 1° grid in
+`outlook.py`. With SEAS5 that makes five systems: ECMWF's, NOAA's, NCAR's and Canada's
+two. The month frames could then say "4 of 5 systems: milder than usual" and turn grey
+where they split, as "A" does for the pressure.
+
+The four systems' December runs, against SEAS5's 1 Dec run (Open-Meteo, nearest cell),
+in °C and mm over the month:
+
+| | Temperature: CFSv2, CanESM5, GEM5.2, CESM1 (their average) | SEAS5 | Precipitation: the same four (average) | SEAS5 | SEAS5 snowfall |
+|---|---|---|---|---|---|
+| Crystal, Jan | +1.1 +2.7 +1.2 +1.5 (+1.6) | +1.3 | −6 −10 +26 −36 (−7) | −4 | 94 % of usual |
+| Whistler, Jan | +1.2 +2.9 +0.9 +1.0 (+1.5) | +2.1 | −12 −3 +50 −4 (+8) | +24 | 110 % |
+| Whistler, Feb | +0.1 +3.2 +0.4 +1.1 (+1.2) | +1.6 | −21 +4 −29 +20 (−7) | +13 | 108 % |
+| Revelstoke, Jan | +1.7 +2.3 +1.0 +0.6 (+1.4) | +2.0 | −23 −12 −8 −43 (−22) | −14 | 85 % |
+| Banff, Feb | +0.3 +2.6 +0.9 +0.4 (+1.1) | +2.4 | −7 −3 −13 −3 (−6) | −8 | 70 % |
+| Tahoe, Feb | −1.2 +0.8 −1.1 −0.6 (−0.5) | −0.4 | +69 +25 +2 +124 (+55) | +61 | 150 % |
+| Summit County CO, Feb | −0.6 −1.2 −1.1 −0.7 (−0.9) | −0.2 | +15 +7 −2 +13 (+8) | +1 | 104 % |
+
+What it shows:
+
+- **They agree on the El Niño winter**: milder in the Northwest and BC, drier in
+  interior BC and Alberta (all five drier at Revelstoke and Banff), wetter in California
+  (Tahoe +55 mm in February on average, SEAS5 +61). That backs SEAS5's months with four
+  other systems.
+- **One system runs warm**: CanESM5 is 2–3 °C above usual in the Northwest where the
+  others are 0–1.5. Shown on its own, that model would mislead; in a consensus it is one
+  vote of five, and the map can say so.
+- **Precipitation is where they split.** Whistler's January runs from −12 to +50 mm.
+  Over the map's box all four agree on the sign of the temperature anomaly (beyond
+  ±0.25 °C) on 55 %, 40 % and 58 % of the box for January, February and March, but on
+  precipitation (beyond ±0.2 mm a day) on only 39 %, 21 % and 22 %. A consensus view is
+  where that uncertainty shows, which suits the app's habit.
+
+Limits: **no snowfall**, so the Snow view stays SEAS5's alone; the consensus belongs on
+the Temperature and Precipitation views, and could fade the Pattern view's months
+(which have no chances today) by how many systems agree. 1° against SEAS5's 0.5°, the
+pattern rather than the mountain, as the layer already says. Once a month.
+
+Cost: the four systems' averaged temperature and precipitation are 8 files of 2.3 MB,
+about **19 MB once a month**, the whole world, kept as tenths over the layer's box like
+`outlook.py`. No public Open-Meteo calls. The files are classic netCDF-3 (`CDF\x01`),
+which a small NumPy reader can parse without a new dependency (scipy, which reads it,
+isn't one of ours). The run's months are in `target`, "months since 1960-01": 803 is
+December 2026.
+
+Licence: NOAA's data is US public domain; the Canadian systems are Environment and
+Climate Change Canada's (Open Government Licence – Canada, credit ECCC) and CESM1's are
+NCAR's. Confirm each system's terms, and give its credit in `THIRD_PARTY_NOTICES.md`,
+before shipping.
+
+### Smaller pieces, in words
+
+- **ENSO**: one line in the layer's info panel while an El Niño or La Niña is on, from
+  CPC's monthly status ("A strong El Niño: El Niño winters usually lean milder and drier
+  in the Northwest and BC, wetter in California and the Southwest"). It says why the
+  months lean the way they do.
+- **Teleconnections** (PNA, AO, NAO): GEFS's 15-day forecasts of each are there per
+  member, enough for a small plume. The PNA matters most in the West (a positive PNA
+  means a ridge and dry weather). They sit inside the forecast's 16 days, though, and
+  would be for the keenest readers. Not now.
+
+### Recommendation
+
+1. **No separate layer for CPC's official outlooks.** They stop at the border, they
+   repeat EC46 in coarser terms, and two of the four overlap the forecast.
+2. **Add NMME as "Consensus B"** (a new milestone after 4): the month frames'
+   Temperature and Precipitation views show the five systems' average and how many agree,
+   grey where they split; a tap lists each system.
+3. Optional, with the location card (milestone 3): **CPC's call in words** for US
+   locations (8–14 day, week 3–4, heavy-snow risk), and the **ENSO line** in the info
+   panel. Built ahead of the card, in the map's tap (see milestone 6).
 
 ## How far to trust it
 
@@ -311,6 +462,31 @@ weeks 1–6, in the same consensus.
 3. **Each location's long range**: the Calendar block and the location card.
 4. **Consensus A**: ECMWF and NOAA on the pressure, weeks 3–5.
 5. **Keep and score**: each run's weekly fields kept, scored after a season.
+6. **Consensus B from NMME** (built 7 Dec 2026): the month frames' Temperature,
+   Precipitation and Pattern views show SEAS5 and NMME's systems together (six in
+   December: SEAS5, CFSv2, CanESM5, GEM5.2-NEMO, CCSM4, CESM1). The colour is their
+   average, as strong as they agree: the share on the more common side (beyond 0.25 °C,
+   or a tenth of a doubling of the usual for rain and snow), fading to clear where they
+   split; with fewer than three, SEAS5's own month at its one strength. Snow and
+   Pressure stay SEAS5's (NMME has neither). The slider says "6 models · in 2 months",
+   the info panel names each, and a tap gives their average and how many lean each way
+   (`systems` on each month in `long_range`). `nmme.py` reads the classic netCDF files
+   with NumPy alone, monthly, about 35 MB. With it, from CPC (`cpc.py`): its 8–14 day
+   and week 3–4 outlooks and heavy-snow risk in words in a tap in the US (`cpc` in
+   `GET /api/map/point`), and the El Niño / La Niña status in the layer's info panel
+   (`enso` in the index). The worker's `noaa_long_range` job asks hourly, each file with
+   If-Modified-Since.
+   **Over the ocean** (7 Dec 2026): NMME comes whole-world, so the months' Temp, Precip
+   and Pattern reach over `map.long_range_ocean_region` (15° S – 72° N, 180° – 75° W by
+   default) at no cost in calls. Past SEAS5's grid NMME's systems carry on alone; SEAS5
+   fades out over its last 3° (`SEAS5_FADE_DEG`), so there's no seam. A layer's frames
+   share one box (the map draws them on one canvas), so these views' weeks are drawn on
+   it too, clear past EC46's grid, at 10 pixels a degree (~1050 × 1200 by default, ~15 KB
+   a picture). The new **Sea temp** view (`longsst`) is NMME's `tmpsfc` against the
+   usual, its months not yet over: the systems' average, as strong as they agree, on
+   LONG_TEMP's colours; land is left clear by the app's coastlines and sea ice where the
+   surface's own temperature is below 0 °C. It shows El Niño (+3.7 to +3.9 °C in the
+   central Pacific in CFSv2 and CanESM5 for January) and the water off the coast.
 
 ## Decisions (6 Dec 2026)
 
@@ -326,7 +502,9 @@ weeks 1–6, in the same consensus.
 ## Licences and credit
 
 ECMWF's data: CC BY 4.0 (credit "ECMWF"). Open-Meteo: CC BY 4.0, and its API's terms
-(free for non-commercial use). Each built step adds its line to
+(free for non-commercial use). NMME and CPC: US public domain from NOAA; NMME's systems
+are credited to NOAA, NCAR and Environment and Climate Change Canada (ECCC's under its
+Open Government Licence – Canada). Each built step adds its line to
 `THIRD_PARTY_NOTICES.md`, and the layer's info panel names the source.
 
 ## How the pictures were made

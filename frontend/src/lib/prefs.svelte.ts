@@ -50,14 +50,15 @@ export const MAP_WEATHER: readonly MapWeather[] = [
 ] as const;
 /** The long range layer (ECMWF's weeks and months ahead), against the usual: snowfall,
  *  the storm pattern (colder or milder, wetter or drier), the temperature, rain and snow,
- *  or the pressure and wind. */
-export type MapLongRange = 'snow' | 'pattern' | 'temp' | 'precip' | 'pressure';
+ *  the pressure and wind, or the sea's temperature (NOAA's months). */
+export type MapLongRange = 'snow' | 'pattern' | 'temp' | 'precip' | 'pressure' | 'sst';
 export const MAP_LONG_RANGES: readonly MapLongRange[] = [
 	'snow',
 	'pattern',
 	'temp',
 	'precip',
-	'pressure'
+	'pressure',
+	'sst'
 ] as const;
 /**
  * The wind layer: gusts near the ground, or the free-air wind at one of three heights,

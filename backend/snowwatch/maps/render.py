@@ -152,6 +152,9 @@ ATTRIBUTION = {
     "nohrsc": "Observed snowfall: NOAA NOHRSC National Snowfall Analysis (US)",
     "goes": "Clouds: NOAA GOES-West GeoColor (CIRA), via NASA GIBS",
     "ec46": "Long range: ECMWF's extended-range ensemble (EC46, CC BY 4.0), via Open-Meteo",
+    "seas5": "Long range: ECMWF's seasonal forecast (SEAS5, CC BY 4.0), via Open-Meteo",
+    "nmme": "Long range: NOAA CPC's North American Multi-Model Ensemble (NOAA, NCAR, NASA, "
+    "Environment and Climate Change Canada)",
 }
 
 RADAR_KINDS = {"radar", "nowcast"}
@@ -301,6 +304,7 @@ class Renderer:
         snow_level_offset_m: float = 305.0,
         outlook_dir: Path | None = None,
         pressure_box: tuple[float, float, float, float] | None = None,
+        ocean_box: tuple[float, float, float, float] | None = None,
         land: Path | None = None,
         longrange_dir: Path | None = None,
     ) -> None:
@@ -312,6 +316,9 @@ class Renderer:
         # highs and lows are ~1000 km across and come from far away, so the world. None:
         # the region's.
         self.pressure_box = pressure_box
+        # The Long range layer's months over the ocean too, from NOAA's models
+        # (map.long_range_ocean_region; layers.long_ocean_region). None: the layer's box.
+        self.ocean_box = ocean_box
         # ECMWF's weeks and months ahead, kept by the worker (snowwatch/longrange.py), for the Long
         # range layer. None: the layer is off (map.long_range), and its pictures go.
         self.longrange_dir = longrange_dir
@@ -500,7 +507,16 @@ class Renderer:
             # from this hour, like the forecast chart's. Old apps ignore it.
             "less_certain_from": int(self.now()) // HOUR * HOUR + LESS_CERTAIN_H * HOUR,
             "attribution": [ATTRIBUTION[s] for s in srcs if s in ATTRIBUTION],
+            # The El Niño / La Niña status for the Long range layer's info panel (cpc.py),
+            # or None: CPC's alert status and synopsis, as it words them.
+            "enso": self._enso(),
         }
+
+    def _enso(self) -> dict[str, Any] | None:
+        from snowwatch import cpc
+
+        got = cpc.load_enso(self.longrange_dir)
+        return got.model_dump() if got is not None else None
 
     def _save(
         self,

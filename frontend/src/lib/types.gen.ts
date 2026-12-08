@@ -510,6 +510,7 @@ export interface ConcernOut {
  */
 export interface PointOut {
 	aloft?: PointAloft[];
+	cpc?: CpcPoint | null;
 	depth: PointDepth | null;
 	elevations?: number[];
 	generated: string | null;
@@ -552,6 +553,52 @@ export interface PointWind {
 	t: number;
 }
 /**
+ * NOAA's forecasters at a point in the US: their outlooks and heavy-snow risk.
+ *
+ * This interface was referenced by `ApiTypes`'s JSON-Schema
+ * via the `definition` "CpcPoint".
+ */
+export interface CpcPoint {
+	heavy_snow?: CpcSnow[];
+	outlooks?: CpcOutlook[];
+}
+/**
+ * A heavy-snow risk area over a point.
+ *
+ * This interface was referenced by `ApiTypes`'s JSON-Schema
+ * via the `definition` "CpcSnow".
+ */
+export interface CpcSnow {
+	end: string;
+	risk: string;
+	start: string;
+}
+/**
+ * CPC's 8–14 day or week 3–4 outlook at a point.
+ *
+ * This interface was referenced by `ApiTypes`'s JSON-Schema
+ * via the `definition` "CpcOutlook".
+ */
+export interface CpcOutlook {
+	end: string;
+	issued: string;
+	kind: string;
+	label: string;
+	precip: CpcCall | null;
+	start: string;
+	temp: CpcCall | null;
+}
+/**
+ * One of CPC's outlooks at a point: the favoured third and its chance (%).
+ *
+ * This interface was referenced by `ApiTypes`'s JSON-Schema
+ * via the `definition` "CpcCall".
+ */
+export interface CpcCall {
+	cat: string;
+	prob: number;
+}
+/**
  * This interface was referenced by `ApiTypes`'s JSON-Schema
  * via the `definition` "PointDepth".
  */
@@ -580,12 +627,14 @@ export interface PointValue {
 export interface LongRangePoint {
 	model?: string;
 	months?: LongRangeMonth[];
+	nmme_run?: number | null;
 	run: number;
 	seas5_run?: number | null;
 	weeks: LongRangeWeek[];
 }
 /**
- * One month of SEAS5 at a point: the same, without chances.
+ * One month of SEAS5 at a point: the same, without chances; and NMME's systems for
+ * the same month, when there are.
  *
  * This interface was referenced by `ApiTypes`'s JSON-Schema
  * via the `definition` "LongRangeMonth".
@@ -598,6 +647,20 @@ export interface LongRangeMonth {
 	snow_mm: number | null;
 	snow_usual_mm: number | null;
 	start: number;
+	systems?: SystemMonth[];
+	t_anom_c: number | null;
+}
+/**
+ * One of NMME's seasonal systems for a month at a point (nmme.py).
+ *
+ * This interface was referenced by `ApiTypes`'s JSON-Schema
+ * via the `definition` "SystemMonth".
+ */
+export interface SystemMonth {
+	centre: string;
+	name: string;
+	precip_mm: number | null;
+	precip_usual_mm: number | null;
 	t_anom_c: number | null;
 }
 /**

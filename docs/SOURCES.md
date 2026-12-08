@@ -268,6 +268,40 @@ A frame is only redrawn when its inputs change: a new radar scan or type picture
     run shows once whole (the last whole run meanwhile). The daily reserve is EC46's half
     plus five SEAS5 months a month, ~480 a day at 2°. Kept as
     `data/longrange/seas5-<YYYYMMDD>.npz` (the newest two).
+  - **Long range: NOAA's seasonal models beside SEAS5** (`backend/snowwatch/nmme.py`, the
+    worker's `noaa_long_range` job, hourly), probed 7 Dec 2026. The North American
+    Multi-Model Ensemble from CPC, no key:
+    `ftp.cpc.ncep.noaa.gov/NMME/realtime_anom/ENSMEAN/<YYYYMM>0800/<SYSTEM>.{tmp2m,prate}.<YYYYMM>.ENSMEAN.{anom,fcst}.nc`.
+    The newest run and its systems from the folders' listings (`NMME.*`, the average, is
+    left out). Classic netCDF (`CDF\x01`), 2.3 MB a file, read with NumPy alone: the
+    whole world at 1° (lon 0–359, lat 90 to −90), `target` in "months since 1960-01-02 21:00:00"
+    (nine, from the run's month), each system's members averaged against its own
+    re-forecasts; temperature in K (an anomaly, so °C), precipitation in mm/s (× the
+    month's seconds). The December run: CFSv2, CanESM5, GEM5.2-NEMO, NCAR_CCSM4 and
+    NCAR_CESM1 (NASA_GEOS5v2 missing; GFDL_SPEAR's last run was May 2026). Also
+    `tmpsfc` (the surface's temperature, K: the sea's over the ocean, the ground's over
+    land) as `anom` and `fcst`, for the Sea temp view; the `fcst` marks sea ice (below
+    273.15 K: no sea temperature). All five systems had it on 7 Dec. A system whose
+    `tmpsfc` fails keeps its place without a sea temperature. Five files a system, ~60 MB
+    a month. 180° is read as −180°, so a box from the date line has its first column.
+    Cropped to the layer's box with `map.long_range_ocean_region` (15° S – 72° N,
+    180° – 75° W). A system whose files fail or don't match is left out; a run
+    is kept with at least one. The layer's box at 1° in
+    `data/longrange/nmme-<YYYYMM>.npz` (tenths; the newest two); a tap reads it between
+    the grid's points (`systems` on each month of `long_range`).
+  - **NOAA's forecasters in words** (`backend/snowwatch/cpc.py`, the same job), probed
+    7 Dec 2026. From `ftp.cpc.ncep.noaa.gov/GIS/`: `us_tempprcpfcst/{814,wk34}{temp,prcp}_latest.kmz`
+    (~300 KB each; KML polygons in longitude and latitude with holes, each placemark's
+    description holding its Fcst Date, Start Date, End Date, Prob and Cat: Above, Below,
+    Normal or EC) and `us_hazards/Snowprob_D8-14_latest.zip` (a shapefile of "Slight /
+    Moderate / High Risk of Heavy Snow" areas in Lambert conformal metres: standard
+    parallels 20° and 60° N, origin 40° N 96° W, GRS80). Each asked with
+    If-Modified-Since and drawn onto a 0.1° grid of the US (`data/longrange/cpc-<814|wk34|snow>.npz`);
+    a tap reads its cell (`cpc` in `GET /api/map/point`; None outside the US). The
+    ENSO status from `www.cpc.ncep.noaa.gov/products/analysis_monitoring/enso_advisory/ensodisc.shtml`
+    ("ENSO Alert System Status: El Niño Advisory", the synopsis and the date issued),
+    kept as `data/longrange/enso.json` and given as `enso` in the precipitation index.
+    Each product fails on its own and keeps what it had.
   - Tap-for-numbers (`GET /api/map/point?lat=&lon=`, `backend/snowwatch/maps/point.py`): beside every picture the worker keeps every 4th pixel each way as numbers (`data/precip/probe/<file>.npy`: palette indices for precipitation (on the frame's own palette), values for the other layers, about 0.2–0.4 MB each), and the API reads one cell of each, memory-mapped, plus the snow totals' full grids (`data/maps/totals`). Answers the precipitation timeline as typed rate bands (the ramp's step holding the rate; the forecast's first 2 hours after the last nowcast frame are mixed with it, as the map shows them), totals per window, snow level, gusts, ridge wind and direction, the temperature (at the pixel's ground and at sea level, with the 6.5 °C/km it assumes, so the Inspector gives it at the tapped spot's own height), snow on the ground and observed snowfall, with loading roses for the next 24 and 72 hours (the ridge wind's direction weighted by each forecast frame's snow, the amount scaled to the window's snow total), for the wind-effect layer away from saved locations. ~35 ms with a warm disk cache; rate limited (3 a second, bursts of 40); never cached by the service worker.
   - Rain/snow line on the terrain: with Snow level on and the map zoomed in past 10, a colour-relief layer on the elevation tiles tints terrain above the snow level at the map's centre (for the frame on the slider) white and the ±150 m where rain and snow mix pink.
   - Temperature drawn by the map: each temperature frame is also written as numbers (`maps/totaldata.py` `encode_temp`: the snow total's step container with codes linear in °C, −70 °C every 0.5 °C; the area plane is the temperature at the mean ground at half the grid's resolution, and two bands at a quarter of it hold the temperature at sea level and at 4,500 m). The map draws them with the snow total's shader (`frontend/src/lib/map/precip/totalgl.ts` `TEMP_SCALE`): blended between the frames either side of the slider, coloured smoothly between the key's colours with a sharp break at 0 °C, and from zoom 8 each pixel reads the bands at its own elevation (the terrain worker's tiles). The slider is continuous, marks at now, 12 h, 1, 2, 3, 5, 7 and 10 days evenly spaced (`weather.ts` `tempSlider`). Without WebGL 2 the pictures show, as before.

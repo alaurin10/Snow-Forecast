@@ -330,6 +330,7 @@ def cmd_map(args: argparse.Namespace, settings: Settings) -> int:
         "obs": w.observations,
         "nwac": w.nwac_observations,
         "outlook": w.pressure_outlook,
+        "noaa": w.noaa_long_range,
         "all": w.precip,
     }
     jobs[args.part]()
@@ -680,6 +681,7 @@ def build_parser() -> argparse.ArgumentParser:
             "obs",
             "nwac",
             "outlook",
+            "noaa",
             "all",
         ],
     )

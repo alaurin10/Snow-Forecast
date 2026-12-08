@@ -222,6 +222,10 @@ map:
   # America and the North Pacific: ~28k points, ~4 minutes a day's fetch, ~25 MB on disk.
   # null: `region` only, as on the public API.
   long_range_local_region: [15, -170, 72, -50]
+  # The months' Temp, Precip, Pattern and Sea temp views over the ocean too, from NOAA's
+  # models (free: they come whole-world): the North Pacific from the date line, down to
+  # 15° S for El Niño. null: the layer's own box.
+  long_range_ocean_region: [-15, -180, 72, -75]
 
 # The map's avalanche terrain layers (see docs/MAP-PLAN.md, B7). Treeline bands are in
 # config/treeline.yaml.

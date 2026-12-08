@@ -1,7 +1,9 @@
 // The Long range layer (docs/LONG-RANGE-PLAN.md, milestones 1 and 2): ECMWF's weeks ahead
 // against the usual, then SEAS5's months, a picture each in five views (Snow, Pattern,
 // Temp, Precip, Pressure), each with its key; it opens where the forecast ends, about week
-// 3; a tap gives the area's weeks and months as numbers. The e2e server makes up an EC46
+// 3; a tap gives the area's weeks and months as numbers. The temperature and pattern
+// months are SEAS5 and NOAA's NMME models together (milestone 6), over the North Pacific
+// too, and the Sea temp view is NOAA's models alone. The e2e server makes up an EC46
 // and a SEAS5 run and draws them as the server does (e2e/precip_fixture.py).
 import { expect, test, type Page } from '@playwright/test';
 
@@ -81,7 +83,7 @@ test("the long range: ECMWF's weeks and months ahead in five views, and a spot's
 	await expect(key).toContainText('+12 hPa');
 
 	// The months after the weeks: the last frame is SEAS5's, labelled as a month.
-	await views.getByRole('button', { name: 'Temp' }).click();
+	await views.getByRole('button', { name: 'Temp', exact: true }).click();
 	await expect(key).toContainText('Temperature vs usual');
 	await expect(key).not.toContainText('Tap the map'); // just the colours
 	await slider.focus();
@@ -90,13 +92,26 @@ test("the long range: ECMWF's weeks and months ahead in five views, and a spot's
 	await key.getByRole('button', { name: /Temperature vs usual/ }).click();
 	await expect(key).not.toContainText('+4 °C');
 	await key.getByRole('button', { name: /Temperature vs usual/ }).click();
-	await expect(page.getByText(/^ECMWF · in \d+ months$/)).toBeVisible();
+	// SEAS5 and NOAA's five NMME models together.
+	await expect(page.getByText(/^6 models · in \d+ months$/)).toBeVisible();
 	await expect(
 		page.locator('strong', {
 			hasText:
 				/^(January|February|March|April|May|June|July|August|September|October|November|December)( \d{4})?$/
 		})
 	).toBeVisible();
+
+	// The sea's temperature: NOAA's five models a month at a time, over the North Pacific.
+	const seaPicture = page.waitForResponse(/\/api\/precip\/lo\d+-[0-9a-f]{12}\.webp$/, {
+		timeout: 30_000
+	});
+	await views.getByRole('button', { name: 'Sea temp' }).click();
+	expect((await seaPicture).ok()).toBe(true);
+	await expect(key).toContainText('Sea temperature vs usual');
+	await expect(key).toContainText('Land and sea ice');
+	await expect(page.getByText(/^5 models · (in \d+ months|next month)$/)).toBeVisible();
+	await views.getByRole('button', { name: 'Temp', exact: true }).click();
+	await expect(key).toContainText('Temperature vs usual');
 
 	// A tap: the area's weeks, snowfall against the usual, and the opening week in words.
 	const canvas = page.locator('.maplibregl-canvas');
@@ -113,5 +128,6 @@ test("the long range: ECMWF's weeks and months ahead in five views, and a spot's
 	await expect(panel.getByText(/: Snowfall about \d+ % of usual · /)).toBeVisible();
 	const months = panel.getByRole('list', { name: 'Snowfall against the usual, month by month' });
 	await expect(months.getByRole('listitem')).toHaveCount(5);
+	await expect(panel.getByText(/: 6 models: [+−]\d\.\d °C on average, /)).toBeVisible();
 	expect(problems).toEqual([]);
 });

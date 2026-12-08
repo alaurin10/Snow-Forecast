@@ -135,7 +135,7 @@
 			label: 'Long range',
 			name: "Long range (ECMWF's weeks and months ahead)",
 			about:
-				"The next six weeks against the usual, from ECMWF's 46-day ensemble, then the months after them from its seasonal forecast: snow, the storm pattern, temperature, rain and snow, or pressure and wind."
+				"The next six weeks against the usual, from ECMWF's 46-day ensemble, then the months after them from its seasonal forecast: snow, the storm pattern, temperature, rain and snow, pressure and wind, or the sea's temperature. The months reach over the Pacific with NOAA's models."
 		}
 	];
 	const OVERLAYS = $derived<Choice<MapOverlay>[]>(

@@ -421,6 +421,7 @@ class Worker:
                     snow_level_offset_m=self.cfg.snow_level_offset_m,
                     outlook_dir=self.settings.outlook_dir,
                     pressure_box=self.cfg.map.pressure_region,
+                    ocean_box=self.cfg.map.long_range_ocean_region,
                     land=self.settings.config_dir / "land.geojson",
                     longrange_dir=(
                         self.settings.longrange_dir if self.cfg.map.long_range else None
@@ -585,6 +586,36 @@ class Worker:
         if written:
             self.weather_layers()
 
+    def noaa_long_range(self) -> None:
+        """NOAA's part of the long range: NMME's seasonal systems beside SEAS5 (nmme.py),
+        and CPC's outlooks, heavy-snow risk and ENSO status in words (cpc.py). A new NMME
+        run redraws the map's layers at once. Failures are only logged."""
+        from snowwatch import cpc, nmme
+        from snowwatch.maps.geomet import Net
+
+        if not self.cfg.map.long_range:
+            return
+        headers = {"User-Agent": self.settings.user_agent}
+        folder = self.settings.longrange_dir
+        now = int(time.time())
+        run = None
+        try:
+            with httpx.Client(headers=headers, follow_redirects=True) as client:
+                net = Net(client)
+                box = self._long_range_box(self.settings.local_open_meteo)
+                ocean = self.cfg.map.long_range_ocean_region
+                if ocean is not None:
+                    box = _union(box, ocean)
+                try:
+                    run = nmme.refresh(folder, box, net, now)
+                except Exception:
+                    log.exception("NMME failed")
+                cpc.refresh(folder, net, now)
+        except Exception:
+            log.exception("NOAA long range failed")
+        if run is not None:
+            self.weather_layers()
+
     def _long_range_box(self, local: bool) -> tuple[float, float, float, float]:
         """The Long range layer's box: the map's, or with a self-hosted server the wider
         map.long_range_local_region taking the map's in too."""
@@ -592,12 +623,7 @@ class Worker:
         wide = self.cfg.map.long_range_local_region
         if not local or wide is None:
             return box
-        return (
-            min(box[0], wide[0]),
-            min(box[1], wide[1]),
-            max(box[2], wide[2]),
-            max(box[3], wide[3]),
-        )
+        return _union(box, wide)
 
     def past_check(self) -> None:
         """Check yesterday's served past days against nearby snow stations (pastcheck.py).
@@ -912,6 +938,7 @@ def build_scheduler(worker: Worker) -> BlockingScheduler:
         (worker.past_grids, 60, "past_grids", 3),
         (worker.pressure_outlook, 60, "pressure_outlook", 2),
         (worker.long_range, 60, "long_range", 4),
+        (worker.noaa_long_range, 60, "noaa_long_range", 6),
         (worker.observations, mc.obs_minutes, "observations", 0),
         (worker.nwac_observations, mc.nwac_obs_minutes, "nwac_observations", 8),
     ):
@@ -963,3 +990,10 @@ def build_scheduler(worker: Worker) -> BlockingScheduler:
     )
     sched.add_listener(trim_memory, EVENT_JOB_EXECUTED | EVENT_JOB_ERROR)
     return sched
+
+
+def _union(
+    a: tuple[float, float, float, float], b: tuple[float, float, float, float]
+) -> tuple[float, float, float, float]:
+    """The box (south, west, north, east) taking in both."""
+    return (min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3]))

@@ -220,9 +220,9 @@ describe('Timeline (weather controls)', () => {
 		expect(screen.getByText('Dec 7')).toBeTruthy();
 		expect(screen.getByText('Dec 21–27')).toBeTruthy();
 		expect(screen.getByText('ECMWF · in 3 weeks')).toBeTruthy();
-		// Five views; the key is the legend box at the map's top right (Legend.svelte).
+		// Six views; the key is the legend box at the map's top right (Legend.svelte).
 		const views = screen.getByRole('group', { name: 'Long range' });
-		expect(views.querySelectorAll('button')).toHaveLength(5);
+		expect(views.querySelectorAll('button')).toHaveLength(6);
 		await fireEvent.click(screen.getByRole('button', { name: 'Pattern' }));
 		expect(prefs.mapLongRange).toBe('pattern');
 		expect(screen.queryByLabelText('Key')).toBeNull();

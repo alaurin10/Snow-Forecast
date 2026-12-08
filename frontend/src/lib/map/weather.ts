@@ -12,6 +12,7 @@ import {
 	totalName,
 	totalSources,
 	totalSpan,
+	type Enso,
 	type Frame,
 	type LayerFrame,
 	type RampStep,
@@ -402,7 +403,10 @@ export function asFrame(f: LayerFrame): Frame {
 		...(f.data ? { data: f.data } : {}),
 		...(f.lines ? { lines: f.lines } : {}),
 		...(f.vectors ? { vectors: f.vectors } : {}),
-		...(f.runs?.ec46 || f.runs?.seas5 ? { run: f.runs.ec46 ?? f.runs.seas5 } : {})
+		...(f.runs?.ec46 || f.runs?.seas5 ? { run: f.runs.ec46 ?? f.runs.seas5 } : {}),
+		...(f.src.with === 'nmme'
+			? { systems: Object.keys(f.runs ?? {}).filter((k) => k.startsWith('nmme-')) }
+			: {})
 	};
 }
 
@@ -632,9 +636,18 @@ export function layerSource(
 	wind: MapWind,
 	f: Frame | undefined,
 	units: UnitSystem = 'metric',
-	long: MapLongRange = 'snow'
+	long: MapLongRange = 'snow',
+	enso: Enso | null = null
 ): string {
-	if (weather === 'longrange') return longSource(long, f?.run, !!f && isMonth(f));
+	if (weather === 'longrange')
+		return longSource(
+			long,
+			f?.run,
+			!!f && isMonth(f),
+			f?.systems ?? [],
+			enso,
+			f?.src?.beyond === 'nmme'
+		);
 	if (weather === 'clouds') {
 		if (f && !f.past) {
 			const north = MODELS[f.src.north ?? ''] ?? f.src.north ?? '';

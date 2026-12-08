@@ -4,7 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toTimeline } from '../radar';
 import type { LongRangeMonth, LongRangeWeek } from '../types.gen';
 import {
+	cpcSnowWords,
+	cpcWords,
+	daySpan,
+	ensoWords,
 	isMonth,
+	longLabel,
+	monthModelsWords,
+	systemName,
 	LONG_PRECIP,
 	LONG_PRESSURE,
 	LONG_TEMP,
@@ -327,8 +334,16 @@ describe('the layer on the map', () => {
 		);
 	});
 
-	it('has five views, each its own layer', () => {
-		expect(LONG_VIEWS.map((v) => v.id)).toEqual(['snow', 'pattern', 'temp', 'precip', 'pressure']);
+	it('has six views, each its own layer', () => {
+		expect(LONG_VIEWS.map((v) => v.id)).toEqual([
+			'snow',
+			'pattern',
+			'temp',
+			'precip',
+			'pressure',
+			'sst'
+		]);
+		expect(longLayer('sst')).toBe('longsst');
 		expect(layerName('longrange', 'gust', 'temp')).toBe('longtemp');
 		expect(layerName('longrange', 'gust', 'precip')).toBe('longprecip');
 		expect(weatherView(tl, 'longrange', 'gust', 'temp').frames[0].file).toBe('lt0.webp');
@@ -361,5 +376,188 @@ describe('the layer on the map', () => {
 
 	it('fades as the map zooms in to a valley', () => {
 		expect(weatherOpacity('longrange')).toContain(12);
+	});
+});
+
+describe("NMME's models beside SEAS5", () => {
+	const month = (over: Partial<LongRangeMonth> = {}): LongRangeMonth => ({
+		start: MONTHS[0],
+		end: MONTHS[1],
+		snow_mm: 60,
+		snow_usual_mm: 50,
+		t_anom_c: 1.6,
+		precip_mm: 80,
+		precip_usual_mm: 100,
+		msl_anom_hpa: 1,
+		...over
+	});
+	const sys = (name: string, t: number, pct: number) => ({
+		name,
+		centre: 'NOAA',
+		t_anom_c: t,
+		precip_mm: pct,
+		precip_usual_mm: 100
+	});
+
+	it('names each model by who runs it', () => {
+		expect(systemName('nmme-cfsv2')).toBe("NOAA's CFSv2");
+		expect(systemName('nmme-gem52nemo')).toBe("Environment Canada's GEM5.2-NEMO");
+		expect(systemName('nmme-newone')).toBe('newone');
+	});
+
+	it('words the models together: their average and how many lean each way', () => {
+		const m = month({
+			systems: [
+				sys('CFSv2', 1.2, 90),
+				sys('CanESM5', 1.8, 70),
+				sys('GEM5.2-NEMO', 0.1, 100),
+				sys('CCSM4', 1.4, 85),
+				sys('CESM1', 1.9, 120)
+			]
+		});
+		const words = monthModelsWords(m, 'metric');
+		expect(words).toMatch(
+			/^6 models: \+1\.3 °C on average, 5 of 6 milder; rain and snow \d+ % of usual, 4 of 6 drier$/
+		);
+		expect(monthModelsWords(m, 'imperial')).toContain('°F on average');
+		// Split when no side has most of them; nothing without NMME's.
+		const split = month({
+			t_anom_c: 1,
+			systems: [sys('A', -1, 100), sys('B', 0, 100), sys('C', 1, 100), sys('D', -1, 100)]
+		});
+		expect(monthModelsWords(split, 'metric')).toContain('on average, split');
+		expect(monthModelsWords(month(), 'metric')).toBe('');
+	});
+
+	it('labels a month by how many models make it', () => {
+		const m0 = weatherView(tl, 'longrange', 'gust', 'temp').frames[6];
+		const f = { ...m0, systems: ['nmme-cfsv2', 'nmme-ccsm4'] };
+		expect(longLabel(f, NOW * 1000).rel).toBe('3 models · in 2 months');
+		expect(longLabel(m0, NOW * 1000).rel).toBe('ECMWF · in 2 months');
+	});
+
+	it('says in the info panel that the colour is their average, as strong as they agree', () => {
+		const words = longSource('temp', RUN5, true, ['nmme-cfsv2', 'nmme-canesm5']);
+		expect(words).toContain('3 seasonal models together');
+		expect(words).toContain("NOAA's CFSv2 and Environment Canada's CanESM5");
+		expect(words).toContain('as strong as they agree');
+		// Snow and pressure stay SEAS5's own.
+		expect(longSource('snow', RUN5, true, ['nmme-cfsv2'])).not.toContain('together');
+	});
+});
+
+describe("NOAA's forecasters", () => {
+	it('words their outlooks and heavy-snow risk', () => {
+		expect(daySpan('2026-12-15', '2026-12-21')).toBe('Dec 15–21');
+		expect(daySpan('2026-12-28', '2027-01-03')).toBe('Dec 28 – Jan 3');
+		const o = {
+			kind: '814',
+			label: '8–14 days',
+			issued: '2026-12-07',
+			start: '2026-12-15',
+			end: '2026-12-21',
+			temp: { cat: 'above' as const, prob: 50 },
+			precip: { cat: 'below' as const, prob: 40 }
+		};
+		expect(cpcWords(o)).toBe('50 % chance of milder than usual · 40 % chance of drier');
+		expect(
+			cpcWords({ ...o, temp: { cat: 'equal', prob: 33 }, precip: { cat: 'normal', prob: 40 } })
+		).toBe('Mild or cold: equal chances · 40 % chance of near usual');
+		expect(cpcWords({ ...o, temp: null, precip: null })).toBe('');
+		expect(cpcSnowWords({ risk: 'slight', start: '2026-12-17', end: '2026-12-21' })).toBe(
+			'Slight risk of heavy snow, Dec 17–21'
+		);
+	});
+
+	it("adds El Niño's status, and nothing when neither is on", () => {
+		const enso = {
+			status: 'El Niño Advisory',
+			synopsis: 'El Niño is expected to continue through winter.',
+			issued: '2026-11-12',
+			phase: 'el_nino' as const
+		};
+		expect(ensoWords(enso)).toBe(
+			'NOAA: El Niño Advisory (Nov 12). El Niño is expected to continue through winter. ' +
+				'El Niño winters often lean milder and drier across the Pacific Northwest, BC and the northern Rockies, and wetter across California and the southern US.'
+		);
+		expect(ensoWords({ ...enso, phase: null })).toBe('');
+		expect(longSource('snow', RUN, false, [], enso)).toMatch(/El Niño Advisory/);
+		const t = toTimeline({
+			generated: '',
+			bounds: tl.bounds,
+			width: 10,
+			height: 10,
+			frames: [],
+			enso
+		});
+		expect(t.enso).toEqual(enso);
+		expect(
+			toTimeline({
+				generated: '',
+				bounds: tl.bounds,
+				width: 10,
+				height: 10,
+				frames: [],
+				enso: { status: 1 }
+			} as never).enso
+		).toBeNull();
+	});
+});
+
+describe("the sea's temperature", () => {
+	const sea = (t: number) => ({
+		t,
+		file: `lo${t}.webp`,
+		kind: 'forecast' as const,
+		src: { north: 'nmme', south: 'nmme', with: 'nmme' },
+		runs: { 'nmme-cfsv2': RUN5, 'nmme-canesm5': RUN5, 'nmme-ccsm4': RUN5 },
+		span_h: 744,
+		bounds: [
+			[-15, -180],
+			[72, -75]
+		] as [[number, number], [number, number]],
+		size: [1050, 1200] as [number, number]
+	});
+	const seaTl = toTimeline({
+		generated: '',
+		bounds: tl.bounds,
+		width: 10,
+		height: 10,
+		frames: [],
+		layers: { longsst: { frames: [at(2026, 12, 1), ...MONTHS].map(sea) } }
+	});
+
+	it("is NOAA's months alone, labelled by how many models", () => {
+		const v = weatherView(seaTl, 'longrange', 'gust', 'sst');
+		expect(v.frames).toHaveLength(6);
+		expect(isMonth(v.frames[0])).toBe(true);
+		expect(v.frames[0].systems).toEqual(['nmme-cfsv2', 'nmme-canesm5', 'nmme-ccsm4']);
+		expect(longLabel(v.frames[1], NOW * 1000)).toEqual({
+			when: 'February',
+			rel: '3 models · in 2 months'
+		});
+		// Opens two weeks or more ahead: February here (December has begun).
+		expect(v.frames[openingFrame(v.frames, NOW)].t).toBe(MONTHS[0]);
+	});
+
+	it('says what it shows, from whom, and leaves out land and ice', () => {
+		const f = weatherView(seaTl, 'longrange', 'gust', 'sst').frames[1];
+		const words = layerSource('longrange', 'gust', f, 'metric', 'sst');
+		expect(words).toContain("The sea's surface temperature each month");
+		expect(words).toContain('over land and sea ice');
+		expect(words).toContain("NOAA's CFSv2, Environment Canada's CanESM5 and NCAR's CCSM4");
+		expect(words).toContain('El Niño is the warm band along the equator');
+		expect(words).not.toContain('ECMWF');
+		const key = longLegend('sst', 'metric');
+		expect(key.title).toBe('Sea temperature vs usual');
+		expect(key.rows[0]).toEqual({ color: LONG_TEMP[6][1], label: '+4 °C', note: 'warmer' });
+		expect(key.rows.at(-1)).toEqual({ color: null, label: 'Land and sea ice', note: 'clear' });
+		expect(longLegend('sst', 'imperial').rows[0].label).toBe('+7 °F');
+	});
+
+	it("says so where NOAA's models go on past ECMWF's area", () => {
+		const together = longSource('temp', RUN5, true, ['nmme-cfsv2'], null, true);
+		expect(together).toContain("past ECMWF's area, NOAA's models go on alone");
+		expect(longSource('temp', RUN5, true, ['nmme-cfsv2'])).not.toContain('go on alone');
 	});
 });

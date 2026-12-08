@@ -3617,7 +3617,14 @@
 				? frameSource(current)
 				: ''
 			: looping
-				? layerSource(weather, prefs.mapWind, current, units, prefs.mapLongRange)
+				? layerSource(
+						weather,
+						prefs.mapWind,
+						current,
+						units,
+						prefs.mapLongRange,
+						timeline?.enso ?? null
+					)
 				: (pick?.sources ?? '')
 	);
 	const radarShown = $derived(!!current && current.kind !== 'forecast');
