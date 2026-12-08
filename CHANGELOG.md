@@ -7,6 +7,13 @@ Notable changes to Snow Watch. The format follows
 ## [Unreleased]
 
 ### Changed
+- **Long range: pattern colours that are easy to tell apart.** Some of the storm
+  pattern's colours were shades of the same hue, such as two light blues and a pale
+  purple. Now each of the eight has its own colour: deep blue for cold and wet, sky blue
+  for colder, purple for cold and dry, green for wetter, orange for drier, dark green for
+  wet but mild, yellow for milder and red for warm and dry. Every pair stays apart for
+  colour-blind eyes too. The key is grouped under Colder than usual, Usual warmth and
+  Milder than usual, with bigger swatches.
 - **Map: a round globe or a flat map, never stuck part way.** Between about zoom 2.5 and
   4 the map used to be drawn part globe, part flat: the globe squashed into an egg, and
   town names, names along lines and the location markers placed as if on the round

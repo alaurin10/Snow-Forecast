@@ -1218,7 +1218,7 @@ LONG_PREFIX = {
     "pressure": "lm",
     "sst": "lo",
 }
-LONG_DRAWING = 1  # in each long range frame's key: change it to draw them again
+LONG_DRAWING = 2  # in each long range frame's key: change it to draw them again
 LONG_WIDTH = 720  # pixels across the region's box
 LONG_MAX_WIDTH = 2048  # and at most across a wider one
 

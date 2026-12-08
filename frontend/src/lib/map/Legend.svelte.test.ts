@@ -18,7 +18,10 @@ describe('the long range legend box', () => {
 		const box = screen.getByRole('note', { name: 'Long range key' });
 		expect(box.textContent).toContain('Storm pattern vs usual');
 		expect(box.textContent).toContain('Cold and wet: snowy');
-		expect(screen.getAllByRole('listitem')).toHaveLength(9);
+		// Nine colours under three headings by temperature.
+		expect(screen.getAllByRole('listitem')).toHaveLength(12);
+		expect(box.querySelectorAll('.group')).toHaveLength(3);
+		expect(box.textContent).toContain('Milder than usual');
 		// Just the colours: no sentences below them.
 		expect(box.textContent).not.toContain('Tap the map');
 		expect(box.querySelector('.hint')).toBeNull();

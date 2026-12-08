@@ -326,15 +326,18 @@ LONG_SNOW_ALPHA = 0.9
 # precipitation), 0 colder / drier, 1 near, 2 milder / wetter. Near both is clear.
 PATTERN_T_C = 0.75
 PATTERN_PRECIP = 0.15
+# Eight hues as far apart as they go: every pair at least 19 apart in OKLab (×100) to
+# the eye and 10 under protan and deutan colour blindness (Machado 2009), the colder ones
+# blue to purple, the milder ones yellow to red, the wetter ones green.
 PATTERN: dict[tuple[int, int], str] = {
-    (0, 2): "#3d3f9e",  # cold and wet: snowy
-    (1, 2): "#4f86c6",  # wetter
-    (2, 2): "#1f9e89",  # wet but mild: a high snow line
-    (0, 1): "#86a9e6",  # colder
-    (2, 1): "#f2b27e",  # milder
-    (0, 0): "#b7acd6",  # cold and dry
-    (1, 0): "#e3cf9f",  # drier
-    (2, 0): "#d9772b",  # warm and dry
+    (0, 2): "#2142a2",  # cold and wet: snowy (deep blue)
+    (1, 2): "#16ba7a",  # wetter (green)
+    (2, 2): "#00785e",  # wet but mild: a high snow line (dark green)
+    (0, 1): "#74c5fa",  # colder (sky blue)
+    (2, 1): "#eadb35",  # milder (yellow)
+    (0, 0): "#9759c3",  # cold and dry (purple)
+    (1, 0): "#ec8014",  # drier (orange)
+    (2, 0): "#c52321",  # warm and dry (red)
 }
 # The colour is as strong as the ensemble is sure: this opacity at a 50 % chance of
 # above-usual, up to PATTERN_ALPHA_MIN + PATTERN_ALPHA_SPAN at 10 % or 90 % and beyond.
