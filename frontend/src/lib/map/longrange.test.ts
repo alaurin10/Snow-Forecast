@@ -251,7 +251,28 @@ describe('the legend box', () => {
 		// The pattern's eight colours by name, and clear for near usual both ways.
 		const pattern = longLegend('pattern', 'metric');
 		expect(pattern.rows).toHaveLength(9);
-		expect(pattern.rows[0]).toEqual({ color: '#3d3f9e', label: 'Cold and wet: snowy' });
+		expect(pattern.rows[0]).toEqual({
+			color: '#2142a2',
+			label: 'Cold and wet: snowy',
+			group: 'Colder than usual'
+		});
+		expect(pattern.rows.map((r) => r.label)).toEqual([
+			'Cold and wet: snowy',
+			'Colder',
+			'Cold and dry',
+			'Wetter',
+			'Drier',
+			'Wet but mild: a high snow line',
+			'Milder',
+			'Warm and dry',
+			'Near usual'
+		]);
+		expect(pattern.rows.filter((r) => r.group).map((r) => r.group)).toEqual([
+			'Colder than usual',
+			'Usual warmth',
+			'Milder than usual'
+		]);
+		expect(new Set(pattern.rows.map((r) => r.color)).size).toBe(9);
 		expect(pattern.rows[8]).toEqual({ color: null, label: 'Near usual', note: 'clear' });
 	});
 

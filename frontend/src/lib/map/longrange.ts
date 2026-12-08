@@ -147,15 +147,21 @@ export interface PatternCell {
 }
 
 export const PATTERN_CELLS: PatternCell[] = [
-	{ t: 0, p: 2, color: '#3d3f9e', label: 'Cold and wet: snowy' },
-	{ t: 1, p: 2, color: '#4f86c6', label: 'Wetter' },
-	{ t: 2, p: 2, color: '#1f9e89', label: 'Wet but mild: a high snow line' },
-	{ t: 0, p: 1, color: '#86a9e6', label: 'Colder' },
+	{ t: 0, p: 2, color: '#2142a2', label: 'Cold and wet: snowy' },
+	{ t: 1, p: 2, color: '#16ba7a', label: 'Wetter' },
+	{ t: 2, p: 2, color: '#00785e', label: 'Wet but mild: a high snow line' },
+	{ t: 0, p: 1, color: '#74c5fa', label: 'Colder' },
 	{ t: 1, p: 1, color: null, label: 'Near usual' },
-	{ t: 2, p: 1, color: '#f2b27e', label: 'Milder' },
-	{ t: 0, p: 0, color: '#b7acd6', label: 'Cold and dry' },
-	{ t: 1, p: 0, color: '#e3cf9f', label: 'Drier' },
-	{ t: 2, p: 0, color: '#d9772b', label: 'Warm and dry' }
+	{ t: 2, p: 1, color: '#eadb35', label: 'Milder' },
+	{ t: 0, p: 0, color: '#9759c3', label: 'Cold and dry' },
+	{ t: 1, p: 0, color: '#ec8014', label: 'Drier' },
+	{ t: 2, p: 0, color: '#c52321', label: 'Warm and dry' }
+];
+/** The key's groups, by temperature, each from wet to dry. */
+const PATTERN_GROUPS: { t: 0 | 1 | 2; name: string }[] = [
+	{ t: 0, name: 'Colder than usual' },
+	{ t: 1, name: 'Usual warmth' },
+	{ t: 2, name: 'Milder than usual' }
 ];
 /** The pattern's thresholds: ±0.75 °C, and ±15 % of the usual precipitation. */
 export const PATTERN_T_C = 0.75;
@@ -193,6 +199,8 @@ export interface LegendRow {
 	color: string | null;
 	label: string;
 	note?: string;
+	/** A heading over the rows from here on (the pattern's, by temperature). */
+	group?: string;
 }
 
 export interface LongLegend {
@@ -208,7 +216,11 @@ export function longLegend(view: MapLongRange, units: UnitSystem): LongLegend {
 		return {
 			title: 'Storm pattern vs usual',
 			rows: [
-				...PATTERN_CELLS.filter((c) => c.color).map((c) => ({ color: c.color, label: c.label })),
+				...PATTERN_GROUPS.flatMap(({ t, name }) =>
+					PATTERN_CELLS.filter((c) => c.t === t && c.color)
+						.sort((a, b) => b.p - a.p)
+						.map((c, i) => ({ color: c.color, label: c.label, ...(i ? {} : { group: name }) }))
+				),
 				{ color: null, label: 'Near usual', note: 'clear' }
 			]
 		};
@@ -472,7 +484,7 @@ function longSourceBody(
 	read: string
 ): string {
 	if (view === 'pattern')
-		return `The storm pattern ${each}: colder or milder (by ${PATTERN_T_C} °C) and wetter or drier (by ${Math.round(PATTERN_PRECIP * 100)} %) than usual. Indigo is cold and wet (snowy), teal wet but mild (a high snow line), orange warm and dry, lilac cold and dry; lighter shades are one of the two. ${sure} ${from} ${usual} ${read}`;
+		return `The storm pattern ${each}: colder or milder (by ${PATTERN_T_C} °C) and wetter or drier (by ${Math.round(PATTERN_PRECIP * 100)} %) than usual. Deep blue is cold and wet (snowy), sky blue colder, purple cold and dry; green wetter, orange drier; dark green wet but mild (a high snow line), yellow milder, red warm and dry. ${sure} ${from} ${usual} ${read}`;
 	if (view === 'temp')
 		return `The temperature 2 m above the ground ${each} against the usual: blue colder, red milder, clear within a few tenths of a degree of it. ${sure} ${from} ${usual} ${read}`;
 	if (view === 'precip')

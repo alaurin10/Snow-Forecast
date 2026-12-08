@@ -56,6 +56,7 @@
 				{#if !folded}
 					<span class="rows" role="list">
 						{#each key.rows as r (r.label)}
+							{#if r.group}<span class="group" role="listitem">{r.group}</span>{/if}
 							<span class="row" role="listitem"
 								><i class:clear={!r.color} style:background={r.color ?? 'transparent'}></i><span
 									>{r.label}{#if r.note}<span class="faint">{` · ${r.note}`}</span>{/if}</span
@@ -179,7 +180,22 @@
 		line-height: 1.25;
 	}
 	.long .row i {
-		margin-top: 2px;
+		margin-top: 1px;
+		width: 16px;
+		height: 13px;
+		border-radius: 4px;
+	}
+	/* The pattern's groups by temperature. */
+	.group {
+		margin-top: 3px;
+		font-size: 0.85em;
+		font-weight: 600;
+		letter-spacing: 0.02em;
+		text-transform: uppercase;
+		color: var(--text-3);
+	}
+	.group:first-child {
+		margin-top: 0;
 	}
 	.rows {
 		display: grid;

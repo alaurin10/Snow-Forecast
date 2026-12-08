@@ -143,8 +143,12 @@ snowier than usual.
 ### Pattern: colder or milder, wetter or drier
 
 The creative one, made for skiers. Temperature and precipitation together, in nine
-colours: **cold and wet (snowy)** indigo, **wet but mild (a high snow line)** teal, warm
-and dry orange, cold and dry lilac; one step from usual in lighter shades. Thresholds:
+colours: **cold and wet (snowy)** deep blue, colder sky blue, cold and dry purple; wetter
+green, drier orange; **wet but mild (a high snow line)** dark green, milder yellow, warm
+and dry red. (Until 8 Dec 2026 one step from usual was a lighter shade of the two-step
+colour, which made colder, wetter and cold-and-dry hard to tell apart; the eight are now
+chosen to be at least 19 apart to the eye and 10 for colour-blind readers, OKLab ×100,
+and the key groups them by temperature.) Thresholds:
 ±0.75 °C and ±15 % of usual precipitation; the colour fades with the ensemble's chances.
 It says *why* a week is snowy or not: on 5 Dec, the coast from Washington to Alaska is
 teal (wet but mild) every week, interior Canada milder and drier from week 3, and the
