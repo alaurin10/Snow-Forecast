@@ -44,10 +44,12 @@ def test_public_requests_keep_the_lean_lists() -> None:
     ):
         assert lean.lean is None
         if lean.name == "clouds":
-            # The same variables from every model, falling back to the map's one.
-            assert full.lean == lean and full.params["hourly"] == lean.params["hourly"]
+            # Every model, with humidity and temperature per level for the ice
+            # correction, falling back to the map's one model without them.
+            assert full.lean == lean
             assert len(full.params["models"].split(",")) > 1
-            continue
+            assert "relative_humidity_850hPa" in full.params["hourly"]
+            assert "relative_humidity_850hPa" not in lean.params["hourly"]
         assert full.lean == lean
         assert set(lean.params["hourly"].split(",")) < set(full.params["hourly"].split(","))
     upper = om.upper_air_request(loc, ["gfs_seamless"], rich=True).params["hourly"]
