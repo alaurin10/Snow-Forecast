@@ -342,7 +342,6 @@ def test_map_clouds_lists_locations_with_layers(
     client: TestClient, conn: sqlite3.Connection
 ) -> None:
     assert client.get("/api/map/clouds").json() == {"locations": []}  # the fixtures predate it
-    assert client.get("/api/map/visibility").json() == {"locations": []}
     run_id = repo.start_run(conn, "test")
     loc = service.get_location(conn, "crystal")
     assert loc is not None
@@ -369,14 +368,6 @@ def test_map_clouds_lists_locations_with_layers(
     now_h = int(captured_at().timestamp()) // 3600 * 3600 + 3600
     assert clouds["start"] == now_h - 3 * 3600 and len(clouds["layers"]) == 3 + 240
     assert any(clouds["layers"])
-    # The pins' visibility: each band's word every hour from now, up to ten days (to
-    # where the made-up clouds answer, from the capture's midnight, ends).
-    (vis,) = client.get("/api/map/visibility").json()["locations"]
-    assert vis["id"] == "crystal" and vis["start"] == now_h and len(vis["vis"]) == 3
-    assert vis["elev_m"] == sorted(vis["elev_m"])
-    n = len(vis["vis"][0])
-    assert 200 < n <= 240
-    assert all(len(v) == n and set(v) <= set("cagfw-") for v in vis["vis"])
 
 
 def test_compare_days(client: TestClient) -> None:

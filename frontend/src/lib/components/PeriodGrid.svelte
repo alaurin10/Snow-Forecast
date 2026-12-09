@@ -3,14 +3,10 @@
      cells on the snow ramp, then snow ratio, snow level, chance and amount of
      precipitation, wind, gust and cloud, each showing the day over the night. A snow cell
      opens that half-day's details. Pointing at a row shades that day on the chart, and the
-     row of the day under the chart's pointer lights up. With the sky's estimate, a column
-     says how well you'll see over the lift hours: a small mountain coloured base, mid and
-     summit, and the word at the chart's height. -->
+     row of the day under the chart's pointer lights up. -->
 <script lang="ts">
 	import { hscroll } from '../hscroll';
-	import type { BandOut, DayOut, HourlyOut, PeriodOut, SkyOut } from '../types.gen';
-	import { daySight, VIS_MID } from '../visibility';
-	import MountainSight from './MountainSight.svelte';
+	import type { DayOut, HourlyOut, PeriodOut } from '../types.gen';
 	import { bucket, EDGES_CM } from '../calendar';
 	import { ICON_WORD, iceWord, periodWeather, wxIcon } from '../periodwx';
 	import { compass } from '../conditions';
@@ -29,11 +25,6 @@
 		focusDate?: string | null;
 		/** The day under the pointer here, or null when it leaves the table. */
 		onhoverdate?: (date: string | null) => void;
-		/** The sky's visibility estimate and the bands it covers (base first). */
-		sky?: SkyOut | null;
-		skyBands?: BandOut[];
-		/** Which of those bands the word is for (the chart's). */
-		sightBand?: number;
 	}
 
 	let {
@@ -43,13 +34,8 @@
 		days = [],
 		onselect,
 		focusDate = null,
-		onhoverdate,
-		sky = null,
-		skyBands = [],
-		sightBand = 0
+		onhoverdate
 	}: Props = $props();
-	const sight = $derived(daySight(sky, hourly));
-	const sightNames = $derived(skyBands.map((b) => b.label));
 	const c = $derived(converters(units));
 	const WET_MM = 1;
 
@@ -132,15 +118,12 @@
 </script>
 
 <div class="wrap" use:hscroll>
-	<div class="table" class:sighted={sight.size > 0} role="table" aria-label="Day by day">
+	<div class="table" role="table" aria-label="Day by day">
 		<div class="row head" role="row">
 			<span role="columnheader">Day</span>
 			<span role="columnheader"><span class="sr-only">Sky</span></span>
 			<span role="columnheader">High / low</span>
 			<span role="columnheader" class="c">Snow, {c.snowUnit}<small>day · night</small></span>
-			{#if sight.size}
-				<span role="columnheader">Visibility<small>lift hours</small></span>
-			{/if}
 			{#each cols as k (k.name)}
 				<span role="columnheader" class="r">{k.name}<small>{k.sub || ' '}</small></span>
 			{/each}
@@ -187,18 +170,6 @@
 						{/if}
 					{/each}
 				</span>
-				{#if sight.size}
-					{@const sd = sight.get(r.date)}
-					<span role="cell" class="sight">
-						{#if sd}
-							{@const v = sd.bands[sightBand] ?? sd.bands.find((x) => x)}
-							<MountainSight vs={sd.bands} names={sightNames} lead="{r.name}, lift hours" />
-							<span>{v ? VIS_MID[v] : '–'}</span>
-						{:else}
-							<span class="none">–</span>
-						{/if}
-					</span>
-				{/if}
 				{#each cols as k (k.name)}
 					<span role="cell" class="num r stack"
 						><span>{r.d ? k.v(r.d) : '–'}</span><span class="night">{r.n ? k.v(r.n) : '–'}</span
@@ -219,9 +190,6 @@
 		min-width: 860px;
 		display: grid;
 	}
-	.table.sighted {
-		min-width: 920px;
-	}
 	.row {
 		display: grid;
 		grid-template-columns: 108px 34px 86px 122px repeat(7, minmax(0, 1fr));
@@ -232,19 +200,6 @@
 		border-top: 1px solid var(--grid);
 		border-radius: 14px;
 		transition: background-color var(--ease);
-	}
-	.sighted .row {
-		grid-template-columns: 108px 34px 86px 122px 96px repeat(7, minmax(0, 1fr));
-	}
-	.sight {
-		display: inline-flex;
-		align-items: center;
-		gap: 7px;
-		font-size: var(--fs-sm);
-		white-space: nowrap;
-	}
-	.sight .none {
-		color: var(--text-3);
 	}
 	.row:not(.head):hover,
 	.row.on {

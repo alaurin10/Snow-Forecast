@@ -7,30 +7,21 @@ Notable changes to Snow Watch. The format follows
 ## [Unreleased]
 
 ### Added
-- **Visibility at base, mid and summit: whiteout, flat light, overcast or clear.** Each
-  hour, each band is placed in, below or above the cloud, from where the cloud sits
-  against the mountain's heights, and given a word with the snow falling and the wind:
-  Whiteout (in cloud with snow falling, or heavy or blowing snow), Flat light (in cloud
-  or fog without snow, or steady snow), Overcast (under the cloud, so the terrain stands
-  out), Above the clouds, or Clear. So a day can read "Summit whiteout · Mid flat light ·
-  Base overcast", or the summit can be above a low deck. Where the cloud is comes from
-  several models' cloud at their pressure levels (on a self-hosted server: GFS or GEM,
-  ECMWF, ICON, and HRRR or HRDPS for the first 48 h; one model on the public API) and, in
-  the US, NBM's cloud base and top for the first 36–84 h; where they agree the chance is
-  higher. It's an estimate, and says so: a cloud base can be off by 1,000 ft (300 m) or
-  more.
-  - **The Cloud chart** opens the low cloud into a cross-section through the mountain,
-    from below the base to above the summit: the cloud drawn as soft shapes, hour by hour
-    and height by height, denser where the models agree, and a dotted line at each band
-    whose dots take each step's colour. High and mid cloud keep slim lanes above. "Cloud
-    layers" in the key brings back the three lanes.
-  - **Day by day**: a small mountain on each day, coloured base to summit for the lift
-    hours, and the word at the chosen elevation in the desktop grid; an opened day on a
-    phone says it in words.
-  - **The map**: the same mountain beside each location's pin, for the time the map
-    shows (it follows the timeline), and the words in the pin's popup.
-  - **The ski-day rating** uses it: flat light is now 3+ lift hours in flat light or a
-    whiteout at mid-mountain, and a summit above the clouds leads the reasons.
+- **A detailed cloud view: where the cloud sits against the mountain.** The Cloud chart
+  can draw one cross-section from below the base up through the mid and high cloud to
+  about 33,000 ft (10 km). The mountain's own heights take most of the chart and the sky
+  above them is compressed. The cloud is drawn as soft shapes, hour by hour and height
+  by height, darker where it's thicker, so the chart reads as what the mountain will look
+  like: a band's dotted line inside dark cloud is a whiteout or flat light, under it an
+  overcast, above it a summit over the clouds. The cloud is the mean of several models'
+  cloud at their pressure levels (on a self-hosted server: GFS or GEM, ECMWF, ICON, and
+  HRRR or HRDPS for the first 48 h; one model on the public API) and, in the US, NBM's
+  cloud base and top for the first 36–84 h. **Detailed** and **Layers** above the chart
+  switch between it and the three cloud layers, on a phone too. It's an estimate: a
+  cloud base can be off by 1,000 ft (300 m) or more.
+  - **The ski-day rating** places each band in, below or above the cloud with the snow
+    falling and the wind: flat light is now 3+ lift hours in cloud at mid-mountain (or in
+    heavy or blowing snow), and a summit above the clouds leads the reasons.
 
 ### Changed
 - **Long range: pattern colours that are easy to tell apart.** Some of the storm

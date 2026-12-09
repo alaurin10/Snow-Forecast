@@ -133,8 +133,11 @@ class SkyOut(BaseModel):
 
     start: str  # the first hour (local ISO): the same as the bands' hourly `t[0]`
     step_h: int = 1
-    z_m: list[int]  # the cross-section's heights above sea level, lowest first
-    # Each hour: the chance of cloud at each height (one digit per height; "" no data).
+    # The cross-section's heights above sea level, lowest first: the mountain's own
+    # heights closely spaced, then on up through the mid and high cloud to ~10 km.
+    z_m: list[int]
+    # Each hour: the cloud cover at each height, the models' mean (one digit per height;
+    # "" no data).
     cloud: list[str]
     # Each band, base first: one letter an hour, "c" clear, "a" above the clouds, "g"
     # overcast (grey, under the cloud), "f" flat light (fog, in cloud), "w" whiteout.

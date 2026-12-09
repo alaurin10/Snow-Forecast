@@ -186,8 +186,8 @@ class Prefs {
 	motion = $state<Motion>(load('sw.motion', ['full', 'subtle', 'off'] as const, 'full'));
 	/** The day-scrubbing strip under the forecast chart. */
 	showTimeline = $state<'on' | 'off'>(load('sw.showTimeline', ['on', 'off'] as const, 'on'));
-	/** The forecast chart's cloud view: the mountain's cross-section (how well you'll see
-	 *  at each band) or the three cloud layers. */
+	/** The forecast chart's cloud view: detailed (a cross-section from the mountain's
+	 *  heights up through the sky) or the three cloud layers. */
 	cloudView = $state<'mountain' | 'layers'>(
 		load('sw.cloudView', ['mountain', 'layers'] as const, 'mountain')
 	);

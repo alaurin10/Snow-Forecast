@@ -42,14 +42,12 @@ snow stations measured, and the official avalanche rating.
   sure each of the next ten days is. For the curious, folded away and each saying what
   it found: where each model stands, the chance of each amount, how the forecast moved
   over the last runs, and how it has done here.
-- **Visibility at base, mid and summit**: hour by hour, whether each height is clear,
-  above the clouds, under an overcast (the terrain stands out), in flat light or in a
-  whiteout, from where the cloud sits against the mountain's heights (several models'
-  pressure-level cloud, and NBM's cloud base in the US) with the snow falling and blowing
-  snow. The Cloud chart opens the low cloud out into a cross-section through the
-  mountain, with a dotted line along each band coloured by its visibility; the day list, the day grid and the map's pins
-  show a small mountain coloured base to summit. An estimate: a cloud base can be off by
-  1,000 ft (300 m) or more.
+- **Where the cloud sits against the mountain**: the Cloud chart's detailed view draws
+  the cloud from below the base up through the mid and high cloud, darker where it's
+  thicker, with a dotted line at each band, so you can see whether the summit is in a
+  whiteout, mid-mountain under an overcast or the top above the clouds. From several
+  models' pressure-level cloud, and NBM's cloud base in the US. An estimate: a cloud base
+  can be off by 1,000 ft (300 m) or more.
 - **Resort days**: a Powder / Great / Good / Fair / Poor rating with its reasons.
 - **Observed**: what actually happened, as one page. The weather stations on the
   mountain (found in SNOTEL, BC's snow pillows, Environment Canada's and NOAA's observer

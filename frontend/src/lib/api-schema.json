@@ -3465,53 +3465,6 @@
       "title": "MapStation",
       "type": "object"
     },
-    "MapVisLocation": {
-      "description": "How well you'll see at a location's bands hour by hour (Snapshot.sky), for the\nmap's pins.",
-      "properties": {
-        "elev_m": {
-          "items": {
-            "type": "number"
-          },
-          "type": "array"
-        },
-        "id": {
-          "type": "string"
-        },
-        "start": {
-          "type": "integer"
-        },
-        "vis": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        }
-      },
-      "required": [
-        "id",
-        "start",
-        "elev_m",
-        "vis"
-      ],
-      "title": "MapVisLocation",
-      "type": "object"
-    },
-    "MapVisOut": {
-      "description": "Each location's visibility at its bands: an estimate.",
-      "properties": {
-        "locations": {
-          "items": {
-            "$ref": "#/$defs/MapVisLocation"
-          },
-          "type": "array"
-        }
-      },
-      "required": [
-        "locations"
-      ],
-      "title": "MapVisOut",
-      "type": "object"
-    },
     "MapWindLocation": {
       "description": "A location's loading roses, placed at its summit (where the wind is taken).",
       "properties": {
@@ -8980,9 +8933,6 @@
     "map_stations": {
       "$ref": "#/$defs/StationsOut"
     },
-    "map_visibility": {
-      "$ref": "#/$defs/MapVisOut"
-    },
     "map_wind": {
       "$ref": "#/$defs/MapWindOut"
     },
@@ -9050,7 +9000,6 @@
     "overview",
     "map_wind",
     "map_clouds",
-    "map_visibility",
     "map_concern",
     "avalanche_zones",
     "sat",
