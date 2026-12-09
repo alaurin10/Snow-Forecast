@@ -6,6 +6,32 @@ Notable changes to Snow Watch. The format follows
 
 ## [Unreleased]
 
+### Added
+- **Visibility at base, mid and summit: whiteout, flat light, overcast or clear.** Each
+  hour, each band is placed in, below or above the cloud, from where the cloud sits
+  against the mountain's heights, and given a word with the snow falling and the wind:
+  Whiteout (in cloud with snow falling, or heavy or blowing snow), Flat light (in cloud
+  or fog without snow, or steady snow), Overcast (under the cloud, so the terrain stands
+  out), Above the clouds, or Clear. So a day can read "Summit whiteout · Mid flat light ·
+  Base overcast", or the summit can be above a low deck. Where the cloud is comes from
+  several models' cloud at their pressure levels (on a self-hosted server: GFS or GEM,
+  ECMWF, ICON, and HRRR or HRDPS for the first 48 h; one model on the public API) and, in
+  the US, NBM's cloud base and top for the first 36–84 h; where they agree the chance is
+  higher. It's an estimate, and says so: a cloud base can be off by 1,000 ft (300 m) or
+  more.
+  - **The Visibility chart** (was Cloud) opens the low cloud into a cross-section through
+    the mountain, from below the base to above the summit: the cloud shaded at each
+    height, darker where the models agree, a dashed line at each band, and a ribbon
+    along it in each step's colour. High and mid cloud keep slim lanes above. "Cloud
+    layers" in the key brings back the three lanes.
+  - **Day by day**: a small mountain on each day, coloured base to summit for the lift
+    hours, and the word at the chosen elevation in the desktop grid; an opened day on a
+    phone says it in words.
+  - **The map**: the same mountain beside each location's pin, for the time the map
+    shows (it follows the timeline), and the words in the pin's popup.
+  - **The ski-day rating** uses it: flat light is now 3+ lift hours in flat light or a
+    whiteout at mid-mountain, and a summit above the clouds leads the reasons.
+
 ### Changed
 - **Long range: pattern colours that are easy to tell apart.** Some of the storm
   pattern's colours were shades of the same hue, such as two light blues and a pale

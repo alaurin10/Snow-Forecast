@@ -103,7 +103,7 @@ def synthetic_clouds(params: dict[str, str]) -> dict[str, Any]:
     hours = int(params.get("forecast_days", "10")) * 24
     times = [start + h * 3600 for h in range(hours)]
     # Heights of the standard atmosphere's pressure levels (m).
-    std = {1000: 110, 950: 540, 900: 990, 850: 1460, 800: 1950, 750: 2470, 700: 3010}
+    std = {1000: 110, 950: 540, 925: 760, 900: 990, 850: 1460, 800: 1950, 750: 2470, 700: 3010}
     std |= {650: 3590, 600: 4210, 500: 5570, 400: 7190, 300: 9160}
     hourly: dict[str, list[float | int]] = {"time": times}
     for p in CLOUD_LEVELS:

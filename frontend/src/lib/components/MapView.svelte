@@ -27,6 +27,8 @@
 	import type { OverviewRow } from '../types.gen';
 	import { bucket } from '../calendar';
 	import { dangerWord } from '../conditions';
+	import { bandNames, mountainSvg, sightWords, visOf, type Vis } from '../visibility';
+	import type { MapVisLocation } from '../types.gen';
 	import { PRESSURE_UNITS, snowNum, type UnitSystem } from '../units';
 	import {
 		getAtes,
@@ -34,6 +36,7 @@
 		getConcern,
 		getMapPoint,
 		getMapClouds,
+		getMapVisibility,
 		getMapWind,
 		getMeta,
 		startSpot,
@@ -2465,6 +2468,52 @@
 		if (clouds3dOn) clouds3d?.setTime(t);
 	});
 
+	// ---- How well you'll see at each location, base to summit: a small mountain beside each
+	// pin, coloured for the time the map shows (cloudTime), and the words in its popup.
+	let visSites = $state.raw<MapVisLocation[]>([]);
+	/** Each pin's mountain, by location; filled by draw(). */
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- elements, never drawn
+	const pinSights = new Map<string, HTMLElement>();
+	/** Bumped by draw(), so the mountains are coloured again on new pins. */
+	let pinsDrawn = $state(0);
+	$effect(() => {
+		void timeline;
+		let gone = false;
+		getMapVisibility()
+			.then((r) => {
+				if (!gone) visSites = r.locations;
+			})
+			.catch((e) => console.error('visibility', e));
+		return () => (gone = true);
+	});
+	/** A location's visibility at time t (Unix seconds), base first, or null outside its
+	 *  ten days. */
+	function sightAt(id: string, t: number): (Vis | null)[] | null {
+		const site = visSites.find((v) => v.id === id);
+		if (!site) return null;
+		const k = Math.floor((t - site.start) / 3600);
+		if (k < 0 || k >= (site.vis[0]?.length ?? 0)) return null;
+		const vs = site.vis.map((row) => visOf(row[k]));
+		return vs.some((v) => v) ? vs : null;
+	}
+	function sightLine(id: string): string {
+		const vs = sightAt(id, cloudTime);
+		if (!vs) return '';
+		const when = looping && current ? 'At this time' : 'Now';
+		return `<div class="pop-sight">${mountainSvg(vs, 18)}<span>${esc(when)}: ${esc(sightWords(bandNames(vs.length), vs))}</span></div>`;
+	}
+	$effect(() => {
+		void pinsDrawn;
+		const t = cloudTime;
+		void visSites;
+		for (const [id, el] of pinSights) {
+			const vs = sightAt(id, t);
+			el.innerHTML = vs ? mountainSvg(vs, 18) : '';
+			el.hidden = !vs;
+			el.title = vs ? sightWords(bandNames(vs.length), vs) : '';
+		}
+	});
+
 	/** Zoomed in past where the layer has faded out. Smooth fields (totals, snow level, wind,
 	 *  snow on the ground) and the clouds drawn from numbers stay on further in. */
 	const tooClose = $derived(
@@ -3529,6 +3578,7 @@
 		for (const p of popups) p.remove();
 		markers = [];
 		popups = [];
+		pinSights.clear();
 		const popupOf: Record<string, Popup> = {};
 		const placed = rows.filter((r) => r.lat !== null && r.lat !== undefined && r.lon != null);
 		for (const r of placed) {
@@ -3543,20 +3593,23 @@
 			pin.setAttribute('role', 'button');
 			pin.title = r.name;
 			pin.setAttribute('aria-label', `${r.name}: ${label} ${units === 'imperial' ? 'in' : 'cm'}`);
-			pin.innerHTML = `<span class="dot b${b}${danger ? ` ring d${danger}` : ''}">${esc(label)}</span>`;
+			pin.innerHTML = `<span class="dot b${b}${danger ? ` ring d${danger}` : ''}">${esc(label)}</span><span class="psight" hidden></span>`;
+			pinSights.set(r.id, pin.querySelector<HTMLElement>('.psight')!);
 			const unit = units === 'imperial' ? 'in' : 'cm';
 			const dangerLine = danger ? `<div>Avalanche ${danger} · ${dangerWord(danger)}</div>` : '';
-			const popup = new ml.Popup({ offset: 20, maxWidth: '240px' }).setHTML(
+			const html = () =>
 				`<strong>${esc(r.name)}</strong><div>${esc(label)} ${unit} in the next 5 days</div>` +
-					`${dangerLine}<div class="pop-actions"><a href="${esc(href(r.id))}">Open forecast →</a>` +
-					`<button type="button" data-fly="${esc(r.id)}">3D view</button></div>`
-			);
+				`${dangerLine}${sightLine(r.id)}<div class="pop-actions"><a href="${esc(href(r.id))}">Open forecast →</a>` +
+				`<button type="button" data-fly="${esc(r.id)}">3D view</button></div>`;
+			const popup = new ml.Popup({ offset: 20, maxWidth: '260px' }).setHTML(untrack(html));
 			popups.push(popup);
 			popupOf[r.id] = popup;
 			const toggle = () => {
 				if (popup.isOpen()) popup.remove();
 				else {
 					for (const other of popups) other.remove();
+					// The words for the time shown now.
+					popup.setHTML(html());
 					popup.setLngLat([r.lon!, r.lat!]).addTo(map!);
 					// Worked out now, so "3D view" can go at once.
 					void viewOf({ id: r.id, lat: r.lat!, lon: r.lon! });
@@ -3579,6 +3632,8 @@
 					.addTo(map)
 			);
 		}
+		// Not read here: draw() runs inside effects, which mustn't depend on it.
+		untrack(() => (pinsDrawn += 1));
 		// The full map opened where startCamera put it; a location's popup opens now that
 		// its pin exists.
 		if (radar && !fitted) {
@@ -4904,6 +4959,46 @@
 		font: 600 12px/1 var(--font-num, sans-serif);
 		box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
 		border: 2px solid #fff;
+	}
+	/* The visibility mountain at the pin's lower right: summit tip to base foot. (The pin
+	   is MapLibre's marker, positioned already: it must keep its own position.) */
+	:global(.snowpin .psight) {
+		position: absolute;
+		right: -13px;
+		bottom: -3px;
+		display: grid;
+		place-items: center;
+		padding: 2px 2px 1px;
+		border-radius: 5px;
+		background: #fff;
+		box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+		pointer-events: none;
+	}
+	:global(.snowpin .psight[hidden]) {
+		display: none;
+	}
+	:global(.snowpin .psight svg),
+	:global(.pop-sight svg) {
+		display: block;
+		flex: none;
+	}
+	/* On a white tile, so the colours read the same on a dark popup. */
+	:global(.pop-sight svg) {
+		padding: 2px;
+		border-radius: 4px;
+		background: #fff;
+	}
+	:global(.snowpin .psight polygon.none),
+	:global(.pop-sight polygon.none) {
+		fill: none;
+		stroke: #8a93a6;
+		stroke-width: 0.8;
+	}
+	:global(.pop-sight) {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		margin-top: 4px;
 	}
 	:global(.snowpin .dot.ring) {
 		border-width: 4px;

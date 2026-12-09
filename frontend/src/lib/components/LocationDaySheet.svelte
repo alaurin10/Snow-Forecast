@@ -101,7 +101,15 @@
 		</div>
 		{#if start}
 			{#key band.band}
-				<ForecastChart {band} bands={snap.bands} {units} range={1} {start} embedded />
+				<ForecastChart
+					{band}
+					bands={snap.bands}
+					{units}
+					range={1}
+					{start}
+					embedded
+					sky={snap.sky}
+				/>
 			{/key}
 		{:else}
 			<p class="muted">No hourly forecast for this day.</p>

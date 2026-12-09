@@ -25,14 +25,10 @@ TOP_MARGIN_M = 300.0  # a layer reaching the highest level ends this far above i
 HOUR = 3600
 
 
-def _series(point: PointData, var: str) -> dict[int, float | None]:
-    """A variable whether the response named it plainly (one model) or with the model."""
-    if var in point.hourly:
-        return point.hourly[var]
-    for key, values in point.hourly.items():
-        if key.startswith(var + "_"):
-            return values
-    return {}
+def model_series(point: PointData, var: str, model: str) -> dict[int, float | None]:
+    """A model's variable whether the response named it plainly (one model asked) or with
+    the model (several)."""
+    return point.hourly.get(f"{var}_{model}") or point.hourly.get(var) or {}
 
 
 def layers_at(levels: list[tuple[float, float]]) -> list[tuple[int, int, int]]:
@@ -89,8 +85,8 @@ def cloud_layers(
     """Each hour's layers from `start` (an hour's start, Unix seconds) for `hours`; None
     if the response has no cloud cover at any level."""
     lv = list(levels)
-    cover = {p: _series(point, f"cloud_cover_{p}hPa") for p in lv}
-    height = {p: _series(point, f"geopotential_height_{p}hPa") for p in lv}
+    cover = {p: model_series(point, f"cloud_cover_{p}hPa", model) for p in lv}
+    height = {p: model_series(point, f"geopotential_height_{p}hPa", model) for p in lv}
     if not any(v is not None for p in lv for v in cover[p].values()):
         return None
     start -= start % HOUR

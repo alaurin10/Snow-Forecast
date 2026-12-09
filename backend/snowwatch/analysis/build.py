@@ -67,6 +67,7 @@ from snowwatch.analysis.snowlevel import (
     wet_bulb_zero_m,
 )
 from snowwatch.analysis.solar import ASPECTS, daily_kwh, slope_series
+from snowwatch.analysis.visibility import LETTER, BandWeather, Visibility, tenths, visibility
 from snowwatch.config import ForecastConfig, SlrBand
 from snowwatch.doc import (
     Alert,
@@ -95,6 +96,7 @@ from snowwatch.doc import (
     RidgeOut,
     RoseOut,
     SkyDay,
+    SkyOut,
     Snapshot,
     Snotel,
     SnowpackOut,
@@ -103,6 +105,7 @@ from snowwatch.doc import (
     WarmingOut,
     WindowOut,
 )
+from snowwatch.maps.cloudpoint import CloudAt
 from snowwatch.models import Location
 from snowwatch.sources.openmeteo import CLOUD_DAYS, CLOUD_LEVELS
 
@@ -145,6 +148,9 @@ class ForecastInputs:
     # GEFS's ensemble-average sea-level pressure at the location past the forecast's 16
     # days (snowwatch/outlook.py, from the worker's files).
     pressure_outlook: Outlook | None = None
+    # NBM's cloud base and top over the location, by frame time (maps/cloudpoint.py, from
+    # the map's cloud frames), for the visibility at each band.
+    nbm_clouds: dict[int, CloudAt] | None = None
 
 
 @dataclass(frozen=True)
@@ -327,6 +333,62 @@ def _clouds(
         CLOUD_LEVELS,
         start=now_h - CLOUD_PAST_H * 3600,
         hours=CLOUD_PAST_H + CLOUD_DAYS * 24,
+    )
+
+
+def _visibility(
+    loc: Location,
+    inputs: ForecastInputs,
+    cfg: ForecastConfig,
+    now_h: int,
+    shown: Sequence[int],
+    bands_out: Sequence[BandOut],
+    depth: Depth,
+) -> Visibility | None:
+    """How well you'll see at each band, as far as the cloud data reaches."""
+    if not shown:
+        return None
+    weather = []
+    for i, b in enumerate(bands_out):
+        h = b.hourly
+        blend = inputs.blend[i]
+        # The past days' snow (the blend's), for blowing snow in the first two days.
+        past = depth.from_snowfall(blend.get("snowfall"), blend.get("temperature_2m"))
+        snow = {t: v for t, v in past.items() if t < now_h}
+        snow.update(zip(shown, h.snow_cm, strict=False))
+        weather.append(
+            BandWeather(
+                elev_m=loc.bands[i].elev_m,
+                snow_cm=snow,
+                rain_mm=dict(zip(shown, h.rain_mm, strict=False)),
+                gust_kmh=dict(zip(shown, h.gust_kmh, strict=False)),
+                temp_c=dict(zip(shown, h.temp_c, strict=False)),
+            )
+        )
+    model = cfg.cloud_model(loc.country)
+    models = list(dict.fromkeys([m for m in [model, *cfg.upper_air_models(loc.country)] if m]))
+    return visibility(
+        weather,
+        shown,
+        inputs.clouds,
+        models,
+        CLOUD_LEVELS,
+        inputs.nbm_clouds,
+        cfg.visibility,
+        max_hours=CLOUD_DAYS * 24,
+    )
+
+
+def _sky_out(vis: Visibility, shown: Sequence[int], tz: ZoneInfo) -> SkyOut:
+    """The visibility, one character an hour (SkyOut)."""
+    hours = shown[: len(vis.cloud)]
+    return SkyOut(
+        start=_iso(shown[0], tz),
+        z_m=vis.z_m,
+        cloud=["".join(tenths(p) for p in row) for row in vis.cloud],
+        vis=["".join(LETTER.get(b.code.get(h) or "", "-") for h in hours) for b in vis.bands],
+        in_cloud=["".join(tenths(b.in_cloud.get(h)) for h in hours) for b in vis.bands],
+        sources=vis.sources,
     )
 
 
@@ -708,7 +770,9 @@ def build_snapshot(
         depth,
         snow_level,
     )
-    days = _days(loc, inputs, cfg, tz, now_h, periods, work, bands_out, depth)
+    vis = _visibility(loc, inputs, cfg, now_h, shown, bands_out, depth)
+    sky = _sky_out(vis, shown, tz) if vis is not None else None
+    days = _days(loc, inputs, cfg, tz, now_h, periods, work, bands_out, depth, vis)
     switch = next(
         (p for p, c in zip(periods, work[1].sw, strict=True) if c.basis == "ensemble"), None
     )
@@ -745,6 +809,7 @@ def build_snapshot(
         days=days,
         warnings=warnings,
         clouds=_clouds(loc, inputs, cfg, now_h),
+        sky=sky,
         snowpack=_snowpack(loc, inputs, cfg, tz, now_h),
         calibration=(
             CalibrationOut(
@@ -1391,6 +1456,7 @@ def _days(
     work: Mapping[int, _BandWork],
     bands_out: Sequence[BandOut],
     depth: Depth,
+    sight: Visibility | None = None,
 ) -> list[DayOut]:
     """One row per day period: the Plan-a-day facts, and the rating for resorts."""
     scfg = cfg.skiday
@@ -1438,6 +1504,15 @@ def _days(
             cfg=cfg.backcountry,
         ).fog_h
         codes = [v for h in lift if (v := blend_mid.get("weather_code").get(h)) is not None]
+        # The visibility's words in lift hours: mid's by word, and the summit's hours above
+        # the clouds (None without them, and the rating keeps its older rule).
+        vis_h: dict[str, int] | None = None
+        above_h: int | None = None
+        if sight is not None:
+            mid_w = [w for h in lift if (w := sight.bands[1].code.get(h))]
+            if mid_w:
+                vis_h = {c: mid_w.count(c) for c in set(mid_w)}
+                above_h = sum(sight.bands[2].code.get(h) == "above" for h in lift)
         day_cm = po.snow_cm
         quality = po.quality if (day_cm or 0.0) >= night_cm else night_quality or po.quality
         top_p = top_periods.get(p.key)
@@ -1453,6 +1528,8 @@ def _days(
             vis_min_m=min(vis) if vis else None,
             fog_h=fog_h,
             tmax_c=max(temps) if temps else po.tmax_c,
+            vis_h=vis_h,
+            above_h=above_h,
         )
         rated = (p.date - local(now_h, tz).date()).days < RATED_DAYS
         rating = rate(facts, scfg) if loc.kind == "resort" and rated else None

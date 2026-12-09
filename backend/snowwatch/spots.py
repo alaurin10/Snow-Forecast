@@ -51,6 +51,7 @@ from snowwatch.sources import nws, snotel
 from snowwatch.sources.base import Request, fetch
 from snowwatch.sources.openmeteo import (
     blend_request,
+    cloud_models,
     clouds_request,
     elevation_request,
     ensemble_request,
@@ -621,11 +622,10 @@ def build_spot(
             for m in cfg.upper_air_models(country)
         }
         side: dict[str, Future[Any]] = {}
-        cloud_model = cfg.cloud_model(country)
-        if cloud_model:
-            side["clouds"] = pool.submit(
-                timed("clouds", optional(clouds_request(here, cloud_model)))
-            )
+        cloud_set = cloud_models(cfg, country, rich=rich)
+        if cloud_set:
+            req = clouds_request(here, cloud_set[0], others=cloud_set[1])
+            side["clouds"] = pool.submit(timed("clouds", optional(req)))
         if country == "US" and ctx.alerts is not None:
             alerts = ctx.alerts
             side["nws_alerts"] = pool.submit(timed("alerts", lambda: alerts(lat, lon)))

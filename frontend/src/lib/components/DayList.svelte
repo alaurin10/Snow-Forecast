@@ -1,8 +1,12 @@
 <!-- Day by day on a phone: one row per day (sky, high and low, wind, then day and night
      snow), no sideways scrolling. A row opens to its day and night halves; from there the
-     hours open as a chart in a popup, so you never leave the list. -->
+     hours open as a chart in a popup, so you never leave the list. With the sky's estimate
+     each row has a small mountain coloured by how well you'll see at base, mid and summit
+     over the lift hours, and an open row says it in words. -->
 <script lang="ts">
-	import type { HourlyOut, PeriodOut } from '../types.gen';
+	import type { BandOut, HourlyOut, PeriodOut, SkyOut } from '../types.gen';
+	import { daySight, sightWords } from '../visibility';
+	import MountainSight from './MountainSight.svelte';
 	import { bucket, EDGES_CM } from '../calendar';
 	import { ICON_WORD, iceWord, periodWeather, wxIcon } from '../periodwx';
 	import { compass } from '../conditions';
@@ -18,9 +22,14 @@
 		onperiod?: (p: PeriodOut) => void;
 		/** Open a day's hours as a chart; `start` is the day's first hour. */
 		onhourly?: (date: string, start: string) => void;
+		/** The sky's visibility estimate and the bands it covers (base first). */
+		sky?: SkyOut | null;
+		skyBands?: BandOut[];
 	}
 
-	let { periods, hourly, units, onperiod, onhourly }: Props = $props();
+	let { periods, hourly, units, onperiod, onhourly, sky = null, skyBands = [] }: Props = $props();
+	const sight = $derived(daySight(sky, hourly));
+	const sightNames = $derived(skyBands.map((b) => b.label));
 	const c = $derived(converters(units));
 	let open = $state<string | null>(null);
 
@@ -91,6 +100,7 @@
 
 <div class="head" aria-hidden="true">
 	<span class="grow">High / low, wind</span>
+	{#if sight.size}<span class="msight"></span>{/if}
 	<span class="cellh">Day</span>
 	<span class="cellh">Night</span>
 	<span class="chev"></span>
@@ -109,6 +119,17 @@
 						{/if}{d.wind}</small
 					>
 				</span>
+				{#if sight.size}
+					{@const sd = sight.get(d.date)}
+					<span class="msight">
+						{#if sd}<MountainSight
+								vs={sd.bands}
+								names={sightNames}
+								size={16}
+								lead="{d.name}, lift hours"
+							/>{/if}
+					</span>
+				{/if}
 				{#each [d.day, d.night] as h, i (i)}
 					{#if h}
 						<span class="heat cell b{h.b}" class:rainy={h.rainy}>{h.cell}</span>
@@ -162,6 +183,13 @@
 						</button>
 					{/each}
 				</div>
+				{@const sd = sight.get(d.date)}
+				{#if sd}
+					<p class="sightline">
+						<MountainSight vs={sd.bands} names={sightNames} size={16} />
+						<span><small>Lift hours</small>{sightWords(sightNames, sd.bands)}</span>
+					</p>
+				{/if}
 				<button class="hourly" onclick={() => onhourly?.(d.date, d.start)}>
 					<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"
 						><path d="M4 19V5M4 19h16M8 15v-4M12 15V8M16 15v-6" /></svg
@@ -188,6 +216,21 @@
 	.grow {
 		flex: 1 1 auto;
 		min-width: 0;
+	}
+	.msight {
+		flex: 0 0 16px;
+	}
+	.sightline {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		margin: 8px 0 0;
+		font-size: var(--fs-sm);
+	}
+	.sightline small {
+		display: block;
+		font-size: var(--fs-2xs);
+		color: var(--text-3);
 	}
 	.cellh,
 	.cell {

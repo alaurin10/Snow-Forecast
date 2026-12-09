@@ -44,7 +44,9 @@ def test_public_requests_keep_the_lean_lists() -> None:
     ):
         assert lean.lean is None
         if lean.name == "clouds":
-            assert full == lean
+            # The same variables from every model, falling back to the map's one.
+            assert full.lean == lean and full.params["hourly"] == lean.params["hourly"]
+            assert len(full.params["models"].split(",")) > 1
             continue
         assert full.lean == lean
         assert set(lean.params["hourly"].split(",")) < set(full.params["hourly"].split(","))

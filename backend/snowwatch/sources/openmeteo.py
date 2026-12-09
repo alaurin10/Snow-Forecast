@@ -7,7 +7,7 @@ built with zoneinfo and daylight-saving changes come out right.
 
 from __future__ import annotations
 
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from typing import Any
 
 from snowwatch.config import ForecastConfig
@@ -112,10 +112,12 @@ UPPER_HOURLY_RICH = [
 BLEND_HOURLY_RICH = [*BLEND_HOURLY, *SURFACE_EXTRA]
 MULTI_HOURLY_RICH = [*MULTI_HOURLY, *SURFACE_EXTRA, *MODEL_EXTRA]
 
-# One model's cloud cover through the air above a location, for its cloud layers (the
-# map's 3D clouds): every ~50 hPa (~500 m) through the heights mountains reach, coarser
-# above. The pressure levels' heights come with them.
-CLOUD_LEVELS = (1000, 950, 900, 850, 800, 750, 700, 650, 600, 500, 400, 300)
+# The cloud cover through the air above a location: one model's for its cloud layers (the
+# map's 3D clouds), and from a self-hosted server every model's, for how much each band is
+# in cloud (analysis/visibility.py). Every ~50 hPa (~500 m) through the heights mountains
+# reach, coarser above; 925 hPa for ECMWF, whose levels skip 950 and 900. The pressure
+# levels' heights come with them. A model without a level answers it empty.
+CLOUD_LEVELS = (1000, 950, 925, 900, 850, 800, 750, 700, 650, 600, 500, 400, 300)
 CLOUD_HOURLY = [
     *[f"cloud_cover_{p}hPa" for p in CLOUD_LEVELS],
     *[f"geopotential_height_{p}hPa" for p in CLOUD_LEVELS],
@@ -224,19 +226,40 @@ def upper_air_request(
     return Request("upper", SOURCE, FORECAST_URL, params, w, lean)
 
 
-def clouds_request(loc: Location, model: str, *, forecast_days: int = CLOUD_DAYS) -> Request:
-    """One model's cloud cover at every pressure level over the location's middle."""
+def clouds_request(
+    loc: Location,
+    model: str,
+    *,
+    others: Sequence[str] = (),
+    forecast_days: int = CLOUD_DAYS,
+) -> Request:
+    """The cloud cover at every pressure level over the location's middle: `model`'s (the
+    map's 3D clouds), and `others`' too (a self-hosted server: every model with pressure
+    levels, for the visibility at each band). With others, a fallback to the public API
+    asks for `model` alone."""
     mid = loc.band("mid")
+    models = list(dict.fromkeys([model, *others]))
     params = {
         "latitude": f"{mid.lat:g}",
         "longitude": f"{mid.lon:g}",
         **_common(),
         "hourly": ",".join(CLOUD_HOURLY),
-        "models": model,
+        "models": ",".join(models),
         "forecast_days": str(forecast_days),
     }
-    w = estimate_weight(points=1, days=forecast_days, variables=len(CLOUD_HOURLY))
-    return Request("clouds", SOURCE, FORECAST_URL, params, w)
+    w = estimate_weight(points=1, days=forecast_days, variables=len(CLOUD_HOURLY) * len(models))
+    lean = clouds_request(loc, model, forecast_days=forecast_days) if len(models) > 1 else None
+    return Request("clouds", SOURCE, FORECAST_URL, params, w, lean)
+
+
+def cloud_models(cfg: ForecastConfig, country: str, *, rich: bool) -> tuple[str, list[str]] | None:
+    """The clouds request's models: the map's one, and with a self-hosted server every
+    other model with pressure levels (the visibility's agreement). None: no clouds."""
+    model = cfg.cloud_model(country)
+    if not model:
+        return None
+    others = [m for m in cfg.upper_air_models(country) if m != model] if rich else []
+    return model, others
 
 
 def station_request(
@@ -327,9 +350,9 @@ def location_requests(
         multimodel_request(loc, cfg.models_for(loc.country), rich=rich),
         upper_air_request(loc, cfg.upper_air_models(loc.country), rich=rich),
     ]
-    cloud_model = cfg.cloud_model(loc.country)
-    if cloud_model:
-        reqs.append(clouds_request(loc, cloud_model))
+    clouds = cloud_models(cfg, loc.country, rich=rich)
+    if clouds:
+        reqs.append(clouds_request(loc, clouds[0], others=clouds[1]))
     if ensembles:
         reqs += [ensemble_request(loc, s) for s in cfg.ensembles]
     return reqs

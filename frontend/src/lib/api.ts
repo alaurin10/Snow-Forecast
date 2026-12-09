@@ -11,6 +11,7 @@ import type {
 	LocationSummary,
 	LookupStatus,
 	MapCloudsOut,
+	MapVisOut,
 	MapWindOut,
 	Me,
 	MetaOut,
@@ -90,6 +91,7 @@ export function getCompareDays(): Promise<CompareOut> {
 export const getMapWind = () => get<MapWindOut>('/api/map/wind');
 /** Every location's cloud layers, for the map's 3D clouds. */
 export const getMapClouds = () => get<MapCloudsOut>('/api/map/clouds');
+export const getMapVisibility = () => get<MapVisOut>('/api/map/visibility');
 export const getRuns = (limit = 20) => get<RunOut[]>(`/api/runs?limit=${limit}`);
 
 export interface Health {

@@ -155,6 +155,23 @@ class MapCloudsOut(BaseModel):
     locations: list[MapCloudsLocation]
 
 
+class MapVisLocation(BaseModel):
+    """How well you'll see at a location's bands hour by hour (Snapshot.sky), for the
+    map's pins."""
+
+    id: str
+    start: int  # the first hour (Unix seconds)
+    elev_m: list[float]  # base, mid, summit
+    # Each band, base first: one letter an hour (SkyOut.vis): c a g f w, "-" no data.
+    vis: list[str]
+
+
+class MapVisOut(BaseModel):
+    """Each location's visibility at its bands: an estimate."""
+
+    locations: list[MapVisLocation]
+
+
 class ConcernOut(BaseModel):
     """The experimental terrain concern index's settings (config `terrain:`), for every
     visitor unless HAZARD_INDEX is off. The browser works the index out from these."""
@@ -424,6 +441,7 @@ class ApiTypes(BaseModel):
     overview: list[OverviewRow]
     map_wind: MapWindOut
     map_clouds: MapCloudsOut
+    map_visibility: MapVisOut
     map_concern: ConcernOut
     avalanche_zones: ZonesOut
     sat: SatOut

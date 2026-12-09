@@ -142,7 +142,31 @@ skiday:
   flat_light_vis_m: 1000
   flat_light_cloud_low_pct: 80
   flat_light_fog_h: 2   # or this many lift hours of likely fog (needs humidity)
+  # With the visibility at each band (below), which replaces the three rules above:
+  flat_light_h: 3       # lift hours of flat light or whiteout at mid (−1)
+  above_clouds_h: 3     # lift hours the summit is above the clouds, on a clear day
   very_cold_c: -18      # 0 °F high
+
+# How well you'll see at each band (backend/snowwatch/analysis/visibility.py): in the
+# cloud, under it or above it, and what's falling. An estimate: the models' cloud is at
+# pressure levels ~500 m apart over smoothed terrain.
+visibility:
+  cloud_from_pct: 30    # a height's cloud cover where it starts to count as cloud…
+  cloud_full_pct: 70    # …and where it fully does
+  in_cloud: 0.5         # the sources' agreed share that puts a band in cloud
+  below_m: 1500         # how far below a band to look for a deck it stands above
+  overcast_pct: 70      # cover overhead that makes it overcast
+  above_sky_pct: 40     # at most this overhead, with cloud below: above the clouds
+  light_cm_h: 0.2       # snowfall at the band you can see through
+  moderate_cm_h: 0.8    # enough to flatten the light
+  heavy_cm_h: 2.0       # a whiteout on its own (~1 in an hour)
+  blowing_gust_kmh: 50  # blowing snow: gusts this strong (30 mph)…
+  blowing_new_cm: 10    # …with this much new snow in 48 h…
+  blowing_max_c: -2     # …this cold
+  # Each source's weight in the agreement (1 for any not listed). ECMWF's levels are
+  # ~1,500 m apart through the mountains; HRRR, HRDPS (48 h) and NBM's calibrated cloud
+  # base (84 h, from the map's cloud frames) count for more.
+  weights: {ecmwf_ifs025: 0.75, ncep_hrrr_conus: 1.5, gem_hrdps_continental: 1.5, nbm: 2.0}
 
 # Backcountry layer. The app never rates whether a tour is safe.
 backcountry:

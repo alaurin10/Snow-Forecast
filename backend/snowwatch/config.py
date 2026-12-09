@@ -14,6 +14,7 @@ from snowwatch.analysis.backcountry import BackcountryConfig
 from snowwatch.analysis.flags import FlagConfig
 from snowwatch.analysis.skiday import SkiDayConfig
 from snowwatch.analysis.snowlevel import PhysicsConfig
+from snowwatch.analysis.visibility import VisibilityConfig
 from snowwatch.settings import get_settings
 
 
@@ -238,6 +239,7 @@ class ForecastConfig(BaseModel):
     schedule: Schedule
     skiday: SkiDayConfig = SkiDayConfig()
     backcountry: BackcountryConfig = BackcountryConfig()
+    visibility: VisibilityConfig = VisibilityConfig()
     flags: FlagConfig = FlagConfig()
     map: MapConfig = MapConfig()
     terrain: TerrainConfig = TerrainConfig()

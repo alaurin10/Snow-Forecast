@@ -1,0 +1,317 @@
+"""How well you'll see at each band, hour by hour: in the cloud, under it or above it, and
+what's falling. An estimate, labelled as one.
+
+Where the cloud is: each model's cloud cover at every pressure level over the location
+(sources/openmeteo.py, CLOUD_LEVELS; Open-Meteo derives it from the humidity there), and
+NBM's cloud base and top where the map has them (maps/cloudpoint.py: calibrated against
+what stations observe, to 84 h). Each source says how cloudy each height is, as a share
+from 0 (cover under `cloud_from_pct`) to 1 (`cloud_full_pct` or more); the sources are
+averaged with their weights (`weights`: the high-resolution models and NBM count for more,
+ECMWF, whose levels are ~1,500 m apart through the mountains' heights, for less). That
+average at a height is the chance it is in cloud: how much the sources agree.
+
+Then each band's hour gets one of five words, worst first:
+
+- whiteout: in cloud with snow falling, heavy snow anywhere, or blowing snow (strong
+  gusts on new, cold snow) while it snows or in cloud;
+- flat: in cloud without snow (fog, flat light), moderate snow under the cloud, or
+  blowing snow under a clear sky;
+- grey: under the cloud with little falling: overcast, but you see the terrain;
+- above: cloud below the band and a mostly clear sky above it (a sea of cloud);
+- clear: little cloud overhead.
+
+The thresholds are in config/forecast.yaml (`visibility:`). The models' levels are ~500 m
+apart and their terrain is smoothed, so a cloud base can be a few hundred metres off: the
+page shows it by band with the chance, never as an exact height.
+"""
+
+from __future__ import annotations
+
+import bisect
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+
+from pydantic import BaseModel
+
+from snowwatch.analysis.clouds import layers_at, model_series, sky_cover
+from snowwatch.analysis.series import Hourly, PointData
+from snowwatch.maps.cloudpoint import CloudAt
+
+CODES = ("clear", "above", "grey", "flat", "whiteout")  # best to worst
+LETTER = {"clear": "c", "above": "a", "grey": "g", "flat": "f", "whiteout": "w"}
+
+
+def tenths(pct: int | None) -> str:
+    """A chance (%) as one digit: tenths, "9" for 85% or more; "-" for none."""
+    return "-" if pct is None else str(min(9, max(0, int(pct / 10 + 0.5))))
+
+
+HOUR = 3600
+NBM = "nbm"
+NBM_REACH_S = 90 * 60  # NBM's frames are 3 h apart: each stands for the hours round it
+
+
+class VisibilityConfig(BaseModel):
+    # A height's cloud cover (%) where it starts to count as cloud, and where it fully does.
+    cloud_from_pct: float = 30
+    cloud_full_pct: float = 70
+    in_cloud: float = 0.5  # the sources' agreed share that puts a band in cloud
+    below_m: float = 1500  # how far below a band to look for a deck it stands above
+    overcast_pct: float = 70  # sky cover above a band that makes it overcast
+    above_sky_pct: float = 40  # at most this above it, with cloud below: above the clouds
+    # Snowfall at the band (cm an hour): light enough to see through, moderate, heavy.
+    light_cm_h: float = 0.2
+    moderate_cm_h: float = 0.8
+    heavy_cm_h: float = 2.0
+    # Blowing snow: gusts this strong, with this much new snow in the last 48 h, this cold.
+    blowing_gust_kmh: float = 50
+    blowing_new_cm: float = 10
+    blowing_max_c: float = -2
+    # Each source's weight in the agreement (1 for any not listed).
+    weights: dict[str, float] = {
+        "ecmwf_ifs025": 0.75,
+        "ncep_hrrr_conus": 1.5,
+        "gem_hrdps_continental": 1.5,
+        NBM: 2.0,
+    }
+    # The cross-section through the mountain's heights: this many heights, from below the
+    # base to above the summit.
+    rows: int = 22
+    below_base_m: float = 300
+    above_summit_m: float = 1200
+
+
+@dataclass
+class BandWeather:
+    """One band's hourly weather the words need (keyed by hour)."""
+
+    elev_m: float
+    snow_cm: Hourly  # the headline depth, from the past days through the forecast
+    rain_mm: Hourly
+    gust_kmh: Hourly
+    temp_c: Hourly
+
+
+@dataclass
+class BandVis:
+    code: dict[int, str | None] = field(default_factory=dict)
+    in_cloud: dict[int, int | None] = field(default_factory=dict)  # chance (%)
+
+
+@dataclass
+class Visibility:
+    bands: list[BandVis]
+    z_m: list[int]  # the cross-section's heights, lowest first
+    cloud: list[list[int]]  # each hour from hours[0]: the chance (%) of cloud at each height
+    sources: list[str]
+
+
+class _Source:
+    """How cloudy each height is, by one source at one hour."""
+
+    def score(self, z: float) -> float:  # 0..1
+        raise NotImplementedError
+
+    def sky_above(self, z: float) -> float:  # cover (%) overhead
+        raise NotImplementedError
+
+    def below(self, z: float, reach: float) -> float:  # 0..1: a deck below the band
+        raise NotImplementedError
+
+
+def _soft(cover: float, cfg: VisibilityConfig) -> float:
+    span = cfg.cloud_full_pct - cfg.cloud_from_pct
+    return min(1.0, max(0.0, (cover - cfg.cloud_from_pct) / span))
+
+
+class _Profile(_Source):
+    """A model's cloud cover at its pressure levels, straight-line between them."""
+
+    def __init__(self, prof: list[tuple[float, float]], cfg: VisibilityConfig) -> None:
+        prof.sort()
+        self.z = [p[0] for p in prof]
+        self.c = [p[1] for p in prof]
+        self.cfg = cfg
+        self.layers = layers_at(prof)
+
+    def cover(self, z: float) -> float:
+        zs, cs = self.z, self.c
+        if z <= zs[0]:
+            return cs[0]
+        if z >= zs[-1]:
+            return cs[-1]
+        j = bisect.bisect_right(zs, z)
+        z0, z1, c0, c1 = zs[j - 1], zs[j], cs[j - 1], cs[j]
+        return c0 + (c1 - c0) * (z - z0) / (z1 - z0) if z1 > z0 else c1
+
+    def score(self, z: float) -> float:
+        return _soft(self.cover(z), self.cfg)
+
+    def sky_above(self, z: float) -> float:
+        return float(sky_cover(lay for lay in self.layers if lay[1] > z + 50))
+
+    def below(self, z: float, reach: float) -> float:
+        best = 0.0
+        step = 100.0
+        k = 1
+        while k * step <= reach:
+            best = max(best, self.score(z - k * step))
+            k += 1
+        return best
+
+
+class _Nbm(_Source):
+    """NBM's low cloud (base, top when known) and the cloud above it."""
+
+    def __init__(self, at: CloudAt, cfg: VisibilityConfig) -> None:
+        self.at = at
+        self.s = _soft(at.low, cfg) if at.base is not None else 0.0
+
+    def score(self, z: float) -> float:
+        a = self.at
+        if a.base is None or z < a.base or (a.top is not None and z > a.top):
+            return 0.0
+        return self.s
+
+    def sky_above(self, z: float) -> float:
+        a = self.at
+        if a.base is not None and (a.top is None or z <= a.top):
+            return 100 * (1 - (1 - a.low / 100) * (1 - a.above / 100))
+        return a.above
+
+    def below(self, z: float, reach: float) -> float:
+        a = self.at
+        if a.base is None or a.top is None or a.top >= z or z - a.top > reach:
+            return 0.0
+        return self.s
+
+
+def _profiles(
+    clouds: PointData | None, models: Sequence[str], levels: Sequence[int]
+) -> dict[str, dict[int, list[tuple[float, float]]]]:
+    """Each model's (height, cover) at every level, by hour. A response naming no model
+    (one model asked: a public-API fallback) is the first model's."""
+    if clouds is None or not models:
+        return {}
+    named = any(key.endswith(f"_{m}") for key in clouds.hourly for m in models)
+    out: dict[str, dict[int, list[tuple[float, float]]]] = {}
+    for m in models if named else models[:1]:
+        by_hour: dict[int, list[tuple[float, float]]] = {}
+        for p in levels:
+            cover = model_series(clouds, f"cloud_cover_{p}hPa", m)
+            height = model_series(clouds, f"geopotential_height_{p}hPa", m)
+            for t, c in cover.items():
+                z = height.get(t)
+                if c is not None and z is not None:
+                    by_hour.setdefault(t, []).append((float(z), float(c)))
+        if any(len(v) >= 2 for v in by_hour.values()):
+            out[m] = by_hour
+    return out
+
+
+def section_heights(elevs: Sequence[float], cfg: VisibilityConfig) -> list[int]:
+    """The cross-section's heights: from below the lowest band to above the highest,
+    evenly spaced, in whole tens of metres."""
+    lo = max(0.0, min(elevs) - cfg.below_base_m)
+    hi = max(elevs) + cfg.above_summit_m
+    n = max(2, cfg.rows)
+    return [int(round((lo + (hi - lo) * k / (n - 1)) / 10) * 10) for k in range(n)]
+
+
+def word(
+    p_in: float,
+    sky: float,
+    below: float,
+    snow: float,
+    rain: float,
+    blowing: bool,
+    cfg: VisibilityConfig,
+) -> str:
+    """One hour's word at a band from the chance it's in cloud, the cover overhead (%), the
+    chance of a deck below, the snowfall (cm/h), rain (mm/h) and blowing snow."""
+    in_cloud = p_in >= cfg.in_cloud
+    snowing = snow >= cfg.light_cm_h
+    if snow >= cfg.heavy_cm_h:
+        return "whiteout"
+    if blowing and (snowing or in_cloud):
+        return "whiteout"
+    if in_cloud:
+        return "whiteout" if snowing else "flat"
+    if snow >= cfg.moderate_cm_h or blowing:
+        return "flat"
+    if below >= cfg.in_cloud and sky < cfg.above_sky_pct and not snowing and rain <= 0:
+        return "above"
+    if sky >= cfg.overcast_pct or snowing or rain > 0.1:
+        return "grey"
+    return "clear"
+
+
+def _new_snow(series: Hourly, h: int, hours: int = 48) -> float:
+    return sum(series.get(t) or 0.0 for t in range(h - hours * HOUR, h, HOUR))
+
+
+def visibility(
+    bands: Sequence[BandWeather],
+    hours: Sequence[int],
+    clouds: PointData | None,
+    models: Sequence[str],
+    levels: Sequence[int],
+    nbm: Mapping[int, CloudAt] | None,
+    cfg: VisibilityConfig,
+    *,
+    max_hours: int,
+) -> Visibility | None:
+    """Each band's word and chance of cloud for every hour any source covers (up to
+    `max_hours` from the first), and the cross-section; None with no source at all."""
+    profiles = _profiles(clouds, models, levels)
+    nbm = nbm or {}
+    nbm_times = sorted(nbm)
+    if not profiles and not nbm_times:
+        return None
+    z_rows = section_heights([b.elev_m for b in bands], cfg)
+    out = [BandVis() for _ in bands]
+    rows: list[list[int]] = []
+    used: set[str] = set()
+    last = -1
+    for k, h in enumerate(hours[:max_hours]):
+        srcs: list[tuple[float, _Source]] = []
+        for m, by_hour in profiles.items():
+            prof = by_hour.get(h)
+            if prof and len(prof) >= 2:
+                srcs.append((cfg.weights.get(m, 1.0), _Profile(list(prof), cfg)))
+                used.add(m)
+        if nbm_times:
+            j = bisect.bisect_left(nbm_times, h)
+            near = [t for t in nbm_times[max(0, j - 1) : j + 1] if abs(t - h) <= NBM_REACH_S]
+            if near:
+                t = min(near, key=lambda t: abs(t - h))
+                srcs.append((cfg.weights.get(NBM, 1.0), _Nbm(nbm[t], cfg)))
+                used.add(NBM)
+        if not srcs:
+            for bv in out:
+                bv.code[h] = None
+                bv.in_cloud[h] = None
+            rows.append([])
+            continue
+        last = k
+        total = sum(w for w, _ in srcs)
+        rows.append([round(100 * sum(w * s.score(z) for w, s in srcs) / total) for z in z_rows])
+        for bv, b in zip(out, bands, strict=True):
+            z = b.elev_m
+            p_in = sum(w * s.score(z) for w, s in srcs) / total
+            sky = sum(w * s.sky_above(z) for w, s in srcs) / total
+            below = sum(w * s.below(z, cfg.below_m) for w, s in srcs) / total
+            snow = b.snow_cm.get(h) or 0.0
+            temp = b.temp_c.get(h)
+            blowing = (
+                (b.gust_kmh.get(h) or 0.0) >= cfg.blowing_gust_kmh
+                and temp is not None
+                and temp <= cfg.blowing_max_c
+                and _new_snow(b.snow_cm, h) >= cfg.blowing_new_cm
+            )
+            bv.code[h] = word(p_in, sky, below, snow, b.rain_mm.get(h) or 0.0, blowing, cfg)
+            bv.in_cloud[h] = round(100 * p_in)
+    if last < 0:
+        return None
+    order = [m for m in [*models, NBM] if m in used]
+    return Visibility(out, z_rows, rows[: last + 1], order)
