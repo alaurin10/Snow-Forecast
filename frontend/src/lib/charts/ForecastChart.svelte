@@ -10,6 +10,8 @@
      day in miniature with a window over them, to drag, stretch or tap. The chart only
      reads them: dragging on it moves the reading line, never the days. -->
 <script lang="ts">
+	import { contours } from 'd3-contour';
+	import { curveCatmullRomClosed, line as d3line } from 'd3-shape';
 	import { glide } from '../glide';
 	import { untrack } from 'svelte';
 	import { modal } from '../modal';
@@ -227,9 +229,10 @@
 
 	// --- The mountain's cross-section (the cloud view with `sky`): the low cloud lane
 	// opened out into the mountain's own heights, from below the base to above the summit.
-	// The chance of cloud at each height is shaded (darker where the models agree), each
-	// band is a dashed line at its elevation, and along it a ribbon says how well you'll
-	// see there, step by step. High and mid-level cloud keep slim lanes above it.
+	// The cloud is drawn as soft shapes, hour by hour and height by height: layers at
+	// rising chances stacked, so it's denser (darker) where the models agree. Each band is a
+	// dotted line at its elevation, its dots coloured by how well you'll see there, step by
+	// step. High and mid-level cloud keep slim lanes above it.
 	const mountain = $derived(
 		!!sky && !past && sky.cloud.length > 0 && prefs.cloudView === 'mountain'
 	);
@@ -253,15 +256,6 @@
 	/** A band's word for a step: its commonest hour, a tie going to the worse. */
 	const stepVis = (st: Step, b: number): Vis | null =>
 		sky ? summarise(skyHours(st).map((k) => visAt(sky, b, k))) : null;
-	/** The chance of cloud at each height over a step (its hours' mean); null without. */
-	const stepCloud = (st: Step): number[] | null => {
-		if (!sky) return null;
-		const rows = skyHours(st)
-			.map((k) => cloudAt(sky, k))
-			.filter((r): r is number[] => r !== null);
-		if (!rows.length) return null;
-		return rows[0].map((_, j) => rows.reduce((a, r) => a + r[j], 0) / rows.length);
-	};
 	/** The chance (%) the chart's band is in cloud over a step. */
 	const stepInCloud = (st: Step): number | null => {
 		if (!sky) return null;
@@ -273,44 +267,133 @@
 	/** The deck at a step's middle hour, for the readout. */
 	const stepDeck = (st: Step) =>
 		sky ? deckAt(sky, st.i0 + Math.floor(st.hours / 2) + skyOff) : null;
-	const chartId = `fc${Math.random().toString(36).slice(2, 8)}`;
-	const RIBBON = 9; // the ribbon's height, in chart units
+	const RIBBON = 6; // the dotted line's height (its labels keep clear of it), chart units
+	/** The chances (%) at which the cloud's layers are traced, faint to dense. */
+	const CLOUD_LEVELS = [10, 20, 30, 40, 50, 60, 70, 80, 90];
+	const ringPath = d3line<[number, number]>().curve(curveCatmullRomClosed.alpha(0.5));
 	const section = $derived.by(() => {
-		if (!mountain || !sky) return null;
+		if (!mountain || !sky || !steps.length) return null;
 		const z = sky.z_m;
-		const span = SEC_BOT - SEC_TOP;
-		const cols = steps
-			.map((st, k) => {
-				const row = stepCloud(st);
-				if (!row) return null;
-				return {
-					id: `${chartId}-g${k}`,
-					x: k * W,
-					// Top down: a gradient's offsets must rise, and the heights run up.
-					stops: row
-						.map((v, j) => ({
-							off: ((ySec(z[j]) - SEC_TOP) / span).toFixed(4),
-							// A little cloud barely shows; a sure deck is solid.
-							op: Math.min(0.92, (v / 100) ** 1.15 * 0.95).toFixed(3)
-						}))
-						.reverse()
-				};
+		const nz = z.length;
+		// Every hour across the steps shown, at its own x: the cloud's columns.
+		const xs: number[] = [];
+		const cols: number[][] = [];
+		steps.forEach((st, k) => {
+			for (let j = 0; j < st.hours; j++) {
+				xs.push(k * W + ((j + 0.5) / st.hours) * W);
+				cols.push(cloudAt(sky, st.i0 + j + skyOff) ?? new Array(nz).fill(0));
+			}
+		});
+		// Many models' upper air is 3-hourly, repeated each hour: a run of equal hours is one
+		// reading at the run's middle, and the hours between readings blend from one to the
+		// next, so the cloud thickens and thins smoothly instead of in steps.
+		const same = (a: number[], b: number[]) => a.every((v, j) => v === b[j]);
+		const knots: { at: number; col: number[] }[] = [];
+		for (let i = 0; i < cols.length;) {
+			let j = i;
+			while (j + 1 < cols.length && same(cols[j + 1], cols[i])) j++;
+			knots.push({ at: (i + j) / 2, col: cols[i] });
+			i = j + 1;
+		}
+		if (knots.length > 1)
+			for (let i = 0, q = 0; i < cols.length; i++) {
+				while (q + 1 < knots.length - 1 && knots[q + 1].at <= i) q++;
+				const a = knots[q];
+				const b = knots[q + 1];
+				const f = Math.min(1, Math.max(0, (i - a.at) / (b.at - a.at)));
+				cols[i] = a.col.map((v, r) => v + (b.col[r] - v) * f);
+			}
+		// Then a gentle smoothing, over a few hours and the next heights: the models can't
+		// place a gap in the cloud to the hour or to 100 m, so it isn't drawn that sharply.
+		const KT = [1, 2, 3, 2, 1];
+		const KZ = [1, 2, 1];
+		const smooth = cols.map((_, i) =>
+			cols[0].map((_, r) => {
+				let sum = 0;
+				let wsum = 0;
+				KT.forEach((wt, a) => {
+					const c = cols[i + a - 2];
+					if (!c) return;
+					KZ.forEach((wz, b) => {
+						const v = c[r + b - 1];
+						if (v === undefined) return;
+						sum += wt * wz * v;
+						wsum += wt * wz;
+					});
+				});
+				return sum / wsum;
 			})
-			.filter((x): x is NonNullable<typeof x> => x !== null);
-		const lines = sBands.map((b, i) => ({
-			key: b.band,
-			y: ySec(b.elev_m),
-			mine: i === myBand,
-			cells: steps
-				.map((st, k) => ({ k, v: stepVis(st, i) }))
-				.filter((c): c is { k: number; v: Vis } => c.v !== null)
-				.map((c) => ({
-					x: c.k * W + Math.min(1.5, W * 0.06),
-					w: Math.max(1, W - Math.min(3, W * 0.12)),
-					v: c.v
-				}))
-		}));
-		return { cols, lines };
+		);
+		cols.splice(0, cols.length, ...smooth);
+		const nc = cols.length;
+		const xEnd = steps.length * W;
+		// A finer grid for smooth shapes: straight lines between the hours and heights.
+		const fx = Math.max(1, Math.ceil(160 / nc));
+		const fz = 4;
+		const n = (nc - 1) * fx + 1;
+		const m = (nz - 1) * fz + 1;
+		const values = new Array<number>(n * m);
+		for (let j = 0; j < m; j++) {
+			// Row 0 is the top (the highest height), as on the chart.
+			const r = (m - 1 - j) / fz;
+			const r0 = Math.floor(r);
+			const r1 = Math.min(nz - 1, r0 + 1);
+			const fr = r - r0;
+			for (let i = 0; i < n; i++) {
+				const c = i / fx;
+				const c0 = Math.floor(c);
+				const c1 = Math.min(nc - 1, c0 + 1);
+				const fc = c - c0;
+				const a = cols[c0][r0] * (1 - fr) + cols[c0][r1] * fr;
+				const b2 = cols[c1][r0] * (1 - fr) + cols[c1][r1] * fr;
+				values[i + j * n] = a * (1 - fc) + b2 * fc;
+			}
+		}
+		if (n < 2 || m < 2) return null;
+		const dz = (z[nz - 1] - z[0]) / (nz - 1);
+		const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+		// A grid point i sits at i + 0.5 in the contours' coordinates.
+		const toX = (gx: number) => {
+			const c = (gx - 0.5) / fx;
+			const c0 = clamp(Math.floor(c), 0, nc - 2);
+			const x =
+				nc > 1 ? xs[c0] + (xs[c0 + 1] - xs[c0]) * (c - c0) : xs[0] + (c * W) / steps[0].hours;
+			return clamp(x, 0, xEnd);
+		};
+		const toY = (gy: number) => {
+			const r = (m - 1 - (gy - 0.5)) / fz;
+			return clamp(ySec(z[0] + r * dz), SEC_TOP, SEC_BOT);
+		};
+		const shapes = contours()
+			.size([n, m])
+			.thresholds(CLOUD_LEVELS)(values)
+			.map((g) => ({
+				level: g.value,
+				d: g.coordinates
+					.flatMap((poly) =>
+						poly.map((ring) => {
+							const pts = ring
+								.slice(0, -1)
+								.map(([gx, gy]) => [toX(gx), toY(gy)] as [number, number]);
+							return pts.length > 2 ? (ringPath(pts) ?? '') : '';
+						})
+					)
+					.join('')
+			}))
+			.filter((g) => g.d);
+		// Each band's dots in runs of one word.
+		const lines = sBands.map((b, i) => {
+			const runs: { x0: number; x1: number; v: Vis }[] = [];
+			steps.forEach((st, k) => {
+				const v = stepVis(st, i);
+				if (!v) return;
+				const last = runs.at(-1);
+				if (last && last.v === v && Math.abs(last.x1 - k * W) < 0.01) last.x1 = (k + 1) * W;
+				else runs.push({ x0: k * W, x1: (k + 1) * W, v });
+			});
+			return { key: b.band, y: ySec(b.elev_m), mine: i === myBand, runs };
+		});
+		return { shapes, lines };
 	});
 
 	// Precipitation: snow owns the scale (inches of snow). Rain is never put on it: it shows
@@ -631,6 +714,29 @@
 	// of. Then labels are nudged apart so close elevations never overprint.
 	let plotH = $state(280);
 	let plotW = $state(600);
+	/** The bands' dotted lines in pixels, evenly spaced across the plot, each dot in the
+	 *  colour of its step's word (a small grey dot where there's none). Drawn on a layer of
+	 *  their own, so the dots stay round and evenly spaced at any width. */
+	const DOT_GAP = 9;
+	const bandDots = $derived.by(() => {
+		if (!section || metric !== 'cloud') return [];
+		const n = Math.max(1, Math.floor(plotW / DOT_GAP));
+		const gap = plotW / n;
+		return section.lines.map((ln) => {
+			const words = new Array<Vis | null>(steps.length).fill(null);
+			for (const r of ln.runs)
+				for (let k = Math.round(r.x0 / W); k < Math.round(r.x1 / W); k++) words[k] = r.v;
+			return {
+				key: ln.key,
+				y: (ln.y / H) * plotH,
+				mine: ln.mine,
+				dots: Array.from({ length: n }, (_, i) => {
+					const x = (i + 0.5) * gap;
+					return { x, v: words[Math.floor((x / plotW) * steps.length)] ?? null };
+				})
+			};
+		});
+	});
 	const LABEL_H = 15; // px
 	let measureCtx: CanvasRenderingContext2D | null = null;
 	/** Width (px) of a label: name in the UI font, elevation in bold numerals, plus padding. */
@@ -1041,9 +1147,9 @@
 		const v = sky && !past ? stepVis(st, myBand) : null;
 		const base = {
 			id: 'cloud' as Metric,
-			label: sky && !past ? 'Visibility' : 'Cloud cover',
-			short: sky && !past ? 'Visibility' : 'Cloud cover',
-			tiny: sky && !past ? 'Sight' : 'Cloud',
+			label: sky && !past ? 'Cloud' : 'Cloud cover',
+			short: sky && !past ? 'Cloud' : 'Cloud cover',
+			tiny: 'Cloud',
 			color: 'rgb(var(--cloud))'
 		};
 		if (!v)
@@ -1479,50 +1585,18 @@
 						class="zone {z.cls}"
 					/>{/each}
 				{#if section && metric === 'cloud'}
-					<defs>
-						{#each section.cols as col (col.id)}
-							<linearGradient
-								id={col.id}
-								gradientUnits="userSpaceOnUse"
-								x1="0"
-								y1={SEC_TOP}
-								x2="0"
-								y2={SEC_BOT}
-							>
-								{#each col.stops as st, j (j)}<stop
-										offset={st.off}
-										class="skystop"
-										stop-opacity={st.op}
-									/>{/each}
-							</linearGradient>
-						{/each}
-					</defs>
 					<rect x="0" y={SEC_TOP} width="1000" height={SEC_BOT - SEC_TOP} class="secbg" />
-					{#each section.cols as col (col.id)}<rect
-							x={col.x}
-							y={SEC_TOP}
-							width={W + 0.5}
-							height={SEC_BOT - SEC_TOP}
-							class="seccol"
-							fill="url(#{col.id})"
-						/>{/each}
+					<g class="cloudmass">
+						{#each section.shapes as sh (sh.level)}<path
+								d={sh.d}
+								class="cloudlvl"
+								fill-rule="evenodd"
+							/>{/each}
+					</g>
 				{/if}
 				<path d={grid} class="grid" class:lanegrid={metric === 'cloud'} />
 				<path d={midnights} class="midnight" />
 				{#each paths.clouds as d, i (i)}<path {d} class="cloudband" />{/each}
-				{#if section && metric === 'cloud'}
-					{#each section.lines as ln (ln.key)}
-						<path d="M0 {ln.y.toFixed(1)}H1000" class="bandline" class:mine={ln.mine} />
-						{#each ln.cells as cell (cell.x)}<rect
-								x={cell.x}
-								y={ln.y - (ln.mine ? RIBBON / 2 + 1 : RIBBON / 2)}
-								width={cell.w}
-								height={ln.mine ? RIBBON + 2 : RIBBON}
-								class="ribbon"
-								style:fill={VIS_COLOR[cell.v]}
-							/>{/each}
-					{/each}
-				{/if}
 				<path d={paths.bars.snow} class="b-snow" />
 				<path d={paths.bars.heavy} class="b-heavy" />
 				<path d={paths.bars.mix} class="b-mix" />
@@ -1551,6 +1625,21 @@
 			{/if}
 			{#if conf}<div class="conf" style:left={conf.left}></div>{/if}
 			{#if conf2}<div class="conf conf2" style:left={conf2.left}></div>{/if}
+			{#if bandDots.length}
+				<svg class="dotlayer" width={plotW} height={plotH} aria-hidden="true">
+					{#each bandDots as ln (ln.key)}
+						{#each ln.dots as d, i (i)}
+							{#if d.v}<circle
+									cx={d.x}
+									cy={ln.y}
+									r={ln.mine ? 3.4 : 2.6}
+									class="banddot"
+									style:fill={VIS_COLOR[d.v]}
+								/>{:else}<circle cx={d.x} cy={ln.y} r="1" class="bandfaint" />{/if}
+						{/each}
+					{/each}
+				</svg>
+			{/if}
 			{#each refs as r (r.key)}
 				<div class="ref" style:top={r.top}></div>
 				<span class="reflbl" class:tag={r.tag} style:top={r.labelTop} style:left={r.labelLeft}
@@ -1647,7 +1736,7 @@
 			{/if}
 			{#if mountain}
 				{#each VIS_KEY as k (k.vis)}<span
-						><i class="sw" style:background={VIS_COLOR[k.vis]}></i>{k.label}</span
+						><i class="sw round" style:background={VIS_COLOR[k.vis]}></i>{k.label}</span
 					>{/each}
 				<span
 					>An estimate: a cloud base can be {units === 'imperial' ? '1,000 ft' : '300 m'} or more off</span
@@ -2417,33 +2506,36 @@
 	.grid.lanegrid {
 		stroke-dasharray: 3 4;
 	}
-	/* The mountain's cross-section: cloud shaded by its chance, on a faint ground. */
-	.skystop {
-		stop-color: rgb(var(--cloud));
-	}
+	/* The mountain's cross-section: the cloud as stacked soft layers on a faint ground,
+	   each a little denser, so where the models agree it's darkest. */
 	.secbg {
-		fill: rgb(var(--cloud) / 0.05);
+		fill: rgb(var(--cloud) / 0.04);
 	}
-	/* Dark mode's cloud is pale: kept lighter, so the pale whiteout ribbon stands out on it. */
-	:global(:root[data-mode='dark']) .seccol {
-		opacity: 0.55;
+	.cloudlvl {
+		fill: rgb(var(--cloud));
+		fill-opacity: 0.12;
+		stroke: none;
 	}
-	.bandline {
-		fill: none;
-		stroke: var(--text-2);
-		stroke-opacity: 0.55;
-		stroke-width: 1;
-		stroke-dasharray: 4 4;
-		vector-effect: non-scaling-stroke;
+	/* Dark mode's cloud is pale: lighter layers, so the pale whiteout dots stand out. */
+	:global(:root[data-mode='dark']) .cloudlvl {
+		fill-opacity: 0.075;
 	}
-	.bandline.mine {
-		stroke-opacity: 0.9;
+	/* Each band: a dotted line at its elevation, each dot in the colour of how well you'll
+	   see there, ringed with the surface so it reads on cloud; faint grey past the data. */
+	.dotlayer {
+		position: absolute;
+		left: 0;
+		top: 0;
+		overflow: visible;
+		pointer-events: none;
 	}
-	/* Each step's word along a band: a 2px surface gap between neighbours. */
-	.ribbon {
+	.banddot {
 		stroke: var(--surface);
-		stroke-width: 1.5;
-		vector-effect: non-scaling-stroke;
+		stroke-width: 1.2;
+	}
+	.bandfaint {
+		fill: var(--text-2);
+		opacity: 0.5;
 	}
 	.viewseg {
 		display: inline-flex;
@@ -2679,6 +2771,11 @@
 		height: 2.5px;
 		border-radius: 2px;
 		background: var(--text);
+	}
+	.sw.round {
+		width: 9px;
+		height: 9px;
+		border-radius: 50%;
 	}
 	.sw.night {
 		width: 14px;
