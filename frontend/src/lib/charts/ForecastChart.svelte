@@ -16,7 +16,21 @@
 	import { pop } from '../motion';
 	import { portal } from '../portal';
 	import ForecastChart from './ForecastChart.svelte';
-	import type { BandOut } from '../types.gen';
+	import type { BandOut, SkyOut } from '../types.gen';
+	import {
+		cloudAt,
+		deckAt,
+		inCloudAt,
+		skyIndex,
+		summarise,
+		visAt,
+		VIS_COLOR,
+		VIS_KEY,
+		VIS_NOTE,
+		VIS_SHORT,
+		VIS_WORD,
+		type Vis
+	} from '../visibility';
 	import { converters, elevation, speed, type UnitSystem } from '../units';
 	import { compass } from '../conditions';
 	import { dateOf, hourLabel, hourOf, monthDay, weekday } from '../time';
@@ -79,6 +93,11 @@
 		/** The Observed tab's chart: the band's past two days and the rest of today, in
 		 *  3-hour steps, with no range picker or timeline (docs/PAST-DAY-PLAN.md). */
 		pastDays?: boolean;
+		/** How well you'll see on the mountain (the snapshot's `sky`): the cloud view
+		 *  becomes a cross-section through the mountain's heights. */
+		sky?: SkyOut | null;
+		/** The location's bands for that cross-section (base first); `bands` if not given. */
+		skyBands?: BandOut[];
 	}
 
 	let {
@@ -100,7 +119,9 @@
 		last = false,
 		first = false,
 		tlonly = false,
-		pastDays = false
+		pastDays = false,
+		sky = null,
+		skyBands
 	}: Props = $props();
 	const phone = $derived(viewport.phone);
 	const c = $derived(converters(units));
@@ -203,6 +224,94 @@
 
 	const elevs = $derived(bands.map((b) => ({ label: b.label, m: b.elev_m })));
 	const toPct = (yy: number) => `${((yy / H) * 100).toFixed(2)}%`;
+
+	// --- The mountain's cross-section (the cloud view with `sky`): the low cloud lane
+	// opened out into the mountain's own heights, from below the base to above the summit.
+	// The chance of cloud at each height is shaded (darker where the models agree), each
+	// band is a dashed line at its elevation, and along it a ribbon says how well you'll
+	// see there, step by step. High and mid-level cloud keep slim lanes above it.
+	const mountain = $derived(
+		!!sky && !past && sky.cloud.length > 0 && prefs.cloudView === 'mountain'
+	);
+	const sBands = $derived(skyBands ?? bands);
+	/** Where the chart's band sits in the sky's bands. */
+	const myBand = $derived(
+		Math.max(
+			0,
+			sBands.findIndex((b) => b.band === band.band)
+		)
+	);
+	/** The sky's hour for the first hourly index. */
+	const skyOff = $derived(sky && hourly.t.length ? skyIndex(sky, hourly.t[0]) : 0);
+	const SEC_TOP = 78;
+	const SEC_BOT = H - 2;
+	const zLo = $derived(sky?.z_m[0] ?? 0);
+	const zHi = $derived(sky?.z_m.at(-1) ?? 1);
+	const ySec = (z: number) => SEC_BOT - ((z - zLo) / Math.max(1, zHi - zLo)) * (SEC_BOT - SEC_TOP);
+	/** A step's hours in the sky. */
+	const skyHours = (st: Step) => Array.from({ length: st.hours }, (_, j) => st.i0 + j + skyOff);
+	/** A band's word for a step: its commonest hour, a tie going to the worse. */
+	const stepVis = (st: Step, b: number): Vis | null =>
+		sky ? summarise(skyHours(st).map((k) => visAt(sky, b, k))) : null;
+	/** The chance of cloud at each height over a step (its hours' mean); null without. */
+	const stepCloud = (st: Step): number[] | null => {
+		if (!sky) return null;
+		const rows = skyHours(st)
+			.map((k) => cloudAt(sky, k))
+			.filter((r): r is number[] => r !== null);
+		if (!rows.length) return null;
+		return rows[0].map((_, j) => rows.reduce((a, r) => a + r[j], 0) / rows.length);
+	};
+	/** The chance (%) the chart's band is in cloud over a step. */
+	const stepInCloud = (st: Step): number | null => {
+		if (!sky) return null;
+		const v = skyHours(st)
+			.map((k) => inCloudAt(sky, myBand, k))
+			.filter((x): x is number => x !== null);
+		return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+	};
+	/** The deck at a step's middle hour, for the readout. */
+	const stepDeck = (st: Step) =>
+		sky ? deckAt(sky, st.i0 + Math.floor(st.hours / 2) + skyOff) : null;
+	const chartId = `fc${Math.random().toString(36).slice(2, 8)}`;
+	const RIBBON = 9; // the ribbon's height, in chart units
+	const section = $derived.by(() => {
+		if (!mountain || !sky) return null;
+		const z = sky.z_m;
+		const span = SEC_BOT - SEC_TOP;
+		const cols = steps
+			.map((st, k) => {
+				const row = stepCloud(st);
+				if (!row) return null;
+				return {
+					id: `${chartId}-g${k}`,
+					x: k * W,
+					// Top down: a gradient's offsets must rise, and the heights run up.
+					stops: row
+						.map((v, j) => ({
+							off: ((ySec(z[j]) - SEC_TOP) / span).toFixed(4),
+							// A little cloud barely shows; a sure deck is solid.
+							op: Math.min(0.92, (v / 100) ** 1.15 * 0.95).toFixed(3)
+						}))
+						.reverse()
+				};
+			})
+			.filter((x): x is NonNullable<typeof x> => x !== null);
+		const lines = sBands.map((b, i) => ({
+			key: b.band,
+			y: ySec(b.elev_m),
+			mine: i === myBand,
+			cells: steps
+				.map((st, k) => ({ k, v: stepVis(st, i) }))
+				.filter((c): c is { k: number; v: Vis } => c.v !== null)
+				.map((c) => ({
+					x: c.k * W + Math.min(1.5, W * 0.06),
+					w: Math.max(1, W - Math.min(3, W * 0.12)),
+					v: c.v
+				}))
+		}));
+		return { cols, lines };
+	});
 
 	// Precipitation: snow owns the scale (inches of snow). Rain is never put on it: it shows
 	// as small marks along the bottom, labelled with the real inches of water.
@@ -310,23 +419,77 @@
 		}[metric]
 	);
 
-	// Cloud by height: three lanes (high on top); each band's thickness is its cover.
-	const LANES = $derived([
-		{ name: 'High', sub: units === 'imperial' ? '26k+ ft' : '8+ km', key: 'cloudHigh', y0: 4 },
-		{ name: 'Mid', sub: units === 'imperial' ? '10–26k' : '3–8 km', key: 'cloudMid', y0: 102 },
-		{
-			name: 'Low',
-			sub: units === 'imperial' ? '<10k ft' : '<3 km',
-			key: 'cloudLow',
-			y0: 200
-		}
-	] as const);
-	const LANE_H = 96;
+	// Cloud by height: three lanes (high on top); each band's thickness is its cover. With
+	// the mountain's cross-section, high and mid-level cloud keep slim lanes above it.
+	type Lane = {
+		name: string;
+		sub: string;
+		key: 'cloudHigh' | 'cloudMid' | 'cloudLow';
+		y0: number;
+		h: number;
+	};
+	const LANES = $derived<Lane[]>(
+		mountain
+			? [
+					{
+						name: 'High',
+						sub: units === 'imperial' ? '26k+ ft' : '8+ km',
+						key: 'cloudHigh',
+						y0: 2,
+						h: 34
+					},
+					{
+						name: 'Mid',
+						sub: units === 'imperial' ? '10–26k' : '3–8 km',
+						key: 'cloudMid',
+						y0: 38,
+						h: 34
+					}
+				]
+			: [
+					{
+						name: 'High',
+						sub: units === 'imperial' ? '26k+ ft' : '8+ km',
+						key: 'cloudHigh',
+						y0: 4,
+						h: 96
+					},
+					{
+						name: 'Mid',
+						sub: units === 'imperial' ? '10–26k' : '3–8 km',
+						key: 'cloudMid',
+						y0: 102,
+						h: 96
+					},
+					{
+						name: 'Low',
+						sub: units === 'imperial' ? '<10k ft' : '<3 km',
+						key: 'cloudLow',
+						y0: 200,
+						h: 96
+					}
+				]
+	);
+	/** The cross-section's height ticks (display units), inside its span. */
+	const secTicks = $derived.by(() => {
+		if (!mountain) return [];
+		const per = c.height(1) ?? 1; // display units per metre
+		const lo = zLo * per;
+		const hi = zHi * per;
+		return niceAxis(lo, hi, 3).ticks.filter((v) => v > lo + (hi - lo) * 0.04 && v < hi);
+	});
+	const heightTick = (v: number) =>
+		units === 'imperial' ? `${(v / 1000).toLocaleString('en-US')}k` : v.toLocaleString('en-US');
 
 	// Left-axis labels; each also draws a grid line.
 	const yticks = $derived.by(() => {
-		if (metric === 'cloud')
-			return LANES.map((l) => ({ label: l.name, sub: l.sub, y: l.y0 + LANE_H / 2, cls: 'lane' }));
+		if (metric === 'cloud') {
+			const per = c.height(1) ?? 1;
+			return [
+				...LANES.map((l) => ({ label: l.name, sub: l.sub, y: l.y0 + l.h / 2, cls: 'lane' })),
+				...secTicks.map((v) => ({ label: heightTick(v), sub: '', y: ySec(v / per), cls: '' }))
+			];
+		}
 		if (metric === 'precip')
 			return pAx.ticks.map((v) => ({ label: `${v}`, sub: '', y: yP(v), cls: '' }));
 		return view.axis.ticks.map((v) => ({ label: tickLabel(v), sub: '', y: y(v), cls: '' }));
@@ -390,8 +553,8 @@
 			}
 		} else if (metric === 'cloud') {
 			for (const l of LANES) {
-				const mid = l.y0 + LANE_H / 2;
-				const half = (st: Step) => ((st[l.key] ?? 0) / 100) * (LANE_H / 2 - 2);
+				const mid = l.y0 + l.h / 2;
+				const half = (st: Step) => ((st[l.key] ?? 0) / 100) * (l.h / 2 - 2);
 				const pts = steps.map((st, k) => ({ x: k * W + W / 2, h: half(st) }));
 				if (!pts.length) continue;
 				const first = pts[0];
@@ -495,12 +658,15 @@
 			return n;
 		});
 	const refs = $derived.by(() => {
-		const shorts = shortNames(elevs.map((e) => e.label));
+		// The cross-section names the location's bands at their own heights.
+		const onSection = metric === 'cloud' && mountain;
+		const named = onSection ? sBands.map((b) => ({ label: b.label, m: b.elev_m })) : elevs;
+		const shorts = shortNames(named.map((e) => e.label));
 		const raw =
 			metric === 'temp'
 				? [{ key: 'freezing', options: [[`${c.freezing}${c.tempUnit}`, '']], y: y(c.freezing) }]
-				: metric === 'fl'
-					? elevs.map((e, i) => {
+				: metric === 'fl' || onSection
+					? named.map((e, i) => {
 							// Longest first: "Roundhouse 6,050 ft", then without the unit (the axis
 							// gives it), then a short name.
 							const full = elevation(e.m, units);
@@ -515,13 +681,18 @@
 								...names.map((n) => [n, '']),
 								['', full]
 							];
-							return { key: e.label, options, y: y(c.height(e.m) ?? 0) };
+							return {
+								key: e.label,
+								options,
+								y: onSection ? ySec(e.m) : y(c.height(e.m) ?? 0)
+							};
 						})
 					: [];
 		if (!raw.length) return [];
 		const px = (yy: number) => (yy / H) * plotH;
-		// The data line's height (px) at x, joining the step points.
-		const pts = steps
+		// The data line's height (px) at x, joining the step points (the cross-section has
+		// none: its labels clear the ribbon instead).
+		const pts = (onSection ? [] : steps)
 			.map((st, k) => {
 				const v = view.val(st);
 				return v === null ? null : { x: ((k + 0.5) / N) * plotW, y: px(y(v)) };
@@ -538,9 +709,21 @@
 				}
 			return pts[pts.length - 1].y;
 		};
-		// How close the data line comes to a label box.
-		const gapTo = (x: number, w: number, top: number) => {
+		const pad = onSection ? ((RIBBON / 2) * plotH) / H : 0;
+		// On the cross-section the ribbons run the full width: a label keeps off them all.
+		const ribbons = onSection ? raw.map((r) => [px(r.y) - pad, px(r.y) + pad]) : [];
+		/** How close the ribbons (but one's own, `skip`) come to a label box. */
+		const ribbonGap = (top: number, skip = -1) => {
 			let gap = Infinity;
+			ribbons.forEach(([a, b], i) => {
+				if (i !== skip)
+					gap = Math.min(gap, b < top ? top - b : a > top + LABEL_H ? a - top - LABEL_H : 0);
+			});
+			return gap;
+		};
+		// How close the data line (or a ribbon) comes to a label box.
+		const gapTo = (x: number, w: number, top: number) => {
+			let gap = ribbonGap(top);
 			for (let xx = x - 4; xx <= x + w + 4; xx += 4) {
 				const ly = lineAt(xx);
 				if (ly === null) continue;
@@ -551,8 +734,8 @@
 		const clampTop = (t: number) => Math.min(Math.max(t, 1), plotH - LABEL_H - 1);
 		// The best spot for a label of width w: above first, right-hand end first on ties.
 		const spot = (line: number, w: number) => {
-			let best = { x: plotW - w - 4, top: clampTop(line - LABEL_H - 2), gap: -1 };
-			for (const top of [clampTop(line - LABEL_H - 2), clampTop(line + 3)])
+			let best = { x: plotW - w - 4, top: clampTop(line - LABEL_H - 2 - pad), gap: -1 };
+			for (const top of [clampTop(line - LABEL_H - 2 - pad), clampTop(line + 3 + pad)])
 				for (let x = plotW - w - 4; x >= 4; x -= 6) {
 					const gap = gapTo(x, w, top);
 					if (gap > best.gap + 2) best = { x, top, gap };
@@ -560,8 +743,35 @@
 			return best;
 		};
 		const CLEAR = 2; // px between a label and the data line
-		const placed = raw.map((r) => {
+		const placed = raw.map((r, i) => {
 			const line = px(r.y);
+			if (onSection) {
+				// Above its line if a label fits there clear of every ribbon; else an end tag
+				// on its own line (covering the ribbon's last steps), never below, where it
+				// would read as the next band's.
+				const above = clampTop(line - LABEL_H - 2 - pad);
+				const onLine = clampTop(line - LABEL_H / 2);
+				const tries: [number, number][] = [
+					[above, -1],
+					[onLine, i]
+				];
+				for (const [top, skip] of tries)
+					for (const [name, elev] of r.options) {
+						const w = Math.min(labelW(name, elev), plotW - 8);
+						if (ribbonGap(top, skip) >= CLEAR)
+							return {
+								key: r.key,
+								line: r.y,
+								name,
+								elev,
+								w,
+								x: plotW - w - 4,
+								top,
+								gap: 0,
+								tag: skip >= 0
+							};
+					}
+			}
 			let pick: {
 				name: string;
 				elev: string;
@@ -581,7 +791,7 @@
 				// Nothing fits cleanly: keep the shortest, which covers the least.
 				pick = option;
 			}
-			return { key: r.key, line: r.y, ...pick! };
+			return { key: r.key, line: r.y, ...pick!, tag: false };
 		});
 		// Nudge apart labels that would overprint, top to bottom.
 		placed.sort((a, b) => a.top - b.top);
@@ -600,7 +810,8 @@
 			elev: p.elev,
 			top: toPct(p.line),
 			labelTop: `${(p.top - over).toFixed(1)}px`,
-			labelLeft: `${p.x.toFixed(1)}px`
+			labelLeft: `${p.x.toFixed(1)}px`,
+			tag: p.tag
 		}));
 	});
 	// Days 6 and on are less certain, and days 11 and on (milestone 4B) only a rough
@@ -789,16 +1000,7 @@
 				value: `${compass(s.dir)} ${speed(s.wind, units)}`,
 				sub: `gusts ${speed(s.gust, units)}`
 			},
-			{
-				id: 'cloud' as Metric,
-				label: 'Cloud cover',
-				short: 'Cloud cover',
-				tiny: 'Cloud',
-				chip: s.cloud === null ? '–' : `${Math.round(s.cloud)}%`,
-				color: 'rgb(var(--cloud))',
-				value: s.cloud === null ? '–' : `${Math.round(s.cloud)}%`,
-				sub: `low ${pc(s.cloudLow)} · mid ${pc(s.cloudMid)} · high ${pc(s.cloudHigh)}`
-			},
+			cloudCard(s),
 			{
 				id: 'fl' as Metric,
 				label: 'Snow level',
@@ -831,6 +1033,38 @@
 			}
 		];
 	};
+
+	/** The cloud card: with the sky, how well you'll see at the chart's band (the word,
+	 *  what it means, and where the cloud is); without, the cover by height. */
+	function cloudCard(st: Step) {
+		const cover = st.cloud === null ? '–' : `${Math.round(st.cloud)}%`;
+		const v = sky && !past ? stepVis(st, myBand) : null;
+		const base = {
+			id: 'cloud' as Metric,
+			label: sky && !past ? 'Visibility' : 'Cloud cover',
+			short: sky && !past ? 'Visibility' : 'Cloud cover',
+			tiny: sky && !past ? 'Sight' : 'Cloud',
+			color: 'rgb(var(--cloud))'
+		};
+		if (!v)
+			return {
+				...base,
+				chip: cover,
+				value: cover,
+				sub: `low ${pc(st.cloudLow)} · mid ${pc(st.cloudMid)} · high ${pc(st.cloudHigh)}`
+			};
+		const inside = stepInCloud(st);
+		const deck = stepDeck(st);
+		const where =
+			inside !== null && inside >= 50
+				? `in cloud, ${Math.round(inside / 10) * 10}% chance`
+				: deck
+					? deck.top !== null
+						? `cloud ${elevation(deck.base, units)}–${elevation(deck.top, units)}`
+						: `cloud from ${elevation(deck.base, units)} up`
+					: `${cover} cover`;
+		return { ...base, chip: VIS_SHORT[v], value: VIS_WORD[v], sub: `${VIS_NOTE[v]} · ${where}` };
+	}
 
 	const hoverY = $derived.by(() => {
 		if (!s) return '0%';
@@ -1055,7 +1289,14 @@
 								{ sw: 'k-dash k-wind', label: 'Gusts' }
 							]
 						: metric === 'cloud'
-							? [{ sw: 'k-cloud', label: 'Cloud cover by height' }]
+							? [
+									{
+										sw: 'k-cloud',
+										label: mountain
+											? 'Cloud: darker where the models agree'
+											: 'Cloud cover by height'
+									}
+								]
 							: metric === 'fl'
 								? [
 										{ sw: 'k-line k-fl', label: `Snow level (${c.heightUnit})` },
@@ -1237,9 +1478,51 @@
 						height={z.h}
 						class="zone {z.cls}"
 					/>{/each}
+				{#if section && metric === 'cloud'}
+					<defs>
+						{#each section.cols as col (col.id)}
+							<linearGradient
+								id={col.id}
+								gradientUnits="userSpaceOnUse"
+								x1="0"
+								y1={SEC_TOP}
+								x2="0"
+								y2={SEC_BOT}
+							>
+								{#each col.stops as st, j (j)}<stop
+										offset={st.off}
+										class="skystop"
+										stop-opacity={st.op}
+									/>{/each}
+							</linearGradient>
+						{/each}
+					</defs>
+					<rect x="0" y={SEC_TOP} width="1000" height={SEC_BOT - SEC_TOP} class="secbg" />
+					{#each section.cols as col (col.id)}<rect
+							x={col.x}
+							y={SEC_TOP}
+							width={W + 0.5}
+							height={SEC_BOT - SEC_TOP}
+							class="seccol"
+							fill="url(#{col.id})"
+						/>{/each}
+				{/if}
 				<path d={grid} class="grid" class:lanegrid={metric === 'cloud'} />
 				<path d={midnights} class="midnight" />
 				{#each paths.clouds as d, i (i)}<path {d} class="cloudband" />{/each}
+				{#if section && metric === 'cloud'}
+					{#each section.lines as ln (ln.key)}
+						<path d="M0 {ln.y.toFixed(1)}H1000" class="bandline" class:mine={ln.mine} />
+						{#each ln.cells as cell (cell.x)}<rect
+								x={cell.x}
+								y={ln.y - (ln.mine ? RIBBON / 2 + 1 : RIBBON / 2)}
+								width={cell.w}
+								height={ln.mine ? RIBBON + 2 : RIBBON}
+								class="ribbon"
+								style:fill={VIS_COLOR[cell.v]}
+							/>{/each}
+					{/each}
+				{/if}
 				<path d={paths.bars.snow} class="b-snow" />
 				<path d={paths.bars.heavy} class="b-heavy" />
 				<path d={paths.bars.mix} class="b-mix" />
@@ -1270,7 +1553,7 @@
 			{#if conf2}<div class="conf conf2" style:left={conf2.left}></div>{/if}
 			{#each refs as r (r.key)}
 				<div class="ref" style:top={r.top}></div>
-				<span class="reflbl" style:top={r.labelTop} style:left={r.labelLeft}
+				<span class="reflbl" class:tag={r.tag} style:top={r.labelTop} style:left={r.labelLeft}
 					>{r.name}{#if r.elev}<b class="num">{r.elev}</b>{/if}</span
 				>
 			{/each}
@@ -1350,7 +1633,28 @@
 					>Dotted: wet-bulb (rain or snow? snow at or below about 0.5°C / 33°F)</span
 				>{/if}
 		{:else if metric === 'cloud'}
-			<span>Thicker band: more of the sky covered</span>
+			{#if sky && !past}
+				<span class="viewseg" role="group" aria-label="Cloud view">
+					<button
+						aria-pressed={prefs.cloudView === 'mountain'}
+						onclick={() => prefs.setCloudView('mountain')}>On the mountain</button
+					>
+					<button
+						aria-pressed={prefs.cloudView === 'layers'}
+						onclick={() => prefs.setCloudView('layers')}>Cloud layers</button
+					>
+				</span>
+			{/if}
+			{#if mountain}
+				{#each VIS_KEY as k (k.vis)}<span
+						><i class="sw" style:background={VIS_COLOR[k.vis]}></i>{k.label}</span
+					>{/each}
+				<span
+					>An estimate: a cloud base can be {units === 'imperial' ? '1,000 ft' : '300 m'} or more off</span
+				>
+			{:else}
+				<span>Thicker band: more of the sky covered</span>
+			{/if}
 		{:else if metric === 'fl'}
 			<span>Faint dashed lines: this location's elevations</span>
 		{/if}
@@ -1385,6 +1689,8 @@
 					{band}
 					{bands}
 					{units}
+					{sky}
+					{skyBands}
 					bind:range
 					bind:metric
 					bind:hoverT
@@ -1397,6 +1703,8 @@
 						{band}
 						{bands}
 						{units}
+						{sky}
+						{skyBands}
 						bind:range
 						bind:hoverT
 						bind:startMs
@@ -2109,6 +2417,56 @@
 	.grid.lanegrid {
 		stroke-dasharray: 3 4;
 	}
+	/* The mountain's cross-section: cloud shaded by its chance, on a faint ground. */
+	.skystop {
+		stop-color: rgb(var(--cloud));
+	}
+	.secbg {
+		fill: rgb(var(--cloud) / 0.05);
+	}
+	/* Dark mode's cloud is pale: kept lighter, so the pale whiteout ribbon stands out on it. */
+	:global(:root[data-mode='dark']) .seccol {
+		opacity: 0.55;
+	}
+	.bandline {
+		fill: none;
+		stroke: var(--text-2);
+		stroke-opacity: 0.55;
+		stroke-width: 1;
+		stroke-dasharray: 4 4;
+		vector-effect: non-scaling-stroke;
+	}
+	.bandline.mine {
+		stroke-opacity: 0.9;
+	}
+	/* Each step's word along a band: a 2px surface gap between neighbours. */
+	.ribbon {
+		stroke: var(--surface);
+		stroke-width: 1.5;
+		vector-effect: non-scaling-stroke;
+	}
+	.viewseg {
+		display: inline-flex;
+		gap: 2px;
+		padding: 2px;
+		border-radius: 999px;
+		background: var(--surface-2);
+	}
+	.viewseg button {
+		padding: 2px 9px;
+		border: 0;
+		border-radius: 999px;
+		background: none;
+		font: inherit;
+		font-weight: 600;
+		color: var(--text-2);
+		cursor: pointer;
+	}
+	.viewseg button[aria-pressed='true'] {
+		background: var(--sel);
+		box-shadow: var(--sel-shadow);
+		color: var(--text);
+	}
 	.yaxis span.lane {
 		font-weight: 600;
 		color: var(--text-2);
@@ -2208,6 +2566,11 @@
 		background: color-mix(in srgb, var(--surface) 88%, transparent);
 		white-space: nowrap;
 		pointer-events: none;
+	}
+	/* A band's name sitting on its own line (no room above): solid, over the ribbon. */
+	.reflbl.tag {
+		background: var(--surface);
+		box-shadow: 0 0 0 1px color-mix(in srgb, var(--text-2) 30%, transparent);
 	}
 	.reflbl b {
 		font-weight: 600;

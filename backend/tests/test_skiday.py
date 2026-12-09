@@ -91,3 +91,21 @@ def test_fog_hours_mean_flat_light() -> None:
     assert "flat_light" in codes(replace(DRY_CLEAR, fog_h=3))
     assert "flat_light" not in codes(replace(DRY_CLEAR, fog_h=1))
     assert "flat_light" not in codes(replace(DRY_CLEAR, fog_h=None))
+
+
+def test_the_visibility_at_mid_decides_flat_light_and_clear() -> None:
+    # Low cloud on paper, but the bands' visibility says mid is under it all day.
+    grey = replace(DRY_CLEAR, cloud_low=95, vis_min_m=500)
+    assert "flat_light" in codes(grey)
+    under = replace(grey, vis_h={"grey": 7})
+    assert "flat_light" not in codes(under) and codes(under)[0] == "grey"
+    assert "flat_light" in codes(replace(DRY_CLEAR, vis_h={"clear": 4, "flat": 2, "whiteout": 1}))
+    assert "flat_light" not in codes(replace(DRY_CLEAR, vis_h={"clear": 5, "flat": 2}))
+    # Clear for at least half the lift hours: a clear day, whatever the low cloud says.
+    assert rate(replace(grey, vis_h={"clear": 4, "grey": 3}), CFG).rating == "Good"
+
+
+def test_the_summit_above_the_clouds_says_so() -> None:
+    sea = replace(DRY_CLEAR, vis_h={"above": 5, "grey": 2}, above_h=5)
+    assert codes(sea)[0] == "above_clouds" and rate(sea, CFG).rating == "Good"
+    assert codes(replace(sea, above_h=2))[0] == "clear"

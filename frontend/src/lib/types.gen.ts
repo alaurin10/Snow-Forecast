@@ -22,6 +22,7 @@ export interface ApiTypes {
 	map_concern: ConcernOut;
 	map_point: PointOut;
 	map_stations: StationsOut;
+	map_visibility: MapVisOut;
 	map_wind: MapWindOut;
 	me: Me;
 	meta: MetaOut;
@@ -785,6 +786,28 @@ export interface StationDay {
 	depth_cm: number | null;
 }
 /**
+ * Each location's visibility at its bands: an estimate.
+ *
+ * This interface was referenced by `ApiTypes`'s JSON-Schema
+ * via the `definition` "MapVisOut".
+ */
+export interface MapVisOut {
+	locations: MapVisLocation[];
+}
+/**
+ * How well you'll see at a location's bands hour by hour (Snapshot.sky), for the
+ * map's pins.
+ *
+ * This interface was referenced by `ApiTypes`'s JSON-Schema
+ * via the `definition` "MapVisLocation".
+ */
+export interface MapVisLocation {
+	elev_m: number[];
+	id: string;
+	start: number;
+	vis: string[];
+}
+/**
  * Wind and new snow per location for the map's wind-effect layer.
  *
  * This interface was referenced by `ApiTypes`'s JSON-Schema
@@ -1292,6 +1315,7 @@ export interface Snapshot {
 	pressure?: PressureOut | null;
 	ridge?: RidgeOut | null;
 	run_id: number | null;
+	sky?: SkyOut | null;
 	snotel?: Snotel | null;
 	snowpack?: SnowpackOut | null;
 	spot?: SpotInfo | null;
@@ -1756,6 +1780,25 @@ export interface RidgeOut {
 	dir: (number | null)[];
 	kmh: (number | null)[];
 	level_m: number;
+}
+/**
+ * How well you'll see on the mountain, hour by hour, as far as the cloud data reaches
+ * (~10 days; analysis/visibility.py). An estimate: the models' levels are ~500 m apart.
+ *
+ * Kept small, one character an hour. A chance is in tenths: "0" under 5%, "9" 85% or
+ * more. "-": no data that hour.
+ *
+ * This interface was referenced by `ApiTypes`'s JSON-Schema
+ * via the `definition` "SkyOut".
+ */
+export interface SkyOut {
+	cloud: string[];
+	in_cloud: string[];
+	sources: string[];
+	start: string;
+	step_h?: number;
+	vis: string[];
+	z_m: number[];
 }
 /**
  * This interface was referenced by `ApiTypes`'s JSON-Schema

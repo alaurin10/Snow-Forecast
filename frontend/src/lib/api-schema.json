@@ -3465,6 +3465,53 @@
       "title": "MapStation",
       "type": "object"
     },
+    "MapVisLocation": {
+      "description": "How well you'll see at a location's bands hour by hour (Snapshot.sky), for the\nmap's pins.",
+      "properties": {
+        "elev_m": {
+          "items": {
+            "type": "number"
+          },
+          "type": "array"
+        },
+        "id": {
+          "type": "string"
+        },
+        "start": {
+          "type": "integer"
+        },
+        "vis": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "start",
+        "elev_m",
+        "vis"
+      ],
+      "title": "MapVisLocation",
+      "type": "object"
+    },
+    "MapVisOut": {
+      "description": "Each location's visibility at its bands: an estimate.",
+      "properties": {
+        "locations": {
+          "items": {
+            "$ref": "#/$defs/MapVisLocation"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "locations"
+      ],
+      "title": "MapVisOut",
+      "type": "object"
+    },
     "MapWindLocation": {
       "description": "A location's loading roses, placed at its summit (where the wind is taken).",
       "properties": {
@@ -6968,6 +7015,58 @@
       "title": "SkyDay",
       "type": "object"
     },
+    "SkyOut": {
+      "description": "How well you'll see on the mountain, hour by hour, as far as the cloud data reaches\n(~10 days; analysis/visibility.py). An estimate: the models' levels are ~500 m apart.\n\nKept small, one character an hour. A chance is in tenths: \"0\" under 5%, \"9\" 85% or\nmore. \"-\": no data that hour.",
+      "properties": {
+        "cloud": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "in_cloud": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "sources": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "start": {
+          "type": "string"
+        },
+        "step_h": {
+          "default": 1,
+          "type": "integer"
+        },
+        "vis": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "z_m": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "start",
+        "z_m",
+        "cloud",
+        "vis",
+        "in_cloud",
+        "sources"
+      ],
+      "title": "SkyOut",
+      "type": "object"
+    },
     "Snapshot": {
       "properties": {
         "alerts": {
@@ -7132,6 +7231,17 @@
               "type": "null"
             }
           ]
+        },
+        "sky": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SkyOut"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "snotel": {
           "anyOf": [
@@ -8870,6 +8980,9 @@
     "map_stations": {
       "$ref": "#/$defs/StationsOut"
     },
+    "map_visibility": {
+      "$ref": "#/$defs/MapVisOut"
+    },
     "map_wind": {
       "$ref": "#/$defs/MapWindOut"
     },
@@ -8937,6 +9050,7 @@
     "overview",
     "map_wind",
     "map_clouds",
+    "map_visibility",
     "map_concern",
     "avalanche_zones",
     "sat",

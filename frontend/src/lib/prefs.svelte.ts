@@ -186,6 +186,11 @@ class Prefs {
 	motion = $state<Motion>(load('sw.motion', ['full', 'subtle', 'off'] as const, 'full'));
 	/** The day-scrubbing strip under the forecast chart. */
 	showTimeline = $state<'on' | 'off'>(load('sw.showTimeline', ['on', 'off'] as const, 'on'));
+	/** The forecast chart's cloud view: the mountain's cross-section (how well you'll see
+	 *  at each band) or the three cloud layers. */
+	cloudView = $state<'mountain' | 'layers'>(
+		load('sw.cloudView', ['mountain', 'layers'] as const, 'mountain')
+	);
 	/** Snow totals on the forecast and Compare charts: a running total from now (lines keep
 	 *  their place as the window moves) or from the first day the chart shows. */
 	snowTotal = $state<'run' | 'window'>(load('sw.snowTotal', ['run', 'window'] as const, 'run'));
@@ -269,6 +274,11 @@ class Prefs {
 	setShowTimeline(on: boolean) {
 		this.showTimeline = on ? 'on' : 'off';
 		save('sw.showTimeline', this.showTimeline);
+	}
+
+	setCloudView(v: 'mountain' | 'layers') {
+		this.cloudView = v;
+		save('sw.cloudView', v);
 	}
 
 	setSnowTotal(t: 'run' | 'window') {

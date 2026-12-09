@@ -124,6 +124,25 @@ class HourlyOut(BaseModel):
     msl_hpa: list[float | None] = []
 
 
+class SkyOut(BaseModel):
+    """How well you'll see on the mountain, hour by hour, as far as the cloud data reaches
+    (~10 days; analysis/visibility.py). An estimate: the models' levels are ~500 m apart.
+
+    Kept small, one character an hour. A chance is in tenths: "0" under 5%, "9" 85% or
+    more. "-": no data that hour."""
+
+    start: str  # the first hour (local ISO): the same as the bands' hourly `t[0]`
+    step_h: int = 1
+    z_m: list[int]  # the cross-section's heights above sea level, lowest first
+    # Each hour: the chance of cloud at each height (one digit per height; "" no data).
+    cloud: list[str]
+    # Each band, base first: one letter an hour, "c" clear, "a" above the clouds, "g"
+    # overcast (grey, under the cloud), "f" flat light (fog, in cloud), "w" whiteout.
+    vis: list[str]
+    in_cloud: list[str]  # each band: the chance the band is in cloud, a digit an hour
+    sources: list[str]  # the models behind it ("nbm": NBM's cloud heights)
+
+
 class ElevationOut(BaseModel):
     temp_now_c: float | None
     tmin24_c: float | None
@@ -420,7 +439,7 @@ class BackcountryOut(BaseModel):
 class Reason(BaseModel):
     """Why a day got its rating. The browser words it in the viewer's units."""
 
-    code: str  # new_snow, heavy_wet, clear, grey, rain, gusts, flat_light, very_cold
+    code: str  # new_snow, heavy_wet, clear, above_clouds, grey, rain, gusts, flat_light, very_cold
     value: float | None = None
 
 
@@ -587,6 +606,8 @@ class Snapshot(BaseModel):
     flags: list[Flag] = Field(default_factory=list)
     warnings: list[str] = []
     clouds: CloudsOut | None = None
+    # The cloud through the mountain's heights, for the chart's cloud view.
+    sky: SkyOut | None = None
     spot: SpotInfo | None = None  # a forecast for a tapped point, not a saved location
     snowpack: SnowpackOut | None = None  # model snow depth (milestone 3)
     # Each model's latest run when this was made: model -> initialisation time (UTC, ISO),

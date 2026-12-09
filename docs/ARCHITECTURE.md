@@ -41,7 +41,9 @@ backend/snowwatch/
               public.py admin.py push_api.py models.py ratelimit.py
   sources/    one module per upstream: requests and parsing
   analysis/   periods, consensus, hourly, ensemble, slr, ridge, freezing,
-              backcountry, skiday, flags, build (assembles the snapshot)
+              backcountry, clouds (cloud layers), visibility (each band in, below or
+              above the cloud, and its word), skiday, flags, build (assembles the
+              snapshot)
   locations/  resolve.py (auto-detect for Manage) service.py (the list)
   store/      db.py migrations/*.sql repo.py backup.py retention.py
   maps/       the map's weather pictures: region.py (the box) geomet.py (Environment
@@ -377,7 +379,8 @@ older than `STALE_AFTER_H` (12 h).
   can show them in the viewer's units. `HAZARD_INDEX=off` (`hazard_index` in `/api/meta`)
   hides the grade and leaves the facts.
 - **Ski-day rating** for resorts: Powder, Great, Good, Fair or Poor, with the
-  reasons, from new snow, snow quality, rain, summit gusts, cloud and temperature.
+  reasons, from new snow, snow quality, rain, summit gusts, flat light (from the
+  visibility below, when there is one) or the summit above the clouds, and temperature.
 - **Flags**: powder day, storm incoming, model outlier, low confidence, rain on
   snow, snow-level crossing, wind hold, wind loading, rapid warming, refreeze,
   NWS alert, avalanche danger 4+. Thresholds live in `config/forecast.yaml`.
@@ -401,6 +404,40 @@ older than `STALE_AFTER_H` (12 h).
   photos. The photos are grouped: *near* (within 20 km and closer to this location than
   to any other) and *zone* (farther, in the location's avalanche zone: NWAC's zone id, or
   the zone outline from `zones.geojson` that holds the report).
+
+### Visibility (`analysis/visibility.py`)
+
+Each hour, for each band, how well you'll see: clear, above the clouds, overcast, flat
+light or whiteout. An estimate, labelled as one wherever it's shown.
+
+1. **Where the cloud is.** Each source gives a chance of cloud at any height. A model's
+   pressure-level cloud cover (the clouds request, 13 levels from 1000 to 300 hPa, 925
+   included) is interpolated in height between levels, and the cover turns into a chance
+   with a soft step (30% cover counts as no cloud, 70% as sure). In the US, NBM's low
+   cloud base and top, read at the mid point from the map's cloud-height frames
+   (`maps/cloudpoint.py`), count for the hours within 90 minutes of a frame (to ~84 h;
+   tops only to 36 h). The sources are weighted (`visibility.weights`: a global model 1,
+   ECMWF 0.75, HRRR and HRDPS 1.5, NBM 2) and averaged: that average is the chance a band
+   is in cloud, so the models' agreement is in it (two of three in cloud is ~67%).
+   Without a self-hosted server the clouds request has one model, so the chance is that
+   model's.
+2. **The word.** Heavy snow (2+ cm/h) is a whiteout anywhere, and so is blowing snow
+   (gusts of 50+ km/h on 10+ cm of new snow in 48 h, at −2 °C or colder) while it snows
+   or in cloud. In cloud (a chance of 50% or more) it's a whiteout with snow falling
+   (0.2+ cm/h) and flat light without. Out of the cloud: moderate snow (0.8+ cm/h) or
+   blowing snow under a clear sky is flat light; cloud below the band with a clear sky
+   above is above the clouds; an overcast above it (70%+), rain or snow is overcast; else
+   clear. Thresholds are in `config/forecast.yaml` under `visibility`.
+3. **Stored compactly** (`Snapshot.sky`): one letter per band per hour (`c`, `a`, `g`, `f`,
+   `w`, `-` for none), the in-cloud chance as a tenths digit, and the cross-section: the
+   chance of cloud at 22 heights from 300 m below the base to 1,200 m above the summit,
+   for the 10 days of the clouds request. `/api/map/visibility` gives each location's
+   letters for the map's pins.
+
+The ski-day rating uses it when it's there: a clear day is clear or above the clouds at
+mid for half the lift hours, flat light is 3+ lift hours of flat light or whiteout at mid
+(`skiday.flat_light_h`), and a summit above the clouds for 3+ lift hours leads the reasons
+(`above_clouds`).
 
 ## Storage and retention
 
@@ -502,6 +539,17 @@ With `/api/meta`'s `local_forecasts`, the map's spot panel offers "Full forecast
 and a right-click or long press opens one (`/spot?lat=…&lon=…`); the owner can save a
 spot as a location from its page (Manage's zone form, with the spot as the mid pin, to
 place the low and high points).
+
+The forecast chart's Visibility metric (with `Snapshot.sky`) shows a cross-section
+through the mountain: high and mid-level cloud keep slim lanes on top, and the low lane
+opens out into the location's heights, the chance of cloud shaded at each (darker where
+the models agree), with a dashed line at each band and a ribbon along it coloured by its
+word, step by step. "Cloud layers" in its key goes back to the three lanes
+(`prefs.cloudView`). The colours are an ordinal violet ramp from overcast to whiteout and
+a sun colour for clear and above the clouds (`--vis-*` in `theme.css`, checked for colour
+vision), and the words are always beside them. The day list, the day grid and the map's
+pins show the same words as a small mountain (`MountainSight.svelte`,
+`visibility.mountainSvg`) cut into base, mid and summit; the map's follows its timeline.
 
 Rules the charts keep: one y-axis per chart, marks never outside the plot (tested),
 units converted in the browser (the API is metric only), and every chart works at

@@ -61,6 +61,11 @@ def test_full_run_stores_every_location(
     # Each location's cloud layers, for the map's 3D clouds.
     assert calls.count("synthetic clouds") == 6
     assert snap.clouds is not None and snap.clouds.model == "gfs_seamless"
+    # The same clouds give the visibility at each band, ten days of it.
+    # Up to ten days, stopping where the clouds answer (from the capture's midnight) ends.
+    assert snap.sky is not None and len(snap.sky.vis) == 3 and 200 < len(snap.sky.cloud) <= 240
+    assert all(len(v) == len(snap.sky.cloud) for v in snap.sky.vis)
+    assert snap.sky.start == snap.bands[0].hourly.t[0]
     ca = repo.latest_snapshot(seeded, "whistler")
     assert ca is not None and ca.clouds is not None and ca.clouds.model == "gem_seamless"
     # Weather stations on the mountain, found in each network's list (mountain.py).

@@ -31,6 +31,12 @@ class SkiDayConfig(BaseModel):
     flat_light_vis_m: float = 1000
     flat_light_cloud_low_pct: float = 80
     flat_light_fog_h: int = 2  # or this many lift hours of likely fog (humidity, milestone 3)
+    # With the visibility at each band (analysis/visibility.py), which replaces the three
+    # rules above: flat light is this many lift hours of flat light or whiteout at mid; a
+    # dry day with at least half its lift hours clear (or above the clouds) at mid is
+    # clear; and the summit this many hours above the clouds says so.
+    flat_light_h: int = 3
+    above_clouds_h: int = 3
     very_cold_c: float = -18
 
 
@@ -47,11 +53,13 @@ class DayFacts:
     vis_min_m: float | None  # mid, lift hours
     tmax_c: float | None  # mid, lift hours
     fog_h: int | None = None  # lift hours of likely fog at mid (needs humidity)
+    vis_h: dict[str, int] | None = None  # lift hours of each visibility word at mid
+    above_h: int | None = None  # lift hours the summit is above the clouds
 
 
 @dataclass(frozen=True)
 class Reason:
-    code: str  # new_snow, heavy_wet, clear, grey, rain, gusts, flat_light, very_cold
+    code: str  # new_snow, heavy_wet, clear, above_clouds, grey, rain, gusts, flat_light, very_cold
     value: float | None = None
 
 
@@ -78,9 +86,14 @@ def rate(f: DayFacts, cfg: SkiDayConfig) -> Rating:
         base, lead = 3, [Reason("new_snow", new)]
     else:
         dry = (f.water_mm or 0.0) < cfg.dry_water_mm
-        clear = f.cloud_low is not None and f.cloud_low < cfg.clear_cloud_low_pct
+        if f.vis_h is not None:
+            seen = f.vis_h.get("clear", 0) + f.vis_h.get("above", 0)
+            clear = seen * 2 >= sum(f.vis_h.values())
+        else:
+            clear = f.cloud_low is not None and f.cloud_low < cfg.clear_cloud_low_pct
         if dry and clear:
-            base, lead = 3, [Reason("clear")]
+            above = f.above_h is not None and f.above_h >= cfg.above_clouds_h
+            base, lead = 3, [Reason("above_clouds" if above else "clear")]
         else:
             base, lead = 2, [Reason("grey")]
 
@@ -99,10 +112,14 @@ def rate(f: DayFacts, cfg: SkiDayConfig) -> Rating:
         penalties.append((2, Reason("gusts", gust)))
     elif gust is not None and gust >= cfg.gust_hold_kmh:
         penalties.append((1, Reason("gusts", gust)))
-    low_vis = f.vis_min_m is not None and f.vis_min_m < cfg.flat_light_vis_m
-    low_cloud = f.cloud_low is not None and f.cloud_low >= cfg.flat_light_cloud_low_pct
-    foggy = f.fog_h is not None and f.fog_h >= cfg.flat_light_fog_h
-    if low_vis or low_cloud or foggy:
+    if f.vis_h is not None:
+        flat = f.vis_h.get("flat", 0) + f.vis_h.get("whiteout", 0) >= cfg.flat_light_h
+    else:
+        low_vis = f.vis_min_m is not None and f.vis_min_m < cfg.flat_light_vis_m
+        low_cloud = f.cloud_low is not None and f.cloud_low >= cfg.flat_light_cloud_low_pct
+        foggy = f.fog_h is not None and f.fog_h >= cfg.flat_light_fog_h
+        flat = low_vis or low_cloud or foggy
+    if flat:
         penalties.append((1, Reason("flat_light")))
     if f.tmax_c is not None and f.tmax_c < cfg.very_cold_c:
         penalties.append((1, Reason("very_cold", f.tmax_c)))

@@ -46,8 +46,19 @@ def test_clouds_are_one_model_at_every_level_over_the_middle(cfg: ForecastConfig
     assert "cloud_cover_850hPa" in hourly and "geopotential_height_650hPa" in hourly
     assert len(hourly) == 2 * len(om.CLOUD_LEVELS)
     assert req.params["forecast_days"] == "10"
-    # One model, 24 variables, 10 days: a little over two calls.
-    assert req.weight == 2.4
+    # One model, 26 variables, 10 days: a little over two calls; no fallback to ask for.
+    assert req.weight == 2.6 and req.lean is None
+    # A self-hosted server: every model with pressure levels too (not NBM), the map's
+    # model first; a fallback asks the public API for that one alone.
+    models = om.cloud_models(cfg, "US", rich=True)
+    assert models == (
+        "gfs_seamless",
+        ["ecmwf_ifs025", "gem_seamless", "icon_seamless", "ncep_hrrr_conus"],
+    )
+    rich = om.clouds_request(loc, models[0], others=models[1])
+    assert rich.params["models"].split(",")[0] == "gfs_seamless"
+    assert "ncep_nbm_conus" not in rich.params["models"] and rich.lean == req
+    assert om.cloud_models(cfg, "US", rich=False) == ("gfs_seamless", [])
 
 
 def test_ensemble_at_every_band_or_mid(cfg: ForecastConfig) -> None:

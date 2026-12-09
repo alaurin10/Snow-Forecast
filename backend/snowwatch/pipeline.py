@@ -37,6 +37,7 @@ from snowwatch.sources import acis, bc_asws, eccc, nws, snotel
 from snowwatch.sources.base import Request, fetch
 from snowwatch.sources.openmeteo import (
     blend_request,
+    cloud_models,
     clouds_request,
     ensemble_request,
     multimodel_request,
@@ -119,9 +120,9 @@ def fetch_forecasts(
     upper = _try(fetcher, req, key("upper"), errors, allow_fallback=allow_fallback)
     if upper is not None:
         out["upper"] = upper
-    cloud_model = cfg.cloud_model(loc.country)
-    if cloud_model:
-        req = clouds_request(loc, cloud_model)
+    models = cloud_models(cfg, loc.country, rich=rich)
+    if models:
+        req = clouds_request(loc, models[0], others=models[1])
         clouds = _try(fetcher, req, key("clouds"), errors, allow_fallback=allow_fallback)
         if clouds is not None:
             out["clouds"] = clouds
@@ -651,6 +652,22 @@ def _pressure_outlook(loc: Location) -> Outlook | None:
     return outlook.point(get_settings().outlook_dir, mid.lat, mid.lon)
 
 
+def _nbm_clouds(loc: Location, now: datetime) -> dict[int, Any] | None:
+    """NBM's cloud base and top over the location's middle, from the map's forecast cloud
+    frames (maps/cloudpoint.py); None without them."""
+    from snowwatch.maps import cloudpoint
+    from snowwatch.settings import get_settings
+
+    folder = get_settings().precip_dir
+    if not (folder / "index.json").exists():
+        return None
+    mid = loc.band("mid")
+    got = cloudpoint.read_points(
+        folder, {"mid": (mid.lat, mid.lon)}, now=int(now.timestamp()) // 3600 * 3600
+    )
+    return got["mid"] or None
+
+
 def _save_past_halves(conn: sqlite3.Connection, loc: Location, snap: Any) -> None:
     """The past halves this run served, for the daily check (milestone 6)."""
     from snowwatch import pastcheck
@@ -680,6 +697,7 @@ def _build_store(
         inputs = inputs_from_responses(loc, responses, cfg, stations=stations, warnings=warnings)
         inputs.past_obs = _past_obs(loc, stations.get(loc.snotel or ""), now)
         inputs.pressure_outlook = _pressure_outlook(loc)
+        inputs.nbm_clouds = _nbm_clouds(loc, now)
         if cfg.calibration != "off":
             inputs.calibration = calibration_for(conn, loc.id)
         snap, records = build_snapshot(loc, inputs, cfg, now, run_id=run_id)

@@ -24,6 +24,8 @@ export function reasonText(r: Reason, units: UnitSystem): string {
 			return 'heavy, wet snow';
 		case 'clear':
 			return 'dry with little low cloud';
+		case 'above_clouds':
+			return 'summit above the clouds';
 		case 'grey':
 			return 'no new snow, grey or showery';
 		case 'rain':

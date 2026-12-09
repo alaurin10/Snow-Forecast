@@ -41,7 +41,9 @@ test("the long range: ECMWF's weeks and months ahead in five views, and a spot's
 	// three weeks out.
 	const slider = page.getByRole('slider', { name: 'Time' });
 	await expect(slider).toBeVisible({ timeout: 30_000 });
-	await expect(slider).toHaveAttribute('max', '10');
+	// The fixture's run is yesterday and its weeks are the Mondays in its 40 days: 5 or 6,
+	// by the weekday, then 5 months, so 10 or 11 frames.
+	await expect(slider).toHaveAttribute('max', /^(9|10)$/);
 	await expect(page.getByText(/^ECMWF · in [23] weeks$/)).toBeVisible();
 	await expect(
 		page.getByText(/^[A-Z][a-z]{2} \d{1,2} ?– ?([A-Z][a-z]{2} )?\d{1,2}$/)
@@ -123,7 +125,9 @@ test("the long range: ECMWF's weeks and months ahead in five views, and a spot's
 	}).toPass({ timeout: 20_000 });
 	await expect(panel.getByText('Weeks ahead · ECMWF')).toBeVisible({ timeout: 15_000 });
 	const weeks = panel.getByRole('list', { name: 'Snowfall against the usual, week by week' });
-	await expect(weeks.getByRole('listitem')).toHaveCount(6);
+	// 5 or 6 weeks, by the weekday (as the slider above).
+	await expect(weeks.getByRole('listitem').nth(4)).toBeVisible();
+	expect([5, 6]).toContain(await weeks.getByRole('listitem').count());
 	await expect(weeks.getByRole('listitem').first()).toHaveText(/^\d+%$/);
 	await expect(panel.getByText(/: Snowfall about \d+ % of usual · /)).toBeVisible();
 	const months = panel.getByRole('list', { name: 'Snowfall against the usual, month by month' });

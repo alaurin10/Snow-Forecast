@@ -229,6 +229,8 @@
 	const chosenBand = $derived(spot ? spot.band : prefs.band);
 	const setBand = (b: string) => prefs.setBand(b as BandName);
 	const band = $derived(snap.bands.find((b) => b.band === chosenBand) ?? snap.bands[1]);
+	/** The chosen band among the sky's bands (they're the snapshot's, base first). */
+	const sightBand = $derived(Math.max(0, snap.bands.indexOf(band)));
 	// The elevations the charts mark (the freezing-level view's lines): a spot's only.
 	const chartBands = $derived(spot ? [band] : snap.bands);
 	const units = $derived<UnitSystem>(prefs.units);
@@ -750,7 +752,15 @@
 		<div class="stackcol">
 			{#if phone}
 				<section class="card chartcard">
-					<ForecastChart {band} bands={chartBands} {units} bind:range place={place ?? undefined} />
+					<ForecastChart
+						{band}
+						bands={chartBands}
+						{units}
+						bind:range
+						place={place ?? undefined}
+						sky={snap.sky}
+						skyBands={snap.bands}
+					/>
 				</section>
 				{#if backcountry}
 					<section class="card thin">
@@ -812,6 +822,8 @@
 						periods={band.periods}
 						hourly={band.hourly}
 						{units}
+						sky={snap.sky}
+						skyBands={snap.bands}
 						onperiod={(p) => (selected = p)}
 						onhourly={(date, start) => (hourlyDay = { date, start })}
 					/>
@@ -837,6 +849,8 @@
 						{band}
 						bands={chartBands}
 						{units}
+						sky={snap.sky}
+						skyBands={snap.bands}
 						onpick={pickTime}
 						bind:range
 						place={place ?? undefined}
@@ -857,6 +871,9 @@
 						hourly={band.hourly}
 						days={snap.days ?? []}
 						{units}
+						sky={snap.sky}
+						skyBands={snap.bands}
+						{sightBand}
 						onselect={(p) => (selected = p)}
 						focusDate={chartDate}
 						onhoverdate={(d) => (tableDate = d)}
@@ -891,6 +908,8 @@
 		<DaySheet
 			{band}
 			bands={chartBands}
+			sky={snap.sky}
+			skyBands={snap.bands}
 			{units}
 			date={hourlyDay.date}
 			start={hourlyDay.start}
