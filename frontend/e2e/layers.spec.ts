@@ -208,7 +208,7 @@ test('phones: the forecast chart opens truly full screen, with an "All" view, an
 	const lanes = full.locator('.fc.lane:not(.tlonly)');
 	await expect(lanes).toHaveCount(6);
 	await expect(full.locator('.lanehead:visible')).toHaveCount(6);
-	for (const name of ['Cloud cover', 'Snow ratio'])
+	for (const name of ['Cloud', 'Snow ratio'])
 		await expect(full.locator('.lanehead:visible', { hasText: name })).toHaveCount(1);
 	const time = full.locator('.ltime:visible');
 	const before = await time.textContent();
