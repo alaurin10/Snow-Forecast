@@ -19,10 +19,10 @@ Notable changes to Snow Watch. The format follows
   the US, NBM's cloud base and top for the first 36–84 h; where they agree the chance is
   higher. It's an estimate, and says so: a cloud base can be off by 1,000 ft (300 m) or
   more.
-  - **The Visibility chart** (was Cloud) opens the low cloud into a cross-section through
-    the mountain, from below the base to above the summit: the cloud shaded at each
-    height, darker where the models agree, a dashed line at each band, and a ribbon
-    along it in each step's colour. High and mid cloud keep slim lanes above. "Cloud
+  - **The Cloud chart** opens the low cloud into a cross-section through the mountain,
+    from below the base to above the summit: the cloud drawn as soft shapes, hour by hour
+    and height by height, denser where the models agree, and a dotted line at each band
+    whose dots take each step's colour. High and mid cloud keep slim lanes above. "Cloud
     layers" in the key brings back the three lanes.
   - **Day by day**: a small mountain on each day, coloured base to summit for the lift
     hours, and the word at the chosen elevation in the desktop grid; an opened day on a

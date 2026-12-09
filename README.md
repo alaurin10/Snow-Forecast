@@ -46,8 +46,8 @@ snow stations measured, and the official avalanche rating.
   above the clouds, under an overcast (the terrain stands out), in flat light or in a
   whiteout, from where the cloud sits against the mountain's heights (several models'
   pressure-level cloud, and NBM's cloud base in the US) with the snow falling and blowing
-  snow. The Visibility chart opens the low cloud out into a cross-section through the
-  mountain, with a ribbon along each band; the day list, the day grid and the map's pins
+  snow. The Cloud chart opens the low cloud out into a cross-section through the
+  mountain, with a dotted line along each band coloured by its visibility; the day list, the day grid and the map's pins
   show a small mountain coloured base to summit. An estimate: a cloud base can be off by
   1,000 ft (300 m) or more.
 - **Resort days**: a Powder / Great / Good / Fair / Poor rating with its reasons.

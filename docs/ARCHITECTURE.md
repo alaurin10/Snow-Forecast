@@ -540,13 +540,17 @@ and a right-click or long press opens one (`/spot?lat=…&lon=…`); the owner c
 spot as a location from its page (Manage's zone form, with the spot as the mid pin, to
 place the low and high points).
 
-The forecast chart's Visibility metric (with `Snapshot.sky`) shows a cross-section
-through the mountain: high and mid-level cloud keep slim lanes on top, and the low lane
-opens out into the location's heights, the chance of cloud shaded at each (darker where
-the models agree), with a dashed line at each band and a ribbon along it coloured by its
-word, step by step. "Cloud layers" in its key goes back to the three lanes
-(`prefs.cloudView`). The colours are an ordinal violet ramp from overcast to whiteout and
-a sun colour for clear and above the clouds (`--vis-*` in `theme.css`, checked for colour
+The forecast chart's Cloud metric (with `Snapshot.sky`) shows a cross-section through the
+mountain: high and mid-level cloud keep slim lanes on top, and the low lane opens out into
+the location's heights. The chance of cloud is drawn as smooth shapes (`d3-contour` at
+10% steps, stacked faintly, so it's darker where the models agree) from each hour's
+heights: a run of equal hours (3-hourly upper air) counts as one reading at its middle,
+and a gentle smoothing over a few hours and heights keeps it from flickering finer than
+the models can place it. Each band is a dotted line at its elevation, its dots coloured
+by its word step by step and drawn in pixels on a layer of their own so they stay round.
+"Cloud layers" in its key goes back to the three lanes (`prefs.cloudView`). The colours
+are an ordinal violet ramp from overcast to whiteout and a sun colour for clear and above
+the clouds (`--vis-*` in `theme.css`, checked for colour
 vision), and the words are always beside them. The day list, the day grid and the map's
 pins show the same words as a small mountain (`MountainSight.svelte`,
 `visibility.mountainSvg`) cut into base, mid and summit; the map's follows its timeline.
