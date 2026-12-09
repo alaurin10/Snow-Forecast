@@ -238,12 +238,14 @@
 	const zLo = $derived(sky?.z_m[0] ?? 0);
 	const zHi = $derived(sky?.z_m.at(-1) ?? 1);
 	/** The top of the mountain's own heights: the highest band and a little more. */
-	const zSplit = $derived(
-		Math.min(zHi, Math.max(zLo + 1, ...sBands.map((b) => b.elev_m + ABOVE_SUMMIT_M)))
-	);
+	const split = $derived(Math.max(zLo + 1, ...sBands.map((b) => b.elev_m + ABOVE_SUMMIT_M)));
+	/** Whether the section reaches up through the sky (older forecasts stop lower, and are
+	 *  drawn at one scale to their top). */
+	const tall = $derived(zHi > split + 2000);
+	const zSplit = $derived(tall ? split : zHi);
 	/** The share of the height the mountain's own heights take; the rest, above, is the
 	 *  mid and high cloud, compressed. */
-	const lowFrac = $derived(zHi > zSplit + 2000 ? 0.72 : 1); // older forecasts stop lower
+	const lowFrac = $derived(tall ? 0.72 : 1);
 	const ySplit = $derived(SEC_BOT - lowFrac * (SEC_BOT - SEC_TOP));
 	const ySec = (z: number) =>
 		z <= zSplit
@@ -2192,6 +2194,10 @@
 		color: var(--text-2);
 		white-space: nowrap;
 		margin-bottom: -4px;
+		/* The same height for every metric (the cloud's view switch is the tallest item), so
+		   the plot never moves as you switch. */
+		min-height: 24px;
+		align-items: center;
 	}
 	.key span {
 		display: inline-flex;

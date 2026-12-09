@@ -17,7 +17,8 @@ Notable changes to Snow Watch. The format follows
   cloud at their pressure levels (on a self-hosted server: GFS or GEM, ECMWF, ICON, and
   HRRR or HRDPS for the first 48 h; one model on the public API) and, in the US, NBM's
   cloud base and top for the first 36–84 h. **Detailed** and **Layers** above the chart
-  switch between it and the three cloud layers, on a phone too. It's an estimate: a
+  switch between it and the three cloud layers, on a phone too, and the chart stays put
+  as you switch metrics or views. It's an estimate: a
   cloud base can be off by 1,000 ft (300 m) or more.
   - **The ski-day rating** places each band in, below or above the cloud with the snow
     falling and the wind: flat light is now 3+ lift hours in cloud at mid-mountain (or in
