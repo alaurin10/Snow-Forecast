@@ -18,8 +18,10 @@ Notable changes to Snow Watch. The format follows
   HRRR or HRDPS for the first 48 h; one model on the public API) and, in the US, NBM's
   cloud base and top for the first 36–84 h. **Detailed** and **Layers** above the chart
   switch between it and the three cloud layers, on a phone too, and the chart stays put
-  as you switch metrics or views. It's an estimate: a
-  cloud base can be off by 1,000 ft (300 m) or more.
+  as you switch metrics or views. Both views show the same models' cloud: each model's
+  heights are scaled to its own low, mid and high cloud, and on a self-hosted server cold
+  low cloud (stratus and fog below freezing, which saturates over ice first) is no longer
+  missed. It's an estimate: a cloud base can be off by 1,000 ft (300 m) or more.
   - **The ski-day rating** places each band in, below or above the cloud with the snow
     falling and the wind: flat light is now 3+ lift hours in cloud at mid-mountain (or in
     heavy or blowing snow), and a summit above the clouds leads the reasons.

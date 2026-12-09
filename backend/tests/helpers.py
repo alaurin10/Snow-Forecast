@@ -112,6 +112,10 @@ def synthetic_clouds(params: dict[str, str]) -> dict[str, Any]:
         hourly[f"cloud_cover_{p}hPa"] = [
             (40 + 50 * ((t // 3600) % 24 >= 12)) if deck else 0 for t in times
         ]
+    # The model's own layers: the deck is low cloud, and a thin high veil above it.
+    hourly["cloud_cover_low"] = list(hourly["cloud_cover_800hPa"])
+    hourly["cloud_cover_mid"] = [0] * hours
+    hourly["cloud_cover_high"] = [10] * hours
     return {"timezone": "UTC", "utc_offset_seconds": 0, "hourly": hourly}
 
 
