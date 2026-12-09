@@ -412,7 +412,16 @@ light or whiteout. An estimate, labelled as one wherever it's shown.
 
 1. **Where the cloud is.** Each source gives a chance of cloud at any height. A model's
    pressure-level cloud cover (the clouds request, 13 levels from 1000 to 300 hPa, 925
-   included) is interpolated in height between levels, and the cover turns into a chance
+   included) is first corrected (`analysis/clouds.py`, `model_profiles`). Open-Meteo
+   derives it from the humidity over liquid water, which misses cold cloud: below
+   freezing air saturates over ice first. So on a self-hosted server, where the request
+   also carries each level's humidity and temperature, the humidity is taken over ice
+   below freezing and turned into a cover (none up to 80%, all at 100%); the larger of the
+   two is kept. Then each of the model's own low, mid and high cloud (up to 3 km, 3 to 8
+   km, above: from its cloud scheme, in the request too) scales its levels so the densest
+   is that cover; cloud the levels don't show at all goes to the layer's most humid level.
+   The map's 3D clouds use the same corrected levels. The cover is interpolated in height
+   between levels, and turns into a chance
    with a soft step (30% cover counts as no cloud, 70% as sure). In the US, NBM's low
    cloud base and top, read at the mid point from the map's cloud-height frames
    (`maps/cloudpoint.py`), count for the hours within 90 minutes of a frame (to ~84 h;
@@ -434,7 +443,10 @@ light or whiteout. An estimate, labelled as one wherever it's shown.
    itself (the sources' weighted mean, not the soft-stepped chance), so it reads as how
    thick the cloud is: at 22 heights from 300 m below the base to 1,200 m above the
    summit, then every 500 m up to 10 km. NBM speaks only for the low cloud there: clear
-   below its base, its cover from base to top, nothing above.
+   below its base, its cover from base to top, nothing above. The chart's low, mid and
+   high cloud (its Layers view) are the same models' own layers, weighted alike, for the
+   hours the clouds request covers, so the two views show the same cloud; past them, the
+   blend's.
 
 The ski-day rating uses it when it's there: a clear day is clear or above the clouds at
 mid for half the lift hours, flat light is 3+ lift hours of flat light or whiteout at mid

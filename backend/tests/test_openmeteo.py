@@ -44,10 +44,12 @@ def test_clouds_are_one_model_at_every_level_over_the_middle(cfg: ForecastConfig
     assert req.params["latitude"] == "47" and "elevation" not in req.params
     hourly = req.params["hourly"].split(",")
     assert "cloud_cover_850hPa" in hourly and "geopotential_height_650hPa" in hourly
-    assert len(hourly) == 2 * len(om.CLOUD_LEVELS)
+    # Each level's cloud and height, and the model's own low, mid and high cloud.
+    assert len(hourly) == 2 * len(om.CLOUD_LEVELS) + 3 and "cloud_cover_low" in hourly
+    assert "relative_humidity_850hPa" not in hourly  # the public API keeps it lean
     assert req.params["forecast_days"] == "10"
-    # One model, 26 variables, 10 days: a little over two calls; no fallback to ask for.
-    assert req.weight == 2.6 and req.lean is None
+    # One model, 29 variables, 10 days: a little under three calls; no fallback to ask for.
+    assert req.weight == 2.9 and req.lean is None
     # A self-hosted server: every model with pressure levels too (not NBM), the map's
     # model first; a fallback asks the public API for that one alone.
     models = om.cloud_models(cfg, "US", rich=True)
@@ -58,6 +60,9 @@ def test_clouds_are_one_model_at_every_level_over_the_middle(cfg: ForecastConfig
     rich = om.clouds_request(loc, models[0], others=models[1])
     assert rich.params["models"].split(",")[0] == "gfs_seamless"
     assert "ncep_nbm_conus" not in rich.params["models"] and rich.lean == req
+    # There each level's humidity and temperature too, for cold cloud.
+    got = rich.params["hourly"].split(",")
+    assert "relative_humidity_850hPa" in got and "temperature_300hPa" in got
     assert om.cloud_models(cfg, "US", rich=False) == ("gfs_seamless", [])
 
 

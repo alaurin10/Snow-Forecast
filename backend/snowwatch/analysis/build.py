@@ -379,6 +379,26 @@ def _visibility(
     )
 
 
+def _own_layers(bands_out: Sequence[BandOut], vis: Visibility, tz: ZoneInfo) -> None:
+    """The chart's low, mid and high cloud from the same models as its cross-section
+    (their own layers' weighted mean, analysis/visibility.py), where they reach, so the two
+    cloud views show the same cloud; the blend's past them."""
+    by_iso = {_iso(h, tz): lay for h, lay in vis.layers.items()}
+    for b in bands_out:
+        hr = b.hourly
+        for j, t in enumerate(hr.t):
+            lay = by_iso.get(t)
+            if lay is None:
+                continue
+            low, mid, high = lay
+            if low is not None:
+                hr.cloud_low[j] = low
+            if mid is not None:
+                hr.cloud_mid[j] = mid
+            if high is not None:
+                hr.cloud_high[j] = high
+
+
 def _sky_out(vis: Visibility, shown: Sequence[int], tz: ZoneInfo) -> SkyOut:
     """The visibility, one character an hour (SkyOut)."""
     hours = shown[: len(vis.cloud)]
@@ -771,6 +791,8 @@ def build_snapshot(
         snow_level,
     )
     vis = _visibility(loc, inputs, cfg, now_h, shown, bands_out, depth)
+    if vis is not None:
+        _own_layers(bands_out, vis, tz)
     sky = _sky_out(vis, shown, tz) if vis is not None else None
     days = _days(loc, inputs, cfg, tz, now_h, periods, work, bands_out, depth, vis)
     switch = next(

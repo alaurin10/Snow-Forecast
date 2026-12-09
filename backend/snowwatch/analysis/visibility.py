@@ -37,7 +37,13 @@ from dataclasses import dataclass, field
 
 from pydantic import BaseModel
 
-from snowwatch.analysis.clouds import layers_at, model_series, sky_cover
+from snowwatch.analysis.clouds import (
+    Layers3,
+    layers_at,
+    model_layers,
+    model_profiles,
+    sky_cover,
+)
 from snowwatch.analysis.series import Hourly, PointData
 from snowwatch.maps.cloudpoint import CloudAt
 
@@ -112,6 +118,9 @@ class Visibility:
     z_m: list[int]  # the cross-section's heights, lowest first
     cloud: list[list[int]]  # each hour from hours[0]: the cloud cover (%) at each height
     sources: list[str]
+    # The same models' own low, mid and high cover (%), their weighted mean, by hour: the
+    # chart's cloud layers, so they show the same cloud as the cross-section.
+    layers: dict[int, Layers3] = field(default_factory=dict)
 
 
 class _Source:
@@ -217,23 +226,46 @@ class _Nbm(_Source):
 def _profiles(
     clouds: PointData | None, models: Sequence[str], levels: Sequence[int]
 ) -> dict[str, dict[int, list[tuple[float, float]]]]:
-    """Each model's (height, cover) at every level, by hour. A response naming no model
-    (one model asked: a public-API fallback) is the first model's."""
-    if clouds is None or not models:
-        return {}
-    named = any(key.endswith(f"_{m}") for key in clouds.hourly for m in models)
+    """Each model's corrected (height, cover) at every level, by hour (clouds.py:
+    raised for ice, scaled to the model's own low, mid and high cloud). A response naming
+    no model (one model asked: a public-API fallback) is the first model's."""
     out: dict[str, dict[int, list[tuple[float, float]]]] = {}
-    for m in models if named else models[:1]:
-        by_hour: dict[int, list[tuple[float, float]]] = {}
-        for p in levels:
-            cover = model_series(clouds, f"cloud_cover_{p}hPa", m)
-            height = model_series(clouds, f"geopotential_height_{p}hPa", m)
-            for t, c in cover.items():
-                z = height.get(t)
-                if c is not None and z is not None:
-                    by_hour.setdefault(t, []).append((float(z), float(c)))
-        if any(len(v) >= 2 for v in by_hour.values()):
+    for m in _named(clouds, models):
+        assert clouds is not None
+        by_hour = model_profiles(clouds, m, levels)
+        if by_hour:
             out[m] = by_hour
+    return out
+
+
+def _named(clouds: PointData | None, models: Sequence[str]) -> list[str]:
+    """The models the clouds response has (the first alone when it names none)."""
+    if clouds is None or not models:
+        return []
+    named = any(key.endswith(f"_{m}") for key in clouds.hourly for m in models)
+    return list(models) if named else list(models[:1])
+
+
+def _mean_layers(
+    clouds: PointData | None, models: Sequence[str], cfg: VisibilityConfig
+) -> dict[int, Layers3]:
+    """The models' own low, mid and high cover, their weighted mean, by hour."""
+    if clouds is None:
+        return {}
+    own = {m: model_layers(clouds, m) for m in _named(clouds, models)}
+    out: dict[int, Layers3] = {}
+    hours: set[int] = set().union(*own.values()) if own else set()
+    for t in hours:
+        mean: list[float | None] = []
+        for j in range(3):
+            got = [
+                (cfg.weights.get(m, 1.0), v)
+                for m, by in own.items()
+                if t in by and (v := by[t][j]) is not None
+            ]
+            w = sum(x for x, _ in got)
+            mean.append(round(sum(x * v for x, v in got) / w) if w else None)
+        out[t] = (mean[0], mean[1], mean[2])
     return out
 
 
@@ -369,4 +401,4 @@ def visibility(
     if last < 0:
         return None
     order = [m for m in [*models, NBM] if m in used]
-    return Visibility(out, z_rows, rows[: last + 1], order)
+    return Visibility(out, z_rows, rows[: last + 1], order, _mean_layers(clouds, models, cfg))

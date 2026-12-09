@@ -118,9 +118,21 @@ MULTI_HOURLY_RICH = [*MULTI_HOURLY, *SURFACE_EXTRA, *MODEL_EXTRA]
 # reach, coarser above; 925 hPa for ECMWF, whose levels skip 950 and 900. The pressure
 # levels' heights come with them. A model without a level answers it empty.
 CLOUD_LEVELS = (1000, 950, 925, 900, 850, 800, 750, 700, 650, 600, 500, 400, 300)
+# Each level's cloud and height, and the model's own low, mid and high cloud, which the
+# levels are scaled to (analysis/clouds.py). From a self-hosted server also each level's
+# humidity and temperature: Open-Meteo's cloud at a level misses cold cloud, and
+# clouds.py raises it for ice.
 CLOUD_HOURLY = [
     *[f"cloud_cover_{p}hPa" for p in CLOUD_LEVELS],
     *[f"geopotential_height_{p}hPa" for p in CLOUD_LEVELS],
+    "cloud_cover_low",
+    "cloud_cover_mid",
+    "cloud_cover_high",
+]
+CLOUD_HOURLY_RICH = [
+    *CLOUD_HOURLY,
+    *[f"relative_humidity_{p}hPa" for p in CLOUD_LEVELS],
+    *[f"temperature_{p}hPa" for p in CLOUD_LEVELS],
 ]
 CLOUD_DAYS = 10  # the map's timeline
 
@@ -239,15 +251,16 @@ def clouds_request(
     asks for `model` alone."""
     mid = loc.band("mid")
     models = list(dict.fromkeys([model, *others]))
+    hourly = CLOUD_HOURLY_RICH if len(models) > 1 else CLOUD_HOURLY
     params = {
         "latitude": f"{mid.lat:g}",
         "longitude": f"{mid.lon:g}",
         **_common(),
-        "hourly": ",".join(CLOUD_HOURLY),
+        "hourly": ",".join(hourly),
         "models": ",".join(models),
         "forecast_days": str(forecast_days),
     }
-    w = estimate_weight(points=1, days=forecast_days, variables=len(CLOUD_HOURLY) * len(models))
+    w = estimate_weight(points=1, days=forecast_days, variables=len(hourly) * len(models))
     lean = clouds_request(loc, model, forecast_days=forecast_days) if len(models) > 1 else None
     return Request("clouds", SOURCE, FORECAST_URL, params, w, lean)
 

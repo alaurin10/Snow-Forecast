@@ -66,6 +66,12 @@ def test_full_run_stores_every_location(
     assert snap.sky is not None and len(snap.sky.vis) == 3 and 200 < len(snap.sky.cloud) <= 240
     assert all(len(v) == len(snap.sky.cloud) for v in snap.sky.vis)
     assert snap.sky.start == snap.bands[0].hourly.t[0]
+    # The chart's low, mid and high cloud come from the same models as the cross-section
+    # (the made-up clouds' own layers), as far as they reach.
+    hr = snap.bands[1].hourly
+    k = hr.t.index(snap.sky.start)
+    assert set(hr.cloud_low[k : k + 200]) == {40, 90}
+    assert set(hr.cloud_mid[k : k + 200]) == {0} and set(hr.cloud_high[k : k + 200]) == {10}
     ca = repo.latest_snapshot(seeded, "whistler")
     assert ca is not None and ca.clouds is not None and ca.clouds.model == "gem_seamless"
     # Weather stations on the mountain, found in each network's list (mountain.py).

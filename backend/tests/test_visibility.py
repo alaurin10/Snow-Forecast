@@ -160,3 +160,21 @@ def test_heights_and_tenths() -> None:
     assert z[CFG.rows :] == [*range(4300, 9301, 500), 10000]
     assert tenths(None) == "-" and tenths(4) == "0" and tenths(5) == "1" and tenths(50) == "5"
     assert tenths(84) == "8" and tenths(85) == "9" and tenths(100) == "9"
+
+
+def test_the_cloud_layers_are_the_same_models_own_weighted_mean() -> None:
+    pt = _point({"gfs_seamless": DECK, "ecmwf_ifs025": {}})
+    for model, (low, mid, high) in {
+        "gfs_seamless": (100.0, 20.0, 0.0),
+        "ecmwf_ifs025": (0.0, 60.0, None),
+    }.items():
+        for var, v in zip(("low", "mid", "high"), (low, mid, high), strict=True):
+            pt.hourly[f"cloud_cover_{var}_{model}"] = dict.fromkeys(HOURS, v)
+    got = visibility(
+        BANDS, HOURS, pt, ["gfs_seamless", "ecmwf_ifs025"], LEVELS, None, CFG, max_hours=240
+    )
+    assert got is not None
+    # GFS weighs 1, ECMWF 0.75: low 100·1/1.75, mid (20 + 45)/1.75; high GFS's alone.
+    assert got.layers[T0] == (57, 37, 0)
+    # The cross-section's densest low cloud is the same mean of the models' own covers.
+    assert max(got.cloud[0][: CFG.rows]) == 57
