@@ -229,8 +229,6 @@
 	const chosenBand = $derived(spot ? spot.band : prefs.band);
 	const setBand = (b: string) => prefs.setBand(b as BandName);
 	const band = $derived(snap.bands.find((b) => b.band === chosenBand) ?? snap.bands[1]);
-	/** The chosen band among the sky's bands (they're the snapshot's, base first). */
-	const sightBand = $derived(Math.max(0, snap.bands.indexOf(band)));
 	// The elevations the charts mark (the freezing-level view's lines): a spot's only.
 	const chartBands = $derived(spot ? [band] : snap.bands);
 	const units = $derived<UnitSystem>(prefs.units);
@@ -822,8 +820,6 @@
 						periods={band.periods}
 						hourly={band.hourly}
 						{units}
-						sky={snap.sky}
-						skyBands={snap.bands}
 						onperiod={(p) => (selected = p)}
 						onhourly={(date, start) => (hourlyDay = { date, start })}
 					/>
@@ -871,9 +867,6 @@
 						hourly={band.hourly}
 						days={snap.days ?? []}
 						{units}
-						sky={snap.sky}
-						skyBands={snap.bands}
-						{sightBand}
 						onselect={(p) => (selected = p)}
 						focusDate={chartDate}
 						onhoverdate={(d) => (tableDate = d)}

@@ -64,8 +64,8 @@ def test_a_deck_puts_mid_in_cloud_the_base_under_it_and_the_summit_above() -> No
     assert got.sources == ["gfs_seamless"]
     # The cross-section: cloud in the middle of the heights, clear at both ends.
     row = got.cloud[0]
-    assert len(row) == len(got.z_m) == CFG.rows and row[0] == 0 and row[-1] == 0
-    assert max(row) == 100
+    assert len(row) == len(got.z_m) and row[0] == 0 and row[-1] == 0
+    assert 90 <= max(row) <= 95  # the cover itself, not the chance: how dense it is
 
 
 def test_snow_in_the_cloud_is_a_whiteout_and_heavy_snow_is_one_anywhere() -> None:
@@ -130,6 +130,12 @@ def test_nbm_joins_with_its_base_and_top() -> None:
     assert got.bands[1].in_cloud[T0] == 0
     # NBM stands for the hours within 90 minutes of its frame.
     assert got.bands[2].in_cloud[T0 + 3600] == 67 and got.bands[2].in_cloud[T0 + 2 * 3600] == 0
+    # The cross-section's cover: NBM's 90% in its deck, two in three with GFS's 0%; above
+    # the deck NBM says nothing, so it's GFS's clear sky alone.
+    row = dict(zip(got.z_m, got.cloud[0], strict=True))
+    deck = [v for z, v in row.items() if 2400 <= z <= 3200]
+    assert deck and all(v == 60 for v in deck)
+    assert row[600] == 0 and row[10000] == 0
 
 
 def test_a_lean_answer_is_the_first_models_and_no_source_is_none() -> None:
@@ -149,6 +155,8 @@ def test_a_lean_answer_is_the_first_models_and_no_source_is_none() -> None:
 
 def test_heights_and_tenths() -> None:
     z = section_heights([900, 1500, 2600], CFG)
-    assert z[0] == 600 and z[-1] == 3800 and z == sorted(z) and len(z) == CFG.rows
+    # The mountain's heights closely, then every 500 m up to 10 km.
+    assert z[0] == 600 and z[CFG.rows - 1] == 3800 and z == sorted(z)
+    assert z[CFG.rows :] == [*range(4300, 9301, 500), 10000]
     assert tenths(None) == "-" and tenths(4) == "0" and tenths(5) == "1" and tenths(50) == "5"
     assert tenths(84) == "8" and tenths(85) == "9" and tenths(100) == "9"

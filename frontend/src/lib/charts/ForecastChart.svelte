@@ -19,20 +19,7 @@
 	import { portal } from '../portal';
 	import ForecastChart from './ForecastChart.svelte';
 	import type { BandOut, SkyOut } from '../types.gen';
-	import {
-		cloudAt,
-		deckAt,
-		inCloudAt,
-		skyIndex,
-		summarise,
-		visAt,
-		VIS_COLOR,
-		VIS_KEY,
-		VIS_NOTE,
-		VIS_SHORT,
-		VIS_WORD,
-		type Vis
-	} from '../visibility';
+	import { cloudAt, skyIndex } from '../visibility';
 	import { converters, elevation, speed, type UnitSystem } from '../units';
 	import { compass } from '../conditions';
 	import { dateOf, hourLabel, hourOf, monthDay, weekday } from '../time';
@@ -227,12 +214,11 @@
 	const elevs = $derived(bands.map((b) => ({ label: b.label, m: b.elev_m })));
 	const toPct = (yy: number) => `${((yy / H) * 100).toFixed(2)}%`;
 
-	// --- The mountain's cross-section (the cloud view with `sky`): the low cloud lane
-	// opened out into the mountain's own heights, from below the base to above the summit.
-	// The cloud is drawn as soft shapes, hour by hour and height by height: layers at
-	// rising chances stacked, so it's denser (darker) where the models agree. Each band is a
-	// dotted line at its elevation, its dots coloured by how well you'll see there, step by
-	// step. High and mid-level cloud keep slim lanes above it.
+	// --- The detailed cloud view (with `sky`): one cross-section from below the base up
+	// through the mid and high cloud. The mountain's own heights take most of the height;
+	// above them the scale compresses. The cloud is drawn as soft shapes, hour by hour and
+	// height by height: layers at rising cover stacked, so denser cloud draws darker, as
+	// it will look on the mountain. Each band is a dotted line at its elevation.
 	const mountain = $derived(
 		!!sky && !past && sky.cloud.length > 0 && prefs.cloudView === 'mountain'
 	);
@@ -246,29 +232,25 @@
 	);
 	/** The sky's hour for the first hourly index. */
 	const skyOff = $derived(sky && hourly.t.length ? skyIndex(sky, hourly.t[0]) : 0);
-	const SEC_TOP = 78;
+	const SEC_TOP = 3;
+	const ABOVE_SUMMIT_M = 800; // how far above the summit the closer scale runs
 	const SEC_BOT = H - 2;
 	const zLo = $derived(sky?.z_m[0] ?? 0);
 	const zHi = $derived(sky?.z_m.at(-1) ?? 1);
-	const ySec = (z: number) => SEC_BOT - ((z - zLo) / Math.max(1, zHi - zLo)) * (SEC_BOT - SEC_TOP);
-	/** A step's hours in the sky. */
-	const skyHours = (st: Step) => Array.from({ length: st.hours }, (_, j) => st.i0 + j + skyOff);
-	/** A band's word for a step: its commonest hour, a tie going to the worse. */
-	const stepVis = (st: Step, b: number): Vis | null =>
-		sky ? summarise(skyHours(st).map((k) => visAt(sky, b, k))) : null;
-	/** The chance (%) the chart's band is in cloud over a step. */
-	const stepInCloud = (st: Step): number | null => {
-		if (!sky) return null;
-		const v = skyHours(st)
-			.map((k) => inCloudAt(sky, myBand, k))
-			.filter((x): x is number => x !== null);
-		return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
-	};
-	/** The deck at a step's middle hour, for the readout. */
-	const stepDeck = (st: Step) =>
-		sky ? deckAt(sky, st.i0 + Math.floor(st.hours / 2) + skyOff) : null;
+	/** The top of the mountain's own heights: the highest band and a little more. */
+	const zSplit = $derived(
+		Math.min(zHi, Math.max(zLo + 1, ...sBands.map((b) => b.elev_m + ABOVE_SUMMIT_M)))
+	);
+	/** The share of the height the mountain's own heights take; the rest, above, is the
+	 *  mid and high cloud, compressed. */
+	const lowFrac = $derived(zHi > zSplit + 2000 ? 0.72 : 1); // older forecasts stop lower
+	const ySplit = $derived(SEC_BOT - lowFrac * (SEC_BOT - SEC_TOP));
+	const ySec = (z: number) =>
+		z <= zSplit
+			? SEC_BOT - ((z - zLo) / Math.max(1, zSplit - zLo)) * (SEC_BOT - ySplit)
+			: ySplit - ((z - zSplit) / Math.max(1, zHi - zSplit)) * (ySplit - SEC_TOP);
 	const RIBBON = 6; // the dotted line's height (its labels keep clear of it), chart units
-	/** The chances (%) at which the cloud's layers are traced, faint to dense. */
+	/** The cover (%) at which the cloud's layers are traced, thin to dense. */
 	const CLOUD_LEVELS = [10, 20, 30, 40, 50, 60, 70, 80, 90];
 	const ringPath = d3line<[number, number]>().curve(curveCatmullRomClosed.alpha(0.5));
 	const section = $derived.by(() => {
@@ -278,10 +260,13 @@
 		// Every hour across the steps shown, at its own x: the cloud's columns.
 		const xs: number[] = [];
 		const cols: number[][] = [];
+		let end = 0; // where the data ends (chart x)
 		steps.forEach((st, k) => {
 			for (let j = 0; j < st.hours; j++) {
+				const col = cloudAt(sky, st.i0 + j + skyOff);
+				if (col?.length === nz) end = k * W + ((j + 1) / st.hours) * W;
 				xs.push(k * W + ((j + 0.5) / st.hours) * W);
-				cols.push(cloudAt(sky, st.i0 + j + skyOff) ?? new Array(nz).fill(0));
+				cols.push(col?.length === nz ? col : new Array(nz).fill(0));
 			}
 		});
 		// Many models' upper air is 3-hourly, repeated each hour: a run of equal hours is one
@@ -350,7 +335,6 @@
 			}
 		}
 		if (n < 2 || m < 2) return null;
-		const dz = (z[nz - 1] - z[0]) / (nz - 1);
 		const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 		// A grid point i sits at i + 0.5 in the contours' coordinates.
 		const toX = (gx: number) => {
@@ -360,9 +344,12 @@
 				nc > 1 ? xs[c0] + (xs[c0 + 1] - xs[c0]) * (c - c0) : xs[0] + (c * W) / steps[0].hours;
 			return clamp(x, 0, xEnd);
 		};
+		// The heights needn't be evenly spaced (closer through the mountain's own).
 		const toY = (gy: number) => {
-			const r = (m - 1 - (gy - 0.5)) / fz;
-			return clamp(ySec(z[0] + r * dz), SEC_TOP, SEC_BOT);
+			const r = clamp((m - 1 - (gy - 0.5)) / fz, 0, nz - 1);
+			const r0 = Math.min(nz - 2, Math.floor(r));
+			const zz = z[r0] + (z[r0 + 1] - z[r0]) * (r - r0);
+			return clamp(ySec(zz), SEC_TOP, SEC_BOT);
 		};
 		const shapes = contours()
 			.size([n, m])
@@ -381,19 +368,8 @@
 					.join('')
 			}))
 			.filter((g) => g.d);
-		// Each band's dots in runs of one word.
-		const lines = sBands.map((b, i) => {
-			const runs: { x0: number; x1: number; v: Vis }[] = [];
-			steps.forEach((st, k) => {
-				const v = stepVis(st, i);
-				if (!v) return;
-				const last = runs.at(-1);
-				if (last && last.v === v && Math.abs(last.x1 - k * W) < 0.01) last.x1 = (k + 1) * W;
-				else runs.push({ x0: k * W, x1: (k + 1) * W, v });
-			});
-			return { key: b.band, y: ySec(b.elev_m), mine: i === myBand, runs };
-		});
-		return { shapes, lines };
+		const lines = sBands.map((b, i) => ({ key: b.band, y: ySec(b.elev_m), mine: i === myBand }));
+		return { shapes, lines, end: end / xEnd };
 	});
 
 	// Precipitation: snow owns the scale (inches of snow). Rain is never put on it: it shows
@@ -502,8 +478,8 @@
 		}[metric]
 	);
 
-	// Cloud by height: three lanes (high on top); each band's thickness is its cover. With
-	// the mountain's cross-section, high and mid-level cloud keep slim lanes above it.
+	// Cloud by height: three lanes (high on top); each band's thickness is its cover. The
+	// detailed view draws all three heights in its cross-section instead.
 	type Lane = {
 		name: string;
 		sub: string;
@@ -513,22 +489,7 @@
 	};
 	const LANES = $derived<Lane[]>(
 		mountain
-			? [
-					{
-						name: 'High',
-						sub: units === 'imperial' ? '26k+ ft' : '8+ km',
-						key: 'cloudHigh',
-						y0: 2,
-						h: 34
-					},
-					{
-						name: 'Mid',
-						sub: units === 'imperial' ? '10–26k' : '3–8 km',
-						key: 'cloudMid',
-						y0: 38,
-						h: 34
-					}
-				]
+			? []
 			: [
 					{
 						name: 'High',
@@ -553,13 +514,24 @@
 					}
 				]
 	);
-	/** The cross-section's height ticks (display units), inside its span. */
+	/** The cross-section's height ticks (display units): a few through the mountain's own
+	 *  heights and one or two in the compressed sky above. */
 	const secTicks = $derived.by(() => {
 		if (!mountain) return [];
 		const per = c.height(1) ?? 1; // display units per metre
 		const lo = zLo * per;
+		const mid = zSplit * per;
 		const hi = zHi * per;
-		return niceAxis(lo, hi, 3).ticks.filter((v) => v > lo + (hi - lo) * 0.04 && v < hi);
+		const low = niceAxis(lo, mid, 3).ticks.filter((v) => v > lo + (mid - lo) * 0.04 && v < mid);
+		if (lowFrac >= 1) return low;
+		// Up there a tick only where it keeps clear of the one below.
+		const out = [...low];
+		for (const v of niceAxis(mid, hi, 3).ticks) {
+			const prev = out.at(-1);
+			if (v > mid && v <= hi && (prev === undefined || ySec(prev / per) - ySec(v / per) >= 24))
+				out.push(v);
+		}
+		return out;
 	});
 	const heightTick = (v: number) =>
 		units === 'imperial' ? `${(v / 1000).toLocaleString('en-US')}k` : v.toLocaleString('en-US');
@@ -714,28 +686,24 @@
 	// of. Then labels are nudged apart so close elevations never overprint.
 	let plotH = $state(280);
 	let plotW = $state(600);
-	/** The bands' dotted lines in pixels, evenly spaced across the plot, each dot in the
-	 *  colour of its step's word (a small grey dot where there's none). Drawn on a layer of
-	 *  their own, so the dots stay round and evenly spaced at any width. */
-	const DOT_GAP = 9;
+	/** The bands' dotted lines in pixels, evenly spaced across the plot (fainter past the
+	 *  data's end). Drawn on a layer of their own, so the dots stay round and evenly spaced
+	 *  at any width. */
+	const DOT_GAP = 6;
 	const bandDots = $derived.by(() => {
 		if (!section || metric !== 'cloud') return [];
 		const n = Math.max(1, Math.floor(plotW / DOT_GAP));
 		const gap = plotW / n;
-		return section.lines.map((ln) => {
-			const words = new Array<Vis | null>(steps.length).fill(null);
-			for (const r of ln.runs)
-				for (let k = Math.round(r.x0 / W); k < Math.round(r.x1 / W); k++) words[k] = r.v;
-			return {
-				key: ln.key,
-				y: (ln.y / H) * plotH,
-				mine: ln.mine,
-				dots: Array.from({ length: n }, (_, i) => {
-					const x = (i + 0.5) * gap;
-					return { x, v: words[Math.floor((x / plotW) * steps.length)] ?? null };
-				})
-			};
-		});
+		const end = section.end * plotW;
+		return section.lines.map((ln) => ({
+			key: ln.key,
+			y: (ln.y / H) * plotH,
+			mine: ln.mine,
+			dots: Array.from({ length: n }, (_, i) => {
+				const x = (i + 0.5) * gap;
+				return { x, on: x <= end };
+			})
+		}));
 	});
 	const LABEL_H = 15; // px
 	let measureCtx: CanvasRenderingContext2D | null = null;
@@ -914,6 +882,7 @@
 			key: p.key,
 			name: p.name,
 			elev: p.elev,
+			line: !onSection,
 			top: toPct(p.line),
 			labelTop: `${(p.top - over).toFixed(1)}px`,
 			labelLeft: `${p.x.toFixed(1)}px`,
@@ -1140,36 +1109,19 @@
 		];
 	};
 
-	/** The cloud card: with the sky, how well you'll see at the chart's band (the word,
-	 *  what it means, and where the cloud is); without, the cover by height. */
+	/** The cloud card: the sky's cover, and by height. */
 	function cloudCard(st: Step) {
 		const cover = st.cloud === null ? '–' : `${Math.round(st.cloud)}%`;
-		const v = sky && !past ? stepVis(st, myBand) : null;
-		const base = {
+		return {
 			id: 'cloud' as Metric,
-			label: sky && !past ? 'Cloud' : 'Cloud cover',
-			short: sky && !past ? 'Cloud' : 'Cloud cover',
+			label: 'Cloud',
+			short: 'Cloud',
 			tiny: 'Cloud',
-			color: 'rgb(var(--cloud))'
+			color: 'rgb(var(--cloud))',
+			chip: cover,
+			value: cover,
+			sub: `low ${pc(st.cloudLow)} · mid ${pc(st.cloudMid)} · high ${pc(st.cloudHigh)}`
 		};
-		if (!v)
-			return {
-				...base,
-				chip: cover,
-				value: cover,
-				sub: `low ${pc(st.cloudLow)} · mid ${pc(st.cloudMid)} · high ${pc(st.cloudHigh)}`
-			};
-		const inside = stepInCloud(st);
-		const deck = stepDeck(st);
-		const where =
-			inside !== null && inside >= 50
-				? `in cloud, ${Math.round(inside / 10) * 10}% chance`
-				: deck
-					? deck.top !== null
-						? `cloud ${elevation(deck.base, units)}–${elevation(deck.top, units)}`
-						: `cloud from ${elevation(deck.base, units)} up`
-					: `${cover} cover`;
-		return { ...base, chip: VIS_SHORT[v], value: VIS_WORD[v], sub: `${VIS_NOTE[v]} · ${where}` };
 	}
 
 	const hoverY = $derived.by(() => {
@@ -1396,12 +1348,9 @@
 							]
 						: metric === 'cloud'
 							? [
-									{
-										sw: 'k-cloud',
-										label: mountain
-											? 'Cloud: darker where the models agree'
-											: 'Cloud cover by height'
-									}
+									mountain
+										? { sw: 'k-dense', label: 'Thin to thick cloud' }
+										: { sw: 'k-cloud', label: 'Cloud cover by height' }
 								]
 							: metric === 'fl'
 								? [
@@ -1409,7 +1358,8 @@
 										{ sw: 'k-dash k-fl', label: 'Freezing level' }
 									]
 								: [{ sw: 'k-line k-slr', label: 'Snow ratio' }];
-		if (!pastDays) items.push({ sw: 'k-veil', label: 'Less certain' });
+		// The cloud keeps one shade across the days: no veil to name.
+		if (!pastDays && metric !== 'cloud') items.push({ sw: 'k-veil', label: 'Less certain' });
 		return items;
 	});
 	// The big reading above the plot.
@@ -1542,8 +1492,22 @@
 		{/each}
 	</div>
 
-	<div class="key" aria-hidden="true">
-		{#each keyItems as k (k.label)}<span><i class="ksw {k.sw}"></i>{k.label}</span>{/each}
+	<div class="key">
+		{#if metric === 'cloud' && sky && !past}
+			<span class="viewseg" role="group" aria-label="Cloud view">
+				<button
+					aria-pressed={prefs.cloudView === 'mountain'}
+					onclick={() => prefs.setCloudView('mountain')}>Detailed</button
+				>
+				<button
+					aria-pressed={prefs.cloudView === 'layers'}
+					onclick={() => prefs.setCloudView('layers')}>Layers</button
+				>
+			</span>
+		{/if}
+		{#each keyItems as k (k.label)}<span aria-hidden="true"
+				><i class="ksw {k.sw}"></i>{k.label}</span
+			>{/each}
 	</div>
 	<div class="plotrow">
 		<div class="yaxis left" class:tint={metric === 'precip'}>
@@ -1623,25 +1587,28 @@
 					{#if pastZone.roomy}<span>Past</span>{/if}
 				</div>
 			{/if}
-			{#if conf}<div class="conf" style:left={conf.left}></div>{/if}
-			{#if conf2}<div class="conf conf2" style:left={conf2.left}></div>{/if}
+			{#if conf}<div class="conf" class:bare={metric === 'cloud'} style:left={conf.left}></div>{/if}
+			{#if conf2}<div
+					class="conf conf2"
+					class:bare={metric === 'cloud'}
+					style:left={conf2.left}
+				></div>{/if}
 			{#if bandDots.length}
 				<svg class="dotlayer" width={plotW} height={plotH} aria-hidden="true">
 					{#each bandDots as ln (ln.key)}
-						{#each ln.dots as d, i (i)}
-							{#if d.v}<circle
-									cx={d.x}
-									cy={ln.y}
-									r={ln.mine ? 3.4 : 2.6}
-									class="banddot"
-									style:fill={VIS_COLOR[d.v]}
-								/>{:else}<circle cx={d.x} cy={ln.y} r="1" class="bandfaint" />{/if}
-						{/each}
+						{#each ln.dots as d, i (i)}<circle
+								cx={d.x}
+								cy={ln.y}
+								r={ln.mine ? 1.7 : 1.3}
+								class="banddot"
+								class:mine={ln.mine}
+								class:faint={!d.on}
+							/>{/each}
 					{/each}
 				</svg>
 			{/if}
 			{#each refs as r (r.key)}
-				<div class="ref" style:top={r.top}></div>
+				{#if r.line}<div class="ref" style:top={r.top}></div>{/if}
 				<span class="reflbl" class:tag={r.tag} style:top={r.labelTop} style:left={r.labelLeft}
 					>{r.name}{#if r.elev}<b class="num">{r.elev}</b>{/if}</span
 				>
@@ -1722,28 +1689,7 @@
 					>Dotted: wet-bulb (rain or snow? snow at or below about 0.5°C / 33°F)</span
 				>{/if}
 		{:else if metric === 'cloud'}
-			{#if sky && !past}
-				<span class="viewseg" role="group" aria-label="Cloud view">
-					<button
-						aria-pressed={prefs.cloudView === 'mountain'}
-						onclick={() => prefs.setCloudView('mountain')}>On the mountain</button
-					>
-					<button
-						aria-pressed={prefs.cloudView === 'layers'}
-						onclick={() => prefs.setCloudView('layers')}>Cloud layers</button
-					>
-				</span>
-			{/if}
-			{#if mountain}
-				{#each VIS_KEY as k (k.vis)}<span
-						><i class="sw round" style:background={VIS_COLOR[k.vis]}></i>{k.label}</span
-					>{/each}
-				<span
-					>An estimate: a cloud base can be {units === 'imperial' ? '1,000 ft' : '300 m'} or more off</span
-				>
-			{:else}
-				<span>Thicker band: more of the sky covered</span>
-			{/if}
+			{#if !mountain}<span>Thicker band: more of the sky covered</span>{/if}
 		{:else if metric === 'fl'}
 			<span>Faint dashed lines: this location's elevations</span>
 		{/if}
@@ -2292,6 +2238,11 @@
 	.k-cloud {
 		background: rgb(var(--cloud) / 0.6);
 	}
+	/* The detailed cloud's key: thin to thick, as its stacked layers. */
+	.k-dense {
+		width: 22px;
+		background: linear-gradient(90deg, rgb(var(--cloud) / 0.12), rgb(var(--cloud) / 0.7));
+	}
 	.k-veil {
 		background: color-mix(in srgb, var(--surface) 70%, transparent);
 		box-shadow: inset 0 0 0 1px var(--border);
@@ -2506,8 +2457,8 @@
 	.grid.lanegrid {
 		stroke-dasharray: 3 4;
 	}
-	/* The mountain's cross-section: the cloud as stacked soft layers on a faint ground,
-	   each a little denser, so where the models agree it's darkest. */
+	/* The detailed cross-section: the cloud as stacked soft layers on a faint ground, each
+	   a little denser, so the thickest cloud is darkest. */
 	.secbg {
 		fill: rgb(var(--cloud) / 0.04);
 	}
@@ -2516,12 +2467,11 @@
 		fill-opacity: 0.12;
 		stroke: none;
 	}
-	/* Dark mode's cloud is pale: lighter layers, so the pale whiteout dots stand out. */
 	:global(:root[data-mode='dark']) .cloudlvl {
-		fill-opacity: 0.075;
+		fill-opacity: 0.1;
 	}
-	/* Each band: a dotted line at its elevation, each dot in the colour of how well you'll
-	   see there, ringed with the surface so it reads on cloud; faint grey past the data. */
+	/* Each band: a dotted line at its elevation, the chart's own band a little stronger;
+	   faint past the data. */
 	.dotlayer {
 		position: absolute;
 		left: 0;
@@ -2530,14 +2480,15 @@
 		pointer-events: none;
 	}
 	.banddot {
-		stroke: var(--surface);
-		stroke-width: 1.2;
-	}
-	.bandfaint {
 		fill: var(--text-2);
-		opacity: 0.5;
 	}
-	.viewseg {
+	.banddot.mine {
+		fill: var(--text);
+	}
+	.banddot.faint {
+		opacity: 0.35;
+	}
+	.key .viewseg {
 		display: inline-flex;
 		gap: 2px;
 		padding: 2px;
@@ -2594,6 +2545,10 @@
 		right: 0;
 		background: color-mix(in srgb, var(--surface) 45%, transparent);
 		pointer-events: none;
+	}
+	/* The cloud keeps one shade across the days: only the tick. */
+	.conf.bare {
+		background: none;
 	}
 	/* From 10 days out a second veil stacks on the first: deeper, as the forecast is
 	   only a rough trend there. */
@@ -2771,11 +2726,6 @@
 		height: 2.5px;
 		border-radius: 2px;
 		background: var(--text);
-	}
-	.sw.round {
-		width: 9px;
-		height: 9px;
-		border-radius: 50%;
 	}
 	.sw.night {
 		width: 14px;

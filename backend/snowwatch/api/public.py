@@ -33,8 +33,6 @@ from snowwatch.api.models import (
     LocationSummary,
     MapCloudsLocation,
     MapCloudsOut,
-    MapVisLocation,
-    MapVisOut,
     MapWindLocation,
     MapWindOut,
     ModelRunOut,
@@ -574,26 +572,6 @@ def make_router() -> APIRouter:
             )
         response.headers["Cache-Control"] = CACHE
         return MapCloudsOut(locations=out)
-
-    @router.get("/map/visibility", response_model=MapVisOut)
-    def map_visibility(conn: Conn, response: Response) -> MapVisOut:
-        """Every location's visibility at its bands, hour by hour: the map's pins."""
-        snaps = latest_snapshots(conn)
-        out = []
-        for loc in service.list_locations(conn):
-            snap = snaps.get(loc.id)
-            if snap is None or snap.sky is None:
-                continue
-            out.append(
-                MapVisLocation(
-                    id=loc.id,
-                    start=int(datetime.fromisoformat(snap.sky.start).timestamp()),
-                    elev_m=[b.elev_m for b in loc.bands],
-                    vis=snap.sky.vis,
-                )
-            )
-        response.headers["Cache-Control"] = CACHE
-        return MapVisOut(locations=out)
 
     @router.get("/map/concern", response_model=ConcernOut)
     def map_concern(request: Request, response: Response) -> ConcernOut:

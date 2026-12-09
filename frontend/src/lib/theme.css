@@ -110,17 +110,6 @@
 	--stress-1: #4f86d4;
 	--stress-2: #7a52d6;
 	--stress-3: #c0177c;
-	/* How well you'll see (visibility.ts): the sun for a clear day, then one violet from
-	   overcast to whiteout, light to dark. Checked for colour vision (dataviz validator,
-	   ordinal ramp; every use carries its word too). */
-	--vis-clear: #d4960a;
-	--vis-grey: #a3a6e0;
-	--vis-flat: #6f63cc;
-	--vis-white: #3b2a96;
-	--vis-clear-ink: #0d1b30; /* text on each */
-	--vis-grey-ink: #0d1b30;
-	--vis-flat-ink: #ffffff;
-	--vis-white-ink: #ffffff;
 
 	/* Language: shape, type, motion. */
 	/* The phone tab bar's width when it's icons only (on the map and while scrolling);
@@ -186,15 +175,6 @@
 	--ens: rgba(201, 209, 222, 0.16);
 	--ens-line: #c9d1de;
 	--cloud: 176 188 210;
-	/* Worse is brighter in dark, up to a pale lavender. */
-	--vis-clear: #e8ab2e;
-	--vis-grey: #5b62b0;
-	--vis-flat: #8f84ea;
-	--vis-white: #cdc3ff;
-	--vis-clear-ink: #0d1b30;
-	--vis-grey-ink: #ffffff;
-	--vis-flat-ink: #0d1b30;
-	--vis-white-ink: #0d1b30;
 	/* More snow is lighter in dark, up to a clear light blue (not white). */
 	--c0: rgba(255, 255, 255, 0.07);
 	--c1: #26528f;

@@ -22,7 +22,6 @@ export interface ApiTypes {
 	map_concern: ConcernOut;
 	map_point: PointOut;
 	map_stations: StationsOut;
-	map_visibility: MapVisOut;
 	map_wind: MapWindOut;
 	me: Me;
 	meta: MetaOut;
@@ -784,28 +783,6 @@ export interface MapStation {
 export interface StationDay {
 	date: string;
 	depth_cm: number | null;
-}
-/**
- * Each location's visibility at its bands: an estimate.
- *
- * This interface was referenced by `ApiTypes`'s JSON-Schema
- * via the `definition` "MapVisOut".
- */
-export interface MapVisOut {
-	locations: MapVisLocation[];
-}
-/**
- * How well you'll see at a location's bands hour by hour (Snapshot.sky), for the
- * map's pins.
- *
- * This interface was referenced by `ApiTypes`'s JSON-Schema
- * via the `definition` "MapVisLocation".
- */
-export interface MapVisLocation {
-	elev_m: number[];
-	id: string;
-	start: number;
-	vis: string[];
 }
 /**
  * Wind and new snow per location for the map's wind-effect layer.

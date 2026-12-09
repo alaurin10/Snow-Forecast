@@ -10,6 +10,10 @@ averaged with their weights (`weights`: the high-resolution models and NBM count
 ECMWF, whose levels are ~1,500 m apart through the mountains' heights, for less). That
 average at a height is the chance it is in cloud: how much the sources agree.
 
+The page's cross-section is drawn from something else: each height's cloud cover itself,
+the sources' weighted mean, from below the base up through the mid and high cloud. Denser
+cloud draws darker, so the chart reads as what the mountain will look like.
+
 Then each band's hour gets one of five words, worst first:
 
 - whiteout: in cloud with snow falling, heavy snow anywhere, or blowing snow (strong
@@ -22,7 +26,7 @@ Then each band's hour gets one of five words, worst first:
 
 The thresholds are in config/forecast.yaml (`visibility:`). The models' levels are ~500 m
 apart and their terrain is smoothed, so a cloud base can be a few hundred metres off: the
-page shows it by band with the chance, never as an exact height.
+page draws the cloud as soft shapes, never as an exact base.
 """
 
 from __future__ import annotations
@@ -49,6 +53,7 @@ def tenths(pct: int | None) -> str:
 HOUR = 3600
 NBM = "nbm"
 NBM_REACH_S = 90 * 60  # NBM's frames are 3 h apart: each stands for the hours round it
+NBM_UNKNOWN_TOP_M = 300  # past 36 h NBM gives only the base: the cloud it vouches for
 
 
 class VisibilityConfig(BaseModel):
@@ -75,10 +80,13 @@ class VisibilityConfig(BaseModel):
         NBM: 2.0,
     }
     # The cross-section through the mountain's heights: this many heights, from below the
-    # base to above the summit.
+    # base to above the summit; then on up through the mid and high cloud, a height every
+    # `upper_step_m` to `top_m` (the models' top level, 300 hPa, is near 9 km).
     rows: int = 22
     below_base_m: float = 300
     above_summit_m: float = 1200
+    upper_step_m: float = 500
+    top_m: float = 10000
 
 
 @dataclass
@@ -102,7 +110,7 @@ class BandVis:
 class Visibility:
     bands: list[BandVis]
     z_m: list[int]  # the cross-section's heights, lowest first
-    cloud: list[list[int]]  # each hour from hours[0]: the chance (%) of cloud at each height
+    cloud: list[list[int]]  # each hour from hours[0]: the cloud cover (%) at each height
     sources: list[str]
 
 
@@ -116,6 +124,11 @@ class _Source:
         raise NotImplementedError
 
     def below(self, z: float, reach: float) -> float:  # 0..1: a deck below the band
+        raise NotImplementedError
+
+    def density(self, z: float, low_top: float) -> float | None:
+        """The cloud cover (%) at a height, for the cross-section; None where the source
+        doesn't say (`low_top`: the top of the mountain's own heights)."""
         raise NotImplementedError
 
 
@@ -146,6 +159,9 @@ class _Profile(_Source):
 
     def score(self, z: float) -> float:
         return _soft(self.cover(z), self.cfg)
+
+    def density(self, z: float, low_top: float) -> float | None:
+        return self.cover(z)
 
     def sky_above(self, z: float) -> float:
         return float(sky_cover(lay for lay in self.layers if lay[1] > z + 50))
@@ -185,6 +201,18 @@ class _Nbm(_Source):
             return 0.0
         return self.s
 
+    def density(self, z: float, low_top: float) -> float | None:
+        """NBM speaks for the low cloud only: clear below its base (and through the
+        mountain's heights when it has none), its cover from base to top (the first few
+        hundred metres when the top is unknown), nothing above."""
+        a = self.at
+        if a.base is None:
+            return 0.0 if z <= low_top else None
+        if z < a.base:
+            return 0.0
+        top = a.top if a.top is not None else a.base + NBM_UNKNOWN_TOP_M
+        return a.low if z <= top else None
+
 
 def _profiles(
     clouds: PointData | None, models: Sequence[str], levels: Sequence[int]
@@ -210,12 +238,37 @@ def _profiles(
 
 
 def section_heights(elevs: Sequence[float], cfg: VisibilityConfig) -> list[int]:
-    """The cross-section's heights: from below the lowest band to above the highest,
-    evenly spaced, in whole tens of metres."""
+    """The cross-section's heights, in whole tens of metres: `rows` evenly spaced from
+    below the lowest band to above the highest (the mountain's own heights), then one
+    every `upper_step_m` on up to `top_m`."""
     lo = max(0.0, min(elevs) - cfg.below_base_m)
     hi = max(elevs) + cfg.above_summit_m
     n = max(2, cfg.rows)
-    return [int(round((lo + (hi - lo) * k / (n - 1)) / 10) * 10) for k in range(n)]
+    out = [int(round((lo + (hi - lo) * k / (n - 1)) / 10) * 10) for k in range(n)]
+    z = hi + cfg.upper_step_m
+    while z < cfg.top_m - cfg.upper_step_m / 2:
+        out.append(int(round(z / 10) * 10))
+        z += cfg.upper_step_m
+    if cfg.top_m > hi:
+        out.append(int(round(cfg.top_m / 10) * 10))
+    return out
+
+
+def low_top(elevs: Sequence[float], cfg: VisibilityConfig) -> float:
+    """The top of the mountain's own heights in the cross-section."""
+    return max(elevs) + cfg.above_summit_m
+
+
+def _density(srcs: Sequence[tuple[float, _Source]], z: float, top: float) -> int:
+    """The sources' weighted mean cover (%) at a height, of those that say."""
+    total = 0.0
+    wsum = 0.0
+    for w, s in srcs:
+        d = s.density(z, top)
+        if d is not None:
+            total += w * d
+            wsum += w
+    return round(total / wsum) if wsum else 0
 
 
 def word(
@@ -262,13 +315,15 @@ def visibility(
     max_hours: int,
 ) -> Visibility | None:
     """Each band's word and chance of cloud for every hour any source covers (up to
-    `max_hours` from the first), and the cross-section; None with no source at all."""
+    `max_hours` from the first), and the cross-section's cloud cover; None with no source
+    at all."""
     profiles = _profiles(clouds, models, levels)
     nbm = nbm or {}
     nbm_times = sorted(nbm)
     if not profiles and not nbm_times:
         return None
     z_rows = section_heights([b.elev_m for b in bands], cfg)
+    z_low = low_top([b.elev_m for b in bands], cfg)
     out = [BandVis() for _ in bands]
     rows: list[list[int]] = []
     used: set[str] = set()
@@ -295,7 +350,7 @@ def visibility(
             continue
         last = k
         total = sum(w for w, _ in srcs)
-        rows.append([round(100 * sum(w * s.score(z) for w, s in srcs) / total) for z in z_rows])
+        rows.append([_density(srcs, z, z_low) for z in z_rows])
         for bv, b in zip(out, bands, strict=True):
             z = b.elev_m
             p_in = sum(w * s.score(z) for w, s in srcs) / total
