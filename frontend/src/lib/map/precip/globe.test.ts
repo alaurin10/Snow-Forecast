@@ -8,6 +8,7 @@ import {
 	GLOBE_UNTIL,
 	flatMinZoom,
 	globeMinZoom,
+	globeRadius,
 	MIN_3D_ZOOM,
 	PROJECTION
 } from '../style';
@@ -68,13 +69,19 @@ describe('the globe', () => {
 	});
 
 	it('zooms out only until the whole globe shows, and never to the globe in 3D', () => {
-		// A phone: the globe just fits across, a little nearer than the round globe's limit.
-		const phone = globeMinZoom(390, 844);
-		expect(phone).toBeGreaterThan(1);
+		// A phone: the globe fits the free space, further out with a panel open (less room).
+		const phone = globeMinZoom(350);
+		const panel = globeMinZoom(300);
+		expect(phone).toBeGreaterThan(0);
 		expect(phone).toBeLessThan(GLOBE_UNTIL);
+		expect(panel).toBeLessThan(phone);
+		// At that limit the whole globe is inside the space.
+		expect(2 * globeRadius(phone)).toBeLessThanOrEqual(350 * 0.9 + 0.5);
+		// Further north the globe draws bigger, so it stops further out.
+		expect(globeMinZoom(350, 61)).toBeLessThan(phone);
 		// A wide screen goes no further out than where the globe is round.
-		expect(globeMinZoom(3840, 2160)).toBe(GLOBE_UNTIL);
-		expect(globeMinZoom(0, 0)).toBe(0);
+		expect(globeMinZoom(2000)).toBe(GLOBE_UNTIL);
+		expect(globeMinZoom(0)).toBe(0);
 		expect(MIN_3D_ZOOM).toBeGreaterThanOrEqual(FLAT_FROM);
 	});
 

@@ -36,4 +36,15 @@ describe('LegendCard', () => {
 		expect(screen.getByRole('listitem', { name: 'Cold and wet: snowy' })).toBeTruthy();
 		expect(screen.getAllByRole('listitem')).toHaveLength(9);
 	});
+
+	it('draws a compact card for phones, every step still there', () => {
+		const { container } = render(LegendCard, {
+			legend: weatherLegend('longrange', ctx)!,
+			open: true,
+			ontoggle: () => {},
+			compact: true
+		});
+		expect(container.querySelector('.lcard.compact')).toBeTruthy();
+		expect(screen.getAllByRole('listitem')).toHaveLength(9);
+	});
 });

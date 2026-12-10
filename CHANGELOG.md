@@ -209,6 +209,14 @@ Notable changes to Snow Watch. The format follows
   far side, which while the globe flattened showed through as a smeared second globe.
 
 ### Fixed
+- **The map's key on phones and desktop.** The key card sits at the top right on every
+  device. On phones it is compact and starts folded to its title; the panel's key opens it.
+  On desktop it is open by default and folds only by its own chevron, so the card and the
+  panel's key both show. The panel's key keeps its place on long range instead of being
+  squeezed out by the view buttons.
+- **Zooming out to the whole globe.** The globe's limit now comes from the room the map
+  has (beside the rail, above the open panels), measured against the globe as drawn, so
+  the whole globe fits. The limit never makes the map zoom in by itself.
 - **A pan on a busy phone no longer opens the full forecast.** After the page falls
   behind, a long press waits until it has kept up for 0.3 s with no touch still queued.
 - **A spot's full forecast no longer fails on one of its extras.** The nearest snow
