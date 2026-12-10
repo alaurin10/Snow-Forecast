@@ -3,14 +3,19 @@ from __future__ import annotations
 import gzip
 import json
 import sqlite3
+import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
 
 from snowwatch.analysis.build import DailyRecord
+from snowwatch.api import public, respcache
 from snowwatch.api.app import create_app
+from snowwatch.api.models import OverviewPeriod
 from snowwatch.http import Fetcher
 from snowwatch.inputs import load_responses
 from snowwatch.locations import service
@@ -48,7 +53,7 @@ def client(settings: Settings, conn: sqlite3.Connection) -> TestClient:
 
 def test_location_list(client: TestClient) -> None:
     r = client.get("/api/locations")
-    assert r.status_code == 200 and "max-age=300" in r.headers["cache-control"]
+    assert r.status_code == 200 and "max-age=60" in r.headers["cache-control"] and r.headers["etag"]
     items = r.json()
     assert [i["id"] for i in items] == [
         "crystal",
@@ -359,7 +364,7 @@ def test_map_clouds_lists_locations_with_layers(
     assert res.ok
     repo.finish_run(conn, run_id, "ok", [], 0)
     r = client.get("/api/map/clouds")
-    assert r.status_code == 200 and "max-age=300" in r.headers["cache-control"]
+    assert r.status_code == 200 and "max-age=60" in r.headers["cache-control"]
     (got,) = r.json()["locations"]
     assert got["id"] == "crystal" and got["summit_m"] > got["base_m"]
     clouds = got["clouds"]
@@ -392,3 +397,108 @@ def test_compare_days(client: TestClient) -> None:
         if t.startswith(first) and v is not None
     ]
     assert mid["days"][0]["fl_min_m"] == min(fl)
+
+
+CACHED = ["/api/locations", "/api/overview", "/api/compare", "/api/map/clouds", "/api/map/wind"]
+# The fixtures have no cloud layers, so /map/clouds is empty whatever changes (its ETag is
+# the body's); test_map_clouds_lists_locations_with_layers covers it after a new run.
+CHANGING = [p for p in CACHED if p != "/api/map/clouds"]
+
+
+@pytest.mark.parametrize("path", [*CACHED, "/api/plan"])
+def test_multi_location_responses_have_etags(client: TestClient, path: str) -> None:
+    """Built once, sent with a content ETag: a match is a 304; gzip and plain agree."""
+    plain = client.get(path, headers={"accept-encoding": "identity"})
+    assert plain.status_code == 200 and "content-encoding" not in plain.headers
+    etag = plain.headers["etag"]
+    assert plain.headers["cache-control"] == respcache.CACHE_CONTROL
+    zipped = client.get(path, headers={"accept-encoding": "gzip"})
+    assert zipped.headers["content-encoding"] == "gzip" and zipped.headers["etag"] == etag
+    assert zipped.content == plain.content  # httpx unzips
+    again = client.get(path, headers={"if-none-match": etag})
+    assert again.status_code == 304 and again.content == b"" and again.headers["etag"] == etag
+
+
+def _new_crystal_run(conn: sqlite3.Connection, hours: float) -> None:
+    run_id = repo.start_run(conn, "test")
+    loc = service.get_location(conn, "crystal")
+    assert loc is not None
+    res = run_location(
+        conn,
+        loc,
+        Fetcher(user_agent="t"),
+        config(),
+        run_id=run_id,
+        now=captured_at() + timedelta(hours=hours),
+        ensembles=False,
+        responses=load_responses(FIXTURES / "crystal"),
+    )
+    assert res.ok
+    repo.finish_run(conn, run_id, "ok", [], 0)
+
+
+@pytest.mark.parametrize("path", CHANGING)
+def test_a_new_snapshot_rebuilds(client: TestClient, conn: sqlite3.Connection, path: str) -> None:
+    before = client.get(path)
+    _new_crystal_run(conn, 9)
+    after = client.get(path, headers={"if-none-match": before.headers["etag"]})
+    assert after.status_code == 200 and after.headers["etag"] != before.headers["etag"]
+    if path in ("/api/locations", "/api/overview"):
+        row = next(r for r in after.json() if r["id"] == "crystal")
+        assert row["run_id"] == max(r["run_id"] for r in before.json() if r["run_id"]) + 1
+
+
+@pytest.mark.parametrize("path", CHANGING)
+def test_a_location_change_rebuilds(
+    client: TestClient, conn: sqlite3.Connection, path: str
+) -> None:
+    before = client.get(path).headers["etag"]
+    ids = [loc.id for loc in service.list_locations(conn)]
+    service.set_order(conn, [ids[1], ids[0], *ids[2:]])
+    assert client.get(path).headers["etag"] != before
+    reordered = client.get(path).headers["etag"]
+    service.archive_location(conn, "crystal")
+    assert client.get(path).headers["etag"] != reordered
+
+
+def test_overview_is_rebuilt_each_minute_for_the_clock(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Avalanche expiry and today's date move with the clock, so /overview and /plan are
+    rebuilt after CLOCK_TTL_S even when nothing was stored."""
+    builds = 0
+    real = public.avalanche_views
+
+    def counted(conn: sqlite3.Connection) -> Any:
+        nonlocal builds
+        builds += 1
+        return real(conn)
+
+    monkeypatch.setattr(public, "avalanche_views", counted)
+    clock = [1000.0]
+    monkeypatch.setattr(respcache.time, "monotonic", lambda: clock[0])
+    first = client.get("/api/overview")
+    client.get("/api/overview")
+    assert builds == 1
+    clock[0] += public.CLOCK_TTL_S + 1
+    again = client.get("/api/overview", headers={"if-none-match": first.headers["etag"]})
+    assert builds == 2 and again.status_code == 304  # rebuilt, nothing changed
+
+
+def test_cache_builds_once_and_drops_stale_dates() -> None:
+    cache = respcache.ResponseCache()
+    calls = 0
+
+    def build() -> OverviewPeriod:
+        nonlocal calls
+        calls += 1
+        time.sleep(0.05)
+        return OverviewPeriod(key="d1", label="Mon", kind="day", date="2026-12-10", snow_cm=None)
+
+    with ThreadPoolExecutor(8) as pool:
+        etags = {e.etag for e in pool.map(lambda _: cache.get("x", 1, build), range(8))}
+    assert calls == 1 and len(etags) == 1
+    cache.get("plan:a", 1, build)
+    cache.get("plan:b", 1, build)
+    cache.get("plan:c", 2, build)  # a new key: a and b are out of date
+    assert set(cache._entries) == {"x", "plan:c"}
