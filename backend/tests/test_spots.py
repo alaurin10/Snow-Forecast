@@ -957,3 +957,60 @@ def test_a_slow_station_never_makes_a_point_late(
     assert took < 1.5
     assert snap.past_info is not None and snap.past_info.station is None
     assert any("no answer within" in w for w in snap.warnings)
+
+
+@pytest.mark.parametrize("past", [[{"hourly": {}}], "not a point"])
+def test_a_bad_station_past_answer_leaves_the_past_the_models(
+    settings: Settings, past: Any
+) -> None:
+    inner = spot_transport()
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        params = dict(req.url.params)
+        if params.get("past_days") == "3" and params.get("forecast_days") == "1":
+            return httpx.Response(200, json=past)
+        return inner.handle_request(req)
+
+    with fetcher_for(spot_settings(settings), transport=httpx.MockTransport(handler), tries=1) as f:
+        ctx = SpotContext(
+            borders=load_borders(BORDERS),
+            locations=list(seed().values()),
+            peaks=[],
+            stations=[map_station("1:WA:SNTL", 47.05, -121.0, 2000)],
+            station_hours=lambda triplet: awdb_storm(captured_at()),
+        )
+        snap = build_spot(f, config(), ctx, 47.0, -121.0, captured_at())
+    assert snap.past_info is None or snap.past_info.station is None
+    assert any(w.startswith("station past:") for w in snap.warnings)
+
+
+def test_a_broken_pressure_outlook_never_fails_a_point(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from snowwatch import outlook
+
+    def broken(*a: Any, **k: Any) -> Any:
+        raise ValueError("half-written file")
+
+    monkeypatch.setattr(outlook, "point", broken)
+    with fetcher_for(spot_settings(settings), transport=spot_transport(), tries=1) as f:
+        ctx = SpotContext(
+            borders=load_borders(BORDERS),
+            locations=list(seed().values()),
+            peaks=[],
+            outlook_dir=tmp_path,
+        )
+        snap = build_spot(f, config(), ctx, 47.0, -121.0, captured_at())
+    assert snap.spot is not None
+    assert any(w.startswith("pressure outlook: half-written file") for w in snap.warnings)
+
+
+def test_api_spot_early_never_errors(spot_client: TestClient) -> None:
+    svc = spot_client.app.state.spots  # type: ignore[attr-defined]
+
+    def boom(lat: float, lon: float) -> Any:
+        raise RuntimeError("unexpected")
+
+    svc._build = boom
+    r = spot_client.get("/api/spot", params={"lat": 47.3, "lon": -121.2, "early": 1})
+    assert r.status_code == 204

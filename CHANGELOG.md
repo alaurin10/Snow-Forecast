@@ -188,6 +188,12 @@ Notable changes to Snow Watch. The format follows
   far side, which while the globe flattened showed through as a smeared second globe.
 
 ### Fixed
+- **A spot's full forecast no longer fails on one of its extras.** The nearest snow
+  station's past days, the calibration and the pressure outlook are each optional: one
+  that fails (an odd answer, a file caught half-written) leaves a warning and the rest of
+  the forecast, where it used to fail the whole spot with "The server had a problem". A
+  spot started early never answers with an error, and the page waits out a short "busy"
+  answer once before showing one.
 - **"Powder" no longer looks like "Poor"** in the day by day: it has its own tag.
 - **"in 1 hours"** on the share card reads "in 1 hour".
 - **Map: leaving it no longer leaves its workers running.** Each visit to the map left

@@ -147,4 +147,37 @@ describe('spots started early', () => {
 			'/api/spot?lat=48.000&lon=-121.000'
 		]);
 	});
+
+	it('asks properly when the early one failed on the server', async () => {
+		const fetch = vi.fn(async (url: string) =>
+			url.includes('early=1')
+				? json(500, { detail: 'Internal Server Error' })
+				: json(200, { location: { id: 'spot-c' } })
+		);
+		vi.stubGlobal('fetch', fetch);
+		startSpot(49.0, -121.0);
+		await expect(getSpot(49.0, -121.0)).resolves.toMatchObject({ location: { id: 'spot-c' } });
+	});
+
+	it('tries once more after a short busy answer, and not after a long one', async () => {
+		let n = 0;
+		const busy = (wait: string) =>
+			new Response(JSON.stringify({ detail: 'busy' }), {
+				status: 503,
+				headers: { 'content-type': 'application/json', 'Retry-After': wait }
+			});
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => (n++ ? json(200, { location: { id: 'spot-d' } }) : busy('0.01')))
+		);
+		await expect(getSpot(50.0, -121.0)).resolves.toMatchObject({ location: { id: 'spot-d' } });
+		expect(n).toBe(2);
+		n = 0;
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => (n++ ? json(200, {}) : busy('600')))
+		);
+		await expect(getSpot(51.0, -121.0)).rejects.toMatchObject({ status: 503, retryAfter: 600 });
+		expect(n).toBe(1);
+	});
 });

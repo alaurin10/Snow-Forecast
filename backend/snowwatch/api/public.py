@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import gzip
+import logging
 import sqlite3
 from collections.abc import Callable, Iterator
 from datetime import UTC, date, datetime, timedelta
@@ -66,6 +67,8 @@ from snowwatch.sources.openmeteo import SOURCE
 from snowwatch.store import repo
 from snowwatch.store.db import connect
 from snowwatch.verify import VerificationOut, headline_source, verification
+
+log = logging.getLogger("snowwatch.api")
 
 CACHE = "public, max-age=300, stale-while-revalidate=3600"
 # Responses that read the clock too (avalanche expiry, today's date) are rebuilt this often.
@@ -797,6 +800,9 @@ def make_router() -> APIRouter:
                 owner = viewer_from(request).is_owner
                 got = svc.early(lat, lon, client_key(request), owner=owner)
             except (spots.OutsideCoverage, spots.SpotUnavailable):
+                got = None
+            except Exception:  # never an error: the page asks for it again itself
+                log.exception("early spot failed")
                 got = None
             if got is None:
                 return Response(status_code=204, headers={"Cache-Control": "no-store"})

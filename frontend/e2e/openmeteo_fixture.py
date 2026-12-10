@@ -136,6 +136,10 @@ class Handler(BaseHTTPRequestHandler):
             if "daily" in q:
                 blend = ANSWERS["blend"]
                 return self.answer(200, with_pressure(blend) if "pressure_msl" in hourly else blend)
+            if q.get("past_days") == "3" and q.get("forecast_days") == "1":
+                # The model at a snow station (station_past_request): one point.
+                blend = ANSWERS["blend"]
+                return self.answer(200, blend[0] if isinstance(blend, list) else blend)
             name = "upper" if "wind_speed_850hPa" in hourly else "multi"
             return self.answer(200, one_model(ANSWERS[name], q.get("models", "")))
         self.answer(404, {"error": True, "reason": "not here"})
