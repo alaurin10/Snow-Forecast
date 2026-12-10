@@ -13,6 +13,8 @@ async function pinAt(page: Page) {
 }
 
 test('the map holds still as the panels at its foot open and close', async ({ page }, info) => {
+	// Seven waits for the map to come to rest (each past the padding's ease): on CI, past 30 s.
+	test.slow();
 	await page.goto('/map', { waitUntil: 'networkidle' });
 	await expect(page.locator('.maplibregl-marker').first()).toBeVisible({ timeout: 15_000 });
 	const tabs = page.getByRole('group', { name: 'Map controls' });
