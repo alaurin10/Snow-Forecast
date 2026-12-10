@@ -610,8 +610,9 @@ def _station_inputs(inputs: ForecastInputs, st: MapStation, hourly: Any, past: A
     tz = ZoneInfo(inputs.blend[1].tz)
     january = tz.utcoffset(datetime(2026, 1, 15))
     offset = january.total_seconds() / 3600 if january is not None else -8.0
-    if not isinstance(past, dict):
-        raise ValueError(f"station past is a {type(past).__name__}, not one point")
+    point = one_point(past)
+    if point is None or not any(point.hourly.values()):
+        raise ValueError(f"station past is a {type(past).__name__} without one point's hours")
     got = snotel.hourly_readings(hourly, offset)
     inputs.station_hours = {
         "depth": got["SNWD"],
@@ -619,7 +620,7 @@ def _station_inputs(inputs: ForecastInputs, st: MapStation, hourly: Any, past: A
         "prec": got["PREC"],
         "temp": got["TOBS"],
     }
-    inputs.station_past = one_point(past)
+    inputs.station_past = point
     inputs.station_ref = (st.name, float(st.elev_m or 0.0))
 
 
