@@ -27,6 +27,27 @@ Notable changes to Snow Watch. The format follows
     heavy or blowing snow), and a summit above the clouds leads the reasons.
 
 ### Changed
+- **One home for every map key.** The Long range layer's key is no longer a box over the
+  map: it's one row in the bottom panel beside its views (a bar with its ends, or the
+  storm pattern's 3×3 grid), the same height as every other layer's key. Every colour in
+  words is in the map's (i) panel. Clouds show a Clear to Overcast bar, or "Satellite";
+  the snow level shows its snow line in a fixed slot.
+- **A Zoom out button.** Zoomed in past where a layer fades away, the map shows a Zoom
+  out button that eases back to where the layer reads. Pressure now fades out at zoom 11,
+  where only a flat tint was left.
+- **Fewer piled-up pins on the globe.** Zoomed out on the globe, the snowiest location of
+  each pile shows with a count of the ones it covers; the flat map shows them all.
+- **Snow totals in blues, mixed precipitation in one purple.** The snow-total ramp goes
+  from light blue to navy, no longer borrowing radar's pink, orange and yellow; the top
+  of radar's snow ramp is navy too, so purple means only mixed precipitation, on the map
+  and the charts alike. Checked for colour-blind readers.
+- **The map's tabs keep their width** whatever Base, Terrain and Weather show, so the row
+  never moves.
+- **Shorter words, explanations folded away.** The forecast's "About" card shows its
+  models, ensemble runs and snow ratio as figures; how it's made, the Confidence and
+  Pressure notes, and the Observed and Backcountry sources are under "How" and "Sources"
+  folds. Compare's hints, the ski-day reasons and the map panel's captions are a word or
+  two. Safety notes stay in view.
 - **Nothing jumps as you switch.** The forecast chart's key is one row of short labels
   (Heavy, Mixed, Wet-bulb, Model range, Elevations) that never wraps, now on phones too,
   so the chart stays put across every metric, range and cloud view at 360 px wide. The

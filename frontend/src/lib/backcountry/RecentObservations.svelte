@@ -97,10 +97,7 @@
 {#if data && (reports.length || center?.shown)}
 	<section class="card recent">
 		<h2>Recent observations</h2>
-		<p class="faint small">
-			What forecasters and people in the mountains reported in the last {span} days. Past conditions,
-			not a forecast; public reports aren't checked by anyone.
-		</p>
+		<p class="faint small">Last {span} days · past, not checked</p>
 		<h3>Near {name}</h3>
 		{#if near.length}
 			<ul class="list">

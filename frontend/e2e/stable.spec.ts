@@ -134,7 +134,90 @@ test('the long range views are 24 px buttons, every one reachable', async ({ pag
 			expect(box.x).toBeGreaterThanOrEqual(group.x - 0.5);
 			expect(box.x + box.width).toBeLessThanOrEqual(group.x + group.width + 0.5);
 		}
+		// Each view's key takes the same slot: the panel and its key row hold still.
+		const panel = page.getByRole('region', { name: 'Precipitation' });
+		const seen: Record<string, number[]> = {};
+		for (let i = 0; i < 6; i++) {
+			const b = buttons.nth(i);
+			await b.scrollIntoViewIfNeeded();
+			await b.click();
+			await expect(panel.getByLabel(/^Key, /)).toBeVisible();
+			const p = (await panel.boundingBox())!;
+			const foot = (await boxes(page, ['.controls .foot']))[0]!;
+			seen[(await b.textContent())!.trim()] = [p.y, p.height, foot[1], foot[3]].map(Math.round);
+		}
+		const first = Object.values(seen)[0];
+		for (const [view, got] of Object.entries(seen)) expect(got, `${w}px: ${view}`).toEqual(first);
 	});
+});
+
+test("the map's tabs keep their place and width on every layer", async ({ page }, info) => {
+	test.slow();
+	const tabs = page.getByRole('group', { name: 'Map controls' }).getByRole('button');
+	await widths(page, info.project.name === 'phone', async (w) => {
+		const seen: Record<string, number[][]> = {};
+		for (const layer of [...LAYERS, 'off']) {
+			await page.addInitScript((l) => localStorage.setItem('sw.mapWeather', l), layer);
+			await page.goto('/map', { waitUntil: 'networkidle' });
+			await expect(tabs.first()).toBeVisible({ timeout: 15_000 });
+			await settle(page);
+			const all: number[][] = [];
+			for (let i = 0; i < (await tabs.count()); i++) {
+				const b = (await tabs.nth(i).boundingBox())!;
+				all.push([b.x, b.y, b.width, b.height].map(Math.round));
+			}
+			seen[layer] = all;
+		}
+		for (const [layer, got] of Object.entries(seen))
+			expect(got, `${w}px: ${layer} against radar`).toEqual(seen.radar);
+	});
+});
+
+test("zoomed out on the globe the pins don't pile up", async ({ page }, info) => {
+	test.skip(info.project.name !== 'desktop', 'the zoom buttons');
+	test.slow();
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await page.goto('/map', { waitUntil: 'networkidle' });
+	const pins = () =>
+		page.evaluate(() =>
+			[...document.querySelectorAll<HTMLElement>('.snowpin')].map((e) => {
+				const b = e.getBoundingClientRect();
+				return {
+					x: b.x + b.width / 2,
+					y: b.y + b.height / 2,
+					shown: getComputedStyle(e).visibility !== 'hidden',
+					more: e.dataset.more ?? ''
+				};
+			})
+		);
+	await expect(page.locator('.snowpin').first()).toBeVisible({ timeout: 15_000 });
+	const count = (await pins()).length;
+	const out = page.getByRole('button', { name: 'Zoom out', exact: true });
+	for (let i = 0; i < 20 && (await out.isEnabled()); i++) {
+		await out.click();
+		await page.waitForTimeout(250);
+	}
+	await page.waitForTimeout(500);
+	const far = await pins();
+	const shown = far.filter((p) => p.shown);
+	// No two shown pins overlap (a pin is 34 px across).
+	for (let i = 0; i < shown.length; i++)
+		for (let j = i + 1; j < shown.length; j++)
+			expect(Math.hypot(shown[i].x - shown[j].x, shown[i].y - shown[j].y)).toBeGreaterThanOrEqual(
+				34
+			);
+	// Every pin is shown or counted on the one over its pile.
+	const counted = shown.reduce((n, p) => n + 1 + (p.more ? Number(p.more.slice(1)) : 0), 0);
+	expect(counted).toBe(count);
+	if (count > 1) expect(shown.length).toBeLessThan(count);
+	// Back in on the flat map, every pin shows again.
+	const zin = page.getByRole('button', { name: 'Zoom in', exact: true });
+	for (let i = 0; i < 4; i++) {
+		await zin.click();
+		await page.waitForTimeout(250);
+	}
+	await page.waitForTimeout(500);
+	expect((await pins()).every((p) => p.shown && !p.more)).toBe(true);
 });
 
 test("the location's cards keep their size at every elevation", async ({ page }, info) => {

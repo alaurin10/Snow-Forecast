@@ -133,10 +133,10 @@ describe('Timeline (weather controls)', () => {
 		render(Timeline, { ...base, weather: 'snowlevel', view, current, label });
 		expect(screen.getByRole('slider', { name: 'Time' })).toBeTruthy();
 		const key = screen.getByLabelText('Key');
-		expect(key.textContent?.replace(/\s+/g, ' ').trim()).toBe('Snow Mix Rain at the ground');
+		expect(key.textContent?.replace(/\s+/g, ' ').trim()).toBe('Snow Mix Rain Snow line –');
 		cleanup();
 		render(Timeline, { ...base, weather: 'snowlevel', view, current, label, snowLine: 1200 });
-		expect(screen.getByText(/snow above 1,350 m at the centre/)).toBeTruthy();
+		expect(screen.getByText('Snow line 1,350 m')).toBeTruthy();
 	});
 
 	it('slides the snow level smoothly when it is drawn from numbers', () => {
@@ -224,12 +224,17 @@ describe('Timeline (weather controls)', () => {
 		expect(screen.getByText('Dec 7')).toBeTruthy();
 		expect(screen.getByText('Dec 21–27')).toBeTruthy();
 		expect(screen.getByText('ECMWF · in 3 weeks')).toBeTruthy();
-		// Six views; the key is the legend box at the map's top right (Legend.svelte).
+		// Six views, and the view's key beside them: a bar with its ends, or the pattern's grid.
 		const views = screen.getByRole('group', { name: 'Long range view' });
 		expect(views.querySelectorAll('button')).toHaveLength(6);
+		const snow = screen.getByLabelText('Key, Snowfall vs usual');
+		expect(snow.querySelector('.lramp')).toBeTruthy();
+		expect(snow.textContent).toMatch(/%.*%/);
 		await fireEvent.click(screen.getByRole('button', { name: 'Pattern' }));
 		expect(prefs.mapLongRange).toBe('pattern');
-		expect(screen.queryByLabelText('Key')).toBeNull();
+		const pattern = screen.getByLabelText('Key, Storm pattern vs usual');
+		expect(pattern.querySelectorAll('.pgrid i')).toHaveLength(9);
+		expect(pattern.textContent).toContain('Cold');
 		prefs.setMapLongRange('snow');
 	});
 });

@@ -139,9 +139,7 @@
 			{/each}
 		{/snippet}
 	</Frame>
-	<p class="axes faint">
-		Up the side: elevation ({c.heightUnit}). Along the bottom: snow depth ({c.snowUnit}).
-	</p>
+	<p class="axes faint">Elevation ({c.heightUnit}) · Depth ({c.snowUnit})</p>
 </div>
 
 <style>

@@ -44,11 +44,10 @@
 {#if pack}
 	<section class="card">
 		<h2>Model snowpack</h2>
-		<p class="muted small">
-			The models' snow on the ground at {elevation(pack.elev_m, units)}: {snow(pack.now_cm, units)}
-			now. A rough guide: each model melts and settles snow its own way{hasStation
-				? '; dots are the station'
-				: ''}.
+		<p class="now">
+			<span class="num">{snow(pack.now_cm, units)}</span>
+			<span class="muted small">at {elevation(pack.elev_m, units)}</span>
+			{#if hasStation}<span class="key muted small"><i aria-hidden="true"></i>Station</span>{/if}
 		</p>
 		<div class="plot">
 			<svg viewBox="-4 -4 {W + 8} {H + 8}" role="img" aria-label="Model snow depth by day">
@@ -69,6 +68,10 @@
 				{/each}
 			</tbody>
 		</table>
+		<details class="how">
+			<summary>How</summary>
+			<p>A rough guide: each model melts and settles snow its own way.</p>
+		</details>
 	</section>
 {/if}
 
@@ -93,6 +96,28 @@
 	}
 	.stn {
 		fill: var(--text-2);
+	}
+	.now {
+		display: flex;
+		align-items: baseline;
+		gap: 8px;
+		margin: 0;
+	}
+	.now .num {
+		font-size: var(--fs-xl);
+		font-weight: 600;
+	}
+	.key {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		margin-left: auto;
+	}
+	.key i {
+		width: 6px;
+		height: 6px;
+		border-radius: 50%;
+		background: var(--text-2);
 	}
 	.axis {
 		display: flex;

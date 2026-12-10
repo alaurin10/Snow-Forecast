@@ -178,7 +178,10 @@
 			{/each}
 		</div>
 		{#if calibrationText}
-			<p class="faint small foot">{calibrationText}</p>
+			<details class="how">
+				<summary>Calibrated</summary>
+				<p>{calibrationText}</p>
+			</details>
 		{/if}
 	</section>
 
@@ -188,10 +191,13 @@
 			<span class="muted small">At {mid.label} · {elevation(mid.elev_m, units)}</span>
 		</div>
 		<DayStrip {days} {units} />
-		<p class="faint small foot">
-			Midnight to midnight. Each bar is where 8 in 10 ensemble runs land that day; the dot is the
-			models’ middle value.
-		</p>
+		<details class="how">
+			<summary>How to read it</summary>
+			<p>
+				Midnight to midnight. Each bar is where 8 in 10 ensemble runs land that day; the dot is the
+				models’ middle value.
+			</p>
+		</details>
 	</section>
 
 	<section class="card details" aria-labelledby="more-h">
@@ -362,9 +368,6 @@
 		font-size: var(--fs-md);
 		line-height: 1.45;
 		min-height: calc(1.45em * 3);
-	}
-	.foot {
-		margin: 14px 0 0;
 	}
 	/* The details: rows that fold open, each with its finding on the right. */
 	.details {

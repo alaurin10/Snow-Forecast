@@ -44,7 +44,7 @@ const HOUR = 3600;
 export const MIX_BAND_M = 150;
 export const SNOWLINE_KINDS = [
 	{ kind: 'rain', label: 'Rain', color: '#9fd49a', alpha: 0.55 },
-	{ kind: 'mix', label: 'Mix', color: '#e0457b', alpha: 1 },
+	{ kind: 'mix', label: 'Mix', color: '#9b6be0', alpha: 1 },
 	{ kind: 'snow', label: 'Snow', color: '#2c5fb8', alpha: 1 }
 ] as const;
 

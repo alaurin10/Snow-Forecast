@@ -95,7 +95,7 @@ test('the dock always has Terrain and Weather, and None turns either off from th
 	// A folded tab says what it shows; the open one names its control, and its choice is
 	// raised in its row of types just above (so the tab doesn't say it twice).
 	await expect(terrain).toContainText('Off');
-	await expect(weather).toHaveText(/^\s*Weather\s*$/);
+	await expect(weather).toHaveText(/^\s*Weather\s*$/, { useInnerText: true });
 	// Weather: its types, None first; None turns it off and the tab stays.
 	const wtypes = page.getByRole('group', { name: 'Weather type' });
 	await expect(wtypes.getByRole('button', { name: 'Radar & forecast' })).toHaveAttribute(
@@ -384,7 +384,7 @@ test('phones: the buttons stay on Layers even beside a long row of tabs', async 
 	}
 });
 
-test('phones: the row of tabs never passes over the buttons, even as a label grows', async ({
+test('phones: the row of tabs never moves or passes over the buttons as a choice changes', async ({
 	page
 }, info) => {
 	test.skip(info.project.name !== 'phone', 'the buttons move on phones');
@@ -422,7 +422,12 @@ test('phones: the row of tabs never passes over the buttons, even as a label gro
 		requestAnimationFrame(tick);
 		new ResizeObserver(sample).observe(document.querySelector('.docktabs')!);
 	});
-	// Radar to Off: "Weather Off" is wider, so the row has to move.
+	// Radar to Off: each tab is sized for its longest value, so the row stays put.
+	const row = async () => {
+		const b = (await page.getByRole('group', { name: 'Map controls' }).boundingBox())!;
+		return [b.x, b.y, b.width, b.height].map(Math.round);
+	};
+	const before = await row();
 	const layers = page.getByRole('button', { name: 'Layers', exact: true });
 	await layers.click();
 	await page
@@ -441,6 +446,7 @@ test('phones: the row of tabs never passes over the buttons, even as a label gro
 	);
 	// The row's right edge stays at least the slot's 6 px short of the buttons.
 	expect(worst).toBeLessThanOrEqual(-5);
+	expect(await row()).toEqual(before);
 });
 
 test('phones: a swipe down puts the Layers sheet away; a short one does not', async ({

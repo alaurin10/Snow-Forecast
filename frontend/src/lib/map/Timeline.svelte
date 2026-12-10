@@ -41,7 +41,7 @@
 		type WeatherView
 	} from './weather';
 	import { TERRAIN_NOTE } from './layers/snowtiles';
-	import { isMonth, LONG_VIEWS, monthTick } from './longrange';
+	import { isMonth, LONG_VIEWS, longKey, monthTick } from './longrange';
 	import { tempColor } from './precip/totalgl';
 
 	interface Props {
@@ -599,7 +599,31 @@
 			</div>
 		{/if}
 		{#if weather === 'longrange'}
-			<!-- Its key is the legend box at the map's top right (Legend.svelte). -->
+			<!-- The view's colours in one row beside its buttons; every colour in words is in
+			     the map's (i) panel. -->
+			{@const lk = longKey(prefs.mapLongRange, units)}
+			<span class="key long-key" aria-label="Key, {lk.title}" title={lk.title}>
+				{#if lk.pattern}
+					<span class="end">Cold</span>
+					<span class="pgrid" aria-hidden="true">
+						{#each lk.pattern as row, r (r)}
+							{#each row as c (c.label)}
+								<i
+									class:clear={!c.color}
+									style:background={c.color ?? 'transparent'}
+									title={c.label}
+								></i>
+							{/each}
+						{/each}
+					</span>
+					<span class="end">Mild</span>
+					<span class="wetdry"><small>Wet</small><small>Dry</small></span>
+				{:else if lk.ramp}
+					<span class="end num">{lk.ramp.lo}</span>
+					<span class="lramp" aria-hidden="true" style:background={lk.ramp.gradient}></span>
+					<span class="end num">{lk.ramp.hi}</span>
+				{/if}
+			</span>
 		{:else if weather === 'snowlevel'}
 			<!-- What falls at the ground: three colours, the same as the radar's. Zoomed in, the
 			     height where snow starts at the map's centre. -->
@@ -609,13 +633,10 @@
 						><i class="sw" style:background={k.color} aria-hidden="true"></i>{`${k.label} `}</span
 					>
 				{/each}
-				{#if snowLine != null}
-					<span class="faint"
-						>snow above {elevation(snowLine + MIX_BAND_M, units)} at the centre</span
-					>
-				{:else}
-					<span class="faint">at the ground</span>
-				{/if}
+				<!-- Where snow starts at the map's centre; its slot stays at every zoom. -->
+				<span class="frz num" title="Snow line at the map's centre"
+					>Snow line {snowLine == null ? '–' : elevation(snowLine + MIX_BAND_M, units)}</span
+				>
 			</span>
 		{:else if cells}
 			<div class="key total-key" aria-label="Key, {cells.unit}">
@@ -643,11 +664,18 @@
 				{/if}
 			</div>
 		{:else if weather === 'clouds'}
-			<span class="key faint"
-				>{current?.past
-					? 'GOES-West · true colour by day, infrared at night'
-					: 'Forecast cloud cover · thicker is greyer'}</span
-			>
+			{#if current?.past}
+				<span class="key" aria-label="Key" title="GOES-West: true colour by day, infrared at night"
+					><span class="name">Satellite</span></span
+				>
+			{:else}
+				<!-- The pictures' greys, clear to overcast (cloudgl.ts coverColor). -->
+				<span class="key cloud-key" aria-label="Key, cloud cover">
+					<span class="end">Clear</span>
+					<span class="cramp" aria-hidden="true"></span>
+					<span class="end">Overcast</span>
+				</span>
+			{/if}
 		{:else}
 			<div class="key">
 				{#each legendRamps as r (r.kind)}
@@ -724,6 +752,22 @@
 	}
 	.line-key {
 		gap: 5px;
+	}
+	.cloud-key {
+		gap: 5px;
+		align-items: center;
+	}
+	.cloud-key .end {
+		font-size: var(--fs-2xs);
+		font-weight: 600;
+		color: var(--text-2);
+	}
+	.cramp {
+		width: 72px;
+		height: 10px;
+		border-radius: 3px;
+		box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.15);
+		background: linear-gradient(90deg, #eef1f5, #8e97a7);
 	}
 	.sw {
 		display: inline-block;
@@ -812,6 +856,41 @@
 	}
 	.total-key {
 		gap: 6px;
+	}
+	/* The long range's key beside its views: a bar with its ends, or the pattern's grid. */
+	.long-key {
+		flex: 0 0 auto;
+		gap: 5px;
+		align-items: center;
+	}
+	.long-key .end {
+		font-size: var(--fs-2xs);
+		font-weight: 600;
+		color: var(--text-2);
+	}
+	.lramp {
+		width: 72px;
+		height: 10px;
+		border-radius: 3px;
+		box-shadow: inset 0 0 0 1px var(--border);
+	}
+	.pgrid {
+		display: grid;
+		grid-template-columns: repeat(3, 9px);
+		grid-auto-rows: 6px;
+		gap: 1px;
+	}
+	.pgrid i {
+		border-radius: 1px;
+	}
+	.pgrid i.clear {
+		box-shadow: inset 0 0 0 1px var(--border);
+	}
+	.wetdry {
+		display: grid;
+		line-height: 1;
+		font-size: var(--fs-3xs);
+		color: var(--text-3);
 	}
 	.frz {
 		flex: 0 0 auto;

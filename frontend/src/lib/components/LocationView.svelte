@@ -334,12 +334,9 @@
 </script>
 
 {#snippet spotNote()}
-	{#if spot}
+	{#if spot && phone}
 		<p class="spotnote">
-			{#if phone}<span class="num">{coords}</span>{/if}
-			<span class="muted note1"
-				>Forecast for this spot, made now. No snow station history or forecast trend here.</span
-			>
+			<span class="num">{coords}</span>
 		</p>
 	{/if}
 {/snippet}
@@ -409,26 +406,41 @@
 	{#if snap && band}
 		<section class="card about">
 			<h2>About this forecast</h2>
-			<p class="muted small">
-				Snow is the median of {snap.models.length} weather models, switching to the ensemble mean
-				{#if snap.basis_switch}from {weekday(dateOf(snap.basis_switch))}{/if}
-				when fewer than three models still run. Ranges come from
-				{Object.entries(snap.ensembles)
-					.map(([s, n]) => `${ENSEMBLE_NAMES[s] ?? s} (${n})`)
-					.join(', ') || 'no ensembles'}.
-			</p>
-			{#if snap.depth_method === 'slr'}
-				<p class="muted small">
-					Snow totals turn the models' snow water into depth with a ratio from the temperature while
-					it snows (8:1 near freezing, up to 17:1 in the cold), so a cold storm reads deeper than
-					the models' own 7:1 snowfall{#if band.windows['next5'].snow_cm_raw !== null && band.windows['next5'].snow_cm_raw !== band.windows['next5'].snow_cm}
-						(next 5 days at 7:1: {snow(band.windows['next5'].snow_cm_raw, units)}){/if}.
+			<dl class="facts">
+				<div>
+					<dt>Models</dt>
+					<dd class="num">{snap.models.length}</dd>
+				</div>
+				<div>
+					<dt>Ensemble runs</dt>
+					<dd class="num">{Object.values(snap.ensembles).reduce((a, n) => a + n, 0)}</dd>
+				</div>
+				<div>
+					<dt>Snow ratio</dt>
+					<dd>{snap.depth_method === 'slr' ? 'By temp' : '7:1'}</dd>
+				</div>
+			</dl>
+			<details class="how">
+				<summary>How it's made</summary>
+				<p>
+					Snow is the median of {snap.models.length} weather models, switching to the ensemble mean
+					{#if snap.basis_switch}from {weekday(dateOf(snap.basis_switch))}{/if}
+					when fewer than three models still run. Ranges come from
+					{Object.entries(snap.ensembles)
+						.map(([s, n]) => `${ENSEMBLE_NAMES[s] ?? s} (${n})`)
+						.join(', ') || 'no ensembles'}.
 				</p>
-			{:else}
-				<p class="muted small">
-					Snow totals are the models' own snowfall, at a fixed 7:1 snow-to-water ratio.
-				</p>
-			{/if}
+				{#if snap.depth_method === 'slr'}
+					<p>
+						Snow totals turn the models' snow water into depth with a ratio from the temperature
+						while it snows (8:1 near freezing, up to 17:1 in the cold), so a cold storm reads deeper
+						than the models' own 7:1 snowfall{#if band.windows['next5'].snow_cm_raw !== null && band.windows['next5'].snow_cm_raw !== band.windows['next5'].snow_cm}
+							(next 5 days at 7:1: {snow(band.windows['next5'].snow_cm_raw, units)}){/if}.
+					</p>
+				{:else}
+					<p>Snow totals are the models' own snowfall, at a fixed 7:1 snow-to-water ratio.</p>
+				{/if}
+			</details>
 			{#if Object.keys(snap.location.links).length}
 				<h3>Links</h3>
 				<ul class="links">
@@ -867,10 +879,7 @@
 				</section>
 				<section class="card">
 					<div class="cardhead">
-						<div>
-							<h2>Day by day</h2>
-							<p class="faint small hint">Day above, night below.</p>
-						</div>
+						<h2>Day by day</h2>
 						{@render shareDaysBtn()}
 					</div>
 					<PeriodGrid
@@ -1360,6 +1369,27 @@
 		text-transform: uppercase;
 		color: var(--accent-ink);
 	}
+	/* The forecast's makings as figures; the words fold away below them. */
+	.facts {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px 24px;
+		margin: 0;
+	}
+	.facts div {
+		display: grid;
+		gap: 2px;
+	}
+	.facts dt {
+		font-size: var(--fs-2xs);
+		font-weight: 600;
+		color: var(--text-3);
+	}
+	.facts dd {
+		margin: 0;
+		font-size: var(--fs-xl);
+		font-weight: 600;
+	}
 	.about h3 {
 		margin: 14px 0 6px;
 		font-size: var(--fs-sm);
@@ -1610,10 +1640,6 @@
 	}
 	.mhead + .spotnote {
 		margin: 2px 6px 6px;
-		font-size: var(--fs-xs);
-	}
-	.note1 {
-		flex: 1 0 100%;
 		font-size: var(--fs-xs);
 	}
 	/* A spot's one elevation, where a location's elevation picker is. */

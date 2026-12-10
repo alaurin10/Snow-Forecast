@@ -80,7 +80,7 @@
 		setIsobars,
 		type IsobarsDoc
 	} from '../map/layers/isobars';
-	import { LONG_WIND_CALM_KMH, LONG_WIND_TOP_KMH } from '../map/longrange';
+	import { LONG_WIND_CALM_KMH, LONG_WIND_TOP_KMH, longLegend } from '../map/longrange';
 	import {
 		CALM_KMH,
 		setStreaks,
@@ -91,6 +91,7 @@
 	} from '../map/layers/windstreaks';
 	import { WindFlow } from '../map/layers/windflow';
 	import { globeSwitch, type GlobeSwitch } from '../map/globezoom';
+	import { declutter } from '../map/declutter';
 	import { budgetRatio, MAP_PIXELS } from '../map/pixels';
 	import { viewport } from '../viewport.svelte';
 	import { RAIL_FOLDED_DROP, RAIL_FOLDED_INSET, RAIL_OPEN_INSET, railUi } from '../railui.svelte';
@@ -144,6 +145,8 @@
 		weatherOpacity,
 		opacityAt,
 		goneAt,
+		readsAt,
+		FLAT_FROM,
 		CLOUD_NUMBERS_OPACITY,
 		WIND_MIN_ZOOM,
 		globeMinZoom,
@@ -311,6 +314,8 @@
 	let globeSw: GlobeSwitch | null = null;
 	let ml: typeof import('maplibre-gl') | null = null;
 	let markers: Marker[] = [];
+	/** Each marker's pin and how much it matters (the snowiest first), to thin them out. */
+	let pinRanks: { el: HTMLElement; rank: number }[] = [];
 	let popups: Popup[] = [];
 	let ready = $state(false);
 	/** Which floating panel is open (one at a time). */
@@ -1621,7 +1626,8 @@
 			// back in, so the answer doesn't depend on whether they're hidden now.
 			const chevrons = row.querySelectorAll('button:not([aria-pressed="true"])').length;
 			const border = row.offsetWidth - row.clientWidth;
-			const width = row.scrollWidth + border + (tabsTight ? chevrons * CHEVRON_PX : 0);
+			const width =
+				row.scrollWidth + border + (untrack(() => tabsTight) ? chevrons * CHEVRON_PX : 0);
 			const slot = placeTabs({
 				dockLeft: dr.left,
 				dockRight: dr.right,
@@ -1746,6 +1752,15 @@
 			}
 		}
 	};
+	/** Every word a tab can show, so it's sized for the longest and never changes width. */
+	const dockValues = (id: string): string[] =>
+		id === 'base'
+			? BASE_TYPES.map((b) => b.label)
+			: id === 'terrain'
+				? ['Off', ...TERRAIN_TYPES.map((t) => t.label).filter((l) => l !== 'None')]
+				: id === 'weather'
+					? ['Off', ...WEATHER_TYPES.map((w) => w.label).filter((l) => l !== 'None')]
+					: [];
 	/** The Measure tab is a ruler on phones, so four tabs still fit. */
 	const RULER = 'M3.5 16.5l13-13 4 4-13 13zM7.5 12.5l2 2M10.5 9.5l1.5 1.5M13.5 6.5l2 2';
 	const dockTabs = $derived(
@@ -1753,6 +1768,7 @@
 			id,
 			title: DOCK_TITLES[id],
 			...dockValue(id),
+			values: dockValues(id),
 			...(id === 'measure' ? { icon: RULER } : {})
 		}))
 	);
@@ -2479,9 +2495,12 @@
 
 	/** Zoomed in past where the layer has faded out. Smooth fields (totals, snow level, wind,
 	 *  snow on the ground) and the clouds drawn from numbers stay on further in. */
-	const tooClose = $derived(
-		zoom >= goneAt(glCloud ? CLOUD_NUMBERS_OPACITY : weatherOpacity(weather))
-	);
+	const shownOpacity = $derived(glCloud ? CLOUD_NUMBERS_OPACITY : weatherOpacity(weather));
+	const tooClose = $derived(zoom >= goneAt(shownOpacity));
+	/** Out to where the layer reads, from where it has faded away. */
+	function zoomOut() {
+		map?.easeTo({ zoom: readsAt(weather, shownOpacity), duration: 800 });
+	}
 
 	// The frame index follows the slider, and the slider follows a jump to a frame (a new
 	// timeline, another layer, "now").
@@ -3246,6 +3265,10 @@
 				const z = Math.floor(map!.getZoom() * 4) / 4;
 				if (z !== zoom) zoom = z;
 			});
+			// The pins pile up and spread out as the globe zooms and turns.
+			map.on('move', () => {
+				if (pinsThinned || map!.getZoom() < FLAT_FROM) thinPins();
+			});
 			// The map came to rest: the view's sun or wind picture is redone a moment later.
 			let rest: ReturnType<typeof setTimeout>;
 			map.on('moveend', () => {
@@ -3569,6 +3592,43 @@
 		});
 	}
 
+	/** Pins closer than this (px) pile up: a little more than a pin's width. */
+	const PIN_GAP = 36;
+	let thinQueued = false;
+	/** Some pins are hidden or counting others: they need spreading out again. */
+	let pinsThinned = false;
+	/** Zoomed out on the globe, only the snowiest pin of each pile shows, with how many it
+	 *  covers (../map/declutter.ts); on the flat map every pin shows. Once a frame at most. */
+	function thinPins() {
+		if (thinQueued) return;
+		thinQueued = true;
+		requestAnimationFrame(() => {
+			thinQueued = false;
+			if (!map) return;
+			const flat = map.getZoom() >= FLAT_FROM;
+			const counts = flat
+				? markers.map(() => 1)
+				: declutter(
+						markers.map((m, i) => {
+							const p = map!.project(m.getLngLat());
+							return { x: p.x, y: p.y, rank: pinRanks[i]?.rank ?? -1 };
+						}),
+						PIN_GAP
+					);
+			pinsThinned = counts.some((n) => n !== 1);
+			counts.forEach((n, i) => {
+				const el = pinRanks[i]?.el;
+				if (!el) return;
+				el.classList.toggle('hid', n === 0);
+				el.tabIndex = n === 0 ? -1 : 0;
+				if (n === 0) el.setAttribute('aria-hidden', 'true');
+				else el.removeAttribute('aria-hidden');
+				if (n > 1) el.dataset.more = `+${n - 1}`;
+				else delete el.dataset.more;
+			});
+		});
+	}
+
 	let fitted = false;
 	/** Washington State ([west, south], [east, north]): where the full map opens. */
 	const HOME_BOUNDS: [[number, number], [number, number]] = [
@@ -3580,6 +3640,7 @@
 		for (const m of markers) m.remove();
 		for (const p of popups) p.remove();
 		markers = [];
+		pinRanks = [];
 		popups = [];
 		const popupOf: Record<string, Popup> = {};
 		const placed = rows.filter((r) => r.lat !== null && r.lat !== undefined && r.lon != null);
@@ -3630,7 +3691,9 @@
 					.setLngLat([r.lon!, r.lat!])
 					.addTo(map)
 			);
+			pinRanks.push({ el: pin, rank: r.next5_cm ?? -1 });
 		}
+		thinPins();
 		// The full map opened where startCamera put it; a location's popup opens now that
 		// its pin exists.
 		if (radar && !fitted) {
@@ -4001,12 +4064,7 @@
 			/>
 		{/if}
 
-		<Legend
-			overlay={overlayMode}
-			{units}
-			{zoom}
-			long={weather === 'longrange' && frames.length ? prefs.mapLongRange : null}
-		/>
+		<Legend overlay={overlayMode} {units} {zoom} />
 
 		<div class="top">
 			{#if glLost}
@@ -4018,7 +4076,11 @@
 			{#if locState === 'locating' || locState === 'denied' || locState === 'unavailable' || offline || (on && tooClose)}
 				<p class="note glass" role="status" transition:rise={{ y: -8 }}>
 					{#if on && tooClose && !offline && locState !== 'locating' && locState !== 'denied' && locState !== 'unavailable'}
-						Zoom out to see {WEATHER_WORDS[weather]}.
+						<button
+							class="zoomout"
+							onclick={zoomOut}
+							aria-label="Zoom out to see {WEATHER_WORDS[weather]}">Zoom out</button
+						>
 					{/if}
 					{#if offline}
 						Offline: showing saved maps.
@@ -4093,6 +4155,18 @@
 							A picture a week for six weeks, Monday to Sunday, from ECMWF's newest run; it opens at
 							the third, where the forecast ends. Tap the map for the area's weeks in numbers.
 						</p>
+						{@const lk = longLegend(prefs.mapLongRange, units)}
+						<div class="lkey" role="list" aria-label="{lk.title}, every colour">
+							<strong>{lk.title}</strong>
+							{#each lk.rows as r (r.label)}
+								{#if r.group}<span class="lgroup" role="listitem">{r.group}</span>{/if}
+								<span class="lrow" role="listitem"
+									><i class:clear={!r.color} style:background={r.color ?? 'transparent'}></i><span
+										>{r.label}{#if r.note}<span class="faint">{` · ${r.note}`}</span>{/if}</span
+									></span
+								>
+							{/each}
+						</div>
 					{:else if aloft}
 						<p class="faint">
 							Round the world every 3 hours to 3½ days, then every 6 hours to 16 days; sharper over
@@ -4795,7 +4869,8 @@
 		gap: 10px;
 		text-align: left;
 	}
-	.reload {
+	.reload,
+	.zoomout {
 		flex: none;
 		padding: 6px 12px;
 		border: 0;
@@ -4898,6 +4973,41 @@
 	.info p {
 		margin: 0;
 	}
+	/* The long range's full key: every colour of the view on show. */
+	.lkey {
+		display: grid;
+		gap: 3px;
+		font-size: var(--fs-2xs);
+	}
+	.lrow {
+		display: flex;
+		align-items: flex-start;
+		gap: 6px;
+		line-height: 1.25;
+	}
+	.lrow i {
+		flex-shrink: 0;
+		margin-top: 1px;
+		width: 16px;
+		height: 12px;
+		border-radius: 4px;
+		box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12);
+	}
+	.lrow i.clear {
+		background-image: repeating-linear-gradient(
+			45deg,
+			transparent 0 2px,
+			rgb(127 127 127 / 0.35) 2px 3px
+		);
+	}
+	.lgroup {
+		margin-top: 3px;
+		font-size: 0.85em;
+		font-weight: 600;
+		letter-spacing: 0.02em;
+		text-transform: uppercase;
+		color: var(--text-3);
+	}
 	.info .close {
 		justify-self: end;
 		border: 0;
@@ -4947,6 +5057,26 @@
 		padding: 0;
 		background: none;
 		cursor: pointer;
+	}
+	:global(.snowpin.hid) {
+		visibility: hidden;
+		pointer-events: none;
+	}
+	/* How many more pins the one shown over a pile covers. */
+	:global(.snowpin[data-more]::after) {
+		content: attr(data-more);
+		position: absolute;
+		top: -6px;
+		right: -10px;
+		min-width: 18px;
+		padding: 1px 4px;
+		border-radius: 999px;
+		background: var(--surface);
+		color: var(--text);
+		font: 600 10px/14px var(--font-num, sans-serif);
+		text-align: center;
+		box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+		pointer-events: none;
 	}
 	:global(.snowpin .dot) {
 		display: grid;

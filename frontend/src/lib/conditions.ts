@@ -23,19 +23,19 @@ export function reasonText(r: Reason, units: UnitSystem): string {
 		case 'heavy_wet':
 			return 'heavy, wet snow';
 		case 'clear':
-			return 'dry with little low cloud';
+			return 'dry, clear';
 		case 'above_clouds':
 			return 'summit above the clouds';
 		case 'grey':
-			return 'no new snow, grey or showery';
+			return 'grey, no new snow';
 		case 'rain':
 			return `${water(v, units)} rain at mid`;
 		case 'gusts':
-			return `gusts ${speed(v, units)} at the summit: lift holds likely`;
+			return `summit gusts ${speed(v, units)}`;
 		case 'flat_light':
-			return 'flat light (low cloud or fog)';
+			return 'flat light';
 		case 'very_cold':
-			return `very cold (high ${temperature(v, units)})`;
+			return `very cold, high ${temperature(v, units)}`;
 		default:
 			return r.code;
 	}

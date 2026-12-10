@@ -177,11 +177,14 @@
 			</tbody>
 		</table>
 	</div>
-	<p class="faint small">
-		Ridge wind is the free-air wind at {elevation(snap.ridge?.level_m ?? top.elev_m, units)}, the
-		average of each day’s strongest six hours. Refreeze is Good with a low of about 27 °F (−3 °C) or
-		colder under a mostly clear sky, Partial at or just below freezing.
-	</p>
+	<details class="how">
+		<summary>How</summary>
+		<p>
+			Ridge wind is the free-air wind at {elevation(snap.ridge?.level_m ?? top.elev_m, units)}, the
+			average of each day’s strongest six hours. Refreeze is Good with a low of about 27 °F (−3 °C)
+			or colder under a mostly clear sky, Partial at or just below freezing.
+		</p>
+	</details>
 {/if}
 
 <style>

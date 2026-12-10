@@ -113,12 +113,7 @@
 		</ul>
 		<div class="key">
 			{#if graded}
-				<p>
-					<strong>Weather loading</strong> is how hard each day's weather stresses the snowpack, estimated
-					from the forecast. It isn't a danger rating, and it can't see the snowpack itself: buried weak
-					layers stay dangerous through quiet weather. A day takes its strongest factor, one level higher
-					when two are Strong.
-				</p>
+				<p><strong>Weather loading</strong> · not a danger rating</p>
 				<div class="scale">
 					{#each [0, 1, 2, 3] as n (n)}
 						{@render meter(n)}
@@ -150,13 +145,24 @@
 					</details>
 				{/if}
 			{/if}
-			<p>
-				New snow and wind are at the summit; rain and warming at mid-mountain.
-				{#if rated}
-					The coloured badge is {center ? `${center}’s` : 'the avalanche center’s'} own danger rating,
-					on the days its bulletin covers.
+			<details class="how">
+				<summary>How</summary>
+				{#if graded}
+					<p>
+						Weather loading is how hard each day's weather stresses the snowpack, estimated from the
+						forecast. It isn't a danger rating, and it can't see the snowpack itself: buried weak
+						layers stay dangerous through quiet weather. A day takes its strongest factor, one level
+						higher when two are Strong.
+					</p>
 				{/if}
-			</p>
+				<p>
+					New snow and wind are at the summit; rain and warming at mid-mountain.
+					{#if rated}
+						The coloured badge is {center ? `${center}’s` : 'the avalanche center’s'} own danger rating,
+						on the days its bulletin covers.
+					{/if}
+				</p>
+			</details>
 		</div>
 	{/if}
 </div>
