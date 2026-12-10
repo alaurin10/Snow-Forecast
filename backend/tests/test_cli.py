@@ -234,3 +234,15 @@ def test_memory_is_trimmed_after_every_job(env: Settings, monkeypatch: pytest.Mo
     scheduler.trim_memory()  # not glibc: nothing to do
     assert calls == [0]
     assert scheduler._libc() is not None  # this test runs on Linux
+
+
+def test_heavy_jobs_share_a_small_pool(env: Settings) -> None:
+    from snowwatch import scheduler
+
+    sched = build_scheduler(Worker(env, config()))
+    jobs = {j.id: j.executor for j in sched.get_jobs()}
+    heavy = {i for i, ex in jobs.items() if ex == "heavy"}
+    assert heavy == scheduler.HEAVY_JOBS & jobs.keys()
+    assert {"radar", "forecast_frames", "weather_layers", "long_range"} <= heavy
+    assert jobs["heartbeat"] == jobs["jobs"] == jobs["watch_models"] == "default"
+    assert sched._executors["heavy"]._pool._max_workers == scheduler.HEAVY_THREADS
