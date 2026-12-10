@@ -5,6 +5,7 @@ import { toTimeline } from '../radar';
 import type { LongRangeMonth, LongRangeWeek } from '../types.gen';
 import {
 	cpcSnowWords,
+	cpcValues,
 	cpcWords,
 	daySpan,
 	ensoWords,
@@ -521,6 +522,11 @@ describe("NOAA's forecasters", () => {
 		expect(cpcSnowWords({ risk: 'slight', start: '2026-12-17', end: '2026-12-21' })).toBe(
 			'Slight risk of heavy snow, Dec 17–21'
 		);
+		expect(cpcValues(o)).toBe('Milder 50% · Drier 40%');
+		expect(
+			cpcValues({ ...o, temp: { cat: 'equal', prob: 33 }, precip: { cat: 'normal', prob: 40 } })
+		).toBe('Even · Usual 40%');
+		expect(cpcValues({ ...o, temp: { cat: 'below', prob: 60 }, precip: null })).toBe('Colder 60%');
 	});
 
 	it("adds El Niño's status, and nothing when neither is on", () => {

@@ -4,7 +4,7 @@
    never sit on bare sky.
 
    The mode (light or dark) is set on <html> as data-mode before the app starts
-   (static/theme-init.js) and kept in step by the layout; the theme family is
+   (app.html's inline script) and kept in step by the layout; the theme family is
    data-theme (absent = Live Sky). Every token is a literal colour: the share images
    read them with getComputedStyle. Data colours (precipitation type, chart series,
    avalanche scale) are the same in every theme and mode. */
@@ -1006,5 +1006,227 @@ textarea {
 @keyframes mp-skel-pulse {
 	50% {
 		opacity: 0.45;
+	}
+}
+
+/* A spot page while its forecast is made: the page's own shape (LocationView), header,
+   tabs and cards at their final heights, so nothing moves when it arrives. The same
+   markup is in app.html (#boot), painted before the app's code has loaded; the layout
+   takes that copy away once it starts. Phones take the phone header, wider windows the
+   desktop one. */
+.locskel {
+	display: grid;
+	min-width: 0;
+}
+.locskel .ls-wide {
+	display: none;
+}
+/* Still from the first paint: app.html's copy and the page's own are one shape, so the
+   cards don't rise in twice. */
+.locskel .card {
+	animation: none !important;
+}
+.ls-head {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	height: 44px;
+}
+.ls-btn {
+	flex: none;
+	width: 44px;
+	height: 44px;
+	border-radius: 50%;
+}
+.ls-title {
+	flex: 1;
+	max-width: 15rem;
+	height: 1.4rem;
+	border-radius: 6px;
+}
+.ls-note {
+	margin: 4px 0 0 6px;
+	height: 17px;
+	font-size: var(--fs-2xs);
+	line-height: 17px;
+	color: var(--text-2);
+}
+.ls-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	height: 60px;
+}
+.ls-pill {
+	display: inline-block;
+	width: 91px;
+	height: 38px;
+	border-radius: 999px;
+}
+.ls-elev {
+	display: inline-block;
+	width: 91px;
+	height: 48px;
+	border-radius: 999px;
+}
+.ls-tabs {
+	display: flex;
+	align-items: center;
+	gap: 22px;
+	height: 43px;
+	padding: 0 8px;
+}
+.ls-tabs .mp-skel {
+	width: 4rem;
+}
+.ls-chart {
+	position: relative;
+	margin-top: 12px;
+	height: 671px;
+}
+.ls-chart .loading {
+	position: absolute;
+	top: 16px;
+	left: 16px;
+	margin: 0;
+	padding: 8px 16px;
+	border-radius: 999px;
+	font-size: var(--fs-sm);
+	color: var(--text-2);
+}
+@media (min-width: 641px) {
+	.locskel .ls-phone {
+		display: none;
+	}
+	.locskel .ls-wide {
+		display: grid;
+	}
+	.ls-lhead {
+		display: grid;
+		align-content: start;
+		gap: 10px;
+		height: 146px;
+		padding: 39px 0 0 4px;
+		box-sizing: border-box;
+	}
+	.ls-trow {
+		display: flex;
+		align-items: center;
+		gap: 14px;
+		height: 46px;
+	}
+	.ls-tback {
+		display: none;
+	}
+	.ls-lhead .ls-title {
+		width: min(60%, 22rem);
+		max-width: none;
+		height: 2rem;
+	}
+	.ls-pills {
+		display: flex;
+		gap: 8px;
+	}
+	.ls-pills .ls-pill {
+		width: 120px;
+		height: 34px;
+	}
+	.ls-pills .ls-pill:first-child {
+		width: 257px;
+	}
+	.ls-tools {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		height: 52px;
+	}
+	.ls-tabpill {
+		width: 445px;
+		max-width: 60%;
+		height: 52px;
+		border-radius: 999px;
+	}
+	.ls-tools .ls-elev {
+		width: 103px;
+		height: 52px;
+	}
+	.ls-outlook {
+		margin-top: 16px;
+		height: 128px;
+	}
+	.ls-thin {
+		margin-top: 16px;
+		height: 40px;
+	}
+	.ls-chart {
+		margin-top: 16px;
+		height: 781px;
+	}
+}
+/* Tablets: a back button beside the name, and the outlook two by two. */
+@media (min-width: 641px) and (max-width: 1099px) {
+	.ls-tback {
+		display: block;
+	}
+	.ls-tabpill {
+		width: 397px;
+	}
+	.ls-outlook {
+		height: 255px;
+	}
+	.ls-chart {
+		height: 891px;
+	}
+}
+
+/* app.html's copy, before the app starts: only on a spot's page (an inline script there
+   marks it), in the page column's place beside the rail or above the tab bar. */
+#boot {
+	display: none;
+}
+:root[data-boot='spot'] #boot {
+	display: block;
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+}
+#boot .boot-main {
+	max-width: 1280px;
+	margin: 0 auto;
+	padding: calc(12px + env(safe-area-inset-top)) 16px 24px;
+}
+#boot .boot-bar {
+	position: fixed;
+	left: 16px;
+	right: 16px;
+	bottom: calc(14px + env(safe-area-inset-bottom));
+	max-width: 440px;
+	height: 58px;
+	margin: 0 auto;
+	border-radius: 999px;
+}
+@media (min-width: 1100px) {
+	#boot {
+		padding-top: 14px;
+	}
+	#boot .boot-col {
+		max-width: 1140px;
+		margin-left: max(282px, calc(282px + (100vw - 302px - 1140px) / 2));
+		margin-right: 20px;
+	}
+	#boot .boot-main {
+		padding: 4px 0 24px;
+	}
+	#boot .boot-bar {
+		top: 14px;
+		left: 14px;
+		right: auto;
+		bottom: auto;
+		width: 248px;
+		max-width: none;
+		height: min(641px, calc(100vh - 28px));
+		margin: 0;
+		border-radius: 28px;
 	}
 }

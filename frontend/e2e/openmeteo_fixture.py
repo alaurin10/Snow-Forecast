@@ -4,7 +4,7 @@ can make spots (forecasts anywhere) with no network.
 It answers any point with Crystal's saved responses (backend/tests/fixtures), moved on
 by whole days so they reach from now (a spot is built for the present):
 - /v1/forecast: the blend, multi-model, upper-air or clouds answer, told apart by what
-  is asked for (clouds are made up, as tests/helpers.py does, and so is the blend's air
+  is asked for (clouds are made up, by clouds_fixture.py, and so is the blend's air
   pressure, which the saved answers predate); a one-model request gets that model's
   columns, as the real server answers
 - /v1/ensemble: Crystal's ensembles, so they come "from the server" (with
@@ -25,6 +25,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
+
+from clouds_fixture import answer as cloud_answer  # beside this file
 
 from snowwatch.capture import load_fixture
 from snowwatch.ensembles import SYSTEMS
@@ -60,14 +62,7 @@ ANSWERS = {name: shifted(load_fixture(CRYSTAL / f"{name}.json.gz")) for name in 
 
 
 def clouds(days: int) -> dict[str, Any]:
-    levels = (1000, 950, 900, 850, 800, 750, 700, 650, 600, 500, 400, 300)
-    start = (int(time.time()) // DAY) * DAY
-    times = [start + h * 3600 for h in range(days * 24)]
-    hourly: dict[str, list[float]] = {"time": times}
-    for i, p in enumerate(levels):
-        hourly[f"geopotential_height_{p}hPa"] = [110.0 + 700 * i] * len(times)
-        hourly[f"cloud_cover_{p}hPa"] = [60.0 if p in (800, 750) else 0.0] * len(times)
-    return {"timezone": "UTC", "utc_offset_seconds": 0, "hourly": hourly}
+    return cloud_answer((int(time.time()) // DAY) * DAY, days)
 
 
 def with_pressure(data: Any) -> Any:

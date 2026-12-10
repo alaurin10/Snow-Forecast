@@ -108,7 +108,8 @@ test("the long range: ECMWF's weeks and months ahead in five views, and a spot's
 	await views.getByRole('button', { name: 'Temp', exact: true }).click();
 	await expect(key('Temperature vs usual')).toBeVisible();
 
-	// A tap: the area's weeks as the view shows them, and the opening week in words.
+	// A tap: the area's weeks as the view shows them, first in the panel; each in words
+	// on hover.
 	const canvas = page.locator('.maplibregl-canvas');
 	const panel = page.getByRole('dialog', { name: 'This spot', exact: true });
 	const tap = () =>
@@ -119,7 +120,9 @@ test("the long range: ECMWF's weeks and months ahead in five views, and a spot's
 		}).toPass({ timeout: 20_000 });
 	await tap();
 	await expect(panel.getByText('Weeks ahead · ECMWF')).toBeVisible({ timeout: 15_000 });
-	const weeks = panel.getByRole('list', { name: 'Weeks ahead', exact: true });
+	const long = panel.getByRole('region', { name: 'Long range' });
+	const weeks = long.getByRole('list', { name: 'Weeks ahead', exact: true });
+	await expect(panel.getByRole('region').first()).toHaveAccessibleName('Long range');
 	// 5 or 6 weeks, by the weekday (as the slider above).
 	await expect(weeks.getByRole('listitem').nth(4)).toBeVisible();
 	expect([5, 6]).toContain(await weeks.getByRole('listitem').count());
@@ -131,9 +134,13 @@ test("the long range: ECMWF's weeks and months ahead in five views, and a spot's
 	await views.getByRole('button', { name: 'Snow', exact: true }).click();
 	await tap();
 	await expect(weeks.getByRole('listitem').first()).toHaveText(/^\d+%$/, { timeout: 15_000 });
-	await expect(panel.getByText(/: Snowfall about \d+% of usual · /)).toBeVisible();
-	const months = panel.getByRole('list', { name: 'Months ahead', exact: true });
+	await expect(weeks.getByRole('listitem').first()).toHaveAccessibleName(
+		/: Snowfall about \d+% of usual · /
+	);
+	const months = long.getByRole('list', { name: 'Months ahead', exact: true });
 	await expect(months.getByRole('listitem')).toHaveCount(5);
-	await expect(panel.getByText(/: 6 models: [+−]\d\.\d °C on average, /)).toBeVisible();
+	await expect(
+		months.getByRole('listitem', { name: /: .*6 models: [+−]\d\.\d °C on average, / }).first()
+	).toBeVisible();
 	expect(problems).toEqual([]);
 });

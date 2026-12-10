@@ -27,6 +27,15 @@ Notable changes to Snow Watch. The format follows
     heavy or blowing snow), and a summit above the clouds leads the reasons.
 
 ### Changed
+- **Long range first in a tapped spot.** With the Long range layer on, the spot's weeks and
+  months ahead lead its panel, in the layer's view (Snow, Temp, Pattern…), rather than
+  sitting under the terrain and the forecast. NOAA's outlooks are short values (8–14
+  days: Colder 60% · Wetter 40%) at the end of the weather, and the panel's sentences
+  are gone.
+- **A spot's page shows its shape at once.** Before the app has loaded, the page already
+  shows the spot's header, tabs and cards where the forecast will put them, in the right
+  colours: a first visit at night starts dark, so the page no longer flips from light to
+  dark, and nothing moves when the forecast arrives.
 - **One home for every map key.** The Long range layer's key is no longer a box over the
   map: it's one row in the bottom panel beside its views (a bar with its ends, or the
   storm pattern's 3×3 grid), the same height as every other layer's key. Every colour in

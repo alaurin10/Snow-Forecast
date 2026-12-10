@@ -29,6 +29,9 @@ class SkyStore {
 
 	readonly current: SkyState = $derived(this.preview ?? this.live);
 
+	/** Whether any forecast (or the Settings preview) gives the sky yet. */
+	readonly known: boolean = $derived(!!(this.preview || this.page || this.home));
+
 	/** The sky calls for dark mode (night or dusk), for Auto. */
 	readonly dark: boolean = $derived(darkPhase(this.current.phase));
 

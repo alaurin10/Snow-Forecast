@@ -22,6 +22,11 @@
 		Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180
 	);
 	const key = $derived(valid ? spotQuery(lat, lon) : '');
+	const coords = $derived(
+		valid
+			? `${Math.abs(lat).toFixed(3)}° ${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lon).toFixed(3)}° ${lon >= 0 ? 'E' : 'W'}`
+			: ''
+	);
 
 	let snap = $state.raw<Snapshot | null>(null);
 	let shown = $state('');
@@ -145,24 +150,44 @@
 		</ErrorNote>
 	{/if}
 {:else if !snap || shown !== key}
-	<div class="skeleton" aria-busy="true" aria-live="polite">
-		<p class="loading glass">
-			Making a forecast for this spot…{#if waited >= 3}&nbsp;<span class="num">{waited} s</span
-				>{/if}
-		</p>
-		{#if waited >= 12}
-			<p class="muted small slow">
-				The first forecast in an area takes longer: the server is reading this area's weather data
-				for the first time. Spots nearby will be quicker.
-			</p>
-		{/if}
-		<div class="card sk-head">
-			<span class="mp-skel sk-title"></span>
-			<span class="mp-skel"></span>
+	<!-- The page's own shape while it's made (the same as app.html's first paint). -->
+	<div class="locskel" aria-busy="true">
+		<div class="ls-phone">
+			<div class="ls-head">
+				<a class="ls-btn glass back" href={resolve('/map')} aria-label="Back to the map">
+					<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"
+						><path d="M15 5l-7 7 7 7" /></svg
+					>
+				</a>
+				<span class="mp-skel ls-title"></span><span class="ls-btn glass"></span>
+			</div>
+			<p class="ls-note num">{coords}</p>
+			<div class="ls-row">
+				<span class="ls-pill glass"></span><span class="ls-elev glass"></span>
+			</div>
+			<div class="ls-tabs">
+				{#each [1, 2, 3, 4] as i (i)}<span class="mp-skel"></span>{/each}
+			</div>
 		</div>
-		<div class="card sk-chart"><span class="mp-skel sk-block"></span></div>
-		<div class="card sk-rows">
-			{#each [1, 2, 3, 4] as i (i)}<span class="mp-skel sk-row"></span>{/each}
+		<div class="ls-wide">
+			<div class="ls-lhead">
+				<div class="ls-trow">
+					<span class="ls-btn glass ls-tback"></span><span class="mp-skel ls-title"></span>
+				</div>
+				<div class="ls-pills">
+					{#each [1, 2, 3] as i (i)}<span class="ls-pill glass"></span>{/each}
+				</div>
+			</div>
+			<div class="ls-tools">
+				<span class="ls-tabpill glass"></span><span class="ls-elev glass"></span>
+			</div>
+			<div class="card ls-outlook"></div>
+			<div class="card ls-thin"></div>
+		</div>
+		<div class="card ls-chart">
+			<p class="loading glass" aria-live="polite">
+				Making a forecast…<span class="num wait">{waited >= 3 ? `${waited} s` : ''}</span>
+			</p>
 		</div>
 	</div>
 {:else}
@@ -186,41 +211,23 @@
 		font-size: var(--fs-lg);
 		margin: 0 0 6px;
 	}
-	.loading {
+	.wait {
 		display: inline-block;
-		margin: 8px 0 12px;
-		padding: 8px 16px;
-		border-radius: 999px;
-		color: var(--text-2);
+		min-width: 3.2em;
+		margin-left: 0.4em;
+		text-align: right;
 	}
-	.slow {
-		margin: -6px 4px 4px;
-		max-width: 40rem;
-	}
-	.skeleton {
+	.back {
 		display: grid;
-		gap: 16px;
+		place-items: center;
+		color: var(--text);
 	}
-	.sk-head {
-		display: grid;
-		gap: 10px;
-	}
-	.sk-title {
-		width: min(60%, 18rem);
-		height: 1.8rem;
-	}
-	.sk-chart .sk-block {
-		display: block;
-		width: 100%;
-		height: 220px;
-	}
-	.sk-rows {
-		display: grid;
-		gap: 12px;
-	}
-	.sk-row {
-		width: 100%;
-		height: 1.1rem;
+	.back svg {
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 2;
+		stroke-linecap: round;
+		stroke-linejoin: round;
 	}
 	.savelink {
 		display: inline-flex;

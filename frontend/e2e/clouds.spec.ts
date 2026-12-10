@@ -1,9 +1,37 @@
 // Clouds at their heights: the forecast cloud frames drawn from numbers, against the
 // terrain when zoomed in (src/lib/map/precip/cloudlayer.ts), and the 3D clouds floating
 // around each location (src/lib/map/clouds3d/). The e2e server's cloud frames carry a
-// deck over the Cascades with its heights (e2e/precip_fixture.py); its locations have no
-// cloud layers (the fixtures predate them), so the 3D clouds are given some here.
+// deck over the Cascades with its heights (e2e/precip_fixture.py). Its locations get a
+// made-up cloud answer (e2e/clouds_fixture.py): a moving deck and high cloud, so a saved
+// location has a cloud profile; the 3D clouds are given their own here.
 import { expect, test } from '@playwright/test';
+
+test("a saved location's detailed cloud draws, high cloud included", async ({ page }) => {
+	const errors: string[] = [];
+	page.on('pageerror', (e) => errors.push(String(e)));
+	await page.addInitScript(() => localStorage.setItem('sw.cloudView', 'mountain'));
+	await page.goto('/location/crystal', { waitUntil: 'networkidle' });
+	await page
+		.getByRole('group', { name: 'Chart metric' })
+		.getByRole('button', { name: /^Cloud/ })
+		.first()
+		.click();
+	const view = page.getByRole('group', { name: 'Cloud view' });
+	await expect(view.getByRole('button', { name: 'Detailed' })).toHaveAttribute(
+		'aria-pressed',
+		'true'
+	);
+	const shapes = page.locator('.cloudmass .cloudlvl');
+	await expect(shapes.first()).toBeAttached();
+	// Cloud reaches the compressed sky above the mountain (its top 28%): the high cloud.
+	const reach = await page.evaluate(() => {
+		const bg = document.querySelector<SVGGraphicsElement>('.secbg')!.getBBox();
+		const mass = document.querySelector<SVGGraphicsElement>('.cloudmass')!.getBBox();
+		return (mass.y - bg.y) / bg.height;
+	});
+	expect(reach).toBeLessThan(0.2);
+	expect(errors).toEqual([]);
+});
 
 test('zoomed in, forecast clouds are drawn at their height', async ({ page }) => {
 	const errors: string[] = [];
