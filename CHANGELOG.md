@@ -27,6 +27,75 @@ Notable changes to Snow Watch. The format follows
     heavy or blowing snow), and a summit above the clouds leads the reasons.
 
 ### Changed
+- **One home for every map key.** The Long range layer's key is no longer a box over the
+  map: it's one row in the bottom panel beside its views (a bar with its ends, or the
+  storm pattern's 3×3 grid), the same height as every other layer's key. Every colour in
+  words is in the map's (i) panel. Clouds show a Clear to Overcast bar, or "Satellite";
+  the snow level shows its snow line in a fixed slot.
+- **A Zoom out button.** Zoomed in past where a layer fades away, the map shows a Zoom
+  out button that eases back to where the layer reads. Pressure now fades out at zoom 11,
+  where only a flat tint was left.
+- **Fewer piled-up pins on the globe.** Zoomed out on the globe, the snowiest location of
+  each pile shows with a count of the ones it covers; the flat map shows them all.
+- **Snow totals in blues, mixed precipitation in one purple.** The snow-total ramp goes
+  from light blue to navy, no longer borrowing radar's pink, orange and yellow; the top
+  of radar's snow ramp is navy too, so purple means only mixed precipitation, on the map
+  and the charts alike. Checked for colour-blind readers.
+- **The map's tabs keep their width** whatever Base, Terrain and Weather show, so the row
+  never moves.
+- **Shorter words, explanations folded away.** The forecast's "About" card shows its
+  models, ensemble runs and snow ratio as figures; how it's made, the Confidence and
+  Pressure notes, and the Observed and Backcountry sources are under "How" and "Sources"
+  folds. Compare's hints, the ski-day reasons and the map panel's captions are a word or
+  two. Safety notes stay in view.
+- **Nothing jumps as you switch.** The forecast chart's key is one row of short labels
+  (Heavy, Mixed, Wet-bulb, Model range, Elevations) that never wraps, now on phones too,
+  so the chart stays put across every metric, range and cloud view at 360 px wide. The
+  map's bottom panel is the same height on every layer: Temperature's 32 °F height sits
+  in its key's row with a dash when zoomed out, and the Wind and Long range views are
+  24 px buttons that scroll sideways on a phone. The location's outlook card, day by day
+  and Confidence reads keep their size at every elevation: the storm's lines are one line
+  each (the full text on hover), freezing rain and sleet sit beside the day's name, and an
+  estimated range is a small "Est." tag.
+- **The detailed cloud chart's height axis** has its unit on the top tick ("30k ft"),
+  writes big heights in k, and marks where its scale changes; its Detailed/Layers switch
+  is the app's usual one.
+- **The map panel's long range follows the view.** A tapped spot's weeks and months show
+  as the Long range layer does (snowfall, pattern, temperature, rain and snow, or
+  pressure, against the usual), with text that reads on every colour in dark mode too,
+  and they show beyond the forecast's area as well. Their rows are kept while the spot's
+  numbers load.
+- **Pressure: dates past a week, and the averages marked.** Past 7 days the Pressure
+  slider names dates, not weekdays; the ensemble's and climate model's averages after the
+  forecast are called "average" and have a dotted stretch of their own.
+- **Map: state and town names over Pressure and Long range on Topo,** which hid the base
+  map's own.
+- **Every page heading starts at the same height.**
+- **A forecast shows on a weak signal.** When the network hasn't answered in 3.5 s (15 s
+  for a spot), the app shows the forecast it saved last time (up to two days old) and
+  saves the new one when it comes, instead of sitting on "Loading…" for a minute. A
+  request whose connection drops is tried once more, and one that gets no answer at all
+  is given up after 30 s with a message saying so.
+- **Lighter on the phone.** Forecasts opened this session are kept 5 minutes, then asked
+  for again (a quick check when nothing changed), and only the last 8 are kept in
+  memory. The rail's forecasts start loading when the pointer rests on a name, not as it
+  passes over every one. The map keeps only the layer on screen's pictures downloaded,
+  the pressure's isobars for the last few dozen frames, and its picture canvases (about
+  27 MB) only once a layer draws into them. Large forecasts are no longer tracked value
+  by value for changes. The chart builds the detailed cloud view only on the Cloud
+  metric, remembers it per range as the day strip is dragged, and marks the day under
+  the pointer without measuring every label again. Installing the app no longer
+  downloads about 900 kB of spare fonts, and the map's frames and snow-total and
+  satellite tiles are left to the browser's own cache rather than copied into the
+  app's.
+- **Faster map taps.** A tap on the map reads one cell from every frame's probe file,
+  several hundred of them; the API now keeps those files open between taps instead of
+  opening and mapping each one again (about 65 ms down to 7 ms for 700 frames), and reads
+  the snow-by-elevation key file only when it changes. A file the worker rewrote or
+  pruned is never read stale.
+- **The radar's index answers 304.** `/api/precip` and `/api/precip/wide`, which the map
+  asks for every few minutes, send an ETag and a 304 when the browser has the latest, as
+  do the stations, ski-map and label files.
 - **Worker: lighter forecast runs.** A run reads each location's cached ensembles from
   the database just before that location is fetched, a few at a time, instead of every
   location's (about 580 kB of JSON each) before the first fetch. NBM's cloud base and top
@@ -119,6 +188,11 @@ Notable changes to Snow Watch. The format follows
   far side, which while the globe flattened showed through as a smeared second globe.
 
 ### Fixed
+- **"Powder" no longer looks like "Poor"** in the day by day: it has its own tag.
+- **"in 1 hours"** on the share card reads "in 1 hour".
+- **Map: leaving it no longer leaves its workers running.** Each visit to the map left
+  one or more frame-loading workers running after you left it (three visits, three
+  more), holding memory until the tab was closed.
 - **Map: a new long-range run shows at once even while the layers are drawing.** When new
   long-range or outlook data came in while the weather layers were still drawing, the
   redraw it asked for was dropped, and the new run waited up to 30 minutes for the next

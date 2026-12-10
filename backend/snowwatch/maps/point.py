@@ -21,6 +21,7 @@ render.py) and the snow totals as numbers (`data/maps/totals/<window>h.npy`, eve
 from __future__ import annotations
 
 import contextlib
+import functools
 import json
 import math
 from pathlib import Path
@@ -33,7 +34,7 @@ from snowwatch.analysis.backcountry import BackcountryConfig, loading_rose
 from snowwatch.cpc import CpcPoint
 from snowwatch.doc import RoseOut
 from snowwatch.longrange import LongRangePoint
-from snowwatch.maps import bins
+from snowwatch.maps import bins, mmaps
 from snowwatch.maps.palette import (
     FINE,
     FINE_KIND,
@@ -191,7 +192,7 @@ class Probes:
     def cell(self, file: str) -> np.ndarray | None:
         """The probe's value(s) at the point: one per channel."""
         try:
-            arr = np.load(self.folder / f"{file}.npy", mmap_mode="r")
+            arr = mmaps.load(self.folder / f"{file}.npy")
         except (OSError, ValueError):
             return None
         # The step it was written at, from its size (a picture's rows / the probe's).
@@ -428,15 +429,26 @@ def probe(
     return out
 
 
+def _json(path: Path) -> Any:
+    """A small JSON file, read again only when it changes."""
+    st = path.stat()
+    return _json_at(str(path), st.st_ino, st.st_mtime_ns)
+
+
+@functools.lru_cache(maxsize=64)
+def _json_at(path: str, ino: int, mtime_ns: int) -> Any:
+    return json.loads(Path(path).read_text())
+
+
 def by_elevation(totals_dir: Path, tiles_id: str, lat: float, lon: float) -> list[float] | None:
     """Snow (cm) at every band's elevation at a point, from a window's grid by elevation."""
     if not tiles_id:
         return None
-    grid = bins.load(totals_dir / f"bins-{tiles_id}.npy")
+    grid = bins.load(totals_dir / f"bins-{tiles_id}.npy", kept=True)
     if grid is None:
         return None
     try:
-        meta = json.loads((totals_dir / f"bins-{tiles_id}.json").read_text())
+        meta = _json(totals_dir / f"bins-{tiles_id}.json")
         rows, cols = bins.cell_coords(
             meta["bounds"],
             int(meta["width"]),

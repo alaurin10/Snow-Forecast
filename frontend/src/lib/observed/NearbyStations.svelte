@@ -54,9 +54,7 @@
 	{:else if !stations.length}
 		<p class="muted small">No snow station is reporting within {radius}.</p>
 	{:else}
-		<p class="muted small sub">
-			Snow stations within {radius}, checked {ago(data.stations_at)}.
-		</p>
+		<p class="muted small sub">Within {radius} · {ago(data.stations_at)}</p>
 		{#if charted}
 			<ElevationProfile {stations} {bands} {own} {units} {width} />
 		{/if}
@@ -101,10 +99,13 @@
 				</table>
 			</div>
 		</details>
-		<p class="faint small">
-			SNOTEL and BC snow pillows, as they report. A 24-hour change includes settling, so it can be
-			negative.
-		</p>
+		<details class="how">
+			<summary>Sources</summary>
+			<p>
+				SNOTEL and BC snow pillows, as they report. A 24-hour change includes settling, so it can be
+				negative.
+			</p>
+		</details>
 	{/if}
 </section>
 

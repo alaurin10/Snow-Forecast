@@ -1,6 +1,14 @@
 // The API client against a fake fetch (jsdom, for AbortController and Response).
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, getHealth, getLocations, getSpot, startSpot, waitForJob } from './api';
+import {
+	ApiError,
+	getHealth,
+	getLocations,
+	getSnapshot,
+	getSpot,
+	startSpot,
+	waitForJob
+} from './api';
 
 const json = (status: number, body: unknown) =>
 	new Response(JSON.stringify(body), {
@@ -54,6 +62,60 @@ describe('api client', () => {
 		const job = await done;
 		expect(job.status).toBe('running');
 		expect(fetch.mock.calls.length).toBeLessThanOrEqual(4);
+	});
+});
+
+describe('requests', () => {
+	it('try a dropped connection once more, but not a server error', async () => {
+		vi.useFakeTimers();
+		let calls = 0;
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => {
+				if (++calls === 1) throw new TypeError('Failed to fetch');
+				return json(200, []);
+			})
+		);
+		const got = getLocations();
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(await got).toEqual([]);
+		expect(calls).toBe(2);
+		calls = 0;
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => (calls++, json(500, { detail: 'x' })))
+		);
+		await expect(getLocations()).rejects.toBeInstanceOf(ApiError);
+		expect(calls).toBe(1);
+	});
+});
+
+describe('forecasts kept this session', () => {
+	it('share one request, are asked again after 5 minutes, and only 8 are kept', async () => {
+		vi.useFakeTimers();
+		const asked: string[] = [];
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async (url: string) => {
+				asked.push(url);
+				return json(200, { location: { id: url } });
+			})
+		);
+		// The sky's fresh ask and the page's ask at once: one request.
+		const a = getSnapshot('kept-a', { fresh: true });
+		const b = getSnapshot('kept-a');
+		expect(a).toBe(b);
+		await a;
+		expect(asked).toEqual(['/api/locations/kept-a']);
+		await getSnapshot('kept-a');
+		expect(asked).toHaveLength(1);
+		await vi.advanceTimersByTimeAsync(5 * 60_000 + 1);
+		await getSnapshot('kept-a');
+		expect(asked).toHaveLength(2);
+		for (let i = 0; i < 8; i++) await getSnapshot(`kept-${i}`);
+		asked.length = 0;
+		await getSnapshot('kept-a'); // the oldest, gone
+		expect(asked).toEqual(['/api/locations/kept-a']);
 	});
 });
 

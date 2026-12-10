@@ -603,7 +603,7 @@
 		position: absolute;
 		top: 2px;
 		right: 3px;
-		font-size: 0.5rem;
+		font-size: var(--fs-3xs);
 		line-height: 1.2;
 		font-weight: 700;
 		letter-spacing: 0.04em;

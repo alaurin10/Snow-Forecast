@@ -7,6 +7,7 @@
 <script lang="ts">
 	import { scaleBand, scaleLinear } from 'd3-scale';
 	import Frame from './Frame.svelte';
+	import { glide } from '../glide';
 	import { bandIndex, bandPath, finite, linePath } from './geom';
 	import { monthDay, weekday } from '../time';
 	import type { BandOut, PressureOut } from '../types.gen';
@@ -103,13 +104,10 @@
 </script>
 
 <div class="po">
-	<div class="seg" role="group" aria-label="Pressure at">
+	<div class="seg" role="group" aria-label="Pressure at" use:glide>
 		{#each levels as l (l.i)}
-			<button
-				aria-pressed={level === l.i}
-				class:on={level === l.i}
-				title={l.sub}
-				onclick={() => (picked = l.i)}>{l.label}</button
+			<button aria-pressed={level === l.i} title={l.sub} onclick={() => (picked = l.i)}
+				>{l.label}</button
 			>
 		{/each}
 	</div>
@@ -156,16 +154,17 @@
 			{/snippet}
 		</Frame>
 	</div>
-	<p class="faint small note">
-		{#if split >= 0}
-			Past the forecast: the average of NOAA’s ensemble (GEFS) of 31 runs, which smooths highs and
-			lows away{#if longSplit >= 0}, then from 5 weeks NOAA’s climate model (CFS), its four newest
-				runs averaged{/if}. Read it as a lean toward high or low pressure; the shading is the spread
-			between runs.
-		{:else}
-			The forecast’s days; the ensemble outlook past them isn’t in yet.
-		{/if}
-	</p>
+	{#if split >= 0}
+		<details class="how">
+			<summary>How to read it</summary>
+			<p>
+				Past the forecast: the average of NOAA’s ensemble (GEFS) of 31 runs, which smooths highs and
+				lows away{#if longSplit >= 0}, then from 5 weeks NOAA’s climate model (CFS), its four newest
+					runs averaged{/if}. Read it as a lean toward high or low pressure; the shading is the
+				spread between runs.
+			</p>
+		</details>
+	{/if}
 </div>
 
 <style>
@@ -174,25 +173,12 @@
 		gap: 10px;
 	}
 	.seg {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 6px;
+		justify-self: start;
+		max-width: 100%;
+		overflow-x: auto;
 	}
 	.seg button {
-		border: 0;
-		border-radius: 999px;
-		padding: 6px 12px;
-		min-height: 32px;
-		background: var(--surface-2);
-		color: var(--text-2);
-		font-size: var(--fs-xs);
-		font-weight: 600;
-		cursor: pointer;
-	}
-	.seg button.on {
-		background: var(--sel);
-		color: var(--text);
-		box-shadow: var(--sel-shadow);
+		min-height: 28px;
 	}
 	.line {
 		fill: none;
@@ -229,7 +215,7 @@
 		fill: var(--text-3);
 		font-size: 12px;
 	}
-	.note {
-		margin: 0;
+	.how {
+		margin-top: 0;
 	}
 </style>

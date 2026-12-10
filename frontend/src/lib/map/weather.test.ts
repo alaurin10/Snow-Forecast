@@ -31,7 +31,7 @@ import {
 	WIND_LEVELS,
 	windTick
 } from './weather';
-import { goneAt, weatherOpacity } from './style';
+import { goneAt, readsAt, weatherOpacity } from './style';
 import { pointSource, windSource } from './windsource';
 
 const H = 3600;
@@ -219,9 +219,9 @@ describe('the rain/snow line on the terrain', () => {
 			1349.5,
 			'rgba(159, 212, 154, 0.55)',
 			1350,
-			'rgba(224, 69, 123, 1)',
+			'rgba(155, 107, 224, 1)',
 			1649.5,
-			'rgba(224, 69, 123, 1)',
+			'rgba(155, 107, 224, 1)',
 			1650,
 			'rgba(44, 95, 184, 1)'
 		]);
@@ -352,7 +352,9 @@ describe('the pressure layer', () => {
 		);
 		expect(pressureMapUnit('metric')).toBe('hPa');
 		expect(pressureMapUnit('imperial')).toBe('mb');
-		expect(goneAt(weatherOpacity('pressure'))).toBe(15);
+		expect(goneAt(weatherOpacity('pressure'))).toBe(11);
+		expect(readsAt('pressure')).toBe(5);
+		expect(readsAt('radar')).toBe(10);
 	});
 
 	it('keys and labels in the unit chosen', () => {
@@ -377,9 +379,10 @@ describe('the pressure layer', () => {
 			);
 		expect(at(2, 'gfs').rel).toBe('forecast · in 2 days');
 		expect(at(2, 'gfs').when).toMatch(/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) /);
-		expect(at(20, 'gefs').rel).toBe('ensemble · in 20 days');
+		expect(at(20, 'gefs').rel).toBe('average · in 20 days');
 		expect(at(20, 'gefs').about).toContain('GEFS ensemble');
-		expect(at(50, 'cfs').rel).toBe('long range · in 50 days');
+		expect(at(50, 'cfs').rel).toBe('average · in 50 days');
+		expect(at(50, 'cfs').about).toContain('(CFS)');
 		expect(at(2, 'gfs').about).toBeUndefined();
 		expect(at(50, 'cfs').when).toMatch(/^Jan 2[34] /);
 		expect(

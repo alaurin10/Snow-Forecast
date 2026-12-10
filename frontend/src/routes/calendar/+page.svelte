@@ -375,7 +375,7 @@
 
 <style>
 	.head {
-		padding: 18px 4px 14px;
+		padding: 44px 4px 14px;
 	}
 	h1 {
 		font-family: var(--font-num);

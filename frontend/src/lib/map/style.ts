@@ -61,20 +61,20 @@ export const FIELD_OPACITY: ExpressionSpecification = [
 ];
 /** Sea-level pressure: the colours clear enough to read when looking at a continent or
  *  the world, as weather maps show them, yet light enough for land and sea to show
- *  through (the coasts are drawn over them, layers/isobars.ts); fading to let the terrain
- *  through closer in (gone by 15, like the snow level's: the pressure is the same across a
- *  valley). */
+ *  through (the coasts are drawn over them, layers/isobars.ts); gone by 11, where a range
+ *  fills the screen, the isobars (4 hPa apart, hundreds of km) lie off it and all that is
+ *  left is a flat tint. */
 export const PRESSURE_OPACITY: ExpressionSpecification = [
 	'interpolate',
 	['linear'],
 	['zoom'],
 	3,
 	0.55,
-	10,
+	8,
 	0.5,
-	13,
-	0.4,
-	15,
+	10,
+	0.3,
+	11,
 	0
 ];
 /** The long range (ECMWF's weeks ahead): its pictures carry their own transparency (as
@@ -141,6 +141,14 @@ export function weatherOpacity(w: string): ExpressionSpecification {
 	if (w === 'pressure') return PRESSURE_OPACITY;
 	if (w === 'longrange') return LONG_RANGE_OPACITY;
 	return FIELD_OPACITY;
+}
+
+/** The zoom the "Zoom out" button eases to: where a layer reads (the pressure's highs and
+ *  lows and the long range's areas at a continent's scale; the rest a few levels short of
+ *  where they fade out). */
+export function readsAt(w: string, opacity: ExpressionSpecification = weatherOpacity(w)): number {
+	const near = Math.max(2, goneAt(opacity) - 3);
+	return w === 'pressure' || w === 'longrange' ? Math.min(5, near) : near;
 }
 
 /** An opacity-by-zoom ramp's value at a zoom (a layer we draw ourselves needs the number). */
@@ -236,6 +244,9 @@ export const SAT_LABEL_LAYERS = [
 export const SAT_BORDER_LAYERS = SAT_LABEL_LAYERS.slice(0, 3);
 /** The names over imagery, which the Names switch (`names` feature) shows or hides. */
 export const SAT_NAME_LAYERS = SAT_LABEL_LAYERS.slice(3);
+/** State and town names: over the pressure's and long range's colours on Topo too, which
+ *  cover the base map's own names. */
+export const SAT_PLACE_NAME_LAYERS = ['satlabels-states', 'satlabels-towns'];
 /** The precipitation overlay goes under this layer (over the base and terrain overlays). */
 export const PRECIP_BEFORE = SAT_LABEL_LAYERS[0];
 

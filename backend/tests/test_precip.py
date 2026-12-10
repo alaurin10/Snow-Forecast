@@ -242,6 +242,27 @@ def test_api_serves_index_and_frames(settings: Settings) -> None:
     assert client.get("/api/precip/..%2Fsnowwatch.db").status_code == 404
 
 
+def test_the_indexes_answer_304_when_the_browser_has_them(settings: Settings) -> None:
+    client = TestClient(create_app(settings))
+    for folder, url in (
+        (settings.precip_dir, "/api/precip"),
+        (settings.precip_dir / "wide", "/api/precip/wide"),
+    ):
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "index.json").write_text('{"frames": [1]}')
+        first = client.get(url)
+        etag = first.headers["etag"]
+        assert first.status_code == 200 and first.headers["cache-control"] == "no-cache"
+        again = client.get(url, headers={"If-None-Match": etag})
+        assert again.status_code == 304 and again.content == b""
+        tmp = folder / "index.json.tmp"
+        tmp.write_text('{"frames": [1, 2]}')
+        tmp.replace(folder / "index.json")  # as the worker writes it
+        newer = client.get(url, headers={"If-None-Match": etag})
+        assert newer.status_code == 200 and newer.json() == {"frames": [1, 2]}
+        assert newer.headers["etag"] != etag
+
+
 def test_numpy_runs_on_plain_x86_64() -> None:
     """Many virtual machines report a basic CPU type; NumPy 2.4+ needs x86-64-v2 and
     fails to import there ("your machine doesn't support X86_V2"). Keep a build that doesn't."""

@@ -123,7 +123,7 @@
 	});
 
 	// --- Each location's forecast ----------------------------------------------------------
-	let snaps = $state<Record<string, Snapshot | 'error'>>({});
+	let snaps = $state.raw<Record<string, Snapshot | 'error'>>({});
 	// Asked for once each. Not reactive on purpose: the answers land in `snaps`.
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, never rendered
 	const asked = new Set<string>();
@@ -132,8 +132,8 @@
 			if (asked.has(id)) continue;
 			asked.add(id);
 			getSnapshot(id)
-				.then((s) => (snaps[id] = s))
-				.catch(() => (snaps[id] = 'error'));
+				.then((s) => (snaps = { ...snaps, [id]: s }))
+				.catch(() => (snaps = { ...snaps, [id]: 'error' }));
 		}
 	});
 	const loaded = $derived(
@@ -216,9 +216,7 @@
 		const old = loaded.filter(
 			(l) => (Date.now() - Date.parse(l.snap.generated_at)) / 3600e3 > STALE_H
 		);
-		return old
-			.map((l) => `${l.name}’s forecast was updated ${ago(l.snap.generated_at)}.`)
-			.join(' ');
+		return old.map((l) => `${l.name}: updated ${ago(l.snap.generated_at)}`).join(' · ');
 	});
 
 	function pick(id: string) {
@@ -391,9 +389,9 @@
 			.filter((t) => t.offset !== ref.offset)
 			.map((t) => {
 				const h = hoursAhead(t.offset, ref.offset);
-				return `${t.name} is ${Math.abs(h)} h ${h > 0 ? 'ahead' : 'behind'}`;
+				return `${t.name} ${h > 0 ? '+' : '−'}${Math.abs(h)} h`;
 			});
-		return parts.length ? `Times are ${ref.name}’s; ${parts.join(', ')}.` : '';
+		return parts.length ? `${ref.name} time · ${parts.join(' · ')}` : '';
 	});
 </script>
 
@@ -468,10 +466,7 @@
 {:else if !cmp.locs.length}
 	<section class="card pick">
 		<h2>Choose locations to compare</h2>
-		<p class="muted">
-			Pick up to {MAX_LOCS}: each one is a line on the chart. Save the set as a group to open it
-			again later.
-		</p>
+		<p class="muted">Up to {MAX_LOCS}</p>
 		<CompareAdd
 			items={addItems}
 			picked={draft}
@@ -543,7 +538,7 @@
 			</button>
 		</div>
 		{#if zoneNote || staleNote}
-			<p class="zone faint">{zoneNote}{zoneNote && staleNote ? ' ' : ''}{staleNote}</p>
+			<p class="zone faint">{zoneNote}{zoneNote && staleNote ? ' · ' : ''}{staleNote}</p>
 		{/if}
 	</section>
 	<div class="below">
@@ -579,11 +574,7 @@
 {/if}
 
 {#if adding}
-	<Sheet
-		title="Locations"
-		sub="Up to {MAX_LOCS} in one comparison, each one a line"
-		onclose={() => (adding = false)}
-	>
+	<Sheet title="Locations" sub="Up to {MAX_LOCS}" onclose={() => (adding = false)}>
 		<CompareAdd
 			items={addItems}
 			picked={cmp.locs}
@@ -624,10 +615,7 @@
 				autofocus
 			/>
 			{#if saveErr}<p class="err" role="alert">{saveErr}</p>{/if}
-			<p class="faint">
-				Kept in this browser. It opens the way you leave it: its locations, elevation, metric and
-				days.
-			</p>
+			<p class="faint">This browser only</p>
 			<button class="btn" type="submit">Save</button>
 		</form>
 	</Sheet>

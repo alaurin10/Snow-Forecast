@@ -62,18 +62,21 @@
 			No reports within {away(data.radius_km)} in the last {data.reports_days ?? 14} days.
 		</p>
 	{/if}
-	<p class="faint small">
-		{#if nwac && min}
-			From NWAC’s observations and Avalanche Canada’s Mountain Information Network: what forecasters
-			and people in the mountains saw and shared. Public reports aren’t checked.
-		{:else if nwac}
-			From NWAC’s observations: what forecasters and people in the mountains saw and shared. Public
-			reports aren’t checked.
-		{:else}
-			From Avalanche Canada’s Mountain Information Network: what someone saw and chose to share, not
-			checked.
-		{/if}
-	</p>
+	<details class="how">
+		<summary>Sources · not checked</summary>
+		<p>
+			{#if nwac && min}
+				From NWAC’s observations and Avalanche Canada’s Mountain Information Network: what
+				forecasters and people in the mountains saw and shared. Public reports aren’t checked.
+			{:else if nwac}
+				From NWAC’s observations: what forecasters and people in the mountains saw and shared.
+				Public reports aren’t checked.
+			{:else}
+				From Avalanche Canada’s Mountain Information Network: what someone saw and chose to share,
+				not checked.
+			{/if}
+		</p>
+	</details>
 </section>
 
 <style>

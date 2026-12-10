@@ -253,6 +253,9 @@ export class PrecipLayer {
 	private ids: readonly [string, string];
 	private canvases: HTMLCanvasElement[] = [];
 	private ctxs: CanvasRenderingContext2D[] = [];
+	/** The pictures' size: each canvas takes it at its first picture (a layer drawn on the
+	 *  graphics chip never draws here, and two full-size canvases are ~27 MB). */
+	private size: [number, number];
 	/** Which of the two shows the frame on screen (while blending, the nearer one). */
 	private front = 0;
 	private shown: string | null = null;
@@ -317,10 +320,10 @@ export class PrecipLayer {
 			[east, south],
 			[west, south]
 		];
+		this.size = [width, height];
 		this.ids.forEach((id, i) => {
 			const canvas = document.createElement('canvas');
-			canvas.width = width;
-			canvas.height = height;
+			canvas.width = canvas.height = 1;
 			this.canvases.push(canvas);
 			this.ctxs.push(canvas.getContext('2d')!);
 			map.addSource(id, { type: 'canvas', canvas, animate: false, coordinates });
@@ -422,7 +425,7 @@ export class PrecipLayer {
 		}
 		if (key === this.holeKey) return;
 		this.held = [null, null];
-		const at = boxOn(this.bounds, c.width, c.height, box);
+		const at = boxOn(this.bounds, ...this.size, box);
 		const { width, height, alpha } = holeMask(at[2], at[3], feather, opacity);
 		const mask = document.createElement('canvas');
 		mask.width = width;
@@ -504,6 +507,7 @@ export class PrecipLayer {
 	private paint(i: number, file: string | null, bmp: ImageBitmap | null) {
 		const ctx = this.ctxs[i];
 		const canvas = this.canvases[i];
+		if (bmp && canvas.width !== this.size[0]) [canvas.width, canvas.height] = this.size;
 		ctx.clearRect(0, 0, canvas.width, canvas.height);
 		if (bmp) {
 			ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);

@@ -469,9 +469,9 @@ body {
 	color: var(--text-3);
 }
 
-/* The big page heading, set on the sky. */
+/* The big page heading, set on the sky: every page's starts at the same height. */
 .pagehead {
-	padding: 18px 4px 14px;
+	padding: 44px 4px 14px;
 }
 .pagehead h1 {
 	font-family: var(--font-num);

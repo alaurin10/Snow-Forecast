@@ -43,15 +43,15 @@ export const RAMPS: Record<PrecipKind, Ramp> = {
 			{ from: 0.5, color: '#8fbfe6' },
 			{ from: 1, color: '#4a90d9' },
 			{ from: 2, color: '#2c5fb8' },
-			{ from: 3, color: '#6a3fb0' }
+			{ from: 3, color: '#173f8a' }
 		]
 	},
 	mix: {
 		kind: 'mix',
 		label: 'Mix / ice',
 		steps: [
-			{ from: 0.1, color: '#f4a6c6' },
-			{ from: 1, color: '#e0457b' }
+			{ from: 0.1, color: '#b893ea' },
+			{ from: 1, color: '#9b6be0' }
 		]
 	},
 	rain: {
@@ -605,17 +605,18 @@ export function rampTop(ramp: Ramp, units: UnitSystem): string {
 
 // ---- Snowfall totals ------------------------------------------------------------------
 
-/** Lower bound in cm of snow; on whole inches (1, 3, 6, 9, 12, 18, 24, 36, 48). */
+/** Lower bound in cm of snow; on whole inches (1, 3, 6, 9, 12, 18, 24, 36, 48). One blue,
+ *  light to deep navy, so no step looks like the mix (purple) or rain (green to red). */
 export const TOTAL: RampStep[] = [
-	{ from: 2.54, color: '#cfe8f8' },
-	{ from: 7.62, color: '#8cc8ef' },
-	{ from: 15.24, color: '#4a98e0' },
-	{ from: 22.86, color: '#2b5cc2' },
-	{ from: 30.48, color: '#6a3fb0' },
-	{ from: 45.72, color: '#a535a3' },
-	{ from: 60.96, color: '#e0457b' },
-	{ from: 91.44, color: '#f08a24' },
-	{ from: 121.92, color: '#f4d03f' }
+	{ from: 2.54, color: '#7faee9' },
+	{ from: 7.62, color: '#6598d9' },
+	{ from: 15.24, color: '#4c83c9' },
+	{ from: 22.86, color: '#356fb6' },
+	{ from: 30.48, color: '#1e5ba1' },
+	{ from: 45.72, color: '#06478b' },
+	{ from: 60.96, color: '#003473' },
+	{ from: 91.44, color: '#00225a' },
+	{ from: 121.92, color: '#001141' }
 ];
 
 /** Legend tick for a TOTAL step: "6" (inches) or "15" (cm). */

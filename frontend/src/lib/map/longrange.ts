@@ -59,7 +59,7 @@ export const longLayer = (view: MapLongRange): string =>
 // ---- Colours ---------------------------------------------------------------------------
 
 /** Snowfall as % of the usual, blended between these on log2(% / 100) (palette.py's
- *  LONG_SNOW): 25 % to 400 %, brown less, blue more, near white close to usual. */
+ *  LONG_SNOW): 25% to 400%, brown less, blue more, near white close to usual. */
 export const LONG_SNOW: [number, string][] = [
 	[-2.0, '#7f3b08'],
 	[-1.2, '#b35806'],
@@ -92,7 +92,7 @@ export function longSnowColor(pct: number): string {
 	return s[s.length - 1][1];
 }
 
-/** The snow key's bar, 25 % at the left to 400 % at the right. */
+/** The snow key's bar, 25% at the left to 400% at the right. */
 export const LONG_SNOW_GRADIENT = `linear-gradient(90deg, ${LONG_SNOW.map(
 	([v, c]) => `${c} ${(((v + 2) / 4) * 100).toFixed(0)}%`
 ).join(', ')})`;
@@ -108,7 +108,7 @@ export const LONG_TEMP: [number, string][] = [
 	[4.0, '#8c1d2f']
 ];
 /** Rain and snow as % of the usual, on log2(% / 100) (palette.py's LONG_PRECIP): brown
- *  drier, green to blue wetter, 25 % to 400 %. */
+ *  drier, green to blue wetter, 25% to 400%. */
 export const LONG_PRECIP: [number, string][] = [
 	[-2.0, '#7a4a12'],
 	[-1.2, '#b07a2a'],
@@ -163,7 +163,7 @@ const PATTERN_GROUPS: { t: 0 | 1 | 2; name: string }[] = [
 	{ t: 1, name: 'Usual warmth' },
 	{ t: 2, name: 'Milder than usual' }
 ];
-/** The pattern's thresholds: ±0.75 °C, and ±15 % of the usual precipitation. */
+/** The pattern's thresholds: ±0.75 °C, and ±15% of the usual precipitation. */
 export const PATTERN_T_C = 0.75;
 export const PATTERN_PRECIP = 0.15;
 
@@ -208,8 +208,8 @@ export interface LongLegend {
 	rows: LegendRow[];
 }
 
-/** The legend box for a view: every colour in words, most above usual at the top (the
- *  rest is in the layer's words, longWeekWords). */
+/** A view's full key, for the map's (i) panel: every colour in words, most above usual at
+ *  the top (the rest is in the layer's words, longWeekWords). */
 export function longLegend(view: MapLongRange, units: UnitSystem): LongLegend {
 	const usual: LegendRow = { color: null, label: 'Usual', note: 'clear' };
 	if (view === 'pattern')
@@ -271,7 +271,7 @@ export function longLegend(view: MapLongRange, units: UnitSystem): LongLegend {
 					? usual
 					: {
 							color: rampColor(LONG_PRESSURE, h),
-							label: `${h > 0 ? '+' : '−'}${Math.abs(h)} hPa`,
+							label: pressureChange(h, units),
 							...(h === 12 ? { note: 'fair' } : h === -12 ? { note: 'stormy' } : {})
 						}
 			)
@@ -286,7 +286,7 @@ export function longLegend(view: MapLongRange, units: UnitSystem): LongLegend {
 			const bottom = p === 25 ? (wet ? 'much drier' : 'much less') : undefined;
 			return {
 				color: wet ? rampColor(LONG_PRECIP, Math.log2(p / 100)) : longSnowColor(p),
-				label: `${p} %`,
+				label: `${p}%`,
 				...(top || bottom ? { note: top ?? bottom } : {})
 			};
 		})
@@ -484,7 +484,7 @@ function longSourceBody(
 	read: string
 ): string {
 	if (view === 'pattern')
-		return `The storm pattern ${each}: colder or milder (by ${PATTERN_T_C} °C) and wetter or drier (by ${Math.round(PATTERN_PRECIP * 100)} %) than usual. Deep blue is cold and wet (snowy), sky blue colder, purple cold and dry; green wetter, orange drier; dark green wet but mild (a high snow line), yellow milder, red warm and dry. ${sure} ${from} ${usual} ${read}`;
+		return `The storm pattern ${each}: colder or milder (by ${PATTERN_T_C} °C) and wetter or drier (by ${Math.round(PATTERN_PRECIP * 100)}%) than usual. Deep blue is cold and wet (snowy), sky blue colder, purple cold and dry; green wetter, orange drier; dark green wet but mild (a high snow line), yellow milder, red warm and dry. ${sure} ${from} ${usual} ${read}`;
 	if (view === 'temp')
 		return `The temperature 2 m above the ground ${each} against the usual: blue colder, red milder, clear within a few tenths of a degree of it. ${sure} ${from} ${usual} ${read}`;
 	if (view === 'precip')
@@ -495,7 +495,7 @@ function longSourceBody(
 }
 
 /** A month's models together in words: "6 models: +1.4 °C on average, 5 of 6 milder;
- *  rain and snow 85 % of usual, 4 of 6 drier". '' without NMME's. */
+ *  rain and snow 85% of usual, 4 of 6 drier". '' without NMME's. */
 export function monthModelsWords(m: LongRangeMonth, units: UnitSystem): string {
 	const systems = m.systems ?? [];
 	if (!systems.length) return '';
@@ -525,7 +525,7 @@ export function monthModelsWords(m: LongRangeMonth, units: UnitSystem): string {
 			Math.max(up, down) > shares.length / 2
 				? `${Math.max(up, down)} of ${shares.length} ${up >= down ? 'wetter' : 'drier'}`
 				: 'split';
-		parts.push(`rain and snow ${Math.round(avg)} % of usual, ${lean}`);
+		parts.push(`rain and snow ${Math.round(avg)}% of usual, ${lean}`);
 	}
 	return parts.length ? `${n} models: ${parts.join('; ')}` : '';
 }
@@ -547,11 +547,11 @@ function cpcCall(c: CpcCall | null, warm: string, cold: string): string | null {
 	if (!c) return null;
 	if (c.cat === 'equal')
 		return `${cold.startsWith('dri') ? 'wet or dry' : 'mild or cold'}: equal chances`;
-	if (c.cat === 'normal') return `${c.prob} % chance of near usual`;
-	return `${c.prob} % chance of ${c.cat === 'above' ? warm : cold}`;
+	if (c.cat === 'normal') return `${c.prob}% chance of near usual`;
+	return `${c.prob}% chance of ${c.cat === 'above' ? warm : cold}`;
 }
 
-/** One of CPC's outlooks at a spot in words: "50 % chance of milder than usual · 40 %
+/** One of CPC's outlooks at a spot in words: "50% chance of milder than usual · 40 %
  *  chance of wetter". */
 export function cpcWords(o: CpcOutlook): string {
 	const t = cpcCall(o.temp, 'milder than usual', 'colder than usual');
@@ -574,7 +574,7 @@ const signedC = (c: number, units: UnitSystem) => {
 const article = (n: number) =>
 	n === 8 || n === 11 || n === 18 || (n >= 80 && n < 90) ? 'an' : 'a';
 
-/** A share of the usual: "about 94 % of usual". */
+/** A share of the usual: "about 94% of usual". */
 export function percentOfUsual(
 	mm: number | null,
 	usual: number | null,
@@ -584,25 +584,25 @@ export function percentOfUsual(
 	return (100 * Math.max(0, mm)) / usual;
 }
 
-/** A week or month at a tapped spot in words: "Snowfall about 94 % of usual · +0.6 °C, a
- *  71 % chance of milder than usual · pressure 3.8 hPa below usual" (a month has no
+/** A week or month at a tapped spot in words: "Snowfall about 94% of usual · +0.6 °C, a
+ *  71% chance of milder than usual · pressure 3.8 hPa below usual" (a month has no
  *  chances). */
 export function longWeekWords(w: LongRangeWeek | LongRangeMonth, units: UnitSystem): string {
 	const parts: string[] = [];
 	const snow = percentOfUsual(w.snow_mm, w.snow_usual_mm, 3);
-	if (snow != null) parts.push(`snowfall about ${Math.round(snow)} % of usual`);
+	if (snow != null) parts.push(`snowfall about ${Math.round(snow)}% of usual`);
 	else if (w.snow_usual_mm != null) parts.push('little snow usually falls');
 	if (w.t_anom_c != null) {
 		let t = `${signedC(w.t_anom_c, units)} against the usual`;
 		if ('t_warmer_pct' in w && w.t_warmer_pct != null) {
 			const milder = w.t_warmer_pct >= 50;
 			const pct = Math.round(milder ? w.t_warmer_pct : 100 - w.t_warmer_pct);
-			t += `, ${article(pct)} ${pct} % chance of ${milder ? 'milder' : 'colder'}`;
+			t += `, ${article(pct)} ${pct}% chance of ${milder ? 'milder' : 'colder'}`;
 		}
 		parts.push(t);
 	}
 	const wet = percentOfUsual(w.precip_mm, w.precip_usual_mm, 2);
-	if (wet != null) parts.push(`rain and snow ${Math.round(wet)} % of usual`);
+	if (wet != null) parts.push(`rain and snow ${Math.round(wet)}% of usual`);
 	if (w.msl_anom_hpa != null && Math.abs(w.msl_anom_hpa) >= 0.5) {
 		const by = pressureChange(Math.abs(w.msl_anom_hpa), units).replace('+', '');
 		parts.push(`pressure ${by} ${w.msl_anom_hpa < 0 ? 'below' : 'above'} usual`);
@@ -613,4 +613,100 @@ export function longWeekWords(w: LongRangeWeek | LongRangeMonth, units: UnitSyst
 	}
 	const text = parts.join(' · ');
 	return text ? text[0].toUpperCase() + text.slice(1) : '';
+}
+
+// ---- A week or month at a tapped spot, as the chosen view shows it ---------------------
+
+/** Dark or light text, whichever reads on a fill (white below a mid luminance). */
+export function inkOn(fill: string): string {
+	if (!/^#[0-9a-f]{6}$/i.test(fill)) return 'var(--text)';
+	const [r, g, b] = rgb(fill).map((c) => {
+		const s = c / 255;
+		return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+	});
+	return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.24 ? '#fff' : '#1b1d24';
+}
+
+/** A pattern cell's name in a word or two, by temperature then precipitation. */
+const PATTERN_SHORT = [
+	['Cold dry', 'Cold', 'Cold wet'],
+	['Dry', 'Usual', 'Wet'],
+	['Mild dry', 'Mild', 'Mild wet']
+];
+
+/** A week's or month's cell for a view: its value, short, and its colour as the map
+ *  draws it (null: no number, or the pattern near usual). */
+export function longCell(
+	w: LongRangeWeek | LongRangeMonth,
+	view: MapLongRange,
+	units: UnitSystem
+): { text: string; color: string | null } {
+	const none = { text: '–', color: null };
+	if (view === 'temp' || view === 'sst') {
+		if (w.t_anom_c == null) return none;
+		const v = units === 'imperial' ? w.t_anom_c * 1.8 : w.t_anom_c;
+		const r = Math.round(v);
+		return {
+			text: r === 0 ? '0°' : `${r > 0 ? '+' : '−'}${Math.abs(r)}°`,
+			color: rampColor(LONG_TEMP, w.t_anom_c)
+		};
+	}
+	if (view === 'precip') {
+		const pct = percentOfUsual(w.precip_mm, w.precip_usual_mm, 2);
+		if (pct == null) return none;
+		return {
+			text: `${Math.round(pct)}%`,
+			color: rampColor(LONG_PRECIP, Math.log2(Math.min(Math.max(pct, 25), 400) / 100))
+		};
+	}
+	if (view === 'pressure') {
+		if (w.msl_anom_hpa == null) return none;
+		const by = pressureChange(w.msl_anom_hpa, units).replace(/\s\S+$/, '');
+		return { text: by, color: rampColor(LONG_PRESSURE, w.msl_anom_hpa) };
+	}
+	if (view === 'pattern') {
+		const cell = patternOf(w);
+		if (!cell) return none;
+		return { text: PATTERN_SHORT[cell.t][cell.p], color: cell.color };
+	}
+	const pct = percentOfUsual(w.snow_mm, w.snow_usual_mm, 3);
+	return pct == null ? none : { text: `${Math.round(pct)}%`, color: longSnowColor(pct) };
+}
+
+/** The cells' caption for a view. */
+export const LONG_CELL_CAPTION: Record<MapLongRange, string> = {
+	snow: 'Snow, % of usual',
+	pattern: 'Pattern',
+	temp: 'Temp vs usual',
+	precip: 'Precip, % of usual',
+	pressure: 'Pressure vs usual',
+	sst: 'Temp vs usual'
+};
+
+/** A view's key in the bottom panel's one row: its colours as a bar with the two ends'
+ *  values (or, for the pattern, the nine classes as a grid, colder to milder and wetter
+ *  at the top). */
+export interface LongKey {
+	title: string;
+	ramp?: { gradient: string; lo: string; hi: string };
+	pattern?: PatternCell[][];
+}
+
+export function longKey(view: MapLongRange, units: UnitSystem): LongKey {
+	const full = longLegend(view, units);
+	if (view === 'pattern')
+		return {
+			title: full.title,
+			pattern: ([2, 1, 0] as const).map((p) =>
+				([0, 1, 2] as const).map((t) => PATTERN_CELLS.find((c) => c.t === t && c.p === p)!)
+			)
+		};
+	const steps = full.rows.filter((r) => r.label !== 'Land and sea ice').reverse();
+	const color = (r: LegendRow) => r.color ?? '#f2f0ec';
+	const gradient = `linear-gradient(90deg, ${steps.map(color).join(', ')})`;
+	// "+4 °C" → "+4°"; "+12 hPa" keeps its unit at the top end only.
+	const bare = (l: string) => l.replace(/ °[CF]$/, '°').replace(/ (hPa|mb|inHg|mmHg|kPa)$/, '');
+	const lo = bare(steps[0].label);
+	const hi = view === 'pressure' ? steps.at(-1)!.label : bare(steps.at(-1)!.label);
+	return { title: full.title, ramp: { gradient, lo, hi } };
 }

@@ -14,8 +14,9 @@ from PIL import Image
 RGB = tuple[int, int, int]
 
 # Lower bound in mm of water per hour (≈ cm of snow per hour for snow), colour.
-SNOW = [(0.1, "#c6dbef"), (0.5, "#8fbfe6"), (1, "#4a90d9"), (2, "#2c5fb8"), (3, "#6a3fb0")]
-MIX = [(0.1, "#f4a6c6"), (1, "#e0457b")]
+# Snow is one blue, light to navy; the mix is the charts' purple (--mix), rain green to red.
+SNOW = [(0.1, "#c6dbef"), (0.5, "#8fbfe6"), (1, "#4a90d9"), (2, "#2c5fb8"), (3, "#173f8a")]
+MIX = [(0.1, "#b893ea"), (1, "#9b6be0")]
 RAIN = [
     (0.1, "#a6dba0"),
     (0.5, "#5aae61"),
@@ -25,17 +26,18 @@ RAIN = [
     (10, "#d7301f"),
 ]
 # Snowfall totals: lower bound in cm of snow (the model's water equivalent at 10:1).
-# Steps sit on whole inches (1, 3, 6, 9, 12, 18, 24, 36, 48) so both units read cleanly.
+# Steps sit on whole inches (1, 3, 6, 9, 12, 18, 24, 36, 48) so both units read cleanly;
+# one blue, light to deep navy, so no step looks like the mix or rain.
 TOTAL = [
-    (2.54, "#cfe8f8"),
-    (7.62, "#8cc8ef"),
-    (15.24, "#4a98e0"),
-    (22.86, "#2b5cc2"),
-    (30.48, "#6a3fb0"),
-    (45.72, "#a535a3"),
-    (60.96, "#e0457b"),
-    (91.44, "#f08a24"),
-    (121.92, "#f4d03f"),
+    (2.54, "#7faee9"),
+    (7.62, "#6598d9"),
+    (15.24, "#4c83c9"),
+    (22.86, "#356fb6"),
+    (30.48, "#1e5ba1"),
+    (45.72, "#06478b"),
+    (60.96, "#003473"),
+    (91.44, "#00225a"),
+    (121.92, "#001141"),
 ]
 # Snow level: lower bound in metres above sea level, a band every 250 m. "0" also holds
 # snow reaching the ground everywhere (GeoMet's codes -1 and -2, NBM's 0).
@@ -64,7 +66,7 @@ SNOWLEVEL: list[tuple[float, str]] = [
 MIX_BAND_M = 150.0
 SNOWLINE: list[tuple[float, str]] = [
     (-1e6, "#9fd49a"),  # rain
-    (-MIX_BAND_M, "#e0457b"),  # mix
+    (-MIX_BAND_M, "#9b6be0"),  # mix
     (MIX_BAND_M, "#2c5fb8"),  # snow
 ]
 # Wind (gusts at 10 m, or the free-air wind at ridge level): lower bound in km/h.

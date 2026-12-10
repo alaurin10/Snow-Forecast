@@ -34,13 +34,14 @@
 		WIND,
 		WIND_LEVELS,
 		aloftHeight,
+		isAverage,
 		windLevel,
 		windTick,
 		type Pick,
 		type WeatherView
 	} from './weather';
 	import { TERRAIN_NOTE } from './layers/snowtiles';
-	import { isMonth, LONG_VIEWS, monthTick } from './longrange';
+	import { isMonth, LONG_VIEWS, longKey, monthTick } from './longrange';
 	import { tempColor } from './precip/totalgl';
 
 	interface Props {
@@ -182,16 +183,30 @@
 			});
 			return out;
 		}
+		// A week out, the date rather than the weekday: the month's name on the first and
+		// where the month turns ("Dec 17", then "19", "21" … "Jan 2").
 		let prevDay = -1;
+		let prevMonth = -1;
+		const weekOut = Date.now() / 1000 + 7 * 24 * 3600;
 		frames.forEach((f, i) => {
 			if (f.kind !== 'forecast') return;
 			const start = new Date((f.t - f.span_h * 3600) * 1000);
 			const day = start.getDate();
 			const newDay = prevDay >= 0 && day !== prevDay;
 			prevDay = day;
+			if (!newDay) return;
+			const far = f.t - f.span_h * 3600 > weekOut;
+			const name = !far
+				? start.toLocaleDateString('en-US', { weekday: 'short' })
+				: start.getMonth() !== prevMonth
+					? start.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+					: String(day);
+			const room = name.length > 3 ? WEEK_TICK_PX : TICK_PX;
 			const last = out[out.length - 1];
-			if (newDay && !(last && px(last.at, pct(i)) < TICK_PX) && clear(pct(i)))
-				out.push({ at: pct(i), name: start.toLocaleDateString('en-US', { weekday: 'short' }) });
+			if (!(last && px(last.at, pct(i)) < room) && clear(pct(i))) {
+				out.push({ at: pct(i), name });
+				if (far) prevMonth = start.getMonth();
+			}
 		});
 		return out;
 	});
@@ -206,12 +221,21 @@
 		if (from < 0 || to <= from) return null;
 		return { left: pct(from), width: pct(to) - pct(from) };
 	});
-	// Beyond ~48 h: 3- and 6-hour averages, a coarser stretch of the slider.
+	// The pressure's averages past the forecast (GEFS, then CFS): a stretch of their own.
+	const averageBand = $derived.by(() => {
+		const from = frames.findIndex(isAverage);
+		if (from < 1 || count < 2) return null;
+		const left = (pct(from - 1) + pct(from)) / 2;
+		return { left, width: 100 - left };
+	});
+	// Beyond ~48 h: 3- and 6-hour averages, a coarser stretch of the slider (up to the
+	// pressure's averages, where they start).
 	const extendedBand = $derived.by(() => {
 		const from = view.extendedFrom;
 		if (from < 1 || count < 2) return null;
 		const left = (pct(from - 1) + pct(from)) / 2;
-		return { left, width: 100 - left };
+		const right = averageBand?.left ?? 100;
+		return right > left ? { left, width: right - left } : null;
 	});
 	// The slider track: downloaded frames shaded, like a video's buffered range.
 	const buffered = $derived.by(() => {
@@ -485,7 +509,7 @@
 						aria-valuetext={`${label.when}, ${label.rel}`}
 						style:--buffer={buffered}
 					/>
-					{#if nowcastBand || extendedBand}
+					{#if nowcastBand || extendedBand || averageBand}
 						<div class="bands" aria-hidden="true">
 							{#if nowcastBand}
 								<span
@@ -501,6 +525,14 @@
 									title="3- and 6-hour averages"
 									style:left="{extendedBand.left}%"
 									style:width="{extendedBand.width}%"
+								></span>
+							{/if}
+							{#if averageBand}
+								<span
+									class="avgband"
+									title="Average"
+									style:left="{averageBand.left}%"
+									style:width="{averageBand.width}%"
 								></span>
 							{/if}
 						</div>
@@ -556,7 +588,7 @@
 			</div>
 		{/if}
 		{#if weather === 'longrange'}
-			<div class="seg sub" role="group" use:glide aria-label="Long range">
+			<div class="seg sub" role="group" use:glide aria-label="Long range view">
 				{#each LONG_VIEWS as v (v.id)}
 					<button
 						aria-pressed={prefs.mapLongRange === v.id}
@@ -567,7 +599,31 @@
 			</div>
 		{/if}
 		{#if weather === 'longrange'}
-			<!-- Its key is the legend box at the map's top right (Legend.svelte). -->
+			<!-- The view's colours in one row beside its buttons; every colour in words is in
+			     the map's (i) panel. -->
+			{@const lk = longKey(prefs.mapLongRange, units)}
+			<span class="key long-key" aria-label="Key, {lk.title}" title={lk.title}>
+				{#if lk.pattern}
+					<span class="end">Cold</span>
+					<span class="pgrid" aria-hidden="true">
+						{#each lk.pattern as row, r (r)}
+							{#each row as c (c.label)}
+								<i
+									class:clear={!c.color}
+									style:background={c.color ?? 'transparent'}
+									title={c.label}
+								></i>
+							{/each}
+						{/each}
+					</span>
+					<span class="end">Mild</span>
+					<span class="wetdry"><small>Wet</small><small>Dry</small></span>
+				{:else if lk.ramp}
+					<span class="end num">{lk.ramp.lo}</span>
+					<span class="lramp" aria-hidden="true" style:background={lk.ramp.gradient}></span>
+					<span class="end num">{lk.ramp.hi}</span>
+				{/if}
+			</span>
 		{:else if weather === 'snowlevel'}
 			<!-- What falls at the ground: three colours, the same as the radar's. Zoomed in, the
 			     height where snow starts at the map's centre. -->
@@ -577,13 +633,10 @@
 						><i class="sw" style:background={k.color} aria-hidden="true"></i>{`${k.label} `}</span
 					>
 				{/each}
-				{#if snowLine != null}
-					<span class="faint"
-						>snow above {elevation(snowLine + MIX_BAND_M, units)} at the centre</span
-					>
-				{:else}
-					<span class="faint">at the ground</span>
-				{/if}
+				<!-- Where snow starts at the map's centre; its slot stays at every zoom. -->
+				<span class="frz num" title="Snow line at the map's centre"
+					>Snow line {snowLine == null ? '–' : elevation(snowLine + MIX_BAND_M, units)}</span
+				>
 			</span>
 		{:else if cells}
 			<div class="key total-key" aria-label="Key, {cells.unit}">
@@ -601,13 +654,28 @@
 						>
 					{/each}
 				</span>
+				{#if weather === 'temp'}
+					<!-- The colours' freezing line as a height at the map's centre, to read beside
+					     the snow level (usually lower); its slot stays at every zoom. -->
+					<span class="frz num" title="At the map's centre"
+						>{units === 'imperial' ? '32°F' : '0°C'}
+						{freezeLine == null ? '–' : elevation(Math.max(0, freezeLine), units)}</span
+					>
+				{/if}
 			</div>
 		{:else if weather === 'clouds'}
-			<span class="key faint"
-				>{current?.past
-					? 'GOES-West · true colour by day, infrared at night'
-					: 'Forecast cloud cover · thicker is greyer'}</span
-			>
+			{#if current?.past}
+				<span class="key" aria-label="Key" title="GOES-West: true colour by day, infrared at night"
+					><span class="name">Satellite</span></span
+				>
+			{:else}
+				<!-- The pictures' greys, clear to overcast (cloudgl.ts coverColor). -->
+				<span class="key cloud-key" aria-label="Key, cloud cover">
+					<span class="end">Clear</span>
+					<span class="cramp" aria-hidden="true"></span>
+					<span class="end">Overcast</span>
+				</span>
+			{/if}
 		{:else}
 			<div class="key">
 				{#each legendRamps as r (r.kind)}
@@ -632,20 +700,6 @@
 			</div>
 		{/if}
 	</div>
-	{#if weather === 'temp' && freezeLine != null}
-		<!-- The colours' freezing line as a height, to read beside the snow level: the
-		     snow level is usually lower (see the layer's note). -->
-		<div class="foot">
-			<span class="key line-key">
-				{#if freezeLine > 0}
-					{units === 'imperial' ? '32°F' : '0°C'} near {elevation(freezeLine, units)}
-				{:else}
-					Below {units === 'imperial' ? '32°F' : '0°C'} down to sea level
-				{/if}
-				<span class="faint">at the map's centre</span>
-			</span>
-		</div>
-	{/if}
 </section>
 
 <style>
@@ -670,13 +724,25 @@
 		border-radius: 18px;
 		font-size: var(--fs-sm);
 	}
+	/* A layer's views: 24 px buttons, scrolling sideways when they don't all fit. */
 	.foot .sub {
-		flex: 0 0 auto;
+		flex: 0 1 auto;
+		min-width: 0;
+		max-width: 100%;
 		margin-right: 6px;
+		padding: 2px;
+		overflow-x: auto;
+		scrollbar-width: none;
+	}
+	.foot .sub::-webkit-scrollbar {
+		display: none;
 	}
 	.foot .sub button {
+		flex: 0 0 auto;
+		min-height: 24px;
 		font-size: var(--fs-2xs);
-		padding: 1px 7px;
+		font-weight: 600;
+		padding: 0 10px;
 	}
 	.totals .one {
 		font-size: var(--fs-xs);
@@ -686,6 +752,22 @@
 	}
 	.line-key {
 		gap: 5px;
+	}
+	.cloud-key {
+		gap: 5px;
+		align-items: center;
+	}
+	.cloud-key .end {
+		font-size: var(--fs-2xs);
+		font-weight: 600;
+		color: var(--text-2);
+	}
+	.cramp {
+		width: 72px;
+		height: 10px;
+		border-radius: 3px;
+		box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.15);
+		background: linear-gradient(90deg, #eef1f5, #8e97a7);
 	}
 	.sw {
 		display: inline-block;
@@ -724,7 +806,7 @@
 		line-height: 1.3;
 	}
 	.foot {
-		height: 18px;
+		height: 28px;
 		display: flex;
 		align-items: center;
 		min-width: 0;
@@ -774,6 +856,47 @@
 	}
 	.total-key {
 		gap: 6px;
+	}
+	/* The long range's key beside its views: a bar with its ends, or the pattern's grid. */
+	.long-key {
+		flex: 0 0 auto;
+		gap: 5px;
+		align-items: center;
+	}
+	.long-key .end {
+		font-size: var(--fs-2xs);
+		font-weight: 600;
+		color: var(--text-2);
+	}
+	.lramp {
+		width: 72px;
+		height: 10px;
+		border-radius: 3px;
+		box-shadow: inset 0 0 0 1px var(--border);
+	}
+	.pgrid {
+		display: grid;
+		grid-template-columns: repeat(3, 9px);
+		grid-auto-rows: 6px;
+		gap: 1px;
+	}
+	.pgrid i {
+		border-radius: 1px;
+	}
+	.pgrid i.clear {
+		box-shadow: inset 0 0 0 1px var(--border);
+	}
+	.wetdry {
+		display: grid;
+		line-height: 1;
+		font-size: var(--fs-3xs);
+		color: var(--text-3);
+	}
+	.frz {
+		flex: 0 0 auto;
+		font-size: var(--fs-2xs);
+		font-weight: 600;
+		color: var(--text-2);
 	}
 	.ticks-ramp {
 		display: flex;
@@ -912,6 +1035,18 @@
 			90deg,
 			color-mix(in srgb, var(--text-2) 55%, transparent) 0 4px,
 			transparent 4px 7px
+		);
+	}
+	/* The pressure's averages: dotted, coarser again. */
+	.avgband {
+		position: absolute;
+		top: 0;
+		height: 100%;
+		border-radius: 2px;
+		background: repeating-linear-gradient(
+			90deg,
+			color-mix(in srgb, var(--text-2) 55%, transparent) 0 2px,
+			transparent 2px 6px
 		);
 	}
 	.spin {

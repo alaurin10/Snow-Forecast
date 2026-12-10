@@ -159,21 +159,29 @@
 		<div class="reads">
 			{#each reads as w (w.key)}
 				{@const ahead = lead(w)}
+				{@const est = !!w.estimated && w.lo !== null}
 				<div class="read">
-					<h3 class="eyebrow">{w.label}</h3>
+					<h3 class="eyebrow">
+						{w.label}<span
+							class="est"
+							class:on={est}
+							aria-hidden={!est}
+							title="Range estimated from the mid-mountain ensemble">Est.</span
+						>
+					</h3>
 					<ConfidenceMeter level={w.confidence} variant="hero" />
 					<p class="say">
 						{#if ahead}Expect about <strong>{ahead}</strong>.&#32;{/if}{confidenceNote(w)}
 					</p>
 					<WindowRange read={w} max={top} {units} {width} />
-					{#if w.estimated && w.lo !== null}
-						<p class="faint small">Range estimated from the mid-mountain ensemble.</p>
-					{/if}
 				</div>
 			{/each}
 		</div>
 		{#if calibrationText}
-			<p class="faint small foot">{calibrationText}</p>
+			<details class="how">
+				<summary>Calibrated</summary>
+				<p>{calibrationText}</p>
+			</details>
 		{/if}
 	</section>
 
@@ -183,10 +191,13 @@
 			<span class="muted small">At {mid.label} · {elevation(mid.elev_m, units)}</span>
 		</div>
 		<DayStrip {days} {units} />
-		<p class="faint small foot">
-			Midnight to midnight. Each bar is where 8 in 10 ensemble runs land that day; the dot is the
-			models’ middle value.
-		</p>
+		<details class="how">
+			<summary>How to read it</summary>
+			<p>
+				Midnight to midnight. Each bar is where 8 in 10 ensemble runs land that day; the dot is the
+				models’ middle value.
+			</p>
+		</details>
 	</section>
 
 	<section class="card details" aria-labelledby="more-h">
@@ -316,6 +327,21 @@
 	h3.eyebrow {
 		margin: 0;
 	}
+	/* Its slot is kept when the range isn't estimated, so nothing below moves. */
+	.est {
+		margin-left: 6px;
+		padding: 0 5px;
+		border-radius: 4px;
+		background: var(--surface-2);
+		color: var(--text-2);
+		font-size: var(--fs-2xs);
+		letter-spacing: 0;
+		text-transform: none;
+		visibility: hidden;
+	}
+	.est.on {
+		visibility: visible;
+	}
 	.small {
 		font-size: var(--fs-xs);
 	}
@@ -336,12 +362,12 @@
 	.read p {
 		margin: 0;
 	}
+	/* Three lines kept for the longest sentence, so the meter and range below stay put
+	   whichever elevation is read. */
 	.say {
 		font-size: var(--fs-md);
 		line-height: 1.45;
-	}
-	.foot {
-		margin: 14px 0 0;
+		min-height: calc(1.45em * 3);
 	}
 	/* The details: rows that fold open, each with its finding on the right. */
 	.details {
@@ -445,6 +471,11 @@
 	@media (max-width: 640px) {
 		.stackcol {
 			gap: 12px;
+		}
+		/* The elevation always on its own line, so a longer band name doesn't add one. */
+		.cardhead {
+			flex-direction: column;
+			align-items: flex-start;
 		}
 		.fold > summary {
 			flex-direction: column;

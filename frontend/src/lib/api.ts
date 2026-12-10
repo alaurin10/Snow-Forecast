@@ -41,11 +41,28 @@ export class ApiError extends Error {
 	}
 }
 
-function request(path: string, init: RequestInit = {}): Promise<Response> {
-	return fetch(path, {
-		...init,
-		headers: { Accept: 'application/json', ...(init.headers ?? {}) }
-	});
+/** How long a GET may go unanswered before it's given up (the service worker shows a
+ *  saved copy well before, if it has one). A spot is made on request, so it gets longer. */
+const GET_TIMEOUT_MS = 30_000;
+const SPOT_TIMEOUT_MS = 90_000;
+
+function timeout(path: string): AbortSignal | undefined {
+	if (typeof AbortSignal === 'undefined' || typeof AbortSignal.timeout !== 'function') return;
+	return AbortSignal.timeout(path.startsWith('/api/spot') ? SPOT_TIMEOUT_MS : GET_TIMEOUT_MS);
+}
+
+async function request(path: string, init: RequestInit = {}): Promise<Response> {
+	const opts = { ...init, headers: { Accept: 'application/json', ...(init.headers ?? {}) } };
+	if (init.method && init.method !== 'GET') return fetch(path, opts);
+	for (let attempt = 0; ; attempt++) {
+		try {
+			return await fetch(path, { ...opts, signal: init.signal ?? timeout(path) });
+		} catch (e) {
+			// A dropped connection (not a timeout or an abort): once more, after a moment.
+			if (attempt || !(e instanceof TypeError) || init.signal?.aborted) throw e;
+			await new Promise((done) => setTimeout(done, 800));
+		}
+	}
 }
 
 async function get<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -62,7 +79,12 @@ async function get<T>(path: string, init: RequestInit = {}): Promise<T> {
 	return (await r.json()) as T;
 }
 
-const snapshots = new Map<string, Promise<Snapshot>>();
+/** Forecasts asked for this session: each is used for SNAP_TTL_MS, then asked for again
+ *  (a 304 when nothing changed), and only the newest SNAP_KEPT are kept (each is a few
+ *  hundred kB in memory). */
+const SNAP_TTL_MS = 5 * 60_000;
+const SNAP_KEPT = 8;
+const snapshots = new Map<string, { at: number; done: boolean; p: Promise<Snapshot> }>();
 
 export const getLocations = () => get<LocationSummary[]>('/api/locations');
 // The overview feeds both the page and the desktop rail; one copy serves both for a
@@ -111,12 +133,26 @@ export async function getHealth(): Promise<Health> {
 }
 
 export function getSnapshot(id: string, { fresh = false } = {}): Promise<Snapshot> {
-	if (fresh || !snapshots.has(id)) {
-		const p = get<Snapshot>(`/api/locations/${encodeURIComponent(id)}`);
-		p.catch(() => snapshots.delete(id));
-		snapshots.set(id, p);
+	const hit = snapshots.get(id);
+	// One on its way serves every ask, fresh ones included (the sky and the page ask at once).
+	if (hit && (!hit.done || (!fresh && Date.now() - hit.at < SNAP_TTL_MS))) {
+		snapshots.delete(id);
+		snapshots.set(id, hit); // the newest last
+		return hit.p;
 	}
-	return snapshots.get(id)!;
+	const entry = {
+		at: Date.now(),
+		done: false,
+		p: get<Snapshot>(`/api/locations/${encodeURIComponent(id)}`)
+	};
+	entry.p.then(
+		() => (entry.done = true),
+		() => snapshots.get(id) === entry && snapshots.delete(id)
+	);
+	snapshots.delete(id);
+	snapshots.set(id, entry);
+	while (snapshots.size > SNAP_KEPT) snapshots.delete(snapshots.keys().next().value!);
+	return entry.p;
 }
 
 export const getTrend = (id: string) =>

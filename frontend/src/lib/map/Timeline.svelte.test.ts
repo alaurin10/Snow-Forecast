@@ -133,10 +133,10 @@ describe('Timeline (weather controls)', () => {
 		render(Timeline, { ...base, weather: 'snowlevel', view, current, label });
 		expect(screen.getByRole('slider', { name: 'Time' })).toBeTruthy();
 		const key = screen.getByLabelText('Key');
-		expect(key.textContent?.replace(/\s+/g, ' ').trim()).toBe('Snow Mix Rain at the ground');
+		expect(key.textContent?.replace(/\s+/g, ' ').trim()).toBe('Snow Mix Rain Snow line –');
 		cleanup();
 		render(Timeline, { ...base, weather: 'snowlevel', view, current, label, snowLine: 1200 });
-		expect(screen.getByText(/snow above 1,350 m at the centre/)).toBeTruthy();
+		expect(screen.getByText('Snow line 1,350 m')).toBeTruthy();
 	});
 
 	it('slides the snow level smoothly when it is drawn from numbers', () => {
@@ -147,16 +147,20 @@ describe('Timeline (weather controls)', () => {
 		expect(slider.step).toBe('0.01');
 	});
 
-	it("gives the temperature's 32 °F height at the map's centre when zoomed in", () => {
+	it("gives the temperature's 32 °F height at the map's centre in the key's row", () => {
 		const view = weatherView(tl, 'temp', 'gust');
+		const frz = () => screen.getByTitle("At the map's centre").textContent?.replace(/\s+/g, ' ');
+		// Zoomed out, a dash holds its place.
 		render(Timeline, { ...base, weather: 'temp', view });
-		expect(screen.queryByText(/near/)).toBeNull();
+		expect(frz()).toBe('0°C –');
 		cleanup();
 		render(Timeline, { ...base, weather: 'temp', view, freezeLine: 2700, units: 'imperial' });
-		expect(screen.getByText(/32°F near 8,850 ft/)).toBeTruthy();
+		expect(frz()).toBe('32°F 8,850 ft');
 		cleanup();
-		render(Timeline, { ...base, weather: 'temp', view, freezeLine: 0 });
-		expect(screen.getByText(/Below 0°C down to sea level/)).toBeTruthy();
+		render(Timeline, { ...base, weather: 'temp', view, freezeLine: -200 });
+		expect(frz()).toBe('0°C 0 m');
+		// One row of key, as every layer.
+		expect(document.querySelectorAll('.foot')).toHaveLength(1);
 	});
 
 	it('switches the wind between gusts and low, mid and high aloft', async () => {
@@ -214,18 +218,23 @@ describe('Timeline (weather controls)', () => {
 			current,
 			label: layerLabel(current, (MON - 86400) * 1000)
 		});
-		expect(screen.getByRole('group', { name: 'Long range' }).textContent).toContain('Snow');
+		expect(screen.getByRole('group', { name: 'Long range view' }).textContent).toContain('Snow');
 		// Its ticks are Mondays' dates (as many as fit: the first, with no width to lay them
 		// out here), and the week shown is labelled by its dates.
 		expect(screen.getByText('Dec 7')).toBeTruthy();
 		expect(screen.getByText('Dec 21–27')).toBeTruthy();
 		expect(screen.getByText('ECMWF · in 3 weeks')).toBeTruthy();
-		// Six views; the key is the legend box at the map's top right (Legend.svelte).
-		const views = screen.getByRole('group', { name: 'Long range' });
+		// Six views, and the view's key beside them: a bar with its ends, or the pattern's grid.
+		const views = screen.getByRole('group', { name: 'Long range view' });
 		expect(views.querySelectorAll('button')).toHaveLength(6);
+		const snow = screen.getByLabelText('Key, Snowfall vs usual');
+		expect(snow.querySelector('.lramp')).toBeTruthy();
+		expect(snow.textContent).toMatch(/%.*%/);
 		await fireEvent.click(screen.getByRole('button', { name: 'Pattern' }));
 		expect(prefs.mapLongRange).toBe('pattern');
-		expect(screen.queryByLabelText('Key')).toBeNull();
+		const pattern = screen.getByLabelText('Key, Storm pattern vs usual');
+		expect(pattern.querySelectorAll('.pgrid i')).toHaveLength(9);
+		expect(pattern.textContent).toContain('Cold');
 		prefs.setMapLongRange('snow');
 	});
 });

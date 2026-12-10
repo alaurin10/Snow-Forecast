@@ -81,16 +81,18 @@ test('the map: sea-level pressure with isobars, and the pressure at a tapped spo
 	expect(doc.lines.length).toBeGreaterThan(3);
 	// The made-up low in the Gulf of Alaska and high over the Great Basin.
 	expect(doc.centres.map((c: [string, number]) => c[0]).sort()).toEqual(['H', 'L']);
-	// The last frames are the ensemble average's, then the long range's, as the label says.
+	// The last frames are the ensemble's average, then the climate model's, as the label
+	// says (and its title in full), on a stretch of the slider of their own.
 	const to = (back: number) =>
 		slider.evaluate((el: HTMLInputElement, back) => {
 			el.value = String(Number(el.max) - back);
 			el.dispatchEvent(new Event('input', { bubbles: true }));
 		}, back);
+	await expect(page.locator('.avgband')).toHaveCount(1);
 	await to(1);
-	await expect(page.getByText(/^ensemble · in /)).toBeVisible();
+	await expect(page.getByText(/^average · in /)).toHaveAttribute('title', /GEFS/);
 	await to(0);
-	await expect(page.getByText(/^long range · in /)).toBeVisible();
+	await expect(page.getByText(/^average · in /)).toHaveAttribute('title', /\(CFS\)/);
 
 	const canvas = page.locator('.maplibregl-canvas');
 	const panel = page.getByRole('dialog', { name: 'This spot', exact: true });

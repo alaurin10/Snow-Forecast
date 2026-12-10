@@ -8,6 +8,8 @@ import {
 	cpcWords,
 	daySpan,
 	ensoWords,
+	inkOn,
+	longCell,
 	isMonth,
 	longLabel,
 	monthModelsWords,
@@ -28,6 +30,7 @@ import {
 	longWeekWords,
 	openingFrame,
 	patternOf,
+	rampColor,
 	PATTERN_CELLS,
 	percentOfUsual,
 	weekSpan,
@@ -176,16 +179,46 @@ describe('a tapped spot', () => {
 
 	it('says a week in words, in either units', () => {
 		expect(longWeekWords(week(), 'metric')).toBe(
-			'Snowfall about 120 % of usual · 0 °C against the usual, a 50 % chance of milder · rain and snow 117 % of usual · pressure 2 hPa below usual'
+			'Snowfall about 120% of usual · 0 °C against the usual, a 50% chance of milder · rain and snow 117% of usual · pressure 2 hPa below usual'
 		);
 		const cold = week({ t_anom_c: -1, t_warmer_pct: 20, snow_usual_mm: 1, msl_anom_hpa: 0.2 });
 		expect(longWeekWords(cold, 'imperial')).toBe(
-			'Little snow usually falls · −1.8 °F against the usual, an 80 % chance of colder · rain and snow 117 % of usual'
+			'Little snow usually falls · −1.8 °F against the usual, an 80% chance of colder · rain and snow 117% of usual'
 		);
 		// "an" where the number is said with a vowel.
 		const chance = (pct: number) =>
-			longWeekWords(week({ t_warmer_pct: pct }), 'metric').match(/, (an? \d+) % chance/)?.[1];
+			longWeekWords(week({ t_warmer_pct: pct }), 'metric').match(/, (an? \d+)% chance/)?.[1];
 		expect([71, 11, 92, 18, 82].map(chance)).toEqual(['a 71', 'an 89', 'a 92', 'an 82', 'an 82']);
+	});
+
+	it("shows a week as the layer's view does, in its colours", () => {
+		const w = week({ t_anom_c: -1.3, msl_anom_hpa: -4 });
+		expect(longCell(w, 'snow', 'metric')).toEqual({ text: '120%', color: longSnowColor(120) });
+		expect(longCell(w, 'temp', 'metric')).toEqual({
+			text: '−1°',
+			color: rampColor(LONG_TEMP, -1.3)
+		});
+		expect(longCell(w, 'temp', 'imperial').text).toBe('−2°');
+		expect(longCell(w, 'precip', 'metric').text).toBe('117%');
+		expect(longCell(w, 'pressure', 'metric')).toEqual({
+			text: '−4',
+			color: rampColor(LONG_PRESSURE, -4)
+		});
+		expect(longCell(w, 'pattern', 'metric')).toEqual({
+			text: 'Cold wet',
+			color: patternOf(w)!.color
+		});
+		expect(longCell(week({ t_anom_c: 0, precip_mm: 30 }), 'pattern', 'metric').text).toBe('Usual');
+		expect(longCell(week({ t_anom_c: null }), 'temp', 'metric')).toEqual({
+			text: '–',
+			color: null
+		});
+	});
+
+	it('picks text that reads on each fill', () => {
+		expect(inkOn('#f2f0ec')).toBe('#1b1d24');
+		expect(inkOn('#2b2f8c')).toBe('#fff');
+		expect(inkOn('transparent')).toBe('var(--text)');
 	});
 });
 
@@ -211,7 +244,7 @@ describe('the months', () => {
 			msl_anom_hpa: -2.4
 		};
 		expect(longWeekWords(m, 'metric')).toBe(
-			'Snowfall about 120 % of usual · −0.8 °C against the usual · rain and snow 125 % of usual · pressure 2 hPa below usual'
+			'Snowfall about 120% of usual · −0.8 °C against the usual · rain and snow 125% of usual · pressure 2 hPa below usual'
 		);
 		expect(patternOf(m)?.label).toBe('Cold and wet: snowy');
 	});
@@ -233,18 +266,18 @@ describe('the legend box', () => {
 		const snow = longLegend('snow', 'metric');
 		expect(snow.title).toBe('Snowfall vs usual');
 		expect(snow.rows.map((r) => r.label)).toEqual([
-			'400 %',
-			'260 %',
-			'200 %',
-			'150 %',
+			'400%',
+			'260%',
+			'200%',
+			'150%',
 			'Usual',
-			'66 %',
-			'44 %',
-			'25 %'
+			'66%',
+			'44%',
+			'25%'
 		]);
 		expect(snow.rows[0]).toEqual({
 			color: longSnowColor(400),
-			label: '400 %',
+			label: '400%',
 			note: 'much snowier'
 		});
 		expect(snow).not.toHaveProperty('notes'); // just the colours: no sentences below
@@ -438,7 +471,7 @@ describe("NMME's models beside SEAS5", () => {
 		});
 		const words = monthModelsWords(m, 'metric');
 		expect(words).toMatch(
-			/^6 models: \+1\.3 °C on average, 5 of 6 milder; rain and snow \d+ % of usual, 4 of 6 drier$/
+			/^6 models: \+1\.3 °C on average, 5 of 6 milder; rain and snow \d+% of usual, 4 of 6 drier$/
 		);
 		expect(monthModelsWords(m, 'imperial')).toContain('°F on average');
 		// Split when no side has most of them; nothing without NMME's.
@@ -480,10 +513,10 @@ describe("NOAA's forecasters", () => {
 			temp: { cat: 'above' as const, prob: 50 },
 			precip: { cat: 'below' as const, prob: 40 }
 		};
-		expect(cpcWords(o)).toBe('50 % chance of milder than usual · 40 % chance of drier');
+		expect(cpcWords(o)).toBe('50% chance of milder than usual · 40% chance of drier');
 		expect(
 			cpcWords({ ...o, temp: { cat: 'equal', prob: 33 }, precip: { cat: 'normal', prob: 40 } })
-		).toBe('Mild or cold: equal chances · 40 % chance of near usual');
+		).toBe('Mild or cold: equal chances · 40% chance of near usual');
 		expect(cpcWords({ ...o, temp: null, precip: null })).toBe('');
 		expect(cpcSnowWords({ risk: 'slight', start: '2026-12-17', end: '2026-12-21' })).toBe(
 			'Slight risk of heavy snow, Dec 17–21'

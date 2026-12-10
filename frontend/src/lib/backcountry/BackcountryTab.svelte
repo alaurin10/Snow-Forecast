@@ -122,15 +122,18 @@
 					{/each}
 				</div>
 			</div>
-			<p class="faint small">
-				Wedges show where snow-carrying wind came from; it drifts onto the opposite (lee) slopes.
-				{#if ridge}
-					The wind is the free-air wind at {elevation(ridge.level_m, units)}, from the 850 and 700
-					hPa levels (the dashed line on the hourly wind chart).
-				{:else}
-					No free-air wind in this run; the roses use the summit wind.
-				{/if}
-			</p>
+			<details class="how">
+				<summary>How to read it</summary>
+				<p>
+					Wedges show where snow-carrying wind came from; it drifts onto the opposite (lee) slopes.
+					{#if ridge}
+						The wind is the free-air wind at {elevation(ridge.level_m, units)}, from the 850 and 700
+						hPa levels (the dashed line on the hourly wind chart).
+					{:else}
+						No free-air wind in this run; the roses use the summit wind.
+					{/if}
+				</p>
+			</details>
 		</section>
 
 		<section class="card">

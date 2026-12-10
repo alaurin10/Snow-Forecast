@@ -177,7 +177,7 @@ def tile(
         return path.read_bytes()
     except OSError:
         pass
-    grid = bins.load(totals_dir / f"bins-{tiles_id}.npy")
+    grid = bins.load(totals_dir / f"bins-{tiles_id}.npy", kept=True)
     meta = read_meta(totals_dir, tiles_id)
     if grid is None or meta is None:
         return None

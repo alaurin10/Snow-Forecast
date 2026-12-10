@@ -114,7 +114,14 @@
 			v: (h) => (h.p.cloud_mean === null ? '–' : `${Math.round(h.p.cloud_mean)}%`)
 		}
 	]);
-	const RATE_CLASS: Record<string, string> = { Great: 'great', Good: 'good', Fair: 'fair' };
+	/** Freezing rain or sleet, short, beside the day's name (the full word on hover). */
+	const ICE_SHORT: Record<string, string> = { 'Freezing rain': 'Ice', Sleet: 'Sleet' };
+	const RATE_CLASS: Record<string, string> = {
+		Powder: 'powder',
+		Great: 'great',
+		Good: 'good',
+		Fair: 'fair'
+	};
 </script>
 
 <div class="wrap" use:hscroll>
@@ -138,12 +145,14 @@
 				onpointerleave={() => onhoverdate?.(null)}
 			>
 				<span role="cell" class="day">
-					<strong>{r.name}</strong>
+					<strong
+						>{r.name}{#if r.ice}<i class="ice" title={r.ice}>{ICE_SHORT[r.ice] ?? r.ice}</i
+							>{/if}</strong
+					>
 					<small
 						>{r.md}{#if r.rating}<b class={RATE_CLASS[r.rating] ?? 'poor'}>{r.rating}</b
 							>{/if}</small
 					>
-					{#if r.ice}<small class="ice">{r.ice}</small>{/if}
 				</span>
 				<span role="cell" class="sky">
 					<WxIcon icon={r.icon} label={ICON_WORD[r.icon]} />
@@ -234,11 +243,15 @@
 		font-size: var(--fs-xs);
 		color: var(--text-2);
 	}
-	/* Freezing rain and sleet: the ice colour, as on weather maps. */
-	.day small.ice {
-		display: block;
-		color: var(--ice-ink);
+	/* Freezing rain and sleet: the ice colour, as on weather maps, on the name's line so
+	   the row keeps its height. */
+	.day i.ice {
+		margin-left: 6px;
+		font-style: normal;
+		font-size: var(--fs-2xs);
 		font-weight: 600;
+		color: var(--ice-ink);
+		vertical-align: 1px;
 	}
 	/* The day's rating as a small outlined tag, so "Nov 4 Good" doesn't read as one date.
 	   Neutral, not the snow ramp: the snow cells beside it already use that. */
@@ -252,6 +265,11 @@
 		font-weight: 600;
 		line-height: 1.45;
 		color: var(--text-3);
+	}
+	.day b.powder {
+		border-color: color-mix(in srgb, var(--accent) 70%, transparent);
+		background: color-mix(in srgb, var(--accent) 14%, transparent);
+		color: var(--accent-ink);
 	}
 	.day b.great {
 		border-color: color-mix(in srgb, var(--accent) 45%, transparent);

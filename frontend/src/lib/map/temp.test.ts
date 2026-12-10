@@ -165,7 +165,7 @@ describe('the snow level as rain, mix or snow', () => {
 			return lut.slice(c * 4, c * 4 + 4).join(',');
 		};
 		const rain = '159,212,154,140';
-		const mix = '224,69,123,255';
+		const mix = '155,107,224,255';
 		const snow = '44,95,184,255';
 		expect([kindAt(-160), kindAt(-140), kindAt(140), kindAt(160)]).toEqual([rain, mix, mix, snow]);
 		expect(lut.slice(0, 4).join(',')).toBe('0,0,0,0'); // code 0: no data

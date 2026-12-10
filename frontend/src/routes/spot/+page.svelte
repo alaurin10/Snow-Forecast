@@ -23,7 +23,7 @@
 	);
 	const key = $derived(valid ? spotQuery(lat, lon) : '');
 
-	let snap = $state<Snapshot | null>(null);
+	let snap = $state.raw<Snapshot | null>(null);
 	let shown = $state('');
 	let error = $state<string | null>(null);
 	let outside = $state(false);

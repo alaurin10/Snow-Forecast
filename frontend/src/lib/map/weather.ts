@@ -44,7 +44,7 @@ const HOUR = 3600;
 export const MIX_BAND_M = 150;
 export const SNOWLINE_KINDS = [
 	{ kind: 'rain', label: 'Rain', color: '#9fd49a', alpha: 0.55 },
-	{ kind: 'mix', label: 'Mix', color: '#e0457b', alpha: 1 },
+	{ kind: 'mix', label: 'Mix', color: '#9b6be0', alpha: 1 },
 	{ kind: 'snow', label: 'Snow', color: '#2c5fb8', alpha: 1 }
 ] as const;
 
@@ -565,15 +565,18 @@ function ahead(seconds: number): string {
  *  short enough that the days ahead after it always show beside the slider, and in full
  *  (on hover). */
 const AVERAGE: Record<string, { word: string; about: string }> = {
-	gefs: { word: 'ensemble', about: "The average of NOAA's GEFS ensemble" },
-	cfs: { word: 'long range', about: "The average of four runs of NOAA's climate model (CFS)" }
+	gefs: { word: 'average', about: "The average of NOAA's GEFS ensemble" },
+	cfs: { word: 'average', about: "The average of four runs of NOAA's climate model (CFS)" }
 };
+
+/** Whether a frame is one of the pressure's averages past the forecast. */
+export const isAverage = (f: { src?: Record<string, string> }) => !!AVERAGE[f.src?.north ?? ''];
 
 /**
  * The slider's label for a frame of one of the other layers: "Sat 5 AM" and
  * "forecast · in 4 h", or "2:30 PM" and "satellite · 40 min ago". More than a week out,
  * the date ("Jan 14") rather than the weekday, and past the forecast what the frame is
- * ("ensemble · in 24 days", "long range · in 50 days"), with what that means in `about`.
+ * ("average · in 24 days"), with what that means in `about`.
  */
 export function layerLabel(
 	f: Frame,

@@ -476,7 +476,12 @@ describe('confidence tab', () => {
 		expect(container.textContent).toMatch(/High\s+confidence/);
 		expect(container.textContent).toMatch(/Little or no snow, and the models agree on that/);
 		expect(container.textContent).toMatch(new RegExp(`At ${dry.bands[2].label} `));
-		expect(container.textContent).toMatch(/Range estimated from the mid-mountain ensemble/);
+		// An estimated range is marked in its slot, which is kept (hidden) otherwise.
+		const est = [...container.querySelectorAll('.est')];
+		expect(est.some((e) => e.classList.contains('on'))).toBe(true);
+		expect(est.find((e) => e.classList.contains('on'))!.getAttribute('title')).toBe(
+			'Range estimated from the mid-mountain ensemble'
+		);
 	});
 
 	it('says what it’s waiting for in the folded rows', () => {

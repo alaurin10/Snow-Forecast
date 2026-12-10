@@ -3,8 +3,13 @@
 
 /** Owner endpoints: they depend on who is signed in, so never cached. */
 export const PRIVATE = ['/api/me', '/api/auth/', '/api/admin/', '/api/push/'];
-/** A tap on the map asks for its own spot each time: not worth keeping for offline use. */
-export const UNCACHED = ['/api/map/point'];
+/** A tap on the map asks for its own spot each time: not worth keeping for offline use.
+ *  Snow-total and satellite tiles are many, and named by content: the browser's own
+ *  cache keeps them a year, so copying them here only filled the API cache. */
+export const UNCACHED = ['/api/map/point', '/api/snowtiles/', '/api/sat/tiles/'];
+/** The map's frames (`/api/precip/<file>`, `/api/precip/wide/<file>`): named by content and
+ *  kept a year by the browser's own cache, as above. The indexes themselves are kept. */
+const FRAME = /^\/api\/precip\/(wide\/)?[^/]+\.[a-z]+$/;
 /** Elevation tiles: Mapterhorn, and AWS (older saved areas, and the fallback). */
 export const DEM_HOSTS: Record<string, string> = {
 	'tiles.mapterhorn.com': '/',
@@ -43,6 +48,7 @@ export function route(
 		return opts.saved === false ? 'network' : 'saved';
 	if (p.startsWith('/api/osm/')) return 'network-then-saved';
 	if ([...PRIVATE, ...UNCACHED].some((x) => p.startsWith(x))) return 'network';
+	if (FRAME.test(p)) return 'network';
 	// A spot started early by the map isn't kept: the spot page's own request is.
 	if (p === '/api/spot' && url.searchParams.has('early')) return 'network';
 	if (p === '/api/spot' || p === '/api/spot/nearby') return 'spot';
@@ -50,31 +56,6 @@ export function route(
 	if (opts.navigate) return 'page';
 	if (opts.shell) return 'shell';
 	return 'network';
-}
-
-/** The files the precipitation index names (`/api/precip/<file>`: pictures, and frames
- *  as numbers), for pruning. */
-export function precipFiles(index: unknown): Set<string> {
-	const out = new Set<string>();
-	type Named = { file?: unknown; data?: unknown; lines?: unknown };
-	const ix = index as {
-		frames?: Named[];
-		totals?: Named[];
-		layers?: Record<string, { frames?: Named[] }>;
-		steps?: { steps?: Named[] } | null;
-	} | null;
-	const add = (list: Named[] | undefined) => {
-		for (const f of list ?? []) {
-			if (typeof f?.file === 'string') out.add(f.file);
-			if (typeof f?.data === 'string') out.add(f.data);
-			if (typeof f?.lines === 'string') out.add(f.lines);
-		}
-	};
-	add(ix?.frames);
-	add(ix?.totals);
-	for (const layer of Object.values(ix?.layers ?? {})) add(layer?.frames);
-	add(ix?.steps?.steps);
-	return out;
 }
 
 /** Spots kept for offline use: the newest few of each kind (the forecast, what's nearby). */

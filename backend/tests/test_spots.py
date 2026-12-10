@@ -8,6 +8,7 @@ import gzip
 import json
 import math
 import sqlite3
+import threading
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -737,6 +738,20 @@ def test_early_build_never_waits_for_a_busy_server() -> None:
     assert svc._builds.acquire(blocking=False)  # someone else's build is running
     assert svc.early(47.0, -121.0, "v") is None and calls == []
     svc._builds.release()
+
+
+def test_waiting_for_the_same_point_has_a_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Another request is making this point and hangs: this one gives up and says so.
+    monkeypatch.setattr(spots, "SAME_POINT_WAIT_S", 0.05)
+    svc = fake_service(Clock(), calls := [], wait_s=0.0)
+    key = round_point(47.0, -121.0)
+    held = svc._key_locks.setdefault(key, threading.Lock())
+    held.acquire()
+    with pytest.raises(SpotBusy) as e:
+        svc.get(47.0, -121.0, "v")
+    assert not e.value.visitor and calls == []
+    held.release()
+    assert svc.get(47.0, -121.0, "v") is not None and len(calls) == 1
 
 
 def test_api_spot_early(spot_client: TestClient) -> None:
