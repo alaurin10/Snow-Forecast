@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { prefs } from '../prefs.svelte';
 import { toTimeline } from '../radar';
 import Timeline from './Timeline.svelte';
+import { longRangeLegend } from './legend';
 import { layerLabel, weatherView } from './weather';
 
 const H = 3600;
@@ -236,5 +237,30 @@ describe('Timeline (weather controls)', () => {
 		expect(pattern.querySelectorAll('.pgrid i')).toHaveLength(9);
 		expect(pattern.textContent).toContain('Cold');
 		prefs.setMapLongRange('snow');
+	});
+
+	it("makes the key a button only when it pops up a full key, shown while it's open", async () => {
+		const view = weatherView(tl, 'totals', 'gust');
+		render(Timeline, { ...base, weather: 'totals', view, pick: view.picks[0] });
+		expect(document.querySelector('.keybtn')).toBeNull();
+		cleanup();
+		let open = false;
+		const props = {
+			...base,
+			weather: 'totals' as const,
+			view,
+			pick: view.picks[0],
+			fullKey: longRangeLegend('pattern', 'imperial'),
+			onkey: () => (open = !open)
+		};
+		const { rerender } = render(Timeline, { ...props, keyOpen: false });
+		const key = screen.getByRole('button', { name: /Key/ });
+		expect(key.getAttribute('aria-expanded')).toBe('false');
+		expect(screen.queryByRole('region', { name: /^Legend, / })).toBeNull();
+		await fireEvent.click(key);
+		expect(open).toBe(true);
+		await rerender({ ...props, keyOpen: true });
+		expect(key.getAttribute('aria-expanded')).toBe('true');
+		expect(screen.getByRole('region', { name: 'Legend, Storm pattern vs usual' })).toBeTruthy();
 	});
 });

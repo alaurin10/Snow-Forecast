@@ -208,12 +208,6 @@ class Prefs {
 	mapOverlay = $state<MapOverlay>(load('sw.mapOverlay', MAP_OVERLAYS, 'none'));
 	mapFeatures = $state<Set<MapFeature>>(loadFeatures());
 	mapShade = $state<MapShade>(load('sw.mapShade', ['off', 'light', 'strong'] as const, 'light'));
-	/** The weather layer's full key at the map's top right, open or folded: on desktop
-	 *  open to begin with, on phones folded to its title. */
-	mapLegend = $state<'open' | 'folded'>(load('sw.mapLegend', ['open', 'folded'] as const, 'open'));
-	mapLegendPhone = $state<'open' | 'folded'>(
-		load('sw.mapLegendPhone', ['open', 'folded'] as const, 'folded')
-	);
 	/** 3D terrain: for this visit only. The map always opens flat. */
 	mapTerrain = $state<'on' | 'off'>('off');
 	/** The concern index's warning has been read and accepted on this device. */
@@ -360,17 +354,6 @@ class Prefs {
 	acceptConcern() {
 		this.concernAck = true;
 		save('sw.concernAck', '1');
-	}
-
-	setMapLegend(open: boolean, desktop: boolean) {
-		const v = open ? 'open' : 'folded';
-		if (desktop) {
-			this.mapLegend = v;
-			save('sw.mapLegend', v);
-		} else {
-			this.mapLegendPhone = v;
-			save('sw.mapLegendPhone', v);
-		}
 	}
 
 	setMapTerrain(on: boolean) {
