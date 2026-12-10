@@ -32,6 +32,8 @@ Notable changes to Snow Watch. The format follows
     heavy or blowing snow), and a summit above the clouds leads the reasons.
 
 ### Changed
+- **Long range's full key stays open while you pan.** It closes only by its key, its
+  head or Escape, and follows the view you switch to.
 - **The map keeps its room: one key, in the panel.** The key card at the map's top right
   is gone on phones and desktop; each layer's key is the one-line key in the bottom panel.
   Long range's key pops up its full key (every colour in words, the storm pattern as a

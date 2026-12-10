@@ -92,7 +92,7 @@ test('the map keeps its room: no key card over it, only the panel’s key', asyn
 	}
 });
 
-test("the long range's key pops up its full key above the panel, and it closes", async ({
+test("the long range's key pops up its full key above the panel, and stays until closed", async ({
 	page
 }) => {
 	await page.addInitScript(() => localStorage.setItem('sw.mapWeather', 'longrange'));
@@ -126,23 +126,18 @@ test("the long range's key pops up its full key above the panel, and it closes",
 	expect(await panel.boundingBox()).toEqual(before);
 	expect((await keybtn.boundingBox())!).toEqual(kb);
 	expect(await pinAt(page)).toEqual(pin);
-	// Escape closes it; so does a tap on the map, and changing the view.
-	await page.keyboard.press('Escape');
-	await expect(card).toHaveCount(0);
-	await keybtn.click();
-	await expect(card).toBeVisible();
-	await page.mouse.click(vp.width / 2, Math.max(80, before.y / 3));
-	await expect(page.getByRole('region', { name: /^Legend, / })).toHaveCount(0);
-	// (That tap also opens the spot's sheet, and on phones closes the panel.)
-	const spot = page.getByRole('dialog', { name: 'This spot' });
-	if (await spot.isVisible()) {
-		await page.keyboard.press('Escape');
-		await expect(spot).toHaveCount(0);
-	}
-	await weatherPanel(page);
-	await keybtn.click();
+	// Panning the map and switching view leave it open; its head and Escape close it.
+	await page.mouse.move(vp.width / 2, before.y / 2);
+	await page.mouse.down();
+	await page.mouse.move(vp.width / 2 + 80, before.y / 2 + 40, { steps: 8 });
+	await page.mouse.up();
 	await expect(card).toBeVisible();
 	await views.getByRole('button', { name: 'Snow' }).click();
+	await expect(page.getByRole('region', { name: /^Legend, / })).toBeVisible();
+	await page.getByRole('button', { name: 'Close the key' }).click();
+	await expect(page.getByRole('region', { name: /^Legend, / })).toHaveCount(0);
+	await keybtn.click();
+	await page.keyboard.press('Escape');
 	await expect(page.getByRole('region', { name: /^Legend, / })).toHaveCount(0);
 	// Never left open: a reload starts closed.
 	await keybtn.click();
