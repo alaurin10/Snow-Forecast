@@ -11,6 +11,13 @@ updates:
     schedule: { interval: weekly }
     groups:
       npm: { patterns: ["*"] }
+    ignore:
+      # svelte-check supports TypeScript 5 and 6 only (ERESOLVE in #211).
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+      # Types follow the Node the app runs on (24).
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
@@ -19,3 +26,7 @@ updates:
   - package-ecosystem: docker
     directory: /docker
     schedule: { interval: weekly }
+    ignore:
+      # Even-numbered (LTS) Node only; CI and the image run Node 24.
+      - dependency-name: node
+        versions: ["25.x", "27.x", "29.x"]

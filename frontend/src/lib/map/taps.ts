@@ -94,7 +94,23 @@ export class TapGate {
 /** A timer that fires this much after it was due ran on a busy page. */
 const LATE_MS = 50;
 /** How soon a late timer looks again. */
-const RECHECK_MS = 100;
+const RECHECK_MS = 50;
+/** How long a page that was busy must keep up before a late timer fires. */
+const SETTLE_MS = 300;
+
+/** Chrome's own word on whether input is queued (a held touchmove), where it has one. */
+function inputPending(): boolean {
+	const s = (
+		globalThis.navigator as
+			| { scheduling?: { isInputPending?: (o?: { includeContinuous?: boolean }) => boolean } }
+			| undefined
+	)?.scheduling;
+	try {
+		return s?.isInputPending?.({ includeContinuous: true }) ?? false;
+	} catch {
+		return false;
+	}
+}
 
 /**
  * Like setTimeout, but `fn` only runs once the page has caught up with its input.
@@ -102,19 +118,30 @@ const RECHECK_MS = 100;
  * A long press waits for a finger to stay put, and a move calls it off. On a busy page the
  * timer can fire late, with the first moves of a pan still queued behind it (Chrome can
  * hold a touchmove for hundreds of milliseconds after the page is free again), so a pan
- * opened the full forecast. A timer that fires late looks again a moment later instead,
- * until it fires on time; any move that arrives in the meantime cancels it as usual.
- * Returns the cancel.
+ * opened the full forecast. A timer that fires late keeps looking until the page has kept
+ * up for SETTLE_MS in a row, with no input queued; any move that arrives in the meantime
+ * cancels it as usual. On a page that keeps up it fires on time. Returns the cancel.
  */
 export function whenCaughtUp(
 	fn: () => void,
 	ms: number,
-	now: () => number = () => performance.now()
+	now: () => number = () => performance.now(),
+	pending: () => boolean = inputPending
 ): () => void {
 	let id: ReturnType<typeof setTimeout>;
+	/** Since when the page has kept up, once it has been late; null while it never was. */
+	let steadySince: number | null = null;
 	const arm = (wait: number) => {
 		const due = now() + wait;
-		id = setTimeout(() => (now() - due > LATE_MS ? arm(RECHECK_MS) : fn()), wait);
+		id = setTimeout(() => {
+			const t = now();
+			if (t - due > LATE_MS || pending()) {
+				steadySince = t;
+				return arm(RECHECK_MS);
+			}
+			if (steadySince !== null && t - steadySince < SETTLE_MS) return arm(RECHECK_MS);
+			fn();
+		}, wait);
 	};
 	arm(ms);
 	return () => clearTimeout(id);

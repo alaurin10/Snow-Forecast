@@ -198,6 +198,8 @@ Notable changes to Snow Watch. The format follows
   far side, which while the globe flattened showed through as a smeared second globe.
 
 ### Fixed
+- **A pan on a busy phone no longer opens the full forecast.** After the page falls
+  behind, a long press waits until it has kept up for 0.3 s with no touch still queued.
 - **A spot's full forecast no longer fails on one of its extras.** The nearest snow
   station's past days, the calibration and the pressure outlook are each optional: one
   that fails (an odd answer, a file caught half-written) leaves a warning and the rest of

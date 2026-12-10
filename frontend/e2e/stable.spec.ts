@@ -91,7 +91,8 @@ const LAYERS = [
 ];
 
 test("the map's bottom panel keeps its place and size on every layer", async ({ page }, info) => {
-	test.slow();
+	// Up to 20 loads of the map (every layer at two widths): on CI that took 75 s of slow()'s 90.
+	test.setTimeout(180_000);
 	const panel = page.getByRole('region', { name: 'Precipitation' });
 	await widths(page, info.project.name === 'phone', async (w) => {
 		const seen: Record<string, number[]> = {};
@@ -152,7 +153,8 @@ test('the long range views are 24 px buttons, every one reachable', async ({ pag
 });
 
 test("the map's tabs keep their place and width on every layer", async ({ page }, info) => {
-	test.slow();
+	// Up to 20 loads of the map (every layer at two widths): on CI that took 75 s of slow()'s 90.
+	test.setTimeout(180_000);
 	const tabs = page.getByRole('group', { name: 'Map controls' }).getByRole('button');
 	await widths(page, info.project.name === 'phone', async (w) => {
 		const seen: Record<string, number[][]> = {};
