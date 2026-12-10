@@ -161,9 +161,9 @@ At the band picked at the top of the page, as Forecast is.
   was taken out.
 - One read line through every lane. Tap or drag to move it; it opens at now.
 
-It reuses the forecast chart's lanes (the full-screen "All" view: `ForecastChart` with
-`lane`), its colours, units and readout. `pastDays` grows from "2 days and the rest of
-today" to "6 days and today up to now", and the timeline strip is swapped for the date row.
+Built as its own component (`observed/PastWeek.svelte`, its data in `observed/week.ts`)
+rather than `ForecastChart`'s lanes, whose sizing belongs to the full-screen view. It uses
+the forecast chart's colours, units and `niceAxis`. Tiles: 24 h, 3 days, 7 days, Ground.
 
 ### 2. By elevation
 

@@ -10,6 +10,11 @@ Notable changes to Snow Watch. The format follows
 - **Observed covers the last 7 days.** The weather estimate for the past now goes back six
   days before today instead of two. The older days come from one extra request a day per
   location, so the forecast's cost barely changes.
+- **A "Last 7 days" chart leads the Observed tab.** At the elevation picked at the top of
+  the page: new snow in the last 24 hours, 3 days and 7 days and the snow on the ground,
+  then snow and rain, temperature, wind and sky on one axis of seven whole days with the
+  dates under it and a line at now. Tap or drag to read an hour. It replaces the "What
+  happened" card and its week strip.
 - **A full key for every weather layer.** On desktop a card at the map's top right shows
   every colour of the layer with its value or meaning. Radar has a column each for snow,
   mix and rain. Long range's storm pattern is a 3×3 grid, colder to milder across and
