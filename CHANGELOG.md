@@ -27,6 +27,13 @@ Notable changes to Snow Watch. The format follows
     heavy or blowing snow), and a summit above the clouds leads the reasons.
 
 ### Changed
+- **Faster pages that read every location.** `/api/overview`, `/api/compare`,
+  `/api/map/clouds`, `/api/map/wind`, `/api/plan` and `/api/locations` keep their
+  finished response (JSON and gzip) and rebuild it only when a location gets a new
+  snapshot, a location is edited, or (for the overview and plan, which show avalanche
+  danger) a bulletin arrives or a minute passes. Each sends a content ETag, so a browser
+  that has the latest copy gets a 304. They now ask browsers to recheck after a minute
+  (`max-age=60, stale-while-revalidate=300`) instead of five, so a new run shows sooner.
 - **Long range: pattern colours that are easy to tell apart.** Some of the storm
   pattern's colours were shades of the same hue, such as two light blues and a pale
   purple. Now each of the eight has its own colour: deep blue for cold and wet, sky blue

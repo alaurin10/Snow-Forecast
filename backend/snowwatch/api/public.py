@@ -53,6 +53,7 @@ from snowwatch.api.models import (
     TrendRun,
 )
 from snowwatch.api.ratelimit import client_key
+from snowwatch.api.respcache import ResponseCache, forecast_version
 from snowwatch.avalanche import AvalancheView
 from snowwatch.avalanche_zones import ZonesOut
 from snowwatch.config import ForecastConfig, get_forecast_config
@@ -67,6 +68,8 @@ from snowwatch.store.db import connect
 from snowwatch.verify import VerificationOut, headline_source, verification
 
 CACHE = "public, max-age=300, stale-while-revalidate=3600"
+# Responses that read the clock too (avalanche expiry, today's date) are rebuilt this often.
+CLOCK_TTL_S = 60.0
 
 # The trend shows one run per this much time, so runs that mostly repeat the same
 # model data (the forecast runs every 3 hours) don't flatten the chart. The slack
@@ -434,144 +437,163 @@ def make_router() -> APIRouter:
     _stations_cache.clear()
     _obs_cache.clear()
     _zone_docs_cache.clear()
+    # The multi-location responses, rebuilt when a snapshot, location or bulletin changes.
+    cache = ResponseCache()
 
     @router.get("/locations", response_model=list[LocationSummary])
-    def locations(conn: Conn, response: Response) -> list[LocationSummary]:
-        out = []
-        snaps = latest_snapshots(conn)
-        for loc in service.list_locations(conn):
-            item = LocationSummary(
-                id=loc.id,
-                name=loc.name,
-                kind=loc.kind,
-                region=loc.region,
-                country=loc.country,
-                tz=loc.tz,
-                bands=[BandSummary(band=b.band, label=b.label, elev_m=b.elev_m) for b in loc.bands],
-            )
-            snap = snaps.get(loc.id)
-            if snap is not None:
-                mid = snap.bands[1]
-                w5, w10 = mid.windows["next5"], mid.windows["d6_10"]
-                item.run_id = snap.run_id
-                item.generated_at = snap.generated_at
-                item.next5_cm = w5.snow_cm
-                item.next5_p10_cm = w5.ens.p10 if w5.ens else None
-                item.next5_p90_cm = w5.ens.p90 if w5.ens else None
-                item.d6_10_cm = w10.snow_cm
-                _outlook(item, mid)
-                item.last24_cm = mid.stats.last24_cm
-                item.alerts = len(snap.alerts)
-            out.append(item)
-        response.headers["Cache-Control"] = CACHE
-        return out
+    def locations(conn: Conn, request: Request) -> Response:
+        def build() -> list[LocationSummary]:
+            out = []
+            snaps = latest_snapshots(conn)
+            for loc in service.list_locations(conn):
+                item = LocationSummary(
+                    id=loc.id,
+                    name=loc.name,
+                    kind=loc.kind,
+                    region=loc.region,
+                    country=loc.country,
+                    tz=loc.tz,
+                    bands=[
+                        BandSummary(band=b.band, label=b.label, elev_m=b.elev_m) for b in loc.bands
+                    ],
+                )
+                snap = snaps.get(loc.id)
+                if snap is not None:
+                    mid = snap.bands[1]
+                    w5, w10 = mid.windows["next5"], mid.windows["d6_10"]
+                    item.run_id = snap.run_id
+                    item.generated_at = snap.generated_at
+                    item.next5_cm = w5.snow_cm
+                    item.next5_p10_cm = w5.ens.p10 if w5.ens else None
+                    item.next5_p90_cm = w5.ens.p90 if w5.ens else None
+                    item.d6_10_cm = w10.snow_cm
+                    _outlook(item, mid)
+                    item.last24_cm = mid.stats.last24_cm
+                    item.alerts = len(snap.alerts)
+                out.append(item)
+            return out
+
+        return cache.respond(request, "locations", forecast_version(conn), build)
 
     @router.get("/overview", response_model=list[OverviewRow])
-    def overview(conn: Conn, response: Response) -> list[OverviewRow]:
+    def overview(conn: Conn, request: Request) -> Response:
         """Every active location with its headline numbers and 20 period totals."""
-        snaps = latest_snapshots(conn)
-        avy = avalanche_views(conn)
-        rows = []
-        for loc in service.list_locations(conn):
-            row = OverviewRow(
-                id=loc.id,
-                name=loc.name,
-                kind=loc.kind,
-                region=loc.region,
-                country=loc.country,
-                danger=danger_for(avy.get(loc.id), None),
-            )
-            snap = snaps.get(loc.id)
-            if snap is not None:
-                mid = snap.bands[1]
-                w5, w10 = mid.windows["next5"], mid.windows["d6_10"]
-                row.run_id = snap.run_id
-                row.generated_at = snap.generated_at
-                row.last24_cm = mid.stats.last24_cm
-                row.next5_cm = w5.snow_cm
-                row.next5_p10_cm = w5.ens.p10 if w5.ens else None
-                row.next5_p90_cm = w5.ens.p90 if w5.ens else None
-                row.d6_10_cm = w10.snow_cm
-                _outlook(row, mid)
-                row.alerts = [a.event or "Alert" for a in snap.alerts]
-                row.snow_depth_cm = snap.snotel.depth_cm if snap.snotel else None
-                row.periods = [
-                    OverviewPeriod(
-                        key=p.key,
-                        label=p.label,
-                        kind=p.kind,
-                        date=p.date,
-                        snow_cm=p.snow_cm,
-                        ptype=p.ptype,
-                        rain_mm=p.rain_mm,
-                    )
-                    for p in mid.periods
-                ]
-                row.best_day = best_day(snap)
-                row.powder_dates = [d.date for d in snap.days if d.rating == "Powder"]
-                flags = list(snap.flags)
-                v = avy.get(loc.id)
-                extra = avalanche_flag(v.today_max, None) if v and v.status == "current" else None
-                if extra is not None:
-                    flags.append(extra)
-                row.flags = sorted(flags, key=lambda f: SEVERITY.get(f.severity, 3))
-            mid_band = loc.band("mid")
-            row.lat, row.lon = mid_band.lat, mid_band.lon
-            rows.append(row)
-        response.headers["Cache-Control"] = CACHE
-        return rows
 
-    @router.get("/map/wind", response_model=MapWindOut)
-    def map_wind(conn: Conn, request: Request, response: Response) -> MapWindOut:
-        """Every location's loading roses: the wind behind the map's wind-effect layer."""
-        cfg = request.app.state.forecast_config.backcountry
-        snaps = latest_snapshots(conn)
-        out = []
-        for loc in service.list_locations(conn):
-            snap = snaps.get(loc.id)
-            if snap is None or snap.backcountry is None:
-                continue
-            top = loc.band("summit")
-            out.append(
-                MapWindLocation(
+        def build() -> list[OverviewRow]:
+            snaps = latest_snapshots(conn)
+            avy = avalanche_views(conn)
+            rows = []
+            for loc in service.list_locations(conn):
+                row = OverviewRow(
                     id=loc.id,
                     name=loc.name,
-                    lat=top.lat,
-                    lon=top.lon,
-                    generated_at=snap.generated_at,
-                    roses=snap.backcountry.rose,
-                    flags=[f for f in snap.flags if f.type in WET_FLAGS],
+                    kind=loc.kind,
+                    region=loc.region,
+                    country=loc.country,
+                    danger=danger_for(avy.get(loc.id), None),
                 )
-            )
-        response.headers["Cache-Control"] = CACHE
-        return MapWindOut(
-            min_snow_cm=cfg.rose_min_snow_cm, min_wind_kmh=cfg.rose_min_wind_kmh, locations=out
+                snap = snaps.get(loc.id)
+                if snap is not None:
+                    mid = snap.bands[1]
+                    w5, w10 = mid.windows["next5"], mid.windows["d6_10"]
+                    row.run_id = snap.run_id
+                    row.generated_at = snap.generated_at
+                    row.last24_cm = mid.stats.last24_cm
+                    row.next5_cm = w5.snow_cm
+                    row.next5_p10_cm = w5.ens.p10 if w5.ens else None
+                    row.next5_p90_cm = w5.ens.p90 if w5.ens else None
+                    row.d6_10_cm = w10.snow_cm
+                    _outlook(row, mid)
+                    row.alerts = [a.event or "Alert" for a in snap.alerts]
+                    row.snow_depth_cm = snap.snotel.depth_cm if snap.snotel else None
+                    row.periods = [
+                        OverviewPeriod(
+                            key=p.key,
+                            label=p.label,
+                            kind=p.kind,
+                            date=p.date,
+                            snow_cm=p.snow_cm,
+                            ptype=p.ptype,
+                            rain_mm=p.rain_mm,
+                        )
+                        for p in mid.periods
+                    ]
+                    row.best_day = best_day(snap)
+                    row.powder_dates = [d.date for d in snap.days if d.rating == "Powder"]
+                    flags = list(snap.flags)
+                    v = avy.get(loc.id)
+                    extra = (
+                        avalanche_flag(v.today_max, None) if v and v.status == "current" else None
+                    )
+                    if extra is not None:
+                        flags.append(extra)
+                    row.flags = sorted(flags, key=lambda f: SEVERITY.get(f.severity, 3))
+                mid_band = loc.band("mid")
+                row.lat, row.lon = mid_band.lat, mid_band.lon
+                rows.append(row)
+            return rows
+
+        return cache.respond(
+            request, "overview", forecast_version(conn, avalanche=True), build, ttl=CLOCK_TTL_S
         )
 
-    @router.get("/map/clouds", response_model=MapCloudsOut)
-    def map_clouds(conn: Conn, response: Response) -> MapCloudsOut:
-        """Every location's cloud layers: the map's 3D clouds."""
-        snaps = latest_snapshots(conn)
-        out = []
-        for loc in service.list_locations(conn):
-            snap = snaps.get(loc.id)
-            if snap is None or snap.clouds is None:
-                continue
-            mid = loc.band("mid")
-            out.append(
-                MapCloudsLocation(
-                    id=loc.id,
-                    name=loc.name,
-                    lat=mid.lat,
-                    lon=mid.lon,
-                    base_m=loc.band("base").elev_m,
-                    summit_m=loc.band("summit").elev_m,
-                    generated_at=snap.generated_at,
-                    clouds=snap.clouds,
+    @router.get("/map/wind", response_model=MapWindOut)
+    def map_wind(conn: Conn, request: Request) -> Response:
+        """Every location's loading roses: the wind behind the map's wind-effect layer."""
+        cfg = request.app.state.forecast_config.backcountry
+
+        def build() -> MapWindOut:
+            snaps = latest_snapshots(conn)
+            out = []
+            for loc in service.list_locations(conn):
+                snap = snaps.get(loc.id)
+                if snap is None or snap.backcountry is None:
+                    continue
+                top = loc.band("summit")
+                out.append(
+                    MapWindLocation(
+                        id=loc.id,
+                        name=loc.name,
+                        lat=top.lat,
+                        lon=top.lon,
+                        generated_at=snap.generated_at,
+                        roses=snap.backcountry.rose,
+                        flags=[f for f in snap.flags if f.type in WET_FLAGS],
+                    )
                 )
+            return MapWindOut(
+                min_snow_cm=cfg.rose_min_snow_cm, min_wind_kmh=cfg.rose_min_wind_kmh, locations=out
             )
-        response.headers["Cache-Control"] = CACHE
-        return MapCloudsOut(locations=out)
+
+        return cache.respond(request, "map_wind", forecast_version(conn), build)
+
+    @router.get("/map/clouds", response_model=MapCloudsOut)
+    def map_clouds(conn: Conn, request: Request) -> Response:
+        """Every location's cloud layers: the map's 3D clouds."""
+
+        def build() -> MapCloudsOut:
+            snaps = latest_snapshots(conn)
+            out = []
+            for loc in service.list_locations(conn):
+                snap = snaps.get(loc.id)
+                if snap is None or snap.clouds is None:
+                    continue
+                mid = loc.band("mid")
+                out.append(
+                    MapCloudsLocation(
+                        id=loc.id,
+                        name=loc.name,
+                        lat=mid.lat,
+                        lon=mid.lon,
+                        base_m=loc.band("base").elev_m,
+                        summit_m=loc.band("summit").elev_m,
+                        generated_at=snap.generated_at,
+                        clouds=snap.clouds,
+                    )
+                )
+            return MapCloudsOut(locations=out)
+
+        return cache.respond(request, "map_clouds", forecast_version(conn), build)
 
     @router.get("/map/concern", response_model=ConcernOut)
     def map_concern(request: Request, response: Response) -> ConcernOut:
@@ -635,56 +657,27 @@ def make_router() -> APIRouter:
         return avalanche_views(conn)
 
     @router.get("/plan", response_model=PlanOut)
-    def plan(
-        conn: Conn, response: Response, day: str | None = Query(None, alias="date")
-    ) -> PlanOut:
+    def plan(conn: Conn, request: Request, day: str | None = Query(None, alias="date")) -> Response:
         """Plan a day: every location's facts (and resort ratings) for one date."""
-        snaps = latest_snapshots(conn)
-        locs = service.list_locations(conn)
-        labels: dict[str, str] = {}
-        for loc in locs:
-            snap = snaps.get(loc.id)
-            for d in snap.days if snap else []:
-                labels.setdefault(d.date, d.label)
-        dates = sorted(labels)[:10]
-        if day is None:
-            if not dates:
-                raise HTTPException(404, "no forecasts yet")
-            day = dates[0]
-        elif day not in dates:
-            raise HTTPException(400, f"no forecast for {day}; choose one of {', '.join(dates)}")
-        avy = avalanche_views(conn)
-        rows = []
-        for loc in locs:
-            snap = snaps.get(loc.id)
-            found = next((d for d in snap.days if d.date == day), None) if snap else None
-            rows.append(
-                PlanRow(
-                    id=loc.id,
-                    name=loc.name,
-                    kind=loc.kind,
-                    region=loc.region,
-                    day=found,
-                    danger=danger_for(avy.get(loc.id), day),
-                )
-            )
-        response.headers["Cache-Control"] = CACHE
-        return PlanOut(
-            date=day, dates=[PlanDate(date=d, label=labels[d]) for d in dates], rows=rows
-        )
+        key = forecast_version(conn, avalanche=True)
+        name = "plan" if day is None else f"plan:{day}"
+        return cache.respond(request, name, key, lambda: _plan(conn, day), ttl=CLOCK_TTL_S)
 
     @router.get("/compare", response_model=CompareOut)
-    def compare(conn: Conn, response: Response) -> CompareOut:
+    def compare(conn: Conn, request: Request) -> Response:
         """Every location's next 10 days at each band, for ranking them on Compare."""
-        snaps = latest_snapshots(conn)
-        rows = []
-        for loc in service.list_locations(conn):
-            snap = snaps.get(loc.id)
-            if snap is None:
-                continue
-            rows.append(CompareRow(id=loc.id, bands=[_compare_band(b) for b in snap.bands]))
-        response.headers["Cache-Control"] = CACHE
-        return CompareOut(rows=rows)
+
+        def build() -> CompareOut:
+            snaps = latest_snapshots(conn)
+            rows = []
+            for loc in service.list_locations(conn):
+                snap = snaps.get(loc.id)
+                if snap is None:
+                    continue
+                rows.append(CompareRow(id=loc.id, bands=[_compare_band(b) for b in snap.bands]))
+            return CompareOut(rows=rows)
+
+        return cache.respond(request, "compare", forecast_version(conn), build)
 
     @router.get("/locations/{location_id}")
     def location(location_id: str, conn: Conn, request: Request) -> Response:
@@ -915,6 +908,40 @@ def make_router() -> APIRouter:
         return [RunOut.model_validate(r) for r in repo.recent_runs(conn, limit)]
 
     return router
+
+
+def _plan(conn: sqlite3.Connection, day: str | None) -> PlanOut:
+    """Every location's facts (and resort ratings) for one date, the first by default."""
+    snaps = latest_snapshots(conn)
+    locs = service.list_locations(conn)
+    labels: dict[str, str] = {}
+    for loc in locs:
+        snap = snaps.get(loc.id)
+        for d in snap.days if snap else []:
+            labels.setdefault(d.date, d.label)
+    dates = sorted(labels)[:10]
+    if day is None:
+        if not dates:
+            raise HTTPException(404, "no forecasts yet")
+        day = dates[0]
+    elif day not in dates:
+        raise HTTPException(400, f"no forecast for {day}; choose one of {', '.join(dates)}")
+    avy = avalanche_views(conn)
+    rows = []
+    for loc in locs:
+        snap = snaps.get(loc.id)
+        found = next((d for d in snap.days if d.date == day), None) if snap else None
+        rows.append(
+            PlanRow(
+                id=loc.id,
+                name=loc.name,
+                kind=loc.kind,
+                region=loc.region,
+                day=found,
+                danger=danger_for(avy.get(loc.id), day),
+            )
+        )
+    return PlanOut(date=day, dates=[PlanDate(date=d, label=labels[d]) for d in dates], rows=rows)
 
 
 def _spot_response(built: spots.Built, request: Request) -> Response:
