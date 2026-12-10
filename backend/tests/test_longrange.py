@@ -861,6 +861,34 @@ def test_a_month_is_seas5_and_nmmes_systems_together(tmp_path: Path) -> None:
             assert month.runs == {"seas5": RUN5}
 
 
+def test_months_already_drawn_are_kept_without_regridding_noaas_systems(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    weeks_file(tmp_path / "lr")
+    months_file(tmp_path / "lr")
+    nmme_file(tmp_path / "lr")
+    region = box_region(*WEST, 400)
+    r = renderer(tmp_path, NOW, tmp_path / "lr")
+    first = layers.long_range(r, region, "temp", [])
+    assert first is not None and first[6].src.get("with") == "nmme"
+    # The next round, with the same runs: every frame is reused as it was, and NOAA's
+    # systems are not put on the box again (about a dozen regrids a month).
+    calls: list[int] = []
+    real = layers.month_systems
+
+    def counted(*args: object, **kw: object) -> object:
+        calls.append(1)
+        return real(*args, **kw)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(layers, "month_systems", counted)
+    again = layers.long_range(r, region, "temp", first)
+    assert again is not None
+    assert [(f.key, f.file, f.src, f.runs) for f in again] == [
+        (f.key, f.file, f.src, f.runs) for f in first
+    ]
+    assert calls == []
+
+
 def test_a_months_colour_is_as_strong_as_the_systems_agree(tmp_path: Path) -> None:
     from PIL import Image
 

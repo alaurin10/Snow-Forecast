@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ctypes
+import functools
 import logging
 import sqlite3
 import threading
@@ -69,6 +70,10 @@ class Worker:
         self.map_locks = {
             name: threading.Lock() for name in ("radar", "forecast", "totals", "layers", "wide")
         }
+        # A map job asked for while the same one is drawing (new long-range data while the
+        # layers draw): the one drawing goes round once more when it's done, rather than
+        # the new data waiting for the next round.
+        self._redraw: set[str] = set()
         self.sat_lock = threading.Lock()
         self.calib_lock = threading.Lock()
         self.briefing_lock = threading.Lock()
@@ -389,15 +394,27 @@ class Worker:
             log.info("pruned %d cached raw responses", removed)
 
     def _map_job(self, name: str) -> None:
-        """Redraw one part of the map's pictures (only what changed) and update the index."""
+        """Redraw one part of the map's pictures (only what changed) and update the index.
+        If the same part is drawing already, it draws once more when it's done (so what
+        just came in isn't missed), and this call returns at once."""
+        lock = self.map_locks[name]
+        # Asked first, then tried: whoever holds the lock sees the request when it's done.
+        self._redraw.add(name)
+        while name in self._redraw:
+            if not lock.acquire(blocking=False):
+                return
+            try:
+                self._redraw.discard(name)
+                self._draw_map(name)
+            finally:
+                lock.release()
+
+    def _draw_map(self, name: str) -> None:
         from snowwatch.maps.geomet import Net
         from snowwatch.maps.point import PROBE_STEP
         from snowwatch.maps.region import box_region, region_for
         from snowwatch.maps.render import Renderer
 
-        lock = self.map_locks[name]
-        if not lock.acquire(blocking=False):
-            return
         try:
             conn = connect(self.settings.database)
             points = [(b.lat, b.lon) for loc in list_locations(conn) for b in loc.bands[:1]]
@@ -449,8 +466,6 @@ class Worker:
             )
         except Exception:
             log.exception("map %s failed", name)
-        finally:
-            lock.release()
 
     def radar(self) -> None:
         """Radar and nowcast frames (a new scan every 6 minutes)."""
@@ -864,7 +879,35 @@ HEAVY_JOBS = frozenset(
 )
 
 
-def build_scheduler(worker: Worker) -> BlockingScheduler:
+class HeavyTimes:
+    """How long each heavy job waited for one of the HEAVY_THREADS and how long it ran,
+    logged as it finishes: with two threads, radar (every 6 minutes) can wait behind a
+    slow build, and this shows how often and how long."""
+
+    def __init__(self) -> None:
+        self._started: dict[str, float] = {}
+        self.last: dict[str, tuple[float, float]] = {}  # job id: (waited s, ran s)
+
+    def wrap(self, job_id: str, func: Callable[..., Any]) -> Callable[..., Any]:
+        @functools.wraps(func)
+        def run(*args: Any, **kw: Any) -> Any:
+            self._started[job_id] = time.time()
+            return func(*args, **kw)
+
+        return run
+
+    def finished(self, event: JobEvent) -> None:
+        started = self._started.pop(event.job_id, None)
+        due = getattr(event, "scheduled_run_time", None)
+        if started is None or due is None:
+            return
+        waited = max(0.0, started - due.timestamp())
+        ran = time.time() - started
+        self.last[event.job_id] = (waited, ran)
+        log.info("%s waited %.0f s for a heavy thread and ran %.0f s", event.job_id, waited, ran)
+
+
+def build_scheduler(worker: Worker, times: HeavyTimes | None = None) -> BlockingScheduler:
     cfg = worker.cfg.schedule
     sched = BlockingScheduler(
         timezone=UTC,
@@ -874,10 +917,13 @@ def build_scheduler(worker: Worker) -> BlockingScheduler:
         },
     )
     opts = {"max_instances": 1, "coalesce": True, "misfire_grace_time": 1800}
+    times = times or HeavyTimes()
 
     def add(func: Callable[..., Any], trigger: Any, *, id: str, **kw: Any) -> None:
-        executor = "heavy" if id in HEAVY_JOBS else "default"
-        sched.add_job(func, trigger, id=id, executor=executor, **kw)
+        if id in HEAVY_JOBS:
+            sched.add_job(times.wrap(id, func), trigger, id=id, executor="heavy", **kw)
+        else:
+            sched.add_job(func, trigger, id=id, executor="default", **kw)
 
     # The model watcher runs either way: the Status page and snapshots show each model's
     # run, and spots expire on it. Only data-driven refresh starts runs from it.
@@ -1018,6 +1064,7 @@ def build_scheduler(worker: Worker) -> BlockingScheduler:
         **opts,
     )
     sched.add_listener(trim_memory, EVENT_JOB_EXECUTED | EVENT_JOB_ERROR)
+    sched.add_listener(times.finished, EVENT_JOB_EXECUTED | EVENT_JOB_ERROR)
     return sched
 
 

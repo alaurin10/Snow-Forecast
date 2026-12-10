@@ -790,3 +790,34 @@ def test_mrms_scan_on_the_region(monkeypatch: pytest.MonkeyPatch) -> None:
     assert not scan.covered[0, 0] and scan.covered[0, 30]
     assert "/CONUS/PrecipRate_00.00/" in mrms.url(mrms.RATE, 1_800_000_000)
     assert mrms.url(mrms.RATE, 1_800_000_000).endswith("_20270115-080000.grib2.gz")
+
+
+def test_a_host_that_stops_answering_is_skipped_for_the_rest_of_the_job() -> None:
+    from snowwatch.maps import geomet
+
+    asked: list[str] = []
+
+    def answer(req: httpx.Request) -> httpx.Response:
+        asked.append(req.url.host)
+        if req.url.host == "down.example":
+            raise httpx.ConnectError("no route")
+        if req.url.host == "busy.example":
+            return httpx.Response(503)
+        return httpx.Response(200, content=b"ok")
+
+    net = geomet.Net(httpx.Client(transport=httpx.MockTransport(answer)), sleep=lambda s: None)
+    for i in range(geomet.BREAK_AFTER):
+        assert net.get(f"https://down.example/{i}") is None
+    assert asked.count("down.example") == 3 * geomet.BREAK_AFTER  # 3 tries each
+    assert net.get("https://down.example/more") is None
+    assert net.found("https://down.example/tile") == (None, False)
+    assert net.range("https://down.example/grib", 0, 9) is None
+    assert asked.count("down.example") == 3 * geomet.BREAK_AFTER  # not asked again
+    # Other hosts carry on, and an answer in between starts the count again.
+    assert net.found("https://up.example/a") == (b"ok", False)
+    for i in range(geomet.BREAK_AFTER - 1):
+        net.get(f"https://busy.example/{i}")
+    net._answered("https://busy.example/x", True)
+    net.get("https://busy.example/again")
+    assert net.get("https://busy.example/still") is None
+    assert asked.count("busy.example") == 3 * (geomet.BREAK_AFTER + 1)

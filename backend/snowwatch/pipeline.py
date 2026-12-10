@@ -14,7 +14,7 @@ import sqlite3
 import threading
 import time
 from collections.abc import Callable, Iterable, Mapping
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -614,6 +614,7 @@ def run_location(
     memo: RunMemo | None = None,
     model_runs: Mapping[str, str | None] | None = None,
     tier: budget.Tier = budget.TIERS[0],
+    nbm: NbmClouds | None = None,
 ) -> LocationResult:
     """Fetch (unless responses are given), build and store one location."""
     try:
@@ -638,7 +639,7 @@ def run_location(
     except Exception as e:  # one location (even a database error) must never stop the run
         log.exception("location %s failed", loc.id)
         return LocationResult(loc.id, ok=False, errors=[f"{loc.id}: {type(e).__name__}: {e}"])
-    return _build_store(conn, loc, cfg, run_id, now, responses, warnings, model_runs)
+    return _build_store(conn, loc, cfg, run_id, now, responses, warnings, model_runs, nbm)
 
 
 def _past_obs(
@@ -674,17 +675,35 @@ def _pressure_outlook(loc: Location) -> Outlook | None:
 def _nbm_clouds(loc: Location, now: datetime) -> dict[int, Any] | None:
     """NBM's cloud base and top over the location's middle, from the map's forecast cloud
     frames (maps/cloudpoint.py); None without them."""
-    from snowwatch.maps import cloudpoint
-    from snowwatch.settings import get_settings
+    return NbmClouds([loc])(loc, now)
 
-    folder = get_settings().precip_dir
-    if not (folder / "index.json").exists():
-        return None
-    mid = loc.band("mid")
-    got = cloudpoint.read_points(
-        folder, {"mid": (mid.lat, mid.lon)}, now=int(now.timestamp()) // 3600 * 3600
-    )
-    return got["mid"] or None
+
+class NbmClouds:
+    """NBM's cloud over the middle of every location in a run, read from the map's cloud
+    frames once (each frame is unzipped once for all of them, not once per location),
+    and read again only when the run passes into a new hour."""
+
+    def __init__(self, locs: Iterable[Location]) -> None:
+        self.points = {loc.id: (loc.band("mid").lat, loc.band("mid").lon) for loc in locs}
+        self._hour: int | None = None
+        self._got: dict[str, dict[int, Any]] = {}
+
+    def __call__(self, loc: Location, now: datetime) -> dict[int, Any] | None:
+        from snowwatch.maps import cloudpoint
+        from snowwatch.settings import get_settings
+
+        hour = int(now.timestamp()) // 3600 * 3600
+        if hour != self._hour or loc.id not in self.points:
+            folder = get_settings().precip_dir
+            if loc.id not in self.points:
+                self.points[loc.id] = (loc.band("mid").lat, loc.band("mid").lon)
+            self._hour = hour
+            self._got = (
+                cloudpoint.read_points(folder, self.points, now=hour)
+                if (folder / "index.json").exists()
+                else {}
+            )
+        return self._got.get(loc.id) or None
 
 
 def _save_past_halves(conn: sqlite3.Connection, loc: Location, snap: Any) -> None:
@@ -706,6 +725,7 @@ def _build_store(
     responses: dict[str, Any],
     warnings: list[str],
     model_runs: Mapping[str, str | None] | None,
+    nbm: NbmClouds | None = None,
 ) -> LocationResult:
     """Build one location's snapshot from its responses and store it."""
     result = LocationResult(loc.id, ok=False)
@@ -716,7 +736,7 @@ def _build_store(
         inputs = inputs_from_responses(loc, responses, cfg, stations=stations, warnings=warnings)
         inputs.past_obs = _past_obs(loc, stations.get(loc.snotel or ""), now)
         inputs.pressure_outlook = _pressure_outlook(loc)
-        inputs.nbm_clouds = _nbm_clouds(loc, now)
+        inputs.nbm_clouds = nbm(loc, now) if nbm is not None else _nbm_clouds(loc, now)
         if cfg.calibration != "off":
             inputs.calibration = calibration_for(conn, loc.id)
         snap, records = build_snapshot(loc, inputs, cfg, now, run_id=run_id)
@@ -810,6 +830,7 @@ def run_all(
     fallbacks_before = fetcher.fallbacks
     results: list[LocationResult] = []
     crash: list[str] = []
+    nbm = NbmClouds(locs)
 
     def done(loc: Location, res: LocationResult, t0: float) -> None:
         log.info(
@@ -856,6 +877,7 @@ def run_all(
                     memo=memo,
                     model_runs=inits,
                     tier=tier,
+                    nbm=nbm,
                 )
                 done(loc, res, t0)
         else:
@@ -874,6 +896,7 @@ def run_all(
                 sleep,
                 done,
                 tier,
+                nbm,
             )
     except BaseException as e:  # always close the run, then let the error go on
         crash.append(f"run stopped: {type(e).__name__}: {e}")
@@ -914,13 +937,17 @@ def _run_pooled(
     sleep: Callable[[float], None],
     done: Callable[[Location, LocationResult, float], None],
     tier: budget.Tier,
+    nbm: NbmClouds | None = None,
 ) -> None:
-    """Fetch locations in a pool; build and store each here as it arrives."""
+    """Fetch locations in a pool; build and store each here as it arrives.
+
+    Locations go to the pool a few at a time, each with what it needs from the
+    database read here just before (the database stays on this thread), so only
+    the locations in flight hold their cached ensembles in memory."""
     gate = _FallbackGate(fetcher, sleep)
-    known = {loc.id: _known(conn, loc, cfg, now or datetime.now(UTC)) for loc in locs}
     started: dict[str, float] = {}
 
-    def job(loc: Location) -> tuple[_Fetched, datetime]:
+    def job(loc: Location, known: _Known) -> tuple[_Fetched, datetime]:
         gate.wait()
         started[loc.id] = time.monotonic()
         at = now or datetime.now(UTC)
@@ -928,7 +955,7 @@ def _run_pooled(
             loc,
             fetcher,
             cfg,
-            known[loc.id],
+            known,
             now=at,
             ensembles=ensembles,
             bc=bc,
@@ -938,25 +965,41 @@ def _run_pooled(
         )
         return got, at
 
+    waiting = iter(locs)
+    futures: dict[Future[tuple[_Fetched, datetime]], Location] = {}
     with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="fetch") as pool:
-        futures = {pool.submit(job, loc): loc for loc in locs}
-        for fut in as_completed(futures):
-            loc = futures[fut]
-            try:
-                got, at = fut.result()
-                _save_fetched(conn, loc, got, at)
-                if got.shadow:
-                    repo.save_shadow(conn, run_id, got.shadow)
-            except Exception as e:  # one location must never stop the run
-                if not isinstance(e, FetchError):
-                    log.exception("location %s failed", loc.id)
-                res = LocationResult(
-                    loc.id, ok=False, errors=[f"{loc.id}: {type(e).__name__}: {e}"]
+
+        def submit_next() -> None:
+            nxt = next(waiting, None)
+            if nxt is not None:
+                known = _known(conn, nxt, cfg, now or datetime.now(UTC))
+                futures[pool.submit(job, nxt, known)] = nxt
+
+        # Twice the threads, so the pool keeps fetching while one is built here.
+        for _ in range(2 * workers):
+            submit_next()
+        while futures:
+            ready, _ = wait(futures, return_when=FIRST_COMPLETED)
+            for fut in ready:
+                loc = futures.pop(fut)
+                submit_next()
+                try:
+                    got, at = fut.result()
+                    _save_fetched(conn, loc, got, at)
+                    if got.shadow:
+                        repo.save_shadow(conn, run_id, got.shadow)
+                except Exception as e:  # one location must never stop the run
+                    if not isinstance(e, FetchError):
+                        log.exception("location %s failed", loc.id)
+                    res = LocationResult(
+                        loc.id, ok=False, errors=[f"{loc.id}: {type(e).__name__}: {e}"]
+                    )
+                    done(loc, res, started.get(loc.id, time.monotonic()))
+                    continue
+                res = _build_store(
+                    conn, loc, cfg, run_id, at, got.responses, got.errors, inits, nbm
                 )
                 done(loc, res, started.get(loc.id, time.monotonic()))
-                continue
-            res = _build_store(conn, loc, cfg, run_id, at, got.responses, got.errors, inits)
-            done(loc, res, started.get(loc.id, time.monotonic()))
 
 
 def latest_cached(raw_dir: Path, loc_id: str) -> dict[str, Any]:

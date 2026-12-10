@@ -27,6 +27,18 @@ Notable changes to Snow Watch. The format follows
     heavy or blowing snow), and a summit above the clouds leads the reasons.
 
 ### Changed
+- **Worker: lighter forecast runs.** A run reads each location's cached ensembles from
+  the database just before that location is fetched, a few at a time, instead of every
+  location's (about 580 kB of JSON each) before the first fetch. NBM's cloud base and top
+  are read from the map's cloud frames once a run for every location, instead of
+  unzipping each frame again for each location. The Long range layer reuses a month
+  already drawn before regridding NOAA's models for it, instead of regridding about a
+  dozen grids over the ocean box every 30 minutes to find it has the picture already.
+- **Worker: a source that's down no longer holds up the maps.** When three requests in a
+  row to one host get no answer (or are turned away as busy after every try), the rest of
+  that map job skips the host, instead of spending about 73 s on each request while it's
+  down. Each heavy map job's wait for one of its two threads and its run time are logged,
+  to tell whether radar falls behind the forecast frames and layers.
 - **A smaller, faster clouds request.** From a self-hosted server the clouds are asked
   for one model per request, at once (alongside the upper air in the worker), instead of
   every model in one request the server reads in turn. They no longer ask for the levels'
@@ -107,6 +119,10 @@ Notable changes to Snow Watch. The format follows
   far side, which while the globe flattened showed through as a smeared second globe.
 
 ### Fixed
+- **Map: a new long-range run shows at once even while the layers are drawing.** When new
+  long-range or outlook data came in while the weather layers were still drawing, the
+  redraw it asked for was dropped, and the new run waited up to 30 minutes for the next
+  round. The layers now draw once more as soon as the current round finishes.
 - **Map: place names in English round the world.** Cities, regions, seas and parks are
   named in English where OpenStreetMap has an English name (Harbin, not 哈尔滨市), else
   in Latin letters, else as written locally.

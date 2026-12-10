@@ -32,16 +32,47 @@ log = logging.getLogger("snowwatch.precip")
 GEOMET = "https://geo.weather.gc.ca/geomet"
 
 
+# Requests to one host that fail in a row (no answer, or busy after every try) before the
+# rest of a job stops asking it: a host that's down would otherwise hold the job about
+# 73 s per request (3 tries of 20 s, and the waits between).
+BREAK_AFTER = 3
+
+
+def _host(url: str) -> str:
+    return urllib.parse.urlsplit(url).netloc
+
+
 class Net:
-    """GETs with a retry for busy servers (GeoMet answers 429 when pressed)."""
+    """GETs with a retry for busy servers (GeoMet answers 429 when pressed). One is made per
+    job: after BREAK_AFTER requests in a row to a host fail, the rest of the job skips it."""
 
     def __init__(self, client: httpx.Client, sleep: Callable[[float], None] = time.sleep) -> None:
         self.client = client
         self.sleep = sleep
+        self._failed: dict[str, int] = {}  # failures in a row, by host
+
+    def _down(self, url: str) -> bool:
+        failed = getattr(self, "_failed", None)  # test doubles may skip __init__
+        return failed is not None and failed.get(_host(url), 0) >= BREAK_AFTER
+
+    def _answered(self, url: str, ok: bool) -> None:
+        """Note whether a request got an answer (any but busy), or failed every try."""
+        failed = getattr(self, "_failed", None)
+        if failed is None:
+            return
+        host = _host(url)
+        if ok:
+            failed.pop(host, None)
+            return
+        failed[host] = failed.get(host, 0) + 1
+        if failed[host] == BREAK_AFTER:
+            log.warning("%s isn't answering: skipped for the rest of this job", host)
 
     def get(
         self, url: str, params: dict[str, str] | None = None, tries: int = 3
     ) -> httpx.Response | None:
+        if self._down(url):
+            return None
         for attempt in range(tries):
             if attempt:
                 self.sleep(2 + 3 * attempt)
@@ -51,14 +82,19 @@ class Net:
                 log.debug("GET %s failed: %s", url, e)
                 r = None
             if r is not None and r.status_code == 200:
+                self._answered(url, True)
                 return r
             if r is not None and r.status_code != 429 and r.status_code < 500:
+                self._answered(url, True)
                 return None
+        self._answered(url, False)
         return None
 
     def found(self, url: str, tries: int = 3) -> tuple[bytes | None, bool]:
         """A file's bytes, or None and whether the server said there is no such file (a
         404, as tile servers answer where they have nothing) rather than failing."""
+        if self._down(url):
+            return None, False
         for attempt in range(tries):
             if attempt:
                 self.sleep(2 + 3 * attempt)
@@ -68,11 +104,15 @@ class Net:
                 log.debug("GET %s failed: %s", url, e)
                 continue
             if r.status_code == 200:
+                self._answered(url, True)
                 return r.content, False
             if r.status_code == 404:
+                self._answered(url, True)
                 return None, True
             if r.status_code != 429 and r.status_code < 500:
+                self._answered(url, True)
                 return None, False
+        self._answered(url, False)
         return None, False
 
     def range(self, url: str, start: int, end: int | None, tries: int = 3) -> bytes | None:
@@ -80,6 +120,8 @@ class Net:
 
         Only a 206 answer counts: a server that ignores Range would send the whole
         file, which for a GRIB2 forecast is hundreds of MB."""
+        if self._down(url):
+            return None
         want = f"bytes={start}-{'' if end is None else end}"
         for attempt in range(tries):
             if attempt:
@@ -87,13 +129,17 @@ class Net:
             try:
                 with self.client.stream("GET", url, headers={"Range": want}, timeout=30) as r:
                     if r.status_code == 206:
-                        return r.read()
+                        data = r.read()
+                        self._answered(url, True)
+                        return data
                     status = r.status_code
             except httpx.HTTPError as e:
                 log.debug("range GET %s failed: %s", url, e)
                 continue
             if status != 429 and status < 500:
+                self._answered(url, True)
                 return None
+        self._answered(url, False)
         return None
 
     def json(self, url: str, params: dict[str, str] | None = None) -> Any:

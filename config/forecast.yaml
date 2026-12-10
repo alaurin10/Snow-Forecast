@@ -13,7 +13,8 @@ models:
   upper_air_exclude: [ncep_nbm_conus]
   # Each location's cloud layers for the map's 3D clouds: the cloud cover at every
   # pressure level from one model (GFS with HRRR in the US; HRDPS, RDPS and GDPS in
-  # Canada). ~2.4 Open-Meteo calls a run per location.
+  # Canada). ~2.9 public Open-Meteo calls a run per location; a self-hosted server also
+  # asks every other model with pressure levels, one request each.
   clouds: {US: gfs_seamless, CA: gem_seamless}
 
 # Ensemble systems (member counts: GEFS 31, ECMWF ENS 51, GEPS 21).

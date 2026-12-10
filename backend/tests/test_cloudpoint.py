@@ -3,13 +3,18 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
+import pytest
 
 from snowwatch.maps import cloudheights as ch
 from snowwatch.maps.cloudpoint import read_points, region_of
 from snowwatch.maps.region import box_region
+from snowwatch.models import Location
+from tests.conftest import make_location
 
 REGION = box_region(46.0, -123.0, 48.0, -120.0, 200)
 NOW = 1_765_000_000 // 3600 * 3600
@@ -71,3 +76,43 @@ def test_no_index_or_a_broken_frame_is_no_nbm(tmp_path: Path) -> None:
     assert region_of("nonsense") is None
     back = region_of(REGION.key)
     assert back is not None and back.key == REGION.key
+
+
+def test_a_run_reads_each_frame_once_for_all_its_locations(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from snowwatch import pipeline
+    from snowwatch.maps import cloudpoint
+
+    cover = np.full((REGION.height, REGION.width), 80, np.float32)
+    _write(tmp_path, [(NOW + 3 * 3600, ch.encode(cover, _heights(top=True)))])
+    monkeypatch.setattr(
+        "snowwatch.settings.get_settings", lambda: SimpleNamespace(precip_dir=tmp_path)
+    )
+    opened: list[Path] = []
+    real = cloudpoint._frame
+
+    def frame(path: Path) -> bytes | None:
+        opened.append(path)
+        return real(path)
+
+    monkeypatch.setattr(cloudpoint, "_frame", frame)
+
+    def at(name: str, lat: float, lon: float) -> Location:
+        bands = [
+            {"band": b, "label": b, "lat": lat, "lon": lon, "elev_m": 1000 + 500 * i}
+            for i, b in enumerate(("base", "mid", "summit"))
+        ]
+        return make_location(id=name, bands=bands)
+
+    east, west = at("east", 46.8, -120.5), at("west", 46.8, -122.6)
+    now = datetime.fromtimestamp(NOW + 600, UTC)
+    alone = {loc.id: pipeline._nbm_clouds(loc, now) for loc in (east, west)}
+    assert len(opened) == 2
+    opened.clear()
+    run = pipeline.NbmClouds([east, west])
+    assert {loc.id: run(loc, now) for loc in (east, west)} == alone
+    assert len(opened) == 1  # once for both
+    assert alone["east"] and alone["east"][NOW + 3 * 3600].low == 90
+    run(east, now + timedelta(hours=1))  # a new hour reads them again
+    assert len(opened) == 2
