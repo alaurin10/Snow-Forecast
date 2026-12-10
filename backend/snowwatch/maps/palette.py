@@ -27,17 +27,19 @@ RAIN = [
 ]
 # Snowfall totals: lower bound in cm of snow (the model's water equivalent at 10:1).
 # Steps sit on whole inches (1, 3, 6, 9, 12, 18, 24, 36, 48) so both units read cleanly;
-# one blue, light to deep navy, so no step looks like the mix or rain.
+# blues for a dusting to a good storm, then violet, magenta and pink for the big ones and
+# deep wine for the deepest, as snowfall maps draw them. Each step stands apart from the
+# next, colour-blind readers included.
 TOTAL = [
-    (2.54, "#7faee9"),
-    (7.62, "#6598d9"),
-    (15.24, "#4c83c9"),
-    (22.86, "#356fb6"),
-    (30.48, "#1e5ba1"),
-    (45.72, "#06478b"),
-    (60.96, "#003473"),
-    (91.44, "#00225a"),
-    (121.92, "#001141"),
+    (2.54, "#d6edfb"),
+    (7.62, "#86c0f1"),
+    (15.24, "#3a89df"),
+    (22.86, "#1f4aa8"),
+    (30.48, "#a48ce8"),
+    (45.72, "#9b1d7e"),
+    (60.96, "#e0507f"),
+    (91.44, "#f7a8b8"),
+    (121.92, "#6e0f3f"),
 ]
 # Snow level: lower bound in metres above sea level, a band every 250 m. "0" also holds
 # snow reaching the ground everywhere (GeoMet's codes -1 and -2, NBM's 0).

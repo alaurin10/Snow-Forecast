@@ -37,10 +37,11 @@ Notable changes to Snow Watch. The format follows
   where only a flat tint was left.
 - **Fewer piled-up pins on the globe.** Zoomed out on the globe, the snowiest location of
   each pile shows with a count of the ones it covers; the flat map shows them all.
-- **Snow totals in blues, mixed precipitation in one purple.** The snow-total ramp goes
-  from light blue to navy, no longer borrowing radar's pink, orange and yellow; the top
-  of radar's snow ramp is navy too, so purple means only mixed precipitation, on the map
-  and the charts alike. Checked for colour-blind readers.
+- **Snow totals that are easy to tell apart, and mixed precipitation in one purple.** The
+  snow-total and observed-snowfall colours are blues for a dusting to a good storm, then
+  violet, magenta and pink for the big ones and deep wine for the deepest; every step
+  stands apart from the next, colour-blind readers included. The top of radar's snow ramp
+  is navy, so purple there means only mixed precipitation, on the map and the charts alike.
 - **The map's tabs keep their width** whatever Base, Terrain and Weather show, so the row
   never moves.
 - **Shorter words, explanations folded away.** The forecast's "About" card shows its
