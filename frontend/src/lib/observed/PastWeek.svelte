@@ -270,8 +270,7 @@
 		onkeydown={key}
 	>
 		<div class="lane snow" style:height="{SNOW_H}px">
-			<span class="lname">Snow</span>
-			<span class="lmax num">{snowTop} {c.snowUnit}</span>
+			<span class="lname">Snow <span class="lmax num">{snowTop} {c.snowUnit}</span></span>
 			<svg viewBox="0 0 {SLOTS * X} {SNOW_H}" preserveAspectRatio="none" aria-hidden="true">
 				{#each snowBins as b, i (i)}
 					{#if b.snow > 0}
@@ -294,8 +293,7 @@
 			</svg>
 		</div>
 		<div class="lane temp" style:height="{TEMP_H}px">
-			<span class="lname">Temp</span>
-			<span class="lmax num">{tAxis.max}°</span>
+			<span class="lname">Temp <span class="lmax num">{tAxis.max}°</span></span>
 			<svg viewBox="0 0 {SLOTS * X} {TEMP_H}" preserveAspectRatio="none" aria-hidden="true">
 				<path class="warm" d={warmPath} />
 				<line class="frz" x1="0" x2={SLOTS * X} y1={ty(c.freezing)} y2={ty(c.freezing)} />
@@ -303,8 +301,7 @@
 			</svg>
 		</div>
 		<div class="lane wind" style:height="{WIND_H}px">
-			<span class="lname">Wind</span>
-			<span class="lmax num">{wTop} {c.speedUnit}</span>
+			<span class="lname">Wind <span class="lmax num">{wTop} {c.speedUnit}</span></span>
 			<svg viewBox="0 0 {SLOTS * X} {WIND_H}" preserveAspectRatio="none" aria-hidden="true">
 				<path class="warea" d={windArea} />
 				<path class="gline" d={gustPath} />
@@ -428,8 +425,7 @@
 	.lane line {
 		vector-effect: non-scaling-stroke;
 	}
-	.lname,
-	.lmax {
+	.lname {
 		position: absolute;
 		top: 0;
 		z-index: 1;
@@ -442,7 +438,8 @@
 		font-weight: 600;
 	}
 	.lmax {
-		right: 0;
+		margin-left: 4px;
+		font-weight: 400;
 	}
 	.bar {
 		fill: var(--snow);
