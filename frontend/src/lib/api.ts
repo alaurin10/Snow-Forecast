@@ -35,7 +35,9 @@ import type {
 export class ApiError extends Error {
 	constructor(
 		public status: number,
-		message: string
+		message: string,
+		/** Seconds the server asked to wait before trying again (Retry-After), if it did. */
+		public retryAfter: number | null = null
 	) {
 		super(message);
 	}
@@ -74,7 +76,8 @@ async function get<T>(path: string, init: RequestInit = {}): Promise<T> {
 		} catch {
 			// not JSON
 		}
-		throw new ApiError(r.status, detail);
+		const wait = Number(r.headers.get('Retry-After'));
+		throw new ApiError(r.status, detail, Number.isFinite(wait) && wait > 0 ? wait : null);
 	}
 	return (await r.json()) as T;
 }
@@ -243,13 +246,27 @@ export function getSpot(lat: number, lon: number, { fresh = false } = {}): Promi
 	const q = spotQuery(lat, lon);
 	if (fresh || !spots.has(q)) {
 		const started = fresh ? undefined : early.get(q);
-		const p = started
-			? started.then((s) => s ?? get<Snapshot>(`/api/spot?${q}`))
-			: get<Snapshot>(`/api/spot?${q}`);
+		const p = started ? started.then((s) => s ?? askSpot(q)) : askSpot(q);
 		p.catch(() => spots.delete(q));
 		spots.set(q, p);
 	}
 	return spots.get(q)!;
+}
+
+/** The longest Retry-After a spot request waits out before trying once more. */
+const SPOT_RETRY_MAX_S = 30;
+
+/** A spot, asked again once after a short wait when the server is busy or its forecast
+ *  server is briefly down (503 with Retry-After). */
+async function askSpot(q: string): Promise<Snapshot> {
+	try {
+		return await get<Snapshot>(`/api/spot?${q}`);
+	} catch (e) {
+		const wait = e instanceof ApiError && e.status === 503 ? e.retryAfter : null;
+		if (wait === null || wait > SPOT_RETRY_MAX_S) throw e;
+		await new Promise((done) => setTimeout(done, wait * 1000));
+		return get<Snapshot>(`/api/spot?${q}`);
+	}
 }
 
 /** A spot's nearest snow stations, field reports, and its avalanche zone and rating. */
