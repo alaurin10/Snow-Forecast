@@ -37,21 +37,25 @@ def rich(loc_id: str) -> tuple[Snapshot, list[DailyRecord]]:
 
 def test_public_requests_keep_the_lean_lists() -> None:
     loc = seed()["crystal"]
+    leans = om.location_requests(loc, config(), ensembles=False)
+    fulls = om.location_requests(loc, config(), ensembles=False, rich=True)
+    lean_clouds = [r for r in leans if r.name == "clouds"]
+    full_clouds = [r for r in fulls if r.name == "clouds"]
     for lean, full in zip(
-        om.location_requests(loc, config(), ensembles=False),
-        om.location_requests(loc, config(), ensembles=False, rich=True),
+        [r for r in leans if r.name != "clouds"],
+        [r for r in fulls if r.name != "clouds"],
         strict=True,
     ):
         assert lean.lean is None
-        if lean.name == "clouds":
-            # Every model, with humidity and temperature per level for the ice
-            # correction, falling back to the map's one model without them.
-            assert full.lean == lean
-            assert len(full.params["models"].split(",")) > 1
-            assert "relative_humidity_850hPa" in full.params["hourly"]
-            assert "relative_humidity_850hPa" not in lean.params["hourly"]
         assert full.lean == lean
         assert set(lean.params["hourly"].split(",")) < set(full.params["hourly"].split(","))
+    # Clouds: one request per model, the map's first, which alone falls back, to itself
+    # without the levels' humidity and temperature.
+    assert len(lean_clouds) == 1 and lean_clouds[0].lean is None
+    assert len(full_clouds) > 1 and full_clouds[0].lean == lean_clouds[0]
+    assert all(r.lean is None and not r.fallback for r in full_clouds[1:])
+    assert "relative_humidity_300hPa" in full_clouds[0].params["hourly"]
+    assert "relative_humidity_300hPa" not in lean_clouds[0].params["hourly"]
     upper = om.upper_air_request(loc, ["gfs_seamless"], rich=True).params["hourly"]
     assert "relative_humidity_750hPa" in upper and "wind_speed_650hPa" in upper
 
@@ -180,3 +184,32 @@ def test_showery_and_wet_snow_from_cape_and_wet_bulb() -> None:
     assert all(p.quality == "Heavy & wet" for p in snowy if p.slr is not None)
     base, _ = rich("crystal")
     assert not any(p.showery for p in base.bands[1].periods)
+
+
+def test_the_clouds_take_the_shared_levels_from_the_upper_air() -> None:
+    from snowwatch.analysis.series import PointData
+    from snowwatch.inputs import fill_cloud_levels
+
+    clouds = PointData(
+        "UTC",
+        0,
+        {
+            "cloud_cover_850hPa_gfs_seamless": {0: 10.0},
+            "relative_humidity_925hPa_gfs_seamless": {0: 70.0},
+        },
+    )
+    upper = PointData(
+        "UTC",
+        0,
+        {
+            "relative_humidity_850hPa_gfs_seamless": {0: 95.0},
+            "temperature_850hPa_gfs_seamless": {0: -6.0},
+            "relative_humidity_850hPa_icon_seamless": {0: 90.0},  # not in the clouds
+            "wind_speed_850hPa_gfs_seamless": {0: 30.0},
+        },
+    )
+    fill_cloud_levels(clouds, upper, ["gfs_seamless", "icon_seamless"])
+    assert clouds.hourly["relative_humidity_850hPa_gfs_seamless"] == {0: 95.0}
+    assert clouds.hourly["temperature_850hPa_gfs_seamless"] == {0: -6.0}
+    assert clouds.hourly["relative_humidity_925hPa_gfs_seamless"] == {0: 70.0}
+    assert not any("icon" in k or "wind" in k for k in clouds.hourly)

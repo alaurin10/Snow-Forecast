@@ -24,6 +24,8 @@ from snowwatch.http import fetcher_for
 from snowwatch.locations.service import import_yaml
 from snowwatch.settings import REPO_ROOT, Settings
 from snowwatch.spots import (
+    AloftCache,
+    Bands,
     OutsideCoverage,
     SpotBusy,
     SpotContext,
@@ -37,6 +39,7 @@ from snowwatch.spots import (
     load_borders,
     ring_points,
     round_point,
+    spot_location,
     spot_name,
 )
 from snowwatch.store import repo
@@ -269,6 +272,7 @@ def build(
     spot_used: float = 0.0,
     local_ensembles: bool = False,
     down: bool = False,
+    aloft: AloftCache | None = None,
 ) -> Snapshot:
     opts: dict[str, Any] = {"transport": spot_transport(log, down=down), "tries": 1}
     if local_ensembles:
@@ -284,6 +288,7 @@ def build(
             alerts=lambda a, b: f.get_json(
                 "https://api.weather.gov/alerts/active", {"point": f"{a},{b}"}, source="nws"
             ),
+            aloft=aloft,
         )
         snap = build_spot(f, config(), ctx, lat, lon, captured_at())
         if conn is not None:
@@ -307,8 +312,9 @@ def test_spot_built_from_the_fixtures(settings: Settings, conn: sqlite3.Connecti
     assert snap.run_id is None and snap.snotel is None and len(snap.alerts) >= 0
     # Forecasts from the server only; ensembles from the public API (OPEN_METEO_ENSEMBLES
     # public); no station, SNOTEL or BC requests.
-    # One model per request for the multi-model forecast and upper air (6 + 5), joined.
-    assert sum("/v1/forecast" in x for x in log) == 1 + 6 + 5 + 1
+    # One model per request for the multi-model forecast, upper air and clouds (6 + 5 + 5),
+    # joined.
+    assert sum("/v1/forecast" in x for x in log) == 1 + 6 + 5 + 5
     mid = snap.bands[1]
     assert set(mid.periods[0].models) >= {"gfs_seamless", "ecmwf_ifs025", "ncep_hrrr_conus"}
     assert sum(v is not None for v in mid.periods[0].models.values()) >= 4
@@ -604,6 +610,49 @@ def test_meta_says_whether_spots_are_offered(settings: Settings) -> None:
     assert on["local_forecasts"] is True
 
 
+def test_a_nearby_spot_reuses_the_upper_air_and_clouds(settings: Settings) -> None:
+    """Pressure levels depend only on where a point is: a tap ~1 km from an earlier one
+    (the same ~2 km cell) asks only for its bands' own forecasts."""
+    aloft = AloftCache(3600)
+    first: list[str] = []
+    a = build(settings, None, log=first, aloft=aloft)
+    # The blend, then one model each: the multi-model forecast, upper air and clouds.
+    assert sum("/v1/forecast" in x for x in first) == 1 + 6 + 5 + 5
+    again: list[str] = []
+    b = build(settings, None, lon=-121.008, log=again, aloft=aloft)
+    assert sum("/v1/forecast" in x for x in again) == 1 + 6
+    assert a.clouds is not None and b.clouds is not None and b.clouds.layers == a.clouds.layers
+    assert b.ridge is not None and b.sky is not None
+    # Further away, another cell: asked for again.
+    far: list[str] = []
+    build(settings, None, lon=-121.05, log=far, aloft=aloft)
+    assert sum("/v1/forecast" in x for x in far) == 1 + 6 + 5 + 5
+
+
+def test_aloft_answers_last_until_the_models_update() -> None:
+    from snowwatch.sources.openmeteo import clouds_request
+
+    now = {"mono": 0.0, "wall": 1000.0, "stamp": None}
+    cache = AloftCache(
+        3600,
+        max_entries=2,
+        stamp=lambda c: now["stamp"],
+        clock=lambda: now["mono"],
+        wall=lambda: now["wall"],
+    )
+    loc = spot_location(47.0, -121.0, Bands(0, 1, 2, "flat", "mid"), "US", "here")
+    req = clouds_request(loc, "gfs_seamless", rich=True)
+    cache.put(req, {"x": 1})
+    assert cache.get(req, "US") == {"x": 1}
+    now["mono"] = 3601
+    assert cache.get(req, "US") is None  # no watcher: an hour
+    cache.put(req, {"x": 2})
+    now["stamp"] = now["wall"] + 10  # a newer run comes in later
+    assert cache.get(req, "US") == {"x": 2}
+    now["wall"] += 20
+    assert cache.get(req, "US") is None
+
+
 def test_spot_requests_run_at_once(settings: Settings) -> None:
     """A cold area waits for the slowest request, not the sum: with every answer taking
     0.3 s, the build takes about two of them (the terrain, then the bands' forecasts)."""
@@ -630,7 +679,8 @@ def test_spot_requests_run_at_once(settings: Settings) -> None:
         "blend",
         "multi gfs_seamless",
         "upper gfs_seamless",
-        "clouds",
+        "clouds gfs_seamless",
+        "clouds ncep_hrrr_conus",
     }
     assert {k for k in times if k.startswith("ens_")} == {f"ens_{s}" for s in config().ensembles}
 

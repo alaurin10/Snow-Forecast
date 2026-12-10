@@ -27,6 +27,12 @@ Notable changes to Snow Watch. The format follows
     heavy or blowing snow), and a summit above the clouds leads the reasons.
 
 ### Changed
+- **A smaller, faster clouds request.** From a self-hosted server the clouds are asked
+  for one model per request, at once (alongside the upper air in the worker), instead of
+  every model in one request the server reads in turn. They no longer ask for the levels'
+  humidity and temperature the upper-air request already carries, and HRRR and HRDPS are
+  asked only for the days their runs reach: about a third less data. A spot reuses the
+  upper air and clouds of an earlier spot in the same ~2 km cell until the models update.
 - **Long range: pattern colours that are easy to tell apart.** Some of the storm
   pattern's colours were shades of the same hue, such as two light blues and a pale
   purple. Now each of the eight has its own colour: deep blue for cold and wet, sky blue
