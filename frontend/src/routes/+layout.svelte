@@ -42,7 +42,7 @@
 	let rows = $state<OverviewRow[]>([]);
 	let palette = $state(false);
 
-	// Colour mode, theme family and motion live on <html> (static/theme-init.js sets
+	// Colour mode, theme family and motion live on <html> (app.html's inline script sets
 	// them before the app starts; this keeps them in step with Settings, the device and,
 	// in Auto with Live Sky, the sky: dark from dusk until dawn).
 	$effect(() => {
@@ -55,7 +55,7 @@
 	const dark = $derived(colorMode.dark);
 	// The sky's clock: every minute, so an open tab goes from day to dusk to night.
 	$effect(() => skyState.watch());
-	// Night or not, for the next start (theme-init.js), from a real forecast only.
+	// Night or not, for the next start (app.html), from a real forecast only.
 	$effect(() => {
 		if (skyState.home || skyState.page) saveSkyDark(darkPhase(skyState.live.phase));
 	});
@@ -66,6 +66,12 @@
 		else root.dataset.theme = prefs.themeFamily;
 		if (prefs.motion === 'full') delete root.dataset.motion;
 		else root.dataset.motion = prefs.motion;
+	});
+
+	// app.html's first paint of the page's shape: the app draws its own from here on.
+	$effect(() => {
+		document.getElementById('boot')?.remove();
+		delete document.documentElement.dataset.boot;
 	});
 
 	$effect(() => appUpdate.watch());

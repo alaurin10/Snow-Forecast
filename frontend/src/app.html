@@ -12,10 +12,118 @@
 		<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
 		<meta name="apple-mobile-web-app-capable" content="yes" />
 		<meta name="apple-mobile-web-app-title" content="Snow Watch" />
-		<script src="/theme-init.js"></script>
+		<script>
+			// Sets the colour mode and theme on <html> before the app loads, so the page never
+			// flashes the wrong colours. The layout keeps them in step afterwards (see
+			// src/routes/+layout.svelte); the keys match src/lib/prefs.svelte.ts. Inline, so
+			// the first paint waits on no request for it (the server's CSP hashes it).
+			(function () {
+				var root = document.documentElement;
+				// A spot's page paints its shape (#boot below) until the app starts.
+				if (location.pathname === '/spot') root.setAttribute('data-boot', 'spot');
+				try {
+					var mode = localStorage.getItem('sw.theme');
+					var family = localStorage.getItem('sw.themeFamily');
+					var motion = localStorage.getItem('sw.motion');
+					// Auto with Live Sky goes dark from dusk until dawn: the app saves whether the
+					// sky was dark (and when) in sw.skyDark; trust it for two hours (SKY_DARK_TTL_MS
+					// in src/lib/mode.svelte.ts). Without it (a first visit), the sun is worked out
+					// roughly from the clock: at 47° N and the time zone's own longitude, dark from
+					// 20 minutes before sunset until 40 minutes before sunrise, as the sky's phases
+					// (src/lib/sky.ts).
+					var hint = (localStorage.getItem('sw.skyDark') || '').split(':');
+					var fresh = Date.now() - Number(hint[1]) < 2 * 3600 * 1000;
+					var skyDark = fresh ? hint[0] === '1' : nightByClock(new Date());
+					var sky = !family || family === 'sky';
+					root.setAttribute('data-sky-dark', sky && skyDark ? '1' : '0');
+					var dark =
+						mode === 'dark' ||
+						(mode !== 'light' &&
+							((sky && skyDark) || window.matchMedia('(prefers-color-scheme: dark)').matches));
+					root.setAttribute('data-mode', dark ? 'dark' : 'light');
+					if (family && family !== 'sky') root.setAttribute('data-theme', family);
+					if (motion === 'off' || motion === 'subtle') root.setAttribute('data-motion', motion);
+				} catch {
+					// Blocked storage: the light default stands until the app starts.
+				}
+				function nightByClock(now) {
+					var y = now.getFullYear();
+					var std = Math.max(
+						new Date(y, 0, 1).getTimezoneOffset(),
+						new Date(y, 6, 1).getTimezoneOffset()
+					);
+					var day = (now - Date.UTC(now.getUTCFullYear(), 0, 0)) / 864e5;
+					var decl = ((-23.44 * Math.PI) / 180) * Math.cos((2 * Math.PI * (day + 10)) / 365);
+					var cosH = -Math.tan((47 * Math.PI) / 180) * Math.tan(decl);
+					var half = (Math.acos(Math.max(-1, Math.min(1, cosH))) * 720) / Math.PI;
+					var rise = 720 + std - half; // minutes after midnight UTC
+					var mins = now.getUTCHours() * 60 + now.getUTCMinutes();
+					var sinceRise = (((mins - rise) % 1440) + 1440) % 1440;
+					return sinceRise > 2 * half - 20 && sinceRise < 1440 - 40;
+				}
+			})();
+		</script>
 		%sveltekit.head%
 	</head>
 	<body data-sveltekit-preload-data="hover">
+		<div id="boot" aria-hidden="true">
+			<div class="boot-bar glass"></div>
+			<div class="boot-col">
+				<div class="boot-main">
+					<div class="locskel">
+						<div class="ls-phone">
+							<div class="ls-head">
+								<span class="ls-btn glass"></span><span class="mp-skel ls-title"></span
+								><span class="ls-btn glass"></span>
+							</div>
+							<p class="ls-note num"></p>
+							<div class="ls-row">
+								<span class="ls-pill glass"></span><span class="ls-elev glass"></span>
+							</div>
+							<div class="ls-tabs">
+								<span class="mp-skel"></span><span class="mp-skel"></span
+								><span class="mp-skel"></span><span class="mp-skel"></span>
+							</div>
+						</div>
+						<div class="ls-wide">
+							<div class="ls-lhead">
+								<div class="ls-trow">
+									<span class="ls-btn glass ls-tback"></span><span class="mp-skel ls-title"></span>
+								</div>
+								<div class="ls-pills">
+									<span class="ls-pill glass"></span><span class="ls-pill glass"></span
+									><span class="ls-pill glass"></span>
+								</div>
+							</div>
+							<div class="ls-tools">
+								<span class="ls-tabpill glass"></span><span class="ls-elev glass"></span>
+							</div>
+							<div class="card ls-outlook"></div>
+							<div class="card ls-thin"></div>
+						</div>
+						<div class="card ls-chart"></div>
+					</div>
+				</div>
+			</div>
+		</div>
+		<script>
+			// The spot's coordinates under its name, as the page writes them.
+			(function () {
+				var q = new URLSearchParams(location.search);
+				var lat = Number(q.get('lat') || NaN);
+				var lon = Number(q.get('lon') || NaN);
+				var note = document.querySelector('#boot .ls-note');
+				if (!note || !isFinite(lat) || !isFinite(lon)) return;
+				note.textContent =
+					Math.abs(lat).toFixed(3) +
+					'° ' +
+					(lat >= 0 ? 'N' : 'S') +
+					', ' +
+					Math.abs(lon).toFixed(3) +
+					'° ' +
+					(lon >= 0 ? 'E' : 'W');
+			})();
+		</script>
 		<div style="display: contents">%sveltekit.body%</div>
 	</body>
 </html>

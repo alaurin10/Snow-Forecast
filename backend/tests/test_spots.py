@@ -656,25 +656,36 @@ def test_aloft_answers_last_until_the_models_update() -> None:
 
 def test_spot_requests_run_at_once(settings: Settings) -> None:
     """A cold area waits for the slowest request, not the sum: with every answer taking
-    0.3 s, the build takes about two of them (the terrain, then the bands' forecasts)."""
+    0.3 s, the build takes about two of them (the terrain, then the bands' forecasts)
+    longer than with instant answers. The instant build is timed too and taken off, so a
+    slow CI runner's own work doesn't count, only the waiting."""
     import time as clock
 
     inner = spot_transport()
+    delay = 0.3
 
-    def slow(req: httpx.Request) -> httpx.Response:
-        clock.sleep(0.3)
-        return inner.handle_request(req)
+    def build(wait: float, times: dict[str, float]) -> float:
+        def answer(req: httpx.Request) -> httpx.Response:
+            if wait:
+                clock.sleep(wait)
+            return inner.handle_request(req)
 
+        opts: dict[str, Any] = {"transport": httpx.MockTransport(answer), "tries": 1}
+        with fetcher_for(spot_settings(settings), **opts) as f:
+            ctx = SpotContext(borders=load_borders(BORDERS), locations=[], peaks=[])
+            t0 = clock.monotonic()
+            snap = build_spot(f, config(), ctx, 47.0, -121.0, captured_at(), times)
+            took = clock.monotonic() - t0
+        assert snap.spot is not None and len(snap.ensembles) == 3
+        return took
+
+    build(0, {})  # warm: caches and imports, so neither timed run pays for them
+    base = build(0, {})
     times: dict[str, float] = {}
-    opts: dict[str, Any] = {"transport": httpx.MockTransport(slow), "tries": 1}
-    with fetcher_for(spot_settings(settings), **opts) as f:
-        ctx = SpotContext(borders=load_borders(BORDERS), locations=[], peaks=[])
-        t0 = clock.monotonic()
-        snap = build_spot(f, config(), ctx, 47.0, -121.0, captured_at(), times)
-        took = clock.monotonic() - t0
-    assert snap.spot is not None and len(snap.ensembles) == 3
-    # 18 requests one after another would take 5.4 s.
-    assert took < 1.5, took
+    waited = build(delay, times) - base
+    # 18 requests one after another would wait 5.4 s; at once, about two rounds (0.6 s).
+    # Up to four rounds passes: room for scheduling, while a chain of requests fails.
+    assert waited < 4 * delay, (waited, base)
     assert set(times) >= {
         "elevation",
         "blend",

@@ -560,6 +560,26 @@ export function cpcWords(o: CpcOutlook): string {
 	return text ? text[0].toUpperCase() + text.slice(1) : '';
 }
 
+/** One of CPC's calls as a short value: "Milder 50%", "Drier 40%", "Usual 40%", "Even". */
+export function cpcShort(c: CpcCall | null, kind: 'temp' | 'precip'): string | null {
+	if (!c) return null;
+	if (c.cat === 'equal') return 'Even';
+	if (c.cat === 'normal') return `Usual ${c.prob}%`;
+	const word =
+		kind === 'temp'
+			? c.cat === 'above'
+				? 'Milder'
+				: 'Colder'
+			: c.cat === 'above'
+				? 'Wetter'
+				: 'Drier';
+	return `${word} ${c.prob}%`;
+}
+
+/** One of CPC's outlooks as short values: "Milder 50% · Drier 40%". */
+export const cpcValues = (o: CpcOutlook) =>
+	[cpcShort(o.temp, 'temp'), cpcShort(o.precip, 'precip')].filter(Boolean).join(' · ');
+
 /** A heavy-snow risk in words: "Slight risk of heavy snow, Dec 17–21". */
 export const cpcSnowWords = (s: CpcSnow) =>
 	`${s.risk[0].toUpperCase()}${s.risk.slice(1)} risk of heavy snow, ${daySpan(s.start, s.end)}`;

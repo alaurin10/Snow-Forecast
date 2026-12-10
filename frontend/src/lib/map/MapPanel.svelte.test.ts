@@ -237,3 +237,71 @@ describe('FeatureCard', () => {
 		);
 	});
 });
+
+describe('Inspector with the long range on', () => {
+	const now = Math.floor(Date.now() / 1000);
+	const week = (i: number) => ({
+		start: now + (14 + 7 * i) * 86400,
+		snow_mm: 30,
+		snow_usual_mm: 20,
+		t_anom_c: -1.2,
+		t_warmer_pct: 30,
+		precip_mm: 60,
+		precip_usual_mm: 50,
+		precip_wetter_pct: 60,
+		msl_anom_hpa: -2
+	});
+	const point = {
+		inside: false,
+		lat: 47.4,
+		lon: -121.4,
+		generated: null,
+		min_snow_cm: 0,
+		min_wind_kmh: 0,
+		depth: null,
+		gust: [],
+		observed: [],
+		rates: [],
+		ridge: [],
+		roses: [],
+		snow_level: [],
+		totals: [],
+		long_range: { run: now, weeks: [week(0), week(1), week(2)] },
+		cpc: {
+			outlooks: [
+				{
+					kind: '814',
+					label: '8–14 days',
+					issued: '2026-12-07',
+					start: '2026-12-15',
+					end: '2026-12-21',
+					temp: { cat: 'below', prob: 60 },
+					precip: { cat: 'above', prob: 40 }
+				}
+			],
+			heavy_snow: []
+		}
+	} as unknown as PointOut;
+	const base = { lat: 47.4, facts: null, error: null, units: 'metric' as const, point };
+
+	it('puts the weeks first, in the view chosen, as values without sentences', () => {
+		const { container } = render(Inspector, { ...base, longView: 'temp' });
+		const first = container.querySelector('.insp > section');
+		expect(first?.getAttribute('aria-label')).toBe('Long range');
+		expect(first?.querySelector('[aria-label="Weeks ahead"]')).toBeTruthy();
+		expect(first?.textContent).toMatch(/Temp vs usual/);
+		// NOAA's outlooks (how many varies) close the weather, so nothing below them moves.
+		const wx = container.querySelector('[aria-label="Snow and weather"]');
+		expect(wx?.textContent).toMatch(/8–14 days\s*Colder 60% · Wetter 40%/);
+		// Only one copy of the strips, and no info sentences anywhere.
+		expect(container.querySelectorAll('[aria-label="Weeks ahead"]')).toHaveLength(1);
+		expect(container.textContent).not.toMatch(/Beyond|Outside the area|against the usual/);
+	});
+
+	it('keeps them under the weather while the layer is off', () => {
+		const { container } = render(Inspector, { ...base, longView: null });
+		expect(container.querySelector('[aria-label="Long range"]')).toBeNull();
+		const wx = container.querySelector('[aria-label="Snow and weather"]');
+		expect(wx?.querySelector('[aria-label="Weeks ahead"]')).toBeTruthy();
+	});
+});

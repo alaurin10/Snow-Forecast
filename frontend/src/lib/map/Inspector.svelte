@@ -1,6 +1,7 @@
 <!--
   "This spot": the map panel's content for the tapped spot itself, in three sections in a
-  fixed order, one line per row (label left, value right):
+  fixed order, one line per row (label left, value right). While the long range layer is
+  on, its weeks and months come first, in the layer's view; otherwise they close section 2.
   1. Terrain: elevation, slope and the way it faces; when direct sun reaches it on the day
      in question; the likely wind effect there while the wind layer is on.
   2. Snow & weather, from the map's weather on the server: forecast snow for the next day,
@@ -36,17 +37,14 @@
 	} from '../units';
 	import { aloftHeight, pressureAt, tempAt, WIND_LEVELS } from './weather';
 	import {
-		cpcSnowWords,
-		cpcWords,
+		cpcValues,
 		daySpan,
 		inkOn,
 		LONG_CELL_CAPTION,
 		longCell,
 		longWeekWords,
-		monthModelsWords,
 		monthName,
 		monthTick,
-		openingFrame,
 		weekSpan
 	} from './longrange';
 	import type { MapLongRange } from '../prefs.svelte';
@@ -320,30 +318,22 @@
 			title: `${monthName(m.start)}: ${longWeekWords(m, units)}`
 		}))
 	);
-	/** The first month's seasonal models together, in words (with NMME's beside SEAS5). */
-	const monthsFocus = $derived.by(() => {
-		const m = (point?.long_range?.months ?? []).find((x) => (x.systems ?? []).length);
-		const words = m ? monthModelsWords(m, units) : '';
-		return m && words ? { name: monthName(m.start), words } : null;
-	});
-	/** NOAA's forecasters at a spot in the US: their outlooks and heavy-snow risk. */
+	/** NOAA's forecasters at a spot in the US: their outlooks and heavy-snow risk, as
+	 *  short values (the dates in the row's title). */
 	const cpcRows = $derived([
 		...(point?.cpc?.outlooks ?? []).map((o) => ({
 			key: o.kind,
-			when: `${daySpan(o.start, o.end)} (${o.label.toLowerCase()})`,
-			words: cpcWords(o)
+			name: o.label,
+			title: daySpan(o.start, o.end),
+			value: cpcValues(o)
 		})),
 		...(point?.cpc?.heavy_snow ?? []).map((h, i) => ({
 			key: `snow${i}`,
-			when: '',
-			words: cpcSnowWords(h)
+			name: 'Heavy snow',
+			title: '',
+			value: `${h.risk[0].toUpperCase()}${h.risk.slice(1)} · ${daySpan(h.start, h.end)}`
 		}))
 	]);
-	const longFocus = $derived.by(() => {
-		const ws = point?.long_range?.weeks ?? [];
-		const i = openingFrame(ws.map((w) => ({ t: w.start })));
-		return i >= 0 ? { span: weekSpan(ws[i].start), words: longWeekWords(ws[i], units) } : null;
-	});
 	const avySection = $derived(land && (!!avy || !!ates || (!!concern && concern.base != null)));
 </script>
 
@@ -392,9 +382,6 @@
 					>
 				{/each}
 			</span>
-			{#if longFocus?.words}
-				<p class="faint long-words">{longFocus.span}: {longFocus.words}.</p>
-			{/if}
 		</div>
 	{/if}
 	{#if longMonths.length}
@@ -414,22 +401,33 @@
 					>
 				{/each}
 			</span>
-			{#if monthsFocus}
-				<p class="faint long-words">{monthsFocus.name}: {monthsFocus.words}.</p>
-			{/if}
 		</div>
 	{/if}
+{/snippet}
+
+{#snippet cpcBlock()}
 	{#if cpcRows.length}
 		<div class="next long">
-			<div class="cap">
-				<span>NOAA's forecasters</span>
-				<span class="faint">against the usual</span>
-			</div>
-			{#each cpcRows as r (r.key)}
-				<p class="faint long-words">{r.when ? `${r.when}: ` : ''}{r.words}.</p>
-			{/each}
+			<div class="cap"><span>NOAA CPC</span></div>
+			<dl class="mp-kv">
+				{#each cpcRows as r (r.key)}
+					<div>
+						<dt title={r.title || undefined}>{r.name}</dt>
+						<dd>{r.value}</dd>
+					</div>
+				{/each}
+			</dl>
 		</div>
 	{/if}
+{/snippet}
+
+{#snippet longSkel()}
+	{#each ['Weeks ahead', 'Months ahead'] as k (k)}
+		<div class="next long">
+			<div class="cap"><span>{k}</span></div>
+			<span class="weeks skel-weeks" class:months={k === 'Months ahead'}><b></b></span>
+		</div>
+	{/each}
 {/snippet}
 
 {#snippet radarRow(r: RadarNow)}
@@ -444,6 +442,12 @@
 {/snippet}
 
 <div class="insp">
+	{#if longView && pointState !== 'failed'}
+		<section aria-label="Long range">
+			<h3 class="eyebrow">Long range</h3>
+			{#if pointState === 'loading'}{@render longSkel()}{:else}{@render longRows()}{/if}
+		</section>
+	{/if}
 	<section aria-label="Terrain">
 		<h3 class="eyebrow">Terrain</h3>
 		{#if error}
@@ -559,12 +563,7 @@
 					</div>
 				{/each}
 			</dl>
-			{#each ['Weeks ahead', 'Months ahead'] as k (k)}
-				<div class="next long">
-					<div class="cap"><span>{k}</span></div>
-					<span class="weeks skel-weeks" class:months={k === 'Months ahead'}><b></b></span>
-				</div>
-			{/each}
+			{#if !longView}{@render longSkel()}{/if}
 		{:else if pointState === 'failed'}
 			<p class="faint msg">The weather here couldn't be loaded.</p>
 		{:else if !wx && point?.wide && radar}
@@ -572,21 +571,15 @@
 				{@render radarRow(radar)}
 				{@render farRows()}
 			</dl>
-			<p class="faint msg">
-				Beyond the forecast's area: radar{farPressure || aloft.length
-					? ', the pressure and the wind aloft'
-					: ''} only.
-			</p>
-			{@render longRows()}
+			{#if !longView}{@render longRows()}{/if}{@render cpcBlock()}
 		{:else if !wx && (farPressure || aloft.length)}
 			<dl class="mp-kv">
 				{@render farRows()}
 			</dl>
-			<p class="faint msg">Beyond the map's area: the pressure and the wind aloft only.</p>
-			{@render longRows()}
+			{#if !longView}{@render longRows()}{/if}{@render cpcBlock()}
 		{:else if !wx}
-			<p class="faint msg">Outside the area the map's weather covers.</p>
-			{@render longRows()}
+			<p class="faint msg">–</p>
+			{#if !longView}{@render longRows()}{/if}{@render cpcBlock()}
 		{:else}
 			{#if wx.hasTotals}
 				<dl class="mp-stats" aria-label="Forecast snow">
@@ -707,7 +700,7 @@
 					</div>
 				{/if}
 			</dl>
-			{@render longRows()}
+			{#if !longView}{@render longRows()}{/if}{@render cpcBlock()}
 		{/if}
 	</section>
 
@@ -979,11 +972,6 @@
 	.skel-weeks b {
 		background: var(--grid);
 		box-shadow: none;
-	}
-	.long-words {
-		margin: 0;
-		font-size: var(--fs-2xs);
-		line-height: 1.35;
 	}
 	.beta {
 		font-size: var(--fs-3xs);
