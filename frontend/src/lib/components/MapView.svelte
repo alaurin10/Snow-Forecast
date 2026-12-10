@@ -1399,14 +1399,34 @@
 	 * MIN_3D_ZOOM. Turned to 3D further out, it first eases in to there (the limit follows
 	 * it in, at each rest).
 	 */
+	/** The free space's shorter side (px) the whole globe has to fit: the width beside the
+	 *  rail, and twice the shorter way from the map's centre up to its top or down to the
+	 *  open panels. */
+	function globeRoom(c: HTMLElement): number {
+		const w = c.clientWidth;
+		const h = c.clientHeight;
+		const p = map?.getPadding();
+		const [top, bottom, left, right] = [p?.top, p?.bottom, p?.left, p?.right].map((v) => v ?? 0);
+		const cy = top + (h - top - bottom) / 2;
+		const floor = h - bottom - panelsAbove();
+		const tall = 2 * Math.min(cy, floor - cy);
+		return Math.max(0, Math.min(w - left - right, tall));
+	}
 	function limitZoom() {
 		if (!map) return;
 		const c = map.getContainer();
-		const out =
-			prefs.mapGlobe === 'off'
-				? flatMinZoom(c.clientWidth)
-				: globeMinZoom(c.clientWidth, c.clientHeight);
-		const min = terrainOn ? Math.min(MIN_3D_ZOOM, Math.max(out, map.getZoom())) : out;
+		const flat = prefs.mapGlobe === 'off';
+		const out = flat ? flatMinZoom(c.clientWidth) : globeMinZoom(globeRoom(c), map.getCenter().lat);
+		// The globe never zooms in by itself: when there's more room (a panel closed, a
+		// bigger window) its limit rises no further than where the map is now. The flat
+		// map, once chosen, fills the window's width.
+		const now = map.getZoom();
+		const was = map.getMinZoom();
+		const free = !flat && out > was ? Math.max(was, Math.min(out, now)) : out;
+		const min = terrainOn ? Math.min(MIN_3D_ZOOM, Math.max(free, now)) : free;
+		// Left below its limit (the projection changing resets the zoom after the limit is
+		// set): out to the limit, not past it.
+		if (now < min - 0.01 && !map.isMoving()) map.easeTo({ zoom: min, duration: 300 });
 		if (Math.abs(map.getMinZoom() - min) > 0.01) {
 			map.setMinZoom(min);
 			// The zoom buttons look again at once: Zoom out works when the limit goes further
@@ -1517,6 +1537,8 @@
 	function applyPadding(animate: boolean) {
 		const pad = mapPadding();
 		if (!pad || !map) return;
+		// The panels' room changes what the whole globe has to fit.
+		queueMicrotask(limitZoom);
 		const old = padNow;
 		const change = old
 			? Math.abs(old.left - pad.left) +
@@ -3769,8 +3791,9 @@
 	const radarShown = $derived(!!current && current.kind !== 'forecast');
 
 	// ---- The weather layer's full key ---------------------------------------------------
-	// Desktop: at the top right, open or folded (remembered). Phones: the bottom panel's key
-	// opens it over the map, above the panel.
+	// At the map's top right, open or folded (remembered): on desktop open to begin with,
+	// beside the panel's own key; on phones smaller, folded to its title, and the panel's key
+	// opens it too.
 	const legend = $derived(
 		radar && on
 			? weatherLegend(weather, {
@@ -3782,16 +3805,8 @@
 				})
 			: null
 	);
-	let phoneKey = $state(false);
-	const keyOpen = $derived(viewport.desktop ? prefs.mapKey === 'open' : phoneKey);
-	function toggleKey() {
-		if (viewport.desktop) prefs.setMapKey(prefs.mapKey !== 'open');
-		else phoneKey = !phoneKey;
-	}
-	// A phone's key goes with the weather panel it was opened from.
-	$effect(() => {
-		if (openDock !== 'weather') phoneKey = false;
-	});
+	const keyOpen = $derived((viewport.desktop ? prefs.mapLegend : prefs.mapLegendPhone) === 'open');
+	const toggleKey = () => prefs.setMapLegend(!keyOpen, viewport.desktop);
 </script>
 
 <svelte:window
@@ -4144,15 +4159,16 @@
 		{/if}
 
 		<Legend overlay={overlayMode} {units} {zoom}>
-			{#if legend && viewport.desktop}
-				<LegendCard {legend} open={keyOpen} ontoggle={toggleKey} id="map-key" />
+			{#if legend}
+				<LegendCard
+					{legend}
+					open={keyOpen}
+					ontoggle={toggleKey}
+					compact={!viewport.desktop}
+					id="map-key"
+				/>
 			{/if}
 		</Legend>
-		{#if legend && !viewport.desktop && phoneKey}
-			<div class="phonekey">
-				<LegendCard {legend} open ontoggle={toggleKey} id="map-key" />
-			</div>
-		{/if}
 
 		<div class="top">
 			{#if glLost}
@@ -4452,7 +4468,7 @@
 						ready={ready_}
 						{loadError}
 						keyOpen={legend ? keyOpen : undefined}
-						onkey={legend ? toggleKey : undefined}
+						onkey={legend && !viewport.desktop ? toggleKey : undefined}
 					/>
 				{/if}
 				{@render typeRow(
@@ -4786,18 +4802,6 @@
 			right: var(--tool-right);
 			bottom: var(--tools-foot);
 			transition: bottom var(--ease-slide);
-		}
-		/* The weather key, opened from the panel's key: over the map, just above the panel. */
-		.phonekey {
-			position: absolute;
-			z-index: 1001;
-			left: 10px;
-			bottom: calc(84px + env(safe-area-inset-bottom) + var(--dock-lift, 0px));
-		}
-		/* Solid: the pins under it would show through glass. */
-		.phonekey :global(.lcard) {
-			background: var(--surface);
-			box-shadow: var(--glass-shadow);
 		}
 		.wrap.sheet .tools,
 		.wrap.sheet .o-compass,

@@ -310,16 +310,31 @@ export function basePaint(dark: boolean, darkBrightness = 0.72) {
  */
 export const GLOBE_UNTIL = 2.5;
 export const FLAT_FROM = 4;
+/** The drawn globe's radius in pixels at a zoom, centred on a latitude: measured off the
+ *  map (about 100 × 2^z at 47°, a little less the further out it tilts into perspective,
+ *  and smaller towards the equator). */
+export function globeRadius(zoom: number, lat = 47): number {
+	const c = Math.cos((Math.min(70, Math.abs(lat)) * Math.PI) / 180);
+	const k47 = 102 - 12.5 * (zoom - 1);
+	return k47 * Math.pow(Math.cos((47 * Math.PI) / 180) / c, 0.9) * Math.pow(2, zoom);
+}
 /**
- * The farthest out the full map goes: the whole globe just inside the window's shorter
- * side (at mid latitudes, where its locations are), and on a large window no further out
- * than GLOBE_UNTIL, where it's fully round. Further out it would only shrink.
+ * The farthest out the full map goes: the whole globe just inside `side`, the free space's
+ * shorter side (px), and on a large map no further out than GLOBE_UNTIL, where it's fully
+ * round. Further out it would only shrink.
  */
-export function globeMinZoom(width: number, height: number): number {
-	const side = Math.min(width, height) * 0.9;
-	// The globe's diameter in pixels is the world's width × cos(latitude) / π (45°: × √½).
-	const z = Math.log2((side * Math.PI) / (512 * Math.SQRT1_2));
-	return Math.min(GLOBE_UNTIL, Math.max(0, z));
+export function globeMinZoom(side: number, lat = 47): number {
+	if (!(side > 0)) return 0;
+	const fit = side * 0.45;
+	if (globeRadius(GLOBE_UNTIL, lat) <= fit) return GLOBE_UNTIL;
+	let lo = 0;
+	let hi = GLOBE_UNTIL;
+	for (let i = 0; i < 24; i++) {
+		const mid = (lo + hi) / 2;
+		if (globeRadius(mid, lat) <= fit) lo = mid;
+		else hi = mid;
+	}
+	return Math.max(0, lo);
 }
 /**
  * The farthest out the flat map goes when it's chosen over the globe: the world's whole

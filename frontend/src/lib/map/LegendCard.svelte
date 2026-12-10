@@ -1,7 +1,6 @@
 <!--
-  The weather layer's full key: every colour with its value or meaning. On desktop it
-  stands at the map's top right; on phones the bottom panel's key opens it. Folded, just
-  its title.
+  The weather layer's full key: every colour with its value or meaning, at the map's top
+  right. Folded, just its title (the button that opens it). Compact on phones.
 -->
 <script lang="ts">
 	import type { WeatherLegend } from './legend';
@@ -11,13 +10,18 @@
 		legend: WeatherLegend;
 		open: boolean;
 		ontoggle: () => void;
+		/** Phones: narrower, with smaller cells. */
+		compact?: boolean;
 		id?: string;
 	}
 
-	let { legend, open, ontoggle, id }: Props = $props();
+	let { legend, open, ontoggle, compact = false, id }: Props = $props();
 
 	/** A scale's cells, as tall as fit the card's height (temperature has 31). */
-	const cellH = (n: number) => Math.max(6, Math.min(18, Math.floor(200 / n)));
+	const cellH = (n: number) =>
+		compact
+			? Math.max(4, Math.min(12, Math.floor(130 / n)))
+			: Math.max(6, Math.min(18, Math.floor(200 / n)));
 	const AXIS_T = ['Colder', 'Usual', 'Milder'];
 	const AXIS_P = ['Wetter', 'Usual', 'Drier'];
 	const cell = (t: number, p: number) => PATTERN_CELLS.find((c) => c.t === t && c.p === p)!;
@@ -26,6 +30,7 @@
 <div
 	class="lcard glass"
 	class:folded={!open}
+	class:compact
 	{id}
 	role="region"
 	aria-label="Legend, {legend.title}"
@@ -112,6 +117,31 @@
 	}
 	.lcard.folded {
 		padding-bottom: 4px;
+	}
+	/* Phones: narrower and solid (glass lets the pins under it show through). */
+	.lcard.compact {
+		width: 184px;
+		padding: 2px 8px 8px;
+		background: var(--surface);
+	}
+	.lcard.compact.folded {
+		padding-bottom: 2px;
+	}
+	.compact .head {
+		min-height: 28px;
+	}
+	.compact .body {
+		gap: 8px;
+		padding-top: 2px;
+	}
+	.compact .pattern {
+		grid-template-columns: 34px repeat(3, 1fr);
+	}
+	.compact .pattern i {
+		height: 20px;
+	}
+	.compact .rows {
+		gap: 2px;
 	}
 	.head {
 		display: flex;

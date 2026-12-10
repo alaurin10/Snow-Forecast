@@ -681,6 +681,7 @@
 			<!-- The key opens the full one (the map's legend card). -->
 			<button
 				class="keybtn"
+				class:fixed={weather === 'longrange'}
 				aria-expanded={keyOpen}
 				aria-controls="map-key"
 				title={keyOpen ? 'Fold the key' : 'Show the key'}
@@ -820,6 +821,10 @@
 	}
 	.keybtn:hover {
 		background: var(--hover);
+	}
+	/* Beside the long range's views: its whole width, always; the views scroll instead. */
+	.keybtn.fixed {
+		flex: 0 0 auto;
 	}
 	.foot .key {
 		flex: 1;

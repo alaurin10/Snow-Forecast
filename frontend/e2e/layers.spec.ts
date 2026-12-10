@@ -584,8 +584,15 @@ test('zoomed out the map is a globe, or flat when that is chosen, and it is reme
 		'true'
 	);
 	await sheet.getByRole('button', { name: 'Close' }).click();
-	// The flat map goes out to the world's whole width.
-	expect(await farthest()).toBeLessThan(globe - 0.3);
+	// The flat map goes out to the world's whole width across the map; the globe went out
+	// to a whole globe (fitting the free space: mapframe.spec.ts), round there.
+	const width = await page
+		.locator('.maplibregl-map')
+		.first()
+		.evaluate((e) => e.clientWidth);
+	const flat = await farthest();
+	expect(flat).toBeCloseTo(Math.log2(width / 512), 1);
+	expect(globe).toBeLessThanOrEqual(2.5);
 	await page.reload({ waitUntil: 'networkidle' });
 	await page.getByRole('button', { name: 'Layers' }).click();
 	await expect(
