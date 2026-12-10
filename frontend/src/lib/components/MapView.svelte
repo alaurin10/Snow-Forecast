@@ -3790,25 +3790,15 @@
 	const radarShown = $derived(!!current && current.kind !== 'forecast');
 
 	// ---- The long range's full key ----------------------------------------------------
-	// Popped up above the panel from its key, and never left open: it closes on a tap
-	// elsewhere, on Escape, and when the layer or the view changes.
+	// Popped up above the panel from its key; open until closed by its key, its head or
+	// Escape (panning the map, or switching view, leaves it open), and never remembered.
 	const fullKey = $derived(
 		radar && on && weather === 'longrange' ? longRangeLegend(prefs.mapLongRange, units) : null
 	);
 	let keyPop = $state(false);
 	$effect(() => {
 		void weather;
-		void prefs.mapLongRange;
 		keyPop = false;
-	});
-	$effect(() => {
-		if (!keyPop) return;
-		const away = (e: PointerEvent) => {
-			const t = e.target as Element | null;
-			if (!t?.closest?.('.keypop, .keybtn')) keyPop = false;
-		};
-		window.addEventListener('pointerdown', away, true);
-		return () => window.removeEventListener('pointerdown', away, true);
 	});
 </script>
 

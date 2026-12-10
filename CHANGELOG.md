@@ -43,6 +43,8 @@ Notable changes to Snow Watch. The format follows
 - **Observed no longer adjusts the estimate to nearby stations.** The past at each
   elevation is the weather models' estimate for that spot. Station readings are kept apart,
   for the station cards. Turn it back on with `past_station: true` in `config/forecast.yaml`.
+- **Long range's full key stays open while you pan.** It closes only by its key, its
+  head or Escape, and follows the view you switch to.
 - **The map keeps its room: one key, in the panel.** The key card at the map's top right
   is gone on phones and desktop; each layer's key is the one-line key in the bottom panel.
   Long range's key pops up its full key (every colour in words, the storm pattern as a
