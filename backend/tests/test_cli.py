@@ -246,3 +246,49 @@ def test_heavy_jobs_share_a_small_pool(env: Settings) -> None:
     assert {"radar", "forecast_frames", "weather_layers", "long_range"} <= heavy
     assert jobs["heartbeat"] == jobs["jobs"] == jobs["watch_models"] == "default"
     assert sched._executors["heavy"]._pool._max_workers == scheduler.HEAVY_THREADS
+
+
+def test_heavy_jobs_log_how_long_they_waited_and_ran(caplog: pytest.LogCaptureFixture) -> None:
+    import logging
+    from datetime import UTC, datetime, timedelta
+    from types import SimpleNamespace
+
+    from snowwatch.scheduler import HeavyTimes
+
+    times = HeavyTimes()
+    ran: list[int] = []
+    job = times.wrap("radar", lambda: ran.append(1))
+    job()  # it starts now; it was due 90 s ago (both threads were busy)
+    due = datetime.now(UTC) - timedelta(seconds=90)
+    with caplog.at_level(logging.INFO, logger="snowwatch.worker"):
+        times.finished(SimpleNamespace(job_id="radar", scheduled_run_time=due))  # type: ignore[arg-type]
+    waited, took = times.last["radar"]
+    assert ran == [1] and 89 <= waited <= 92 and 0 <= took < 5
+    assert "radar waited 90 s for a heavy thread" in caplog.text
+    # A light job (not wrapped) is left alone.
+    times.finished(SimpleNamespace(job_id="heartbeat", scheduled_run_time=due))  # type: ignore[arg-type]
+    assert "heartbeat" not in times.last
+
+
+def test_layers_asked_for_while_drawing_draw_once_more(
+    env: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    worker = Worker(env, config())
+    drawn: list[str] = []
+    asks = [1]  # one request, during the first draw
+
+    def draw(name: str) -> None:
+        drawn.append(name)
+        if asks:
+            asks.pop()
+            # New long-range data lands while the layers draw: its redraw can't start
+            # (the lock is held), so it asks for one and returns at once.
+            worker.weather_layers()
+            assert drawn == ["layers"]
+
+    monkeypatch.setattr(worker, "_draw_map", draw)
+    worker.weather_layers()
+    assert drawn == ["layers", "layers"]  # once more, after the first
+    drawn.clear()
+    worker.weather_layers()
+    assert drawn == ["layers"]  # nothing asked meanwhile: once

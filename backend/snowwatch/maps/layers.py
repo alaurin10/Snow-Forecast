@@ -1525,19 +1525,22 @@ def long_range(
         start, end = int(w.starts[i]), int(w.ends[i])
         where = "local" if w.local else "public"
         key = f"{name}@{LONG_DRAWING}|{start}|{w.system}:{w.run}:{where}|{box.key}"
-        systems = month_systems(w, i, nm, box) if w is months else None
+        # Whether NOAA's systems join this month: known from the run alone, so a frame
+        # already drawn is reused before the costly regrids (month_systems).
+        with_nmme = nm is not None and w is months and nm.month(start) is not None
         src = {"north": w.system, "south": w.system}
         runs = {w.system: w.run}
-        if systems is not None:
-            key += f"|nmme:{systems.run}:{'+'.join(systems.names)}"
+        if with_nmme and nm is not None:
+            key += f"|nmme:{nm.run}:{'+'.join(nm.systems)}"
             src["with"] = "nmme"
             if ocean:
                 src["beyond"] = "nmme"  # past ECMWF's grid, NOAA's models alone
-            runs |= {nmme.key(n): systems.run for n in systems.names}
+            runs |= {nmme.key(n): nm.run for n in nm.systems}
         had = prev.get(key)
         if had is not None:
             out.append(had)
             continue
+        systems = month_systems(w, i, nm, box) if with_nmme else None
         prefix = f"{LONG_PREFIX[view]}{start}"
         lines = vectors = ""
         if view == "snow":

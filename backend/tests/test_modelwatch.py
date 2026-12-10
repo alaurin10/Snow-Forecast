@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 import httpx
 import pytest
 
-from snowwatch import jobs, modelwatch, mountain
+from snowwatch import jobs, modelwatch, mountain, pipeline
 from snowwatch.http import Fetcher
 from snowwatch.locations import service
 from snowwatch.modelwatch import ModelRun, Planner
@@ -218,6 +218,32 @@ def test_a_pooled_run_matches_a_one_at_a_time_run(
         return out
 
     assert run(1) == run(4)
+
+
+def test_a_pooled_run_reads_each_locations_cache_just_before_its_fetch(
+    seeded: sqlite3.Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Only the locations in flight hold their cached ensembles, not all of them at once.
+    read: list[str] = []
+    built: list[str] = []
+    real_known, real_build = pipeline._known, pipeline._build_store
+
+    def known(conn: sqlite3.Connection, loc: Any, *a: Any) -> Any:
+        read.append(loc.id)
+        assert len(read) - len(built) <= 2 * 2 + 1  # 4 in flight, 1 being built here
+        return real_known(conn, loc, *a)
+
+    def build(conn: sqlite3.Connection, loc: Any, *a: Any) -> Any:
+        built.append(loc.id)
+        return real_build(conn, loc, *a)
+
+    monkeypatch.setattr(pipeline, "_known", known)
+    monkeypatch.setattr(pipeline, "_build_store", build)
+    f = Fetcher(user_agent="t", transport=fixture_transport(), sleep=lambda s: None)
+    _, results = run_all(seeded, f, config(), now=captured_at(), spacing_s=0, workers=2)
+    ids = [loc.id for loc in service.list_locations(seeded)]
+    assert len(ids) > 4 and all(r.ok for r in results)
+    assert sorted(read) == sorted(built) == sorted(ids)
 
 
 def test_snapshots_carry_the_model_runs(seeded: sqlite3.Connection) -> None:
