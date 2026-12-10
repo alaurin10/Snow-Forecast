@@ -12,37 +12,28 @@
 	import { dragscroll } from '../dragscroll';
 	import { elevation, type UnitSystem } from '../units';
 	import { prefs, type MapWeather } from '../prefs.svelte';
-	import { RAMPS, rampTop, TOTAL, totalTick, type Frame, type RampStep } from '../radar';
+	import { RAMPS, rampTop, type Frame } from '../radar';
 	import {
-		DEPTH,
-		depthTick,
 		hoursAt,
 		markTick,
 		posAt,
-		PRESSURE,
 		pressureCell,
-		pressureMapUnit,
-		pressureTick,
 		totalMarks,
 		totalUntil,
 		totalWords,
 		MIX_BAND_M,
 		SNOWLINE_KINDS,
-		TEMP,
 		tempLabel,
-		tempTick,
-		WIND,
 		WIND_LEVELS,
 		aloftHeight,
 		isAverage,
-		windLevel,
-		windTick,
 		type Pick,
 		type WeatherView
 	} from './weather';
 	import { TERRAIN_NOTE } from './layers/snowtiles';
 	import { isMonth, LONG_VIEWS, longKey, monthTick } from './longrange';
 	import { tempColor } from './precip/totalgl';
+	import { cellsKey } from './legend';
 
 	interface Props {
 		view: WeatherView;
@@ -91,6 +82,10 @@
 		} | null;
 		/** Where that slider is: hours from the first frame. */
 		fieldHours?: number;
+		/** The layer's full key (the map's legend card) is open; with `onkey`, the key here
+		 *  is the button that opens and folds it. */
+		keyOpen?: boolean;
+		onkey?: () => void;
 	}
 
 	let {
@@ -114,7 +109,9 @@
 		continuous = false,
 		totalHours = $bindable(24),
 		field = null,
-		fieldHours = $bindable(0)
+		fieldHours = $bindable(0),
+		keyOpen = false,
+		onkey
 	}: Props = $props();
 	/** The time on the temperature slider, in words. */
 	const fieldWhen = $derived(field ? tempLabel(field.t0 + fieldHours * 3600) : null);
@@ -249,31 +246,7 @@
 		return `linear-gradient(90deg, ${stops.join(', ')})`;
 	});
 	/** The key for the layers drawn in cells: its steps, tick text and unit. */
-	const cells = $derived.by<{
-		steps: RampStep[];
-		tick: (v: number) => string;
-		unit: string;
-	} | null>(() => {
-		const imp = units === 'imperial';
-		if (weather === 'totals' || weather === 'snowfall')
-			return { steps: TOTAL, tick: (v) => totalTick(v, units), unit: imp ? 'in' : 'cm' };
-		if (weather === 'depth')
-			return { steps: DEPTH, tick: (v) => depthTick(v, units), unit: imp ? 'in' : 'cm' };
-		if (weather === 'wind')
-			return {
-				// The jet stream has its own colours: it runs two or three times faster.
-				steps: windLevel(prefs.mapWind)?.ramp ?? WIND,
-				tick: (v) => windTick(v, units),
-				unit: imp ? 'mph' : 'km/h'
-			};
-		if (weather === 'temp')
-			return { steps: TEMP, tick: (v) => tempTick(v, units), unit: imp ? '°F' : '°C' };
-		if (weather === 'pressure') {
-			const unit = pressureMapUnit(units);
-			return { steps: PRESSURE, tick: (v) => pressureTick(v, unit), unit };
-		}
-		return null;
-	});
+	const cells = $derived(cellsKey(weather, units, prefs.mapWind));
 	/** A temperature cell runs smoothly across its 2 °C, as the map does. */
 	const rgb = (c: number[]) => `rgb(${c.join(', ')})`;
 	const tempCell = (from: number) =>
@@ -598,106 +571,123 @@
 				{/each}
 			</div>
 		{/if}
-		{#if weather === 'longrange'}
-			<!-- The view's colours in one row beside its buttons; every colour in words is in
-			     the map's (i) panel. -->
-			{@const lk = longKey(prefs.mapLongRange, units)}
-			<span class="key long-key" aria-label="Key, {lk.title}" title={lk.title}>
-				{#if lk.pattern}
-					<span class="end">Cold</span>
-					<span class="pgrid" aria-hidden="true">
-						{#each lk.pattern as row, r (r)}
-							{#each row as c (c.label)}
-								<i
-									class:clear={!c.color}
-									style:background={c.color ?? 'transparent'}
-									title={c.label}
-								></i>
+		{#snippet keys()}
+			{#if weather === 'longrange'}
+				<!-- The view's colours in one row beside its buttons; every colour in words is on
+			     the map's legend card. -->
+				{@const lk = longKey(prefs.mapLongRange, units)}
+				<span class="key long-key" aria-label="Key, {lk.title}" title={lk.title}>
+					{#if lk.pattern}
+						<span class="end">Cold</span>
+						<span class="pgrid" aria-hidden="true">
+							{#each lk.pattern as row, r (r)}
+								{#each row as c (c.label)}
+									<i
+										class:clear={!c.color}
+										style:background={c.color ?? 'transparent'}
+										title={c.label}
+									></i>
+								{/each}
 							{/each}
-						{/each}
-					</span>
-					<span class="end">Mild</span>
-					<span class="wetdry"><small>Wet</small><small>Dry</small></span>
-				{:else if lk.ramp}
-					<span class="end num">{lk.ramp.lo}</span>
-					<span class="lramp" aria-hidden="true" style:background={lk.ramp.gradient}></span>
-					<span class="end num">{lk.ramp.hi}</span>
-				{/if}
-			</span>
-		{:else if weather === 'snowlevel'}
-			<!-- What falls at the ground: three colours, the same as the radar's. Zoomed in, the
+						</span>
+						<span class="end">Mild</span>
+						<span class="wetdry"><small>Wet</small><small>Dry</small></span>
+					{:else if lk.ramp}
+						<span class="end num">{lk.ramp.lo}</span>
+						<span class="lramp" aria-hidden="true" style:background={lk.ramp.gradient}></span>
+						<span class="end num">{lk.ramp.hi}</span>
+					{/if}
+				</span>
+			{:else if weather === 'snowlevel'}
+				<!-- What falls at the ground: three colours, the same as the radar's. Zoomed in, the
 			     height where snow starts at the map's centre. -->
-			<span class="key line-key" aria-label="Key">
-				{#each [...SNOWLINE_KINDS].reverse() as k (k.kind)}
-					<span class="kind"
-						><i class="sw" style:background={k.color} aria-hidden="true"></i>{`${k.label} `}</span
-					>
-				{/each}
-				<!-- Where snow starts at the map's centre; its slot stays at every zoom. -->
-				<span class="frz num" title="Snow line at the map's centre"
-					>Snow line {snowLine == null ? '–' : elevation(snowLine + MIX_BAND_M, units)}</span
-				>
-			</span>
-		{:else if cells}
-			<div class="key total-key" aria-label="Key, {cells.unit}">
-				<span class="name">{cells.unit}</span>
-				<span class="ticks-ramp">
-					{#each cells.steps as s (s.from)}
-						<span
-							class="cell"
-							class:dark={darkCell(s.color)}
-							style:background={weather === 'temp' && field
-								? tempCell(s.from)
-								: weather === 'pressure'
-									? pressureCell(s.from)
-									: s.color}>{cells.tick(s.from)}</span
+				<span class="key line-key" aria-label="Key">
+					{#each [...SNOWLINE_KINDS].reverse() as k (k.kind)}
+						<span class="kind"
+							><i class="sw" style:background={k.color} aria-hidden="true"></i>{`${k.label} `}</span
 						>
 					{/each}
-				</span>
-				{#if weather === 'temp'}
-					<!-- The colours' freezing line as a height at the map's centre, to read beside
-					     the snow level (usually lower); its slot stays at every zoom. -->
-					<span class="frz num" title="At the map's centre"
-						>{units === 'imperial' ? '32°F' : '0°C'}
-						{freezeLine == null ? '–' : elevation(Math.max(0, freezeLine), units)}</span
+					<!-- Where snow starts at the map's centre; its slot stays at every zoom. -->
+					<span class="frz num" title="Snow line at the map's centre"
+						>Snow line {snowLine == null ? '–' : elevation(snowLine + MIX_BAND_M, units)}</span
 					>
+				</span>
+			{:else if cells}
+				<span class="key total-key" aria-label="Key, {cells.unit}">
+					<span class="name">{cells.unit}</span>
+					<span class="ticks-ramp">
+						{#each cells.steps as s (s.from)}
+							<span
+								class="cell"
+								class:dark={darkCell(s.color)}
+								style:background={weather === 'temp' && field
+									? tempCell(s.from)
+									: weather === 'pressure'
+										? pressureCell(s.from)
+										: s.color}>{cells.tick(s.from)}</span
+							>
+						{/each}
+					</span>
+					{#if weather === 'temp'}
+						<!-- The colours' freezing line as a height at the map's centre, to read beside
+					     the snow level (usually lower); its slot stays at every zoom. -->
+						<span class="frz num" title="At the map's centre"
+							>{units === 'imperial' ? '32°F' : '0°C'}
+							{freezeLine == null ? '–' : elevation(Math.max(0, freezeLine), units)}</span
+						>
+					{/if}
+				</span>
+			{:else if weather === 'clouds'}
+				{#if current?.past}
+					<span
+						class="key"
+						aria-label="Key"
+						title="GOES-West: true colour by day, infrared at night"
+						><span class="name">Satellite</span></span
+					>
+				{:else}
+					<!-- The pictures' greys, clear to overcast (cloudgl.ts coverColor). -->
+					<span class="key cloud-key" aria-label="Key, cloud cover">
+						<span class="end">Clear</span>
+						<span class="cramp" aria-hidden="true"></span>
+						<span class="end">Overcast</span>
+					</span>
 				{/if}
-			</div>
-		{:else if weather === 'clouds'}
-			{#if current?.past}
-				<span class="key" aria-label="Key" title="GOES-West: true colour by day, infrared at night"
-					><span class="name">Satellite</span></span
-				>
 			{:else}
-				<!-- The pictures' greys, clear to overcast (cloudgl.ts coverColor). -->
-				<span class="key cloud-key" aria-label="Key, cloud cover">
-					<span class="end">Clear</span>
-					<span class="cramp" aria-hidden="true"></span>
-					<span class="end">Overcast</span>
+				<span class="key">
+					{#each legendRamps as r (r.kind)}
+						<span class="kind">
+							<span class="name">{r.label}</span>
+							<!-- The pictures run smoothly between these colours, so the key does too
+						     (fading in from the lightest rates). -->
+							<span
+								class="ramp"
+								aria-hidden="true"
+								style:width="{r.steps.length * 9}px"
+								style:background={rampGradient(r)}
+							></span>
+							<span class="top">{rampTop(r, units)}</span>
+						</span>
+					{/each}
+					{#if prefs.mapRadarGaps === 'on' && current?.kind !== 'forecast'}
+						<span class="kind" title="Where no radar sees, the forecast fills in">
+							<i class="sw gapsw" aria-hidden="true"></i>no radar
+						</span>
+					{/if}
 				</span>
 			{/if}
+		{/snippet}
+		{#if onkey}
+			<!-- The key opens the full one (the map's legend card). -->
+			<button
+				class="keybtn"
+				aria-expanded={keyOpen}
+				aria-controls="map-key"
+				title={keyOpen ? 'Fold the key' : 'Show the key'}
+				onclick={onkey}>{@render keys()}</button
+			>
 		{:else}
-			<div class="key">
-				{#each legendRamps as r (r.kind)}
-					<span class="kind">
-						<span class="name">{r.label}</span>
-						<!-- The pictures run smoothly between these colours, so the key does too
-						     (fading in from the lightest rates). -->
-						<span
-							class="ramp"
-							aria-hidden="true"
-							style:width="{r.steps.length * 9}px"
-							style:background={rampGradient(r)}
-						></span>
-						<span class="top">{rampTop(r, units)}</span>
-					</span>
-				{/each}
-				{#if prefs.mapRadarGaps === 'on' && current?.kind !== 'forecast'}
-					<span class="kind" title="Where no radar sees, the forecast fills in">
-						<i class="sw gapsw" aria-hidden="true"></i>no radar
-					</span>
-				{/if}
-			</div>
+			{@render keys()}
 		{/if}
 	</div>
 </section>
@@ -811,6 +801,25 @@
 		align-items: center;
 		min-width: 0;
 		overflow: hidden;
+	}
+	.keybtn {
+		flex: 1;
+		display: flex;
+		align-items: center;
+		min-width: 0;
+		height: 100%;
+		padding: 0 4px;
+		margin: 0 -4px;
+		border: 0;
+		border-radius: 8px;
+		background: none;
+		color: inherit;
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+	.keybtn:hover {
+		background: var(--hover);
 	}
 	.foot .key {
 		flex: 1;

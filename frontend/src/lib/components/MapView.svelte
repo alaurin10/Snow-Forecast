@@ -80,7 +80,7 @@
 		setIsobars,
 		type IsobarsDoc
 	} from '../map/layers/isobars';
-	import { LONG_WIND_CALM_KMH, LONG_WIND_TOP_KMH, longLegend } from '../map/longrange';
+	import { LONG_WIND_CALM_KMH, LONG_WIND_TOP_KMH } from '../map/longrange';
 	import {
 		CALM_KMH,
 		setStreaks,
@@ -205,6 +205,8 @@
 	import TimelineControls from '../map/Timeline.svelte';
 	import LayersSheet from '../map/LayersSheet.svelte';
 	import Legend from '../map/Legend.svelte';
+	import LegendCard from '../map/LegendCard.svelte';
+	import { weatherLegend } from '../map/legend';
 	import Inspector from '../map/Inspector.svelte';
 	import AvalancheControls from '../map/AvalancheControls.svelte';
 	import ZoneCard from '../map/ZoneCard.svelte';
@@ -326,6 +328,16 @@
 	/** No connection: the map shows only what's saved (OpenTopoMap at every zoom). */
 	let offline = $state(typeof navigator !== 'undefined' && navigator.onLine === false);
 	let zoom = $state(0);
+	/** The map is as far out, or in, as it goes (the zoom buttons' ends). */
+	let zoomLimit = $state({ lo: false, hi: false });
+	/** Looks again at the zoom buttons' ends: as the map zooms, and as its limits change. */
+	function zoomEnds() {
+		if (!map) return;
+		const z = map.getZoom();
+		const lo = z <= map.getMinZoom() + 0.01;
+		const hi = z >= map.getMaxZoom() - 0.01;
+		if (lo !== zoomLimit.lo || hi !== zoomLimit.hi) zoomLimit = { lo, hi };
+	}
 	/** The terrain worker is running (slope, aspect, the inspector, gap-filled elevation). */
 	let analysis = $state(false);
 	let contoursReady = $state(false);
@@ -1051,8 +1063,8 @@
 		gpxError = null;
 		if (fit && map) {
 			const [w, s_, e, n] = lineBounds(pts);
-			// Once the panel is on screen, so the track lands in the space above it (the
-			// map's padding; this padding is on top of that).
+			// Once the panel is on screen, so the track lands in the space above it (on top of
+			// the map's padding, which leaves only the tabs).
 			void tick().then(() => {
 				if (!map) return;
 				applyPadding(false);
@@ -1061,7 +1073,10 @@
 						[w, s_],
 						[e, n]
 					],
-					{ padding: { top: 60, bottom: 40, left: 50, right: 50 }, maxZoom: 15 }
+					{
+						padding: { top: 60, bottom: 40 + panelsAbove(), left: 50, right: 50 },
+						maxZoom: 15
+					}
 				);
 			});
 		}
@@ -1394,9 +1409,9 @@
 		const min = terrainOn ? Math.min(MIN_3D_ZOOM, Math.max(out, map.getZoom())) : out;
 		if (Math.abs(map.getMinZoom() - min) > 0.01) {
 			map.setMinZoom(min);
-			// The zoom buttons look again only as the map moves: a move that goes nowhere,
-			// so Zoom out works at once when the limit goes further out.
-			map.jumpTo({});
+			// The zoom buttons look again at once: Zoom out works when the limit goes further
+			// out.
+			zoomEnds();
 		}
 	}
 	$effect(() => {
@@ -1461,10 +1476,11 @@
 	);
 
 	// ---- The map's centre in the free space -------------------------------------------
-	// Like a phone's maps app with its sheet up or down: the map's padding is the part the
-	// open rail and the controls at the foot cover, so its centre (and every fit, fly-to
-	// and "the middle of the map" this page uses) sits in the space left over, and moves
-	// smoothly when a panel opens, closes or the rail folds.
+	// The map's padding is the part the open rail and the row of tabs at the foot cover, so
+	// its centre (and every fit, fly-to and "the middle of the map" this page uses) sits in
+	// the space left over. The rail folding moves it sideways, smoothly; a panel opening
+	// over the tabs doesn't move it at all (clicking from panel to panel, the map holds
+	// still).
 	let dock = $state<HTMLDivElement>();
 	type Pad = { top: number; right: number; bottom: number; left: number };
 	let padNow: Pad | null = null;
@@ -1472,11 +1488,10 @@
 		if (!map || !wrap) return null;
 		const box = wrap.getBoundingClientRect();
 		let bottom = 0;
-		if (dock && dock.childElementCount) {
-			const top = Math.min(
-				...[...dock.children].map((c) => c.getBoundingClientRect().top).filter((t) => t > 0)
-			);
-			if (Number.isFinite(top)) bottom = Math.max(0, Math.round(box.bottom - top));
+		const tabs = dock?.querySelector(':scope > .docktabs');
+		if (tabs) {
+			const top = tabs.getBoundingClientRect().top;
+			if (top > 0) bottom = Math.max(0, Math.round(box.bottom - top));
 		}
 		// The map panel doesn't count: the map stays still when it opens, and on phones the
 		// controls it covers keep their place (hidden), so nothing moves.
@@ -1490,6 +1505,14 @@
 			left: Math.min(left, Math.round(box.width / 2)),
 			bottom: Math.min(bottom, Math.round(box.height / 2))
 		};
+	}
+	/** How far the panels open over the row of tabs reach above it (px): extra room a fit
+	 *  leaves at the foot so what it frames isn't under them. */
+	function panelsAbove(): number {
+		const tabs = dock?.querySelector(':scope > .docktabs');
+		if (!dock || !tabs) return 0;
+		const tops = [...dock.children].map((c) => c.getBoundingClientRect().top).filter((t) => t > 0);
+		return Math.max(0, Math.round(tabs.getBoundingClientRect().top - Math.min(...tops)));
 	}
 	function applyPadding(animate: boolean) {
 		const pad = mapPadding();
@@ -3249,7 +3272,6 @@
 			offDem = onDemSourceChange(() => {
 				for (const id of ['dem', 'demshade']) if (map?.getSource(id)) map.refreshTiles(id);
 			});
-			map.addControl(new ml.NavigationControl({ visualizePitch: true }), 'top-left');
 			map.addControl(
 				new ml.AttributionControl({
 					compact: true,
@@ -3261,9 +3283,11 @@
 			// Kept to the quarter zoom below: everything that reads it compares it with a
 			// threshold on a quarter, so it only needs to change a few times a pinch, not
 			// on every frame.
+			zoomEnds();
 			map.on('zoom', () => {
 				const z = Math.floor(map!.getZoom() * 4) / 4;
 				if (z !== zoom) zoom = z;
+				zoomEnds();
 			});
 			// The pins pile up and spread out as the globe zooms and turns.
 			map.on('move', () => {
@@ -3743,6 +3767,31 @@
 				: (pick?.sources ?? '')
 	);
 	const radarShown = $derived(!!current && current.kind !== 'forecast');
+
+	// ---- The weather layer's full key ---------------------------------------------------
+	// Desktop: at the top right, open or folded (remembered). Phones: the bottom panel's key
+	// opens it over the map, above the panel.
+	const legend = $derived(
+		radar && on
+			? weatherLegend(weather, {
+					units,
+					wind: prefs.mapWind,
+					longRange: prefs.mapLongRange,
+					gaps: weather === 'radar' && prefs.mapRadarGaps === 'on' && radarShown,
+					satellite: weather === 'clouds' && !!current?.past
+				})
+			: null
+	);
+	let phoneKey = $state(false);
+	const keyOpen = $derived(viewport.desktop ? prefs.mapKey === 'open' : phoneKey);
+	function toggleKey() {
+		if (viewport.desktop) prefs.setMapKey(prefs.mapKey !== 'open');
+		else phoneKey = !phoneKey;
+	}
+	// A phone's key goes with the weather panel it was opened from.
+	$effect(() => {
+		if (openDock !== 'weather') phoneKey = false;
+	});
 </script>
 
 <svelte:window
@@ -3781,6 +3830,33 @@
 
 	{#if radar}
 		<div class="tools" id="map-tools">
+			{#if viewport.desktop}
+				<!-- Desktop: the compass and zoom at the top of the column (phones pinch, and
+				     their compass stands at the foot). -->
+				{@render compassButton()}
+				<div class="zoom" role="group" aria-label="Zoom">
+					<button
+						onclick={() => map?.zoomIn()}
+						disabled={zoomLimit.hi}
+						title="Zoom in"
+						aria-label="Zoom in"
+					>
+						<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
+							><path d="M12 6v12M6 12h12" /></svg
+						>
+					</button>
+					<button
+						onclick={() => map?.zoomOut()}
+						disabled={zoomLimit.lo}
+						title="Zoom out"
+						aria-label="Zoom out"
+					>
+						<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
+							><path d="M6 12h12" /></svg
+						>
+					</button>
+				</div>
+			{/if}
 			{#if canLocate}
 				<button
 					class="tool o-locate"
@@ -3945,16 +4021,19 @@
 		     easiest place to reach; it stays there while Layers is open, to close it. The
 		     compass across from it, always there; and, while a control is open, the button
 		     the column above Layers folds into. -->
-		{#if !viewport.desktop}
-			{@render layersButton()}
+		{#snippet compassButton()}
 			<button
 				class="tool o-compass"
 				onclick={() => map?.resetNorthPitch()}
-				title="Facing {headingName(bearing)}: tap for north up"
+				title="Facing {headingName(bearing)}: {viewport.desktop ? 'click' : 'tap'} for north up"
 				aria-label="Compass: facing {headingName(bearing)}. Reset to north"
 			>
 				<CompassDial {bearing} />
 			</button>
+		{/snippet}
+		{#if !viewport.desktop}
+			{@render layersButton()}
+			{@render compassButton()}
 			{#if toolsFolded}
 				<button
 					class="tool o-fold"
@@ -4064,7 +4143,16 @@
 			/>
 		{/if}
 
-		<Legend overlay={overlayMode} {units} {zoom} />
+		<Legend overlay={overlayMode} {units} {zoom}>
+			{#if legend && viewport.desktop}
+				<LegendCard {legend} open={keyOpen} ontoggle={toggleKey} id="map-key" />
+			{/if}
+		</Legend>
+		{#if legend && !viewport.desktop && phoneKey}
+			<div class="phonekey">
+				<LegendCard {legend} open ontoggle={toggleKey} id="map-key" />
+			</div>
+		{/if}
 
 		<div class="top">
 			{#if glLost}
@@ -4155,18 +4243,6 @@
 							A picture a week for six weeks, Monday to Sunday, from ECMWF's newest run; it opens at
 							the third, where the forecast ends. Tap the map for the area's weeks in numbers.
 						</p>
-						{@const lk = longLegend(prefs.mapLongRange, units)}
-						<div class="lkey" role="list" aria-label="{lk.title}, every colour">
-							<strong>{lk.title}</strong>
-							{#each lk.rows as r (r.label)}
-								{#if r.group}<span class="lgroup" role="listitem">{r.group}</span>{/if}
-								<span class="lrow" role="listitem"
-									><i class:clear={!r.color} style:background={r.color ?? 'transparent'}></i><span
-										>{r.label}{#if r.note}<span class="faint">{` · ${r.note}`}</span>{/if}</span
-									></span
-								>
-							{/each}
-						</div>
 					{:else if aloft}
 						<p class="faint">
 							Round the world every 3 hours to 3½ days, then every 6 hours to 16 days; sharper over
@@ -4375,6 +4451,8 @@
 						bind:fieldHours
 						ready={ready_}
 						{loadError}
+						keyOpen={legend ? keyOpen : undefined}
+						onkey={legend ? toggleKey : undefined}
 					/>
 				{/if}
 				{@render typeRow(
@@ -4491,33 +4569,6 @@
 		color: var(--on-accent);
 		font: 600 0.8rem/1.2 inherit;
 		cursor: pointer;
-	}
-
-	/* MapLibre's zoom and compass buttons, as a glass column like ours. */
-	.map :global(.maplibregl-ctrl-top-left .maplibregl-ctrl-group) {
-		margin: calc(10px + var(--map-drop, 0px)) 0 0 calc(var(--map-inset, 0px) + 10px);
-		transition: margin var(--ease-slide);
-		border-radius: 14px;
-		overflow: hidden;
-		background: var(--glass);
-		border: 1px solid var(--glass-border);
-		box-shadow: var(--glass-shadow-sm);
-		backdrop-filter: var(--blur-glass);
-	}
-	.map :global(.maplibregl-ctrl-top-left .maplibregl-ctrl-group button) {
-		width: 40px;
-		height: 38px;
-		background-color: transparent;
-	}
-	.map :global(.maplibregl-ctrl-top-left .maplibregl-ctrl-group button + button) {
-		border-top: 1px solid var(--grid);
-	}
-	.map :global(.maplibregl-ctrl-top-left .maplibregl-ctrl-group button:hover) {
-		background-color: var(--hover);
-	}
-	/* Its icons are dark drawings: lighten them on dark glass. */
-	:global(:root[data-mode='dark']) .map :global(.maplibregl-ctrl-icon) {
-		filter: invert(1) brightness(1.6);
 	}
 
 	/* The controls at the foot of the map: terrain (when its layer has any) over weather. */
@@ -4641,7 +4692,7 @@
 	}
 	.tools {
 		position: absolute;
-		top: calc(136px + var(--map-drop, 0px));
+		top: calc(10px + var(--map-drop, 0px));
 		left: calc(var(--map-inset, 0px) + 10px);
 		transition:
 			left var(--ease-slide),
@@ -4736,8 +4787,17 @@
 			bottom: var(--tools-foot);
 			transition: bottom var(--ease-slide);
 		}
-		.map :global(.maplibregl-ctrl-top-left) {
-			display: none;
+		/* The weather key, opened from the panel's key: over the map, just above the panel. */
+		.phonekey {
+			position: absolute;
+			z-index: 1001;
+			left: 10px;
+			bottom: calc(84px + env(safe-area-inset-bottom) + var(--dock-lift, 0px));
+		}
+		/* Solid: the pins under it would show through glass. */
+		.phonekey :global(.lcard) {
+			background: var(--surface);
+			box-shadow: var(--glass-shadow);
 		}
 		.wrap.sheet .tools,
 		.wrap.sheet .o-compass,
@@ -4798,12 +4858,13 @@
 		stroke-linejoin: round;
 	}
 	/* Our own map buttons: glass tiles that light up in the accent when on. */
+	/* Round, as on phones (a little smaller: there's a pointer, not a thumb). */
 	.tool {
-		width: 40px;
-		height: 40px;
+		width: 44px;
+		height: 44px;
 		display: grid;
 		place-items: center;
-		border-radius: 14px;
+		border-radius: 50%;
 		border: 1px solid var(--glass-border);
 		background: var(--glass);
 		box-shadow: var(--glass-shadow-sm);
@@ -4837,6 +4898,48 @@
 	}
 	.tool svg .fill {
 		fill: currentColor;
+	}
+	.tools > .o-compass {
+		padding: 3px;
+	}
+	/* Zoom in over zoom out, one pill as wide as a button. */
+	.zoom {
+		display: grid;
+		box-sizing: border-box;
+		width: 44px;
+		border-radius: 22px;
+		overflow: hidden;
+		border: 1px solid var(--glass-border);
+		background: var(--glass);
+		box-shadow: var(--glass-shadow-sm);
+		backdrop-filter: var(--blur-glass);
+	}
+	.zoom button {
+		height: 42px;
+		display: grid;
+		place-items: center;
+		padding: 0;
+		border: 0;
+		background: none;
+		color: var(--text);
+		cursor: pointer;
+		transition: background-color var(--ease);
+	}
+	.zoom button + button {
+		border-top: 1px solid var(--grid);
+	}
+	.zoom button:hover:not(:disabled) {
+		background-color: var(--hover);
+	}
+	.zoom button:disabled {
+		color: var(--text-3);
+		cursor: default;
+	}
+	.zoom svg {
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 2;
+		stroke-linecap: round;
 	}
 	/* Notes: a column at the top centre, clear of the side controls and the map panel. */
 	.top {
@@ -4972,41 +5075,6 @@
 	}
 	.info p {
 		margin: 0;
-	}
-	/* The long range's full key: every colour of the view on show. */
-	.lkey {
-		display: grid;
-		gap: 3px;
-		font-size: var(--fs-2xs);
-	}
-	.lrow {
-		display: flex;
-		align-items: flex-start;
-		gap: 6px;
-		line-height: 1.25;
-	}
-	.lrow i {
-		flex-shrink: 0;
-		margin-top: 1px;
-		width: 16px;
-		height: 12px;
-		border-radius: 4px;
-		box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12);
-	}
-	.lrow i.clear {
-		background-image: repeating-linear-gradient(
-			45deg,
-			transparent 0 2px,
-			rgb(127 127 127 / 0.35) 2px 3px
-		);
-	}
-	.lgroup {
-		margin-top: 3px;
-		font-size: 0.85em;
-		font-weight: 600;
-		letter-spacing: 0.02em;
-		text-transform: uppercase;
-		color: var(--text-3);
 	}
 	.info .close {
 		justify-self: end;

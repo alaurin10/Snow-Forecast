@@ -208,6 +208,8 @@ class Prefs {
 	mapOverlay = $state<MapOverlay>(load('sw.mapOverlay', MAP_OVERLAYS, 'none'));
 	mapFeatures = $state<Set<MapFeature>>(loadFeatures());
 	mapShade = $state<MapShade>(load('sw.mapShade', ['off', 'light', 'strong'] as const, 'light'));
+	/** Desktop: the weather layer's full key at the map's top right, open or folded. */
+	mapKey = $state<'open' | 'folded'>(load('sw.mapKey', ['open', 'folded'] as const, 'open'));
 	/** 3D terrain: for this visit only. The map always opens flat. */
 	mapTerrain = $state<'on' | 'off'>('off');
 	/** The concern index's warning has been read and accepted on this device. */
@@ -354,6 +356,11 @@ class Prefs {
 	acceptConcern() {
 		this.concernAck = true;
 		save('sw.concernAck', '1');
+	}
+
+	setMapKey(open: boolean) {
+		this.mapKey = open ? 'open' : 'folded';
+		save('sw.mapKey', this.mapKey);
 	}
 
 	setMapTerrain(on: boolean) {

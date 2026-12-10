@@ -1,5 +1,5 @@
-// The key at the map's top right: the terrain overlay's only (every weather layer's key,
-// Long range included, is in the bottom panel).
+// The keys at the map's top right: the terrain overlay's, and beside it (desktop) the
+// weather layer's card, passed in.
 import { cleanup, render, screen } from '@testing-library/svelte';
 import { afterEach, describe, expect, it } from 'vitest';
 import Legend from './Legend.svelte';

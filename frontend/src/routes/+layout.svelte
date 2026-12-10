@@ -528,11 +528,12 @@
 		top: 10px;
 		left: 10px;
 		z-index: 20;
-		width: 40px;
-		height: 40px;
+		/* Round and as wide as the map's buttons, at the head of their column. */
+		width: 44px;
+		height: 44px;
 		display: grid;
 		place-items: center;
-		border-radius: 14px;
+		border-radius: 50%;
 		color: var(--text);
 		cursor: pointer;
 		background: color-mix(in srgb, var(--surface) 90%, transparent);
