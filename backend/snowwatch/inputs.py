@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 
 from snowwatch import mountain
 from snowwatch.analysis.build import ForecastInputs
-from snowwatch.analysis.series import PointData, parse_point, parse_points, split_models
+from snowwatch.analysis.series import PointData, one_point, parse_point, parse_points, split_models
 from snowwatch.capture import load_fixture
 from snowwatch.config import ForecastConfig
 from snowwatch.doc import MountainStation
@@ -91,8 +91,8 @@ def inputs_from_responses(
             loc.snotel, responses["snotel_daily"], responses["snotel_hourly"], station
         )
     inputs.station_hours = _station_hours(loc, responses, station, blend[1].tz)
-    if isinstance(responses.get("station_past"), dict):
-        inputs.station_past = parse_point(responses["station_past"])
+    if "station_past" in responses:
+        inputs.station_past = one_point(responses["station_past"])
     inputs.on_mountain = mountain_stations(loc, responses, loc.tz or blend[1].tz)
     if inputs.snotel is not None and station and station.get("latitude") is not None:
         mid = loc.band("mid")

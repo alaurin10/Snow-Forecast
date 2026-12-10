@@ -930,6 +930,34 @@ def test_a_point_corrects_its_past_with_the_nearest_station(settings: Settings) 
     assert snap.snotel is None
 
 
+def test_a_station_past_that_comes_back_as_a_list_still_corrects_the_past(
+    settings: Settings,
+) -> None:
+    """Regression: the model at the station answered as a list (a multi-point answer)
+    raised AttributeError in parse_point and lost the whole spot."""
+    crystal = FIXTURES / "crystal"
+    inner = spot_transport()
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        params = dict(req.url.params)
+        if params.get("past_days") == "3" and params.get("forecast_days") == "1":
+            return httpx.Response(200, json=load_fixture(crystal / "blend.json.gz")[1:])
+        return inner.handle_request(req)
+
+    with fetcher_for(spot_settings(settings), transport=httpx.MockTransport(handler), tries=1) as f:
+        ctx = SpotContext(
+            borders=load_borders(BORDERS),
+            locations=list(seed().values()),
+            peaks=[],
+            stations=[map_station("1:WA:SNTL", 47.05, -121.0, 2000)],
+            station_hours=lambda triplet: awdb_storm(captured_at()),
+        )
+        snap = build_spot(f, config(), ctx, 47.0, -121.0, captured_at())
+    assert snap.past_info is not None and snap.past_info.station == "Station 1"
+    mid = snap.bands[1]
+    assert mid.past_src is not None and "stn" in mid.past_src.water
+
+
 def test_a_slow_station_never_makes_a_point_late(
     settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:

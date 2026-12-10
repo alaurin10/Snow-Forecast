@@ -36,7 +36,7 @@ from zoneinfo import ZoneInfo
 
 from snowwatch import modelwatch
 from snowwatch.analysis.build import ForecastInputs, build_snapshot
-from snowwatch.analysis.series import parse_point
+from snowwatch.analysis.series import one_point
 from snowwatch.api.ratelimit import RateLimiter
 from snowwatch.calibrate import spot_calibration
 from snowwatch.config import ForecastConfig
@@ -617,7 +617,7 @@ def _station_inputs(inputs: ForecastInputs, st: MapStation, hourly: Any, past: A
         "prec": got["PREC"],
         "temp": got["TOBS"],
     }
-    inputs.station_past = parse_point(past)
+    inputs.station_past = one_point(past)
     inputs.station_ref = (st.name, float(st.elev_m or 0.0))
 
 
