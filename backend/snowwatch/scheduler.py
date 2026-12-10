@@ -13,6 +13,7 @@ from typing import Any
 
 import httpx
 from apscheduler.events import EVENT_JOB_ERROR, EVENT_JOB_EXECUTED, JobEvent
+from apscheduler.executors.pool import ThreadPoolExecutor
 from apscheduler.schedulers.blocking import BlockingScheduler
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
@@ -842,13 +843,45 @@ def trim_memory(event: JobEvent | None = None) -> None:
         _LIBC.malloc_trim(0)
 
 
+# The jobs that build grids (map pictures, long range, satellite) peak at 300-600 MB each.
+# They share their own small pool, so no more than HEAVY_THREADS build at once; the light
+# jobs (heartbeat, model watch, forecast runs, the jobs queue) keep the default pool.
+HEAVY_THREADS = 2
+HEAVY_JOBS = frozenset(
+    {
+        "radar",
+        "wide_radar",
+        "forecast_frames",
+        "totals_fields",
+        "weather_layers",
+        "past_grids",
+        "pressure_outlook",
+        "long_range",
+        "noaa_long_range",
+        "satellite",
+        "satellite_new",
+    }
+)
+
+
 def build_scheduler(worker: Worker) -> BlockingScheduler:
     cfg = worker.cfg.schedule
-    sched = BlockingScheduler(timezone=UTC)
+    sched = BlockingScheduler(
+        timezone=UTC,
+        executors={
+            "default": ThreadPoolExecutor(10),
+            "heavy": ThreadPoolExecutor(HEAVY_THREADS),
+        },
+    )
     opts = {"max_instances": 1, "coalesce": True, "misfire_grace_time": 1800}
+
+    def add(func: Callable[..., Any], trigger: Any, *, id: str, **kw: Any) -> None:
+        executor = "heavy" if id in HEAVY_JOBS else "default"
+        sched.add_job(func, trigger, id=id, executor=executor, **kw)
+
     # The model watcher runs either way: the Status page and snapshots show each model's
     # run, and spots expire on it. Only data-driven refresh starts runs from it.
-    sched.add_job(
+    add(
         worker.watch_models,
         IntervalTrigger(minutes=modelwatch.WATCH_MINUTES),
         id="watch_models",
@@ -856,7 +889,7 @@ def build_scheduler(worker: Worker) -> BlockingScheduler:
         **opts,
     )
     if worker.data_refresh:
-        sched.add_job(
+        add(
             worker.data_run,
             IntervalTrigger(minutes=1),
             id="data_run",
@@ -866,7 +899,7 @@ def build_scheduler(worker: Worker) -> BlockingScheduler:
     else:
         for t in cfg.runs_utc:
             h, m = _hm(t)
-            sched.add_job(
+            add(
                 worker.full_run,
                 CronTrigger(hour=h, minute=m, timezone=UTC),
                 # Each ensemble system follows its own schedule.ensemble_runs.
@@ -874,32 +907,28 @@ def build_scheduler(worker: Worker) -> BlockingScheduler:
                 id=f"run-{t}",
                 **opts,
             )
-    sched.add_job(worker.prune_raw, IntervalTrigger(hours=1), id="prune_raw", **opts)
+    add(worker.prune_raw, IntervalTrigger(hours=1), id="prune_raw", **opts)
     # The past days' check, once a day, when yesterday's halves and their station hours
     # are in (docs/PAST-DAY-PLAN.md, milestone 6).
-    sched.add_job(
-        worker.past_check, CronTrigger(hour=17, minute=23, timezone=UTC), id="past_check", **opts
-    )
+    add(worker.past_check, CronTrigger(hour=17, minute=23, timezone=UTC), id="past_check", **opts)
     for t in cfg.avalanche_utc:
         h, m = _hm(t)
-        sched.add_job(
+        add(
             worker.refresh_avalanche,
             CronTrigger(hour=h, minute=m, timezone=UTC),
             id=f"avalanche-{t}",
             **opts,
         )
-    sched.add_job(worker.process_jobs, IntervalTrigger(seconds=15), id="jobs", **opts)
-    sched.add_job(
-        worker.briefings, IntervalTrigger(minutes=BRIEFING_MINUTES), id="briefings", **opts
-    )
-    sched.add_job(
+    add(worker.process_jobs, IntervalTrigger(seconds=15), id="jobs", **opts)
+    add(worker.briefings, IntervalTrigger(minutes=BRIEFING_MINUTES), id="briefings", **opts)
+    add(
         worker.heartbeat,
         IntervalTrigger(seconds=30),
         id="heartbeat",
         next_run_time=datetime.now(UTC),
         **opts,
     )
-    sched.add_job(
+    add(
         worker.sync_webcams,
         IntervalTrigger(minutes=WEBCAMS_SYNC_MINUTES),
         id="webcams",
@@ -907,7 +936,7 @@ def build_scheduler(worker: Worker) -> BlockingScheduler:
         **opts,
     )
     # Checks hourly; only fetches when the file is a week old or the locations changed.
-    sched.add_job(
+    add(
         worker.ski_map,
         IntervalTrigger(hours=1),
         id="ski_map",
@@ -925,7 +954,7 @@ def build_scheduler(worker: Worker) -> BlockingScheduler:
         (worker.totals_fields, mc.totals_minutes, "totals_fields", 0),
         (worker.weather_layers, mc.layers_minutes, "weather_layers", 0),
     ):
-        sched.add_job(
+        add(
             job,
             IntervalTrigger(minutes=minutes),
             id=name,
@@ -942,14 +971,14 @@ def build_scheduler(worker: Worker) -> BlockingScheduler:
         (worker.observations, mc.obs_minutes, "observations", 0),
         (worker.nwac_observations, mc.nwac_obs_minutes, "nwac_observations", 8),
     ):
-        sched.add_job(
+        add(
             job,
             IntervalTrigger(minutes=minutes),
             id=name,
             next_run_time=datetime.now(UTC) + timedelta(minutes=delay),
             **opts,
         )
-    sched.add_job(
+    add(
         worker.satellite,
         IntervalTrigger(hours=mc.sat_hours),
         id="satellite",
@@ -957,7 +986,7 @@ def build_scheduler(worker: Worker) -> BlockingScheduler:
         **opts,
     )
     # A new location's first pass, between the full ones: at most two an hour.
-    sched.add_job(
+    add(
         worker.satellite_new,
         IntervalTrigger(minutes=30),
         id="satellite_new",
@@ -965,15 +994,15 @@ def build_scheduler(worker: Worker) -> BlockingScheduler:
         **opts,
     )
     h, m = _hm(cfg.backup_utc)
-    sched.add_job(worker.nightly, CronTrigger(hour=h, minute=m, timezone=UTC), id="nightly", **opts)
-    sched.add_job(
+    add(worker.nightly, CronTrigger(hour=h, minute=m, timezone=UTC), id="nightly", **opts)
+    add(
         worker.weekly,
         CronTrigger(day_of_week=cfg.vacuum_weekday, hour=h, minute=(m + 30) % 60, timezone=UTC),
         id="weekly",
         **opts,
     )
     # Calibration (milestone 5): weekly, an hour after the vacuum; new locations sooner.
-    sched.add_job(
+    add(
         worker.calibrate,
         CronTrigger(
             day_of_week=cfg.vacuum_weekday, hour=(h + 1) % 24, minute=(m + 30) % 60, timezone=UTC
@@ -981,7 +1010,7 @@ def build_scheduler(worker: Worker) -> BlockingScheduler:
         id="calibrate",
         **opts,
     )
-    sched.add_job(
+    add(
         worker.calibrate_new,
         IntervalTrigger(minutes=30),
         id="calibrate_new",
