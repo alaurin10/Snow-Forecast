@@ -1415,16 +1415,18 @@
 	function limitZoom() {
 		if (!map) return;
 		const c = map.getContainer();
-		const out =
-			prefs.mapGlobe === 'off'
-				? flatMinZoom(c.clientWidth)
-				: globeMinZoom(globeRoom(c), map.getCenter().lat);
-		// Never zooms in by itself: when there's more room (a panel closed, a bigger window)
-		// the limit rises no further than where the map is now.
+		const flat = prefs.mapGlobe === 'off';
+		const out = flat ? flatMinZoom(c.clientWidth) : globeMinZoom(globeRoom(c), map.getCenter().lat);
+		// The globe never zooms in by itself: when there's more room (a panel closed, a
+		// bigger window) its limit rises no further than where the map is now. The flat
+		// map, once chosen, fills the window's width.
 		const now = map.getZoom();
 		const was = map.getMinZoom();
-		const free = out > was ? Math.max(was, Math.min(out, now)) : out;
+		const free = !flat && out > was ? Math.max(was, Math.min(out, now)) : out;
 		const min = terrainOn ? Math.min(MIN_3D_ZOOM, Math.max(free, now)) : free;
+		// Left below its limit (the projection changing resets the zoom after the limit is
+		// set): out to the limit, not past it.
+		if (now < min - 0.01 && !map.isMoving()) map.easeTo({ zoom: min, duration: 300 });
 		if (Math.abs(map.getMinZoom() - min) > 0.01) {
 			map.setMinZoom(min);
 			// The zoom buttons look again at once: Zoom out works when the limit goes further
