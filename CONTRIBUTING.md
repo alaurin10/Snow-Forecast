@@ -34,7 +34,8 @@ cd frontend && npm run types
 
 - **Units:** the API is metric only; the browser converts.
 - **Charts:** one y-axis per chart; marks stay inside the plot (the chart tests
-  check); everything works at 380 px wide.
+  check); everything works at 360 px wide (`e2e/stable.spec.ts` measures 360, 412
+  and 1280 px).
 - **Upstream data:** each source fails on its own and never breaks a run; a
   broken upstream yields "no data", never an invented value. Add a test with a
   canned response for every new source or failure path.

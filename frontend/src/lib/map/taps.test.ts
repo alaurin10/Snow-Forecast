@@ -143,15 +143,43 @@ describe('whenCaughtUp', () => {
 		expect(fn).toHaveBeenCalledOnce();
 	});
 
-	it('looks again when it fired late, and fires once a look is on time', () => {
+	it('fires late only once the page has kept up for a while', () => {
 		const c = clock();
 		const fn = vi.fn();
-		whenCaughtUp(fn, 600, c.now);
+		whenCaughtUp(fn, 600, c.now, () => false);
 		c.busy(300);
 		vi.advanceTimersByTime(600);
 		expect(fn).not.toHaveBeenCalled();
+		vi.advanceTimersByTime(250);
+		expect(fn).not.toHaveBeenCalled();
+		vi.advanceTimersByTime(50);
+		expect(fn).toHaveBeenCalledOnce();
+	});
+
+	it('starts the wait again when the page falls behind again', () => {
+		const c = clock();
+		const fn = vi.fn();
+		whenCaughtUp(fn, 600, c.now, () => false);
+		c.busy(300);
+		vi.advanceTimersByTime(600);
+		vi.advanceTimersByTime(200);
 		c.busy(200);
-		vi.advanceTimersByTime(100);
+		vi.advanceTimersByTime(50);
+		vi.advanceTimersByTime(250);
+		expect(fn).not.toHaveBeenCalled();
+		vi.advanceTimersByTime(50);
+		expect(fn).toHaveBeenCalledOnce();
+	});
+
+	it('waits while input is still queued', () => {
+		const c = clock();
+		const fn = vi.fn();
+		let queued = true;
+		whenCaughtUp(fn, 600, c.now, () => queued);
+		vi.advanceTimersByTime(2000);
+		expect(fn).not.toHaveBeenCalled();
+		queued = false;
+		vi.advanceTimersByTime(250);
 		expect(fn).not.toHaveBeenCalled();
 		vi.advanceTimersByTime(100);
 		expect(fn).toHaveBeenCalledOnce();

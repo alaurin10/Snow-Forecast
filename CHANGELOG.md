@@ -188,6 +188,8 @@ Notable changes to Snow Watch. The format follows
   far side, which while the globe flattened showed through as a smeared second globe.
 
 ### Fixed
+- **A pan on a busy phone no longer opens the full forecast.** After the page falls
+  behind, a long press waits until it has kept up for 0.3 s with no touch still queued.
 - **"Powder" no longer looks like "Poor"** in the day by day: it has its own tag.
 - **"in 1 hours"** on the share card reads "in 1 hour".
 - **Map: leaving it no longer leaves its workers running.** Each visit to the map left
