@@ -950,21 +950,28 @@ def test_a_slow_station_never_makes_a_point_late(
 
     monkeypatch.setattr(spots_mod, "STATION_WAIT_S", 0.2)
 
-    def slow(triplet: str) -> Any:
-        clock.sleep(2.0)
-        return awdb_storm(captured_at())
+    def build(station: bool) -> tuple[float, Any]:
+        def slow(triplet: str) -> Any:
+            clock.sleep(2.0)
+            return awdb_storm(captured_at())
 
-    with fetcher_for(spot_settings(settings), transport=spot_transport(), tries=1) as f:
-        ctx = SpotContext(
-            borders=load_borders(BORDERS),
-            locations=list(seed().values()),
-            peaks=[],
-            stations=[map_station("1:WA:SNTL", 47.05, -121.0, 2000)],
-            station_hours=slow,
-        )
-        t0 = clock.monotonic()
-        snap = build_spot(f, config(), ctx, 47.0, -121.0, captured_at())
-        took = clock.monotonic() - t0
-    assert took < 1.5
+        with fetcher_for(spot_settings(settings), transport=spot_transport(), tries=1) as f:
+            ctx = SpotContext(
+                borders=load_borders(BORDERS),
+                locations=list(seed().values()),
+                peaks=[],
+                stations=[map_station("1:WA:SNTL", 47.05, -121.0, 2000)] if station else [],
+                station_hours=slow,
+            )
+            t0 = clock.monotonic()
+            snap = build_spot(f, config(), ctx, 47.0, -121.0, captured_at())
+            return clock.monotonic() - t0, snap
+
+    # The same build with no station nearby, timed and taken off: only the waiting
+    # counts, not a slow runner's own work. A 2 s station costs at most its 0.2 s wait.
+    build(False)  # warm
+    base, _ = build(False)
+    took, snap = build(True)
+    assert took - base < 1.0, (took, base)
     assert snap.past_info is not None and snap.past_info.station is None
     assert any("no answer within" in w for w in snap.warnings)
