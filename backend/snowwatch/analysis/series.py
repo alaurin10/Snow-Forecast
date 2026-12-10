@@ -65,6 +65,14 @@ def parse_points(resp: Any) -> list[PointData]:
     return [parse_point(r) for r in resp] if isinstance(resp, list) else [parse_point(resp)]
 
 
+def one_point(resp: Any) -> PointData | None:
+    """A one-point answer: a dict, or a list holding the point first (as a multi-point
+    answer comes back). None for anything else."""
+    if isinstance(resp, list):
+        resp = resp[0] if resp else None
+    return parse_point(resp) if isinstance(resp, Mapping) else None
+
+
 def split_models(point: PointData, models: Iterable[str]) -> dict[str, dict[str, Hourly]]:
     """`snowfall_gfs_seamless` → {"gfs_seamless": {"snowfall": …}}. Empty models are dropped."""
     out: dict[str, dict[str, Hourly]] = {}
