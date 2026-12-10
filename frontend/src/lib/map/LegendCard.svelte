@@ -23,7 +23,7 @@
 	const cell = (t: number, p: number) => PATTERN_CELLS.find((c) => c.t === t && c.p === p)!;
 </script>
 
-<div class="card glass" class:folded={!open} {id} role="region" aria-label="Legend, {legend.title}">
+<div class="lcard glass" class:folded={!open} {id} role="region" aria-label="Legend, {legend.title}">
 	<button class="head" aria-expanded={open} onclick={ontoggle} title={open ? 'Fold' : 'Key'}>
 		<strong>{legend.title}</strong>
 		{#if legend.unit}<span class="unit">{legend.unit}</span>{/if}
@@ -95,7 +95,7 @@
 </div>
 
 <style>
-	.card {
+	.lcard {
 		pointer-events: auto;
 		width: 184px;
 		box-sizing: border-box;
@@ -104,7 +104,7 @@
 		color: var(--text);
 		font-size: var(--fs-2xs);
 	}
-	.card.folded {
+	.lcard.folded {
 		padding-bottom: 4px;
 	}
 	.head {

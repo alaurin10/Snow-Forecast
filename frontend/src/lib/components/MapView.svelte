@@ -330,6 +330,14 @@
 	let zoom = $state(0);
 	/** The map is as far out, or in, as it goes (the zoom buttons' ends). */
 	let zoomLimit = $state({ lo: false, hi: false });
+	/** Looks again at the zoom buttons' ends: as the map zooms, and as its limits change. */
+	function zoomEnds() {
+		if (!map) return;
+		const z = map.getZoom();
+		const lo = z <= map.getMinZoom() + 0.01;
+		const hi = z >= map.getMaxZoom() - 0.01;
+		if (lo !== zoomLimit.lo || hi !== zoomLimit.hi) zoomLimit = { lo, hi };
+	}
 	/** The terrain worker is running (slope, aspect, the inspector, gap-filled elevation). */
 	let analysis = $state(false);
 	let contoursReady = $state(false);
@@ -1401,9 +1409,9 @@
 		const min = terrainOn ? Math.min(MIN_3D_ZOOM, Math.max(out, map.getZoom())) : out;
 		if (Math.abs(map.getMinZoom() - min) > 0.01) {
 			map.setMinZoom(min);
-			// The zoom buttons look again only as the map moves: a move that goes nowhere,
-			// so Zoom out works at once when the limit goes further out.
-			map.jumpTo({});
+			// The zoom buttons look again at once: Zoom out works when the limit goes further
+			// out.
+			zoomEnds();
 		}
 	}
 	$effect(() => {
@@ -3275,12 +3283,6 @@
 			// Kept to the quarter zoom below: everything that reads it compares it with a
 			// threshold on a quarter, so it only needs to change a few times a pinch, not
 			// on every frame.
-			const zoomEnds = () => {
-				const z = map!.getZoom();
-				const lo = z <= map!.getMinZoom() + 0.01;
-				const hi = z >= map!.getMaxZoom() - 0.01;
-				if (lo !== zoomLimit.lo || hi !== zoomLimit.hi) zoomLimit = { lo, hi };
-			};
 			zoomEnds();
 			map.on('zoom', () => {
 				const z = Math.floor(map!.getZoom() * 4) / 4;
@@ -4793,7 +4795,7 @@
 			bottom: calc(84px + env(safe-area-inset-bottom) + var(--dock-lift, 0px));
 		}
 		/* Solid: the pins under it would show through glass. */
-		.phonekey :global(.card) {
+		.phonekey :global(.lcard) {
 			background: var(--surface);
 			box-shadow: var(--glass-shadow);
 		}

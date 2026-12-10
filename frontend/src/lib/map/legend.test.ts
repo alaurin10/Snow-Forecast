@@ -24,9 +24,9 @@ describe('weatherLegend', () => {
 		}
 	});
 
-	it('has none for off or the satellite pictures', () => {
+	it('has none for off, and only a title for the satellite pictures', () => {
 		expect(weatherLegend('off', ctx)).toBeNull();
-		expect(weatherLegend('clouds', { ...ctx, satellite: true })).toBeNull();
+		expect(weatherLegend('clouds', { ...ctx, satellite: true })).toEqual({ title: 'Satellite' });
 	});
 
 	it('puts the unit with the title', () => {

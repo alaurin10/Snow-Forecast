@@ -48,10 +48,13 @@ test("desktop's compass and zoom head the column of round buttons", async ({ pag
 	expect(three.y).toBeGreaterThan(zout.y + zout.height);
 	expect(Math.round(c.width)).toBe(44);
 	// Turned, the compass says so; clicked, north is up again.
-	await page.locator('.maplibregl-canvas').focus();
-	await page.keyboard.press('Shift+ArrowLeft');
-	await page.keyboard.press('Shift+ArrowLeft');
-	await expect(compass).not.toHaveAccessibleName(/facing north\./i);
+	// (The map takes the keys once its canvas has focus: again until it has turned.)
+	await expect(async () => {
+		await page.locator('.maplibregl-canvas').focus();
+		await page.keyboard.press('Shift+ArrowLeft');
+		await page.keyboard.press('Shift+ArrowLeft');
+		await expect(compass).not.toHaveAccessibleName(/facing north\./i, { timeout: 1_000 });
+	}).toPass({ timeout: 15_000 });
 	await compass.click();
 	await expect(compass).toHaveAccessibleName(/facing north\./i, { timeout: 5_000 });
 	// Zoom in, then out, through the buttons.

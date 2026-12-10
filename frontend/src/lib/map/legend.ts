@@ -77,7 +77,7 @@ export interface LegendContext {
 	longRange: MapLongRange;
 	/** The radar's gaps are hatched from the forecast (and the frame is the radar's). */
 	gaps?: boolean;
-	/** The clouds show the satellite's pictures (past), which have no key. */
+	/** The clouds show the satellite's pictures (past), which have no key: a title only. */
 	satellite?: boolean;
 }
 
@@ -114,7 +114,7 @@ const TITLES: Partial<Record<MapWeather, string>> = {
 	pressure: 'Pressure'
 };
 
-/** A weather layer's full key, or null for none (off, or the satellite's pictures). */
+/** A weather layer's full key, or null for none (off). */
 export function weatherLegend(weather: MapWeather, ctx: LegendContext): WeatherLegend | null {
 	const { units } = ctx;
 	if (weather === 'off') return null;
@@ -130,7 +130,9 @@ export function weatherLegend(weather: MapWeather, ctx: LegendContext): WeatherL
 			rows: [...SNOWLINE_KINDS].reverse().map((k) => ({ color: k.color, label: k.label }))
 		};
 	if (weather === 'clouds') {
-		if (ctx.satellite) return null;
+		// The satellite's own pictures have no key; the card stays, so scrubbing between
+		// them and the forecast doesn't make it come and go.
+		if (ctx.satellite) return { title: 'Satellite' };
 		return {
 			title: 'Cloud cover',
 			unit: '%',
