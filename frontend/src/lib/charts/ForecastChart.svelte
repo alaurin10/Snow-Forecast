@@ -495,7 +495,7 @@
 			slr: 'Snow ratio (inches of snow from an inch of water)',
 			temp: `Temperature (${c.tempUnit})`,
 			wind: `Wind (${c.speedUnit})`,
-			cloud: 'Cloud by height: thicker = more of the sky covered',
+			cloud: mountain ? `Cloud by height, detailed (${c.heightUnit})` : 'Cloud by height',
 			fl: `Snow level (${c.heightUnit})`
 		}[metric]
 	);
@@ -555,8 +555,13 @@
 		}
 		return out;
 	});
-	const heightTick = (v: number) =>
-		units === 'imperial' ? `${(v / 1000).toLocaleString('en-US')}k` : v.toLocaleString('en-US');
+	// Thousands as "k" from 10,000 (metric's "10,000" didn't fit the phone's gutter), feet
+	// always; the top tick carries the unit.
+	const heightTick = (v: number, top = false) => {
+		const k = units === 'imperial' || v >= 10_000;
+		const n = k ? `${(v / 1000).toLocaleString('en-US')}k` : v.toLocaleString('en-US');
+		return top ? `${n} ${c.heightUnit}` : n;
+	};
 
 	// Left-axis labels; each also draws a grid line.
 	const yticks = $derived.by(() => {
@@ -564,7 +569,12 @@
 			const per = c.height(1) ?? 1;
 			return [
 				...LANES.map((l) => ({ label: l.name, sub: l.sub, y: l.y0 + l.h / 2, cls: 'lane' })),
-				...secTicks.map((v) => ({ label: heightTick(v), sub: '', y: ySec(v / per), cls: '' }))
+				...secTicks.map((v, i) => ({
+					label: heightTick(v, i === secTicks.length - 1),
+					sub: '',
+					y: ySec(v / per),
+					cls: ''
+				}))
 			];
 		}
 		if (metric === 'precip')
@@ -731,6 +741,14 @@
 	});
 	const LABEL_H = 15; // px
 	let measureCtx: CanvasRenderingContext2D | null = null;
+	// Canvas measures in a fallback face until the web fonts load: measure again then.
+	let fontsIn = $state(false);
+	$effect(() => {
+		if (fontsIn || typeof document === 'undefined' || !document.fonts) return;
+		let live = true;
+		document.fonts.ready.then(() => live && (fontsIn = true));
+		return () => (live = false);
+	});
 	/** Width (px) of a label: name in the UI font, elevation in bold numerals, plus padding. */
 	const labelW = (name: string, elev: string) => {
 		if (!measureCtx && typeof document !== 'undefined')
@@ -756,6 +774,7 @@
 			return n;
 		});
 	const refs = $derived.by(() => {
+		void fontsIn;
 		// The cross-section names the location's bands at their own heights.
 		const onSection = metric === 'cloud' && mountain;
 		const named = onSection ? sBands.map((b) => ({ label: b.label, m: b.elev_m })) : elevs;
@@ -962,7 +981,8 @@
 		const out: { key: string; x: number; a: string; b: string; day: boolean }[] = [];
 		const t = hourly.t;
 		if (!(plotW > 0) || !t.length) return out;
-		const size = phone ? 11 : 12;
+		void fontsIn;
+		const size = 12; // as .xaxis span
 		const wB = (str: string) =>
 			textW(str, `600 ${size}px Inter, system-ui, sans-serif`, size * 0.62);
 		const wR = (str: string) =>
@@ -1367,7 +1387,7 @@
 					]
 				: metric === 'temp'
 					? [
-							{ sw: 'k-line k-temp', label: `Temperature (${c.tempUnit})` },
+							{ sw: 'k-line k-temp', label: `Temp (${c.tempUnit})` },
 							{ sw: 'k-dash', label: 'Freezing' }
 						]
 					: metric === 'wind'
@@ -1378,13 +1398,13 @@
 						: metric === 'cloud'
 							? [
 									mountain
-										? { sw: 'k-dense', label: 'Thin to thick cloud' }
-										: { sw: 'k-cloud', label: 'Cloud cover by height' }
+										? { sw: 'k-dense', label: 'Thin to thick' }
+										: { sw: 'k-cloud', label: 'Cover' }
 								]
 							: metric === 'fl'
 								? [
 										{ sw: 'k-line k-fl', label: `Snow level (${c.heightUnit})` },
-										{ sw: 'k-dash k-fl', label: 'Freezing level' }
+										{ sw: 'k-dash k-fl', label: 'Freezing' }
 									]
 								: [{ sw: 'k-line k-slr', label: 'Snow ratio' }];
 		// The cloud keeps one shade across the days: no veil to name.
@@ -1523,7 +1543,7 @@
 
 	<div class="key">
 		{#if metric === 'cloud' && sky && !past}
-			<span class="viewseg" role="group" aria-label="Cloud view">
+			<span class="seg viewseg" role="group" aria-label="Cloud view" use:glide>
 				<button
 					aria-pressed={prefs.cloudView === 'mountain'}
 					onclick={() => prefs.setCloudView('mountain')}>Detailed</button
@@ -1543,6 +1563,8 @@
 			{#each yticks as t (t.label + t.y)}<span class={t.cls} style:top={toPct(t.y)}
 					>{t.label}{#if t.sub}<small>{t.sub}</small>{/if}</span
 				>{/each}
+			<!-- Where the scale closes up above the mountain's own heights. -->
+			{#if mountain && tall}<i class="brk" style:top={toPct(ySplit)} aria-hidden="true"></i>{/if}
 		</div>
 		<div
 			class="plot"
@@ -1696,41 +1718,32 @@
 		</div>
 	{/if}
 	<!-- What the key above the plot doesn't already name: the other kinds of bar, zones and
-	     faint lines. -->
+	     faint lines. One line of a word or two each, the same height on every metric. -->
 	<div class="legend">
-		{#if showNight}<span><i class="sw night"></i>Night (shaded)</span>{/if}
+		{#if showNight}<span><i class="sw night"></i>Night</span>{/if}
 		{#if metric === 'precip'}
 			<span
-				><i class="sw" style:background="var(--snow-heavy)"></i>Heavy: {c.snowUnit === 'in'
-					? '6 in'
-					: '15 cm'} or more in {SH} hours</span
+				title="{c.snowUnit === 'in' ? '6 in' : '15 cm'} or more in {SH} {SH === 1
+					? 'hour'
+					: 'hours'}"><i class="sw" style:background="var(--snow-heavy)"></i>Heavy</span
 			>
 			<span><i class="sw" style:background="var(--mix)"></i>Mixed</span>
-			<span
-				><i class="sw" style:background="var(--rain)"></i>Rain ({units === 'imperial' ? 'in' : 'mm'} of
-				water)</span
-			>
+			<span><i class="sw" style:background="var(--rain)"></i>Rain</span>
 		{:else if metric === 'slr'}
-			<span><i class="sw z-dry-sw"></i>Dry powder</span>
+			<span><i class="sw z-dry-sw"></i>Dry</span>
 			<span><i class="sw z-light-sw"></i>Light</span>
 			<span><i class="sw z-avg-sw"></i>Average</span>
-			<span><i class="sw z-wet-sw"></i>Heavy & wet</span>
-			<span>Faint line: the ratio if it snowed</span>
+			<span><i class="sw z-wet-sw"></i>Wet</span>
 			<span><i class="sw" style:background="var(--rain)"></i>Rain</span>
 		{:else if metric === 'temp'}
-			{#if SH === 12}<span>Day highs, night lows</span>{/if}
-			{#if hasWetbulb}<span
-					>Dotted: wet-bulb (rain or snow? snow at or below about 0.5°C / 33°F)</span
+			{#if hasWetbulb}<span title="Snow at or below about 0.5°C / 33°F"
+					><i class="sw dot-sw"></i>Wet-bulb</span
 				>{/if}
-		{:else if metric === 'cloud'}
-			{#if !mountain}<span>Thicker band: more of the sky covered</span>{/if}
 		{:else if metric === 'fl'}
-			<span>Faint dashed lines: this location's elevations</span>
+			<span><i class="sw ref-sw"></i>Elevations</span>
 		{/if}
 		{#if metric === 'temp' || metric === 'fl'}<span
-				><i class="sw band-sw b-{metric}"></i>Model range{metric === 'fl'
-					? ' of the freezing level'
-					: ''}</span
+				><i class="sw band-sw b-{metric}"></i>Model range</span
 			>{/if}
 	</div>
 </div>
@@ -2217,7 +2230,8 @@
 	   numbers. It lines up with the plot and never changes size as the window moves. */
 	.key {
 		display: flex;
-		flex-wrap: wrap;
+		flex-wrap: nowrap;
+		overflow: hidden;
 		gap: 2px 14px;
 		padding-left: calc(var(--gut-l) + 8px);
 		font-size: var(--fs-2xs);
@@ -2228,7 +2242,7 @@
 		margin-bottom: -4px;
 		/* The same height for every metric (the cloud's view switch is the tallest item), so
 		   the plot never moves as you switch. */
-		min-height: 24px;
+		height: 28px;
 		align-items: center;
 	}
 	.key span {
@@ -2271,7 +2285,7 @@
 		background: none;
 	}
 	.k-slr {
-		background: var(--snow);
+		background: var(--ratio);
 	}
 	.k-cloud {
 		background: rgb(var(--cloud) / 0.6);
@@ -2319,6 +2333,15 @@
 	.yaxis.left span {
 		right: 0;
 		text-align: right;
+	}
+	.yaxis .brk {
+		position: absolute;
+		right: -5px;
+		width: 9px;
+		height: 5px;
+		border-block: 1px solid var(--text-3);
+		background: var(--surface);
+		transform: translateY(-50%) skewY(-25deg);
 	}
 	.yaxis.right {
 		width: var(--gut-r);
@@ -2381,7 +2404,7 @@
 		transform: translate(-50%, calc(-100% - 2px));
 		font-size: var(--fs-2xs);
 		font-weight: 600;
-		color: var(--rain);
+		color: var(--rain-ink);
 		pointer-events: none;
 		white-space: nowrap;
 	}
@@ -2527,27 +2550,15 @@
 	.banddot.faint {
 		opacity: 0.35;
 	}
+	/* The shared segmented control, sized to the key row (buttons 24 px tall). */
 	.key .viewseg {
-		display: inline-flex;
-		gap: 2px;
 		padding: 2px;
-		border-radius: 999px;
-		background: var(--surface-2);
 	}
-	.viewseg button {
-		padding: 2px 9px;
-		border: 0;
-		border-radius: 999px;
-		background: none;
-		font: inherit;
+	.key .viewseg button {
+		min-height: 24px;
+		padding: 0 10px;
+		font-size: var(--fs-2xs);
 		font-weight: 600;
-		color: var(--text-2);
-		cursor: pointer;
-	}
-	.viewseg button[aria-pressed='true'] {
-		background: var(--sel);
-		box-shadow: var(--sel-shadow);
-		color: var(--text);
 	}
 	.yaxis span.lane {
 		font-weight: 600;
@@ -2743,9 +2754,11 @@
 		color: var(--accent-ink);
 	}
 	.legend {
-		min-height: 18px;
+		height: 18px;
 		display: flex;
-		flex-wrap: wrap;
+		flex-wrap: nowrap;
+		overflow: hidden;
+		white-space: nowrap;
 		gap: 6px 16px;
 		font-size: var(--fs-2xs);
 		color: var(--text-3);
@@ -2771,6 +2784,19 @@
 		background: var(--night);
 		border: 1px solid var(--border);
 	}
+	/* The wet-bulb's dotted line, and the elevations' faint dashed lines. */
+	.sw.dot-sw {
+		width: 14px;
+		height: 0;
+		border-radius: 0;
+		border-top: 2px dotted var(--temp);
+	}
+	.sw.ref-sw {
+		width: 14px;
+		height: 0;
+		border-radius: 0;
+		border-top: 1px dashed var(--text-2);
+	}
 	/* --- Phones: the reading on top, the plot, then the controls under the thumb. --- */
 	.fc.phone {
 		gap: 8px;
@@ -2790,6 +2816,10 @@
 	}
 	.fc.phone .tl {
 		order: 6;
+	}
+	.fc.phone .legend {
+		order: 7;
+		padding-left: calc(var(--gut-l) + 8px);
 	}
 	.fc.phone .cards {
 		order: 8;
@@ -2815,7 +2845,6 @@
 	.fc.phone .tltoggle span {
 		display: none;
 	}
-	.fc.phone .legend,
 	.fc.phone .readout,
 	.fc.phone:not(.pastdays) .top h2,
 	.fc.embedded .top {

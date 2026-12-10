@@ -243,7 +243,7 @@ function legendItems(d: ForecastShare, p: Palette): LegendItem[] {
 			return [
 				{ label: 'Snow', color: p.snow },
 				{
-					label: `Heavy: ${c.snowUnit === 'in' ? '6 in' : '15 cm'} or more in ${stepHours(d.range)} hours`,
+					label: `Heavy: ${c.snowUnit === 'in' ? '6 in' : '15 cm'} or more in ${stepHours(d.range)} ${stepHours(d.range) === 1 ? 'hour' : 'hours'}`,
 					color: p.heavy
 				},
 				{ label: 'Mixed', color: p.mix },

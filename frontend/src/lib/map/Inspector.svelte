@@ -39,15 +39,17 @@
 		cpcSnowWords,
 		cpcWords,
 		daySpan,
-		longSnowColor,
+		inkOn,
+		LONG_CELL_CAPTION,
+		longCell,
 		longWeekWords,
 		monthModelsWords,
 		monthName,
 		monthTick,
 		openingFrame,
-		percentOfUsual,
 		weekSpan
 	} from './longrange';
+	import type { MapLongRange } from '../prefs.svelte';
 	import { elevationLadder, snowAtElevation, TERRAIN_NOTE } from './layers/snowtiles';
 	import { areaText } from './here';
 
@@ -80,6 +82,8 @@
 		ates?: { name: string; color?: string } | null;
 		/** The full forecast for this spot (the spot page), when the server makes one. */
 		forecastHref?: string | null;
+		/** The long range layer's view while it's on; the weeks ahead follow it. */
+		longView?: MapLongRange | null;
 	}
 
 	let {
@@ -99,7 +103,8 @@
 		glacier = null,
 		onglacier,
 		ates = null,
-		forecastHref = null
+		forecastHref = null,
+		longView = null
 	}: Props = $props();
 	const sign = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
 
@@ -287,33 +292,33 @@
 					: ''
 		};
 	});
-	/** ECMWF's weeks ahead for the area (the long range layer's numbers): each week's
-	 *  snowfall against the usual, and the week where the forecast ends in words. */
+	/** ECMWF's weeks ahead (the long range layer's numbers), each week as the layer's view
+	 *  shows it (snowfall against the usual when the layer is off), and the week where the
+	 *  forecast ends in words. */
+	const cellView = $derived(longView ?? 'snow');
+	const cellOf = (w: Parameters<typeof longCell>[0]) => {
+		const c = longCell(w, cellView, units);
+		return {
+			text: c.text,
+			color: c.color ?? 'transparent',
+			ink: c.color ? inkOn(c.color) : 'var(--text)'
+		};
+	};
 	const longWeeks = $derived(
-		(point?.long_range?.weeks ?? []).map((w) => {
-			const pct = percentOfUsual(w.snow_mm, w.snow_usual_mm, 3);
-			return {
-				start: w.start,
-				pct: pct == null ? '–' : `${Math.round(pct)}%`,
-				color: pct == null ? 'transparent' : longSnowColor(pct),
-				dark: pct != null && (pct < 45 || pct > 190),
-				title: `${weekSpan(w.start)}: ${longWeekWords(w, units)}`
-			};
-		})
+		(point?.long_range?.weeks ?? []).map((w) => ({
+			start: w.start,
+			...cellOf(w),
+			title: `${weekSpan(w.start)}: ${longWeekWords(w, units)}`
+		}))
 	);
 	/** And SEAS5's months after them, the same way. */
 	const longMonths = $derived(
-		(point?.long_range?.months ?? []).map((m) => {
-			const pct = percentOfUsual(m.snow_mm, m.snow_usual_mm, 3);
-			return {
-				start: m.start,
-				tick: monthTick(m.start),
-				pct: pct == null ? '–' : `${Math.round(pct)}%`,
-				color: pct == null ? 'transparent' : longSnowColor(pct),
-				dark: pct != null && (pct < 45 || pct > 190),
-				title: `${monthName(m.start)}: ${longWeekWords(m, units)}`
-			};
-		})
+		(point?.long_range?.months ?? []).map((m) => ({
+			start: m.start,
+			tick: monthTick(m.start),
+			...cellOf(m),
+			title: `${monthName(m.start)}: ${longWeekWords(m, units)}`
+		}))
 	);
 	/** The first month's seasonal models together, in words (with NMME's beside SEAS5). */
 	const monthsFocus = $derived.by(() => {
@@ -367,6 +372,64 @@
 		</div>
 	{/if}
 	{@render aloftRows()}
+{/snippet}
+
+{#snippet longRows()}
+	{#if longWeeks.length}
+		<div class="next long">
+			<div class="cap">
+				<span>Weeks ahead · ECMWF</span>
+				<span class="faint">{LONG_CELL_CAPTION[cellView]}</span>
+			</div>
+			<span class="weeks" role="list" aria-label="Weeks ahead">
+				{#each longWeeks as w (w.start)}
+					<b
+						role="listitem"
+						style:background={w.color}
+						style:color={w.ink}
+						title={w.title}
+						aria-label={w.title}>{w.text}</b
+					>
+				{/each}
+			</span>
+			{#if longFocus?.words}
+				<p class="faint long-words">{longFocus.span}: {longFocus.words}.</p>
+			{/if}
+		</div>
+	{/if}
+	{#if longMonths.length}
+		<div class="next long">
+			<div class="cap">
+				<span>Months ahead · ECMWF seasonal</span>
+				<span class="faint">{LONG_CELL_CAPTION[cellView]}</span>
+			</div>
+			<span class="weeks months" role="list" aria-label="Months ahead">
+				{#each longMonths as m (m.start)}
+					<b
+						role="listitem"
+						style:background={m.color}
+						style:color={m.ink}
+						title={m.title}
+						aria-label={m.title}><small>{m.tick}</small>{m.text}</b
+					>
+				{/each}
+			</span>
+			{#if monthsFocus}
+				<p class="faint long-words">{monthsFocus.name}: {monthsFocus.words}.</p>
+			{/if}
+		</div>
+	{/if}
+	{#if cpcRows.length}
+		<div class="next long">
+			<div class="cap">
+				<span>NOAA's forecasters</span>
+				<span class="faint">against the usual</span>
+			</div>
+			{#each cpcRows as r (r.key)}
+				<p class="faint long-words">{r.when ? `${r.when}: ` : ''}{r.words}.</p>
+			{/each}
+		</div>
+	{/if}
 {/snippet}
 
 {#snippet radarRow(r: RadarNow)}
@@ -496,6 +559,12 @@
 					</div>
 				{/each}
 			</dl>
+			{#each ['Weeks ahead', 'Months ahead'] as k (k)}
+				<div class="next long">
+					<div class="cap"><span>{k}</span></div>
+					<span class="weeks skel-weeks" class:months={k === 'Months ahead'}><b></b></span>
+				</div>
+			{/each}
 		{:else if pointState === 'failed'}
 			<p class="faint msg">The weather here couldn't be loaded.</p>
 		{:else if !wx && point?.wide && radar}
@@ -508,13 +577,16 @@
 					? ', the pressure and the wind aloft'
 					: ''} only.
 			</p>
+			{@render longRows()}
 		{:else if !wx && (farPressure || aloft.length)}
 			<dl class="mp-kv">
 				{@render farRows()}
 			</dl>
 			<p class="faint msg">Beyond the map's area: the pressure and the wind aloft only.</p>
+			{@render longRows()}
 		{:else if !wx}
 			<p class="faint msg">Outside the area the map's weather covers.</p>
+			{@render longRows()}
 		{:else}
 			{#if wx.hasTotals}
 				<dl class="mp-stats" aria-label="Forecast snow">
@@ -635,65 +707,7 @@
 					</div>
 				{/if}
 			</dl>
-			{#if longWeeks.length}
-				<div class="next long">
-					<div class="cap">
-						<span>Weeks ahead · ECMWF</span>
-						<span class="faint">snowfall, % of usual</span>
-					</div>
-					<span class="weeks" role="list" aria-label="Snowfall against the usual, week by week">
-						{#each longWeeks as w (w.start)}
-							<b
-								role="listitem"
-								class:dark={w.dark}
-								style:background={w.color}
-								title={w.title}
-								aria-label={w.title}>{w.pct}</b
-							>
-						{/each}
-					</span>
-					{#if longFocus?.words}
-						<p class="faint long-words">{longFocus.span}: {longFocus.words}.</p>
-					{/if}
-				</div>
-			{/if}
-			{#if longMonths.length}
-				<div class="next long">
-					<div class="cap">
-						<span>Months ahead · ECMWF seasonal</span>
-						<span class="faint">snowfall, % of usual</span>
-					</div>
-					<span
-						class="weeks months"
-						role="list"
-						aria-label="Snowfall against the usual, month by month"
-					>
-						{#each longMonths as m (m.start)}
-							<b
-								role="listitem"
-								class:dark={m.dark}
-								style:background={m.color}
-								title={m.title}
-								aria-label={m.title}><small>{m.tick}</small>{m.pct}</b
-							>
-						{/each}
-					</span>
-					{#if monthsFocus}
-						<p class="faint long-words">{monthsFocus.name}: {monthsFocus.words}.</p>
-					{/if}
-				</div>
-			{/if}
-			{#if cpcRows.length}
-				<div class="next long">
-					<div class="cap">
-						<span>NOAA's forecasters</span>
-						<span class="faint">against the usual</span>
-					</div>
-					{#each cpcRows as r (r.key)}
-						<p class="faint long-words">{r.when ? `${r.when}: ` : ''}{r.words}.</p>
-					{/each}
-				</div>
-			{/if}
+			{@render longRows()}
 		{/if}
 	</section>
 
@@ -938,23 +952,33 @@
 	.weeks b {
 		flex: 1;
 		min-width: 0;
-		padding: 2px 0;
+		height: 20px;
+		padding: 0 2px;
 		border-radius: 4px;
 		text-align: center;
 		font-size: var(--fs-2xs);
+		line-height: 20px;
 		font-weight: 600;
 		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 		color: var(--text);
 		box-shadow: inset 0 0 0 1px var(--border);
 	}
-	.weeks b.dark {
-		color: #fff;
+	.months b {
+		height: 32px;
+		line-height: 16px;
 	}
 	.months b small {
 		display: block;
-		font-size: 0.6rem;
+		font-size: var(--fs-3xs);
 		font-weight: 500;
 		opacity: 0.8;
+	}
+	.skel-weeks b {
+		background: var(--grid);
+		box-shadow: none;
 	}
 	.long-words {
 		margin: 0;
@@ -962,7 +986,7 @@
 		line-height: 1.35;
 	}
 	.beta {
-		font-size: 0.56rem;
+		font-size: var(--fs-3xs);
 		font-weight: 700;
 		text-transform: uppercase;
 		letter-spacing: 0.04em;

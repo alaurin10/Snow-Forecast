@@ -553,7 +553,7 @@
 		pointer-events: none;
 	}
 	.sday small {
-		font-size: 0.56rem;
+		font-size: var(--fs-3xs);
 		font-weight: 500;
 		color: var(--text-3);
 	}

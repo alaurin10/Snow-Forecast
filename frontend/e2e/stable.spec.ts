@@ -1,0 +1,220 @@
+// Nothing jumps (CLAUDE.md): switching what a page shows changes the content in place.
+// Measured with bounding boxes at a small phone (360 px), a large one (412 px) and the
+// desktop: the forecast chart across its metrics, ranges and cloud views; the map's
+// bottom panel across every layer; the long range's views; the location page's cards
+// across its elevations; and the map panel from its skeleton to its numbers.
+import { expect, test, type Page } from '@playwright/test';
+import { settle } from './settle';
+
+/** The widths a phone project measures at (the desktop's own is 1280). */
+const PHONES = [360, 412];
+
+async function widths(page: Page, phone: boolean, run: (w: number) => Promise<void>) {
+	if (!phone) return run(page.viewportSize()!.width);
+	for (const w of PHONES) {
+		await page.setViewportSize({ width: w, height: 800 });
+		await run(w);
+	}
+}
+
+/** Each selector's box in page coordinates (rounded), or null when it isn't there. */
+const boxes = (page: Page, sels: string[]) =>
+	page.evaluate((sels) => {
+		return sels.map((s) => {
+			const el = document.querySelector(s);
+			if (!el) return null;
+			const b = el.getBoundingClientRect();
+			return [b.x, b.y + scrollY, b.width, b.height].map(Math.round);
+		});
+	}, sels);
+
+test('the forecast chart holds still across its metrics, ranges and cloud views', async ({
+	page
+}, info) => {
+	test.slow();
+	await page.goto('/location/crystal', { waitUntil: 'networkidle' });
+	await expect(page.locator('.fc .plotrow')).toBeVisible({ timeout: 15_000 });
+	const SELS = [
+		'.fc .key',
+		'.fc .plotrow',
+		'.fc .xaxis',
+		'.fc .legend',
+		'.fc .tl',
+		'[role="table"][aria-label="Day by day"]'
+	];
+	await widths(page, info.project.name === 'phone', async (w) => {
+		await page.waitForTimeout(300);
+		const metrics = page.getByRole('group', { name: 'Chart metric' }).getByRole('button');
+		const ranges = page
+			.locator('.fc')
+			.getByRole('group', { name: 'Time range' })
+			.getByRole('button');
+		let first: (number[] | null)[] | null = null;
+		const seen: string[] = [];
+		const check = async (what: string) => {
+			await settle(page);
+			const b = await boxes(page, SELS);
+			if (!first) first = b;
+			else expect(b, `${w}px, ${what} (after ${seen.at(-1)})`).toEqual(first);
+			seen.push(what);
+		};
+		for (let m = 0; m < (await metrics.count()); m++) {
+			await metrics.nth(m).click();
+			const name = (await metrics.nth(m).locator('.mtxt.long').textContent())?.trim();
+			for (let r = 0; r < (await ranges.count()); r++) {
+				await ranges.nth(r).click();
+				await check(`${name} · ${await ranges.nth(r).getAttribute('aria-label')}`);
+			}
+			const views = page.getByRole('group', { name: 'Cloud view' }).getByRole('button');
+			for (let v = 0; v < (await views.count()); v++) {
+				await views.nth(v).click();
+				await check(`${name} · ${await views.nth(v).textContent()}`);
+			}
+		}
+		// Back to the first metric and range for the next width.
+		await metrics.first().click();
+		await ranges.first().click();
+	});
+});
+
+const LAYERS = [
+	'radar',
+	'totals',
+	'snowlevel',
+	'temp',
+	'wind',
+	'depth',
+	'snowfall',
+	'clouds',
+	'pressure',
+	'longrange'
+];
+
+test("the map's bottom panel keeps its place and size on every layer", async ({ page }, info) => {
+	test.slow();
+	const panel = page.getByRole('region', { name: 'Precipitation' });
+	await widths(page, info.project.name === 'phone', async (w) => {
+		const seen: Record<string, number[]> = {};
+		for (const [layer, path] of [
+			...LAYERS.map((l) => [l, '/map']),
+			// Zoomed in on a location, the temperature's freezing height fills its slot.
+			['temp zoomed in', '/map?loc=crystal']
+		]) {
+			await page.addInitScript(
+				(l) => localStorage.setItem('sw.mapWeather', l.split(' ')[0]),
+				layer
+			);
+			await page.goto(path, { waitUntil: 'networkidle' });
+			await expect(panel).toBeVisible({ timeout: 15_000 });
+			await settle(page);
+			const b = (await panel.boundingBox())!;
+			seen[layer] = [b.y, b.height].map(Math.round);
+		}
+		const want = seen.radar;
+		for (const [layer, got] of Object.entries(seen))
+			expect(got, `${w}px: ${layer} against radar`).toEqual(want);
+	});
+});
+
+test('the long range views are 24 px buttons, every one reachable', async ({ page }, info) => {
+	await page.addInitScript(() => localStorage.setItem('sw.mapWeather', 'longrange'));
+	await page.goto('/map', { waitUntil: 'networkidle' });
+	const views = page.getByRole('group', { name: 'Long range view' });
+	await expect(views).toBeVisible({ timeout: 15_000 });
+	await widths(page, info.project.name === 'phone', async (w) => {
+		const buttons = views.getByRole('button');
+		await expect(buttons).toHaveCount(6);
+		for (let i = 0; i < 6; i++) {
+			const b = buttons.nth(i);
+			await b.scrollIntoViewIfNeeded();
+			const box = (await b.boundingBox())!;
+			const group = (await views.boundingBox())!;
+			expect(box.height, `${w}px: ${await b.textContent()}`).toBeGreaterThanOrEqual(24);
+			// Scrolled to, it shows whole within the row.
+			expect(box.x).toBeGreaterThanOrEqual(group.x - 0.5);
+			expect(box.x + box.width).toBeLessThanOrEqual(group.x + group.width + 0.5);
+		}
+	});
+});
+
+test("the location's cards keep their size at every elevation", async ({ page }, info) => {
+	await page.goto('/location/crystal', { waitUntil: 'networkidle' });
+	const SELS = ['section.outlook', '[role="table"][aria-label="Day by day"]'];
+	await widths(page, info.project.name === 'phone', async (w) => {
+		const elev = page
+			.getByRole('group', { name: /^Elevation/ })
+			.first()
+			.getByRole('button');
+		await expect(elev.first()).toBeVisible({ timeout: 15_000 });
+		const heights: Record<string, number[]> = {};
+		for (let i = 0; i < (await elev.count()); i++) {
+			await elev.nth(i).click();
+			await settle(page);
+			heights[(await elev.nth(i).textContent())!.trim()] = (await boxes(page, SELS)).map(
+				(b) => b?.[3] ?? -1
+			);
+		}
+		const all = Object.values(heights);
+		for (const [band, h] of Object.entries(heights)) expect(h, `${w}px: ${band}`).toEqual(all[0]);
+	});
+	// The Confidence tab's reads, the same way.
+	await page.getByRole('tab', { name: 'Confidence' }).click();
+	const card = page.locator('section[aria-labelledby="conf-h"]');
+	await expect(card).toBeVisible();
+	const elev = page
+		.getByRole('group', { name: /^Elevation/ })
+		.first()
+		.getByRole('button');
+	const hs: number[] = [];
+	for (let i = 0; i < (await elev.count()); i++) {
+		await elev.nth(i).click();
+		await settle(page);
+		hs.push(Math.round((await card.boundingBox())!.height));
+	}
+	expect(new Set(hs).size, `Confidence card heights ${hs}`).toBe(1);
+});
+
+test('the map panel keeps its rows where the loading skeleton put them', async ({ page }, info) => {
+	test.slow();
+	// Hold the point's weather back, to measure the skeleton before it arrives.
+	let release: () => void = () => {};
+	const held = new Promise<void>((r) => (release = r));
+	await page.route('**/api/map/point**', async (route) => {
+		await held;
+		await route.continue();
+	});
+	await page.addInitScript(() => localStorage.setItem('sw.mapWeather', 'longrange'));
+	await page.goto('/map?loc=crystal', { waitUntil: 'networkidle' });
+	// The popup's own button (the long range's key box can sit over it on a phone).
+	const close = page.getByRole('button', { name: 'Close popup' });
+	await close.dispatchEvent('click', undefined, { timeout: 15_000 });
+	await expect(close).toHaveCount(0);
+	const panel = page.getByRole('dialog', { name: 'This spot', exact: true });
+	const canvas = page.locator('.maplibregl-canvas');
+	await expect(async () => {
+		const box = (await canvas.boundingBox())!;
+		await page.mouse.click(box.x + box.width * 0.3, box.y + box.height * 0.6);
+		await expect(panel).toBeVisible({ timeout: 1500 });
+	}).toPass({ timeout: 20_000 });
+	const section = panel.getByRole('region', { name: 'Snow and weather' });
+	const rows = async () =>
+		section.evaluate((el) => {
+			const top = el.getBoundingClientRect().top;
+			const at = (s: string) => {
+				const e = el.querySelector(s);
+				return e ? Math.round(e.getBoundingClientRect().top - top) : null;
+			};
+			return { stats: at('.mp-stats'), weeks: at('.weeks') };
+		});
+	await expect(section.locator('[aria-busy="true"]')).toBeVisible();
+	await settle(page);
+	const before = await rows();
+	// The weeks ahead have their row while loading.
+	expect(before.weeks, info.project.name).not.toBeNull();
+	release();
+	await expect(section.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 15_000 });
+	await expect(section.getByRole('list', { name: 'Weeks ahead' })).toBeVisible();
+	await settle(page);
+	// The snow figures stay where the skeleton had them.
+	expect((await rows()).stats, info.project.name).toBe(before.stats);
+});

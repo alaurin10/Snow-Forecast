@@ -236,6 +236,9 @@ export const SAT_LABEL_LAYERS = [
 export const SAT_BORDER_LAYERS = SAT_LABEL_LAYERS.slice(0, 3);
 /** The names over imagery, which the Names switch (`names` feature) shows or hides. */
 export const SAT_NAME_LAYERS = SAT_LABEL_LAYERS.slice(3);
+/** State and town names: over the pressure's and long range's colours on Topo too, which
+ *  cover the base map's own names. */
+export const SAT_PLACE_NAME_LAYERS = ['satlabels-states', 'satlabels-towns'];
 /** The precipitation overlay goes under this layer (over the base and terrain overlays). */
 export const PRECIP_BEFORE = SAT_LABEL_LAYERS[0];
 

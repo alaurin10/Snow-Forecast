@@ -8,6 +8,8 @@ import {
 	cpcWords,
 	daySpan,
 	ensoWords,
+	inkOn,
+	longCell,
 	isMonth,
 	longLabel,
 	monthModelsWords,
@@ -28,6 +30,7 @@ import {
 	longWeekWords,
 	openingFrame,
 	patternOf,
+	rampColor,
 	PATTERN_CELLS,
 	percentOfUsual,
 	weekSpan,
@@ -186,6 +189,36 @@ describe('a tapped spot', () => {
 		const chance = (pct: number) =>
 			longWeekWords(week({ t_warmer_pct: pct }), 'metric').match(/, (an? \d+) % chance/)?.[1];
 		expect([71, 11, 92, 18, 82].map(chance)).toEqual(['a 71', 'an 89', 'a 92', 'an 82', 'an 82']);
+	});
+
+	it("shows a week as the layer's view does, in its colours", () => {
+		const w = week({ t_anom_c: -1.3, msl_anom_hpa: -4 });
+		expect(longCell(w, 'snow', 'metric')).toEqual({ text: '120%', color: longSnowColor(120) });
+		expect(longCell(w, 'temp', 'metric')).toEqual({
+			text: '−1°',
+			color: rampColor(LONG_TEMP, -1.3)
+		});
+		expect(longCell(w, 'temp', 'imperial').text).toBe('−2°');
+		expect(longCell(w, 'precip', 'metric').text).toBe('117%');
+		expect(longCell(w, 'pressure', 'metric')).toEqual({
+			text: '−4',
+			color: rampColor(LONG_PRESSURE, -4)
+		});
+		expect(longCell(w, 'pattern', 'metric')).toEqual({
+			text: 'Cold wet',
+			color: patternOf(w)!.color
+		});
+		expect(longCell(week({ t_anom_c: 0, precip_mm: 30 }), 'pattern', 'metric').text).toBe('Usual');
+		expect(longCell(week({ t_anom_c: null }), 'temp', 'metric')).toEqual({
+			text: '–',
+			color: null
+		});
+	});
+
+	it('picks text that reads on each fill', () => {
+		expect(inkOn('#f2f0ec')).toBe('#1b1d24');
+		expect(inkOn('#2b2f8c')).toBe('#fff');
+		expect(inkOn('transparent')).toBe('var(--text)');
 	});
 });
 

@@ -27,6 +27,29 @@ Notable changes to Snow Watch. The format follows
     heavy or blowing snow), and a summit above the clouds leads the reasons.
 
 ### Changed
+- **Nothing jumps as you switch.** The forecast chart's key is one row of short labels
+  (Heavy, Mixed, Wet-bulb, Model range, Elevations) that never wraps, now on phones too,
+  so the chart stays put across every metric, range and cloud view at 360 px wide. The
+  map's bottom panel is the same height on every layer: Temperature's 32 °F height sits
+  in its key's row with a dash when zoomed out, and the Wind and Long range views are
+  24 px buttons that scroll sideways on a phone. The location's outlook card, day by day
+  and Confidence reads keep their size at every elevation: the storm's lines are one line
+  each (the full text on hover), freezing rain and sleet sit beside the day's name, and an
+  estimated range is a small "Est." tag.
+- **The detailed cloud chart's height axis** has its unit on the top tick ("30k ft"),
+  writes big heights in k, and marks where its scale changes; its Detailed/Layers switch
+  is the app's usual one.
+- **The map panel's long range follows the view.** A tapped spot's weeks and months show
+  as the Long range layer does (snowfall, pattern, temperature, rain and snow, or
+  pressure, against the usual), with text that reads on every colour in dark mode too,
+  and they show beyond the forecast's area as well. Their rows are kept while the spot's
+  numbers load.
+- **Pressure: dates past a week, and the averages marked.** Past 7 days the Pressure
+  slider names dates, not weekdays; the ensemble's and climate model's averages after the
+  forecast are called "average" and have a dotted stretch of their own.
+- **Map: state and town names over Pressure and Long range on Topo,** which hid the base
+  map's own.
+- **Every page heading starts at the same height.**
 - **A forecast shows on a weak signal.** When the network hasn't answered in 3.5 s (15 s
   for a spot), the app shows the forecast it saved last time (up to two days old) and
   saves the new one when it comes, instead of sitting on "Loading…" for a minute. A
@@ -144,6 +167,8 @@ Notable changes to Snow Watch. The format follows
   far side, which while the globe flattened showed through as a smeared second globe.
 
 ### Fixed
+- **"Powder" no longer looks like "Poor"** in the day by day: it has its own tag.
+- **"in 1 hours"** on the share card reads "in 1 hour".
 - **Map: leaving it no longer leaves its workers running.** Each visit to the map left
   one or more frame-loading workers running after you left it (three visits, three
   more), holding memory until the tab was closed.

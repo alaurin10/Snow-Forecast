@@ -47,14 +47,14 @@
 	<div class="stack">
 		{#if key}
 			<div class="legend glass long" role="note" aria-label="Long range key">
-				<button class="head" aria-expanded={!folded} onclick={fold}>
+				<button class="head" aria-expanded={!folded} aria-controls="long-key-rows" onclick={fold}>
 					<strong>{key.title}</strong>
 					<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true" class:folded
 						><path d="M6 9l6 6 6-6" /></svg
 					>
 				</button>
 				{#if !folded}
-					<span class="rows" role="list">
+					<span class="rows" id="long-key-rows" role="list">
 						{#each key.rows as r (r.label)}
 							{#if r.group}<span class="group" role="listitem">{r.group}</span>{/if}
 							<span class="row" role="listitem"

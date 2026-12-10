@@ -614,3 +614,71 @@ export function longWeekWords(w: LongRangeWeek | LongRangeMonth, units: UnitSyst
 	const text = parts.join(' · ');
 	return text ? text[0].toUpperCase() + text.slice(1) : '';
 }
+
+// ---- A week or month at a tapped spot, as the chosen view shows it ---------------------
+
+/** Dark or light text, whichever reads on a fill (white below a mid luminance). */
+export function inkOn(fill: string): string {
+	if (!/^#[0-9a-f]{6}$/i.test(fill)) return 'var(--text)';
+	const [r, g, b] = rgb(fill).map((c) => {
+		const s = c / 255;
+		return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+	});
+	return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.24 ? '#fff' : '#1b1d24';
+}
+
+/** A pattern cell's name in a word or two, by temperature then precipitation. */
+const PATTERN_SHORT = [
+	['Cold dry', 'Cold', 'Cold wet'],
+	['Dry', 'Usual', 'Wet'],
+	['Mild dry', 'Mild', 'Mild wet']
+];
+
+/** A week's or month's cell for a view: its value, short, and its colour as the map
+ *  draws it (null: no number, or the pattern near usual). */
+export function longCell(
+	w: LongRangeWeek | LongRangeMonth,
+	view: MapLongRange,
+	units: UnitSystem
+): { text: string; color: string | null } {
+	const none = { text: '–', color: null };
+	if (view === 'temp' || view === 'sst') {
+		if (w.t_anom_c == null) return none;
+		const v = units === 'imperial' ? w.t_anom_c * 1.8 : w.t_anom_c;
+		const r = Math.round(v);
+		return {
+			text: r === 0 ? '0°' : `${r > 0 ? '+' : '−'}${Math.abs(r)}°`,
+			color: rampColor(LONG_TEMP, w.t_anom_c)
+		};
+	}
+	if (view === 'precip') {
+		const pct = percentOfUsual(w.precip_mm, w.precip_usual_mm, 2);
+		if (pct == null) return none;
+		return {
+			text: `${Math.round(pct)}%`,
+			color: rampColor(LONG_PRECIP, Math.log2(Math.min(Math.max(pct, 25), 400) / 100))
+		};
+	}
+	if (view === 'pressure') {
+		if (w.msl_anom_hpa == null) return none;
+		const by = pressureChange(w.msl_anom_hpa, units).replace(/\s\S+$/, '');
+		return { text: by, color: rampColor(LONG_PRESSURE, w.msl_anom_hpa) };
+	}
+	if (view === 'pattern') {
+		const cell = patternOf(w);
+		if (!cell) return none;
+		return { text: PATTERN_SHORT[cell.t][cell.p], color: cell.color };
+	}
+	const pct = percentOfUsual(w.snow_mm, w.snow_usual_mm, 3);
+	return pct == null ? none : { text: `${Math.round(pct)}%`, color: longSnowColor(pct) };
+}
+
+/** The cells' caption for a view. */
+export const LONG_CELL_CAPTION: Record<MapLongRange, string> = {
+	snow: 'Snow, % of usual',
+	pattern: 'Pattern',
+	temp: 'Temp vs usual',
+	precip: 'Precip, % of usual',
+	pressure: 'Pressure vs usual',
+	sst: 'Temp vs usual'
+};

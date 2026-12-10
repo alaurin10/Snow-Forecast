@@ -56,7 +56,7 @@ test("the long range: ECMWF's weeks and months ahead in five views, and a spot's
 	await expect(key).toContainText('much snowier');
 
 	// The pattern: its own pictures and its own key.
-	const views = page.getByRole('group', { name: 'Long range' });
+	const views = page.getByRole('group', { name: 'Long range view' });
 	const patternPicture = page.waitForResponse(/\/api\/precip\/lp\d+-[0-9a-f]{12}\.webp$/, {
 		timeout: 30_000
 	});
@@ -115,22 +115,31 @@ test("the long range: ECMWF's weeks and months ahead in five views, and a spot's
 	await views.getByRole('button', { name: 'Temp', exact: true }).click();
 	await expect(key).toContainText('Temperature vs usual');
 
-	// A tap: the area's weeks, snowfall against the usual, and the opening week in words.
+	// A tap: the area's weeks as the view shows them, and the opening week in words.
 	const canvas = page.locator('.maplibregl-canvas');
 	const panel = page.getByRole('dialog', { name: 'This spot', exact: true });
-	await expect(async () => {
-		const box = (await canvas.boundingBox())!;
-		await page.mouse.click(box.x + box.width / 2, box.y + box.height * 0.4);
-		await expect(panel).toBeVisible({ timeout: 1500 });
-	}).toPass({ timeout: 20_000 });
+	const tap = () =>
+		expect(async () => {
+			const box = (await canvas.boundingBox())!;
+			await page.mouse.click(box.x + box.width / 2, box.y + box.height * 0.4);
+			await expect(panel).toBeVisible({ timeout: 1500 });
+		}).toPass({ timeout: 20_000 });
+	await tap();
 	await expect(panel.getByText('Weeks ahead · ECMWF')).toBeVisible({ timeout: 15_000 });
-	const weeks = panel.getByRole('list', { name: 'Snowfall against the usual, week by week' });
+	const weeks = panel.getByRole('list', { name: 'Weeks ahead', exact: true });
 	// 5 or 6 weeks, by the weekday (as the slider above).
 	await expect(weeks.getByRole('listitem').nth(4)).toBeVisible();
 	expect([5, 6]).toContain(await weeks.getByRole('listitem').count());
-	await expect(weeks.getByRole('listitem').first()).toHaveText(/^\d+%$/);
+	// The weeks' and months' captions both name the view.
+	await expect(panel.getByText('Temp vs usual')).toHaveCount(2);
+	await expect(weeks.getByRole('listitem').first()).toHaveText(/^([+−]\d+|0)°$/);
+	// Snowfall's view, from the slider's buttons (under the panel on a phone).
+	await panel.getByRole('button', { name: 'Close' }).click();
+	await views.getByRole('button', { name: 'Snow', exact: true }).click();
+	await tap();
+	await expect(weeks.getByRole('listitem').first()).toHaveText(/^\d+%$/, { timeout: 15_000 });
 	await expect(panel.getByText(/: Snowfall about \d+ % of usual · /)).toBeVisible();
-	const months = panel.getByRole('list', { name: 'Snowfall against the usual, month by month' });
+	const months = panel.getByRole('list', { name: 'Months ahead', exact: true });
 	await expect(months.getByRole('listitem')).toHaveCount(5);
 	await expect(panel.getByText(/: 6 models: [+−]\d\.\d °C on average, /)).toBeVisible();
 	expect(problems).toEqual([]);

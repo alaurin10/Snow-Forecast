@@ -137,6 +137,7 @@
 		PRECIP_BEFORE,
 		SAT_BORDER_LAYERS,
 		SAT_NAME_LAYERS,
+		SAT_PLACE_NAME_LAYERS,
 		sky,
 		SKI_LAYERS,
 		SUN_MIN_ZOOM,
@@ -505,12 +506,19 @@
 		map.setLayoutProperty('sat', 'visibility', sat ? 'visible' : 'none');
 		const names = img && namesOn;
 		// State and country lines over imagery, and over the pressure's colours (which
-		// cover the base map's own, a continent at a time).
-		const borders = img || weather === 'pressure' || weather === 'longrange';
+		// cover the base map's own, a continent at a time); and there, states' and towns'
+		// names too.
+		const opaque = weather === 'pressure' || weather === 'longrange';
+		const borders = img || opaque;
+		const places = names || (opaque && namesOn);
 		for (const id of SAT_BORDER_LAYERS)
 			map.setLayoutProperty(id, 'visibility', borders ? 'visible' : 'none');
 		for (const id of SAT_NAME_LAYERS)
-			map.setLayoutProperty(id, 'visibility', names ? 'visible' : 'none');
+			map.setLayoutProperty(
+				id,
+				'visibility',
+				names || (places && SAT_PLACE_NAME_LAYERS.includes(id)) ? 'visible' : 'none'
+			);
 	});
 
 	// Rivers, lakes and hamlets round the locations are named from the server's own file;
@@ -3966,6 +3974,7 @@
 						glacier={spotGlacier ? { name: spotGlacier.name, area: spotGlacierArea } : null}
 						onglacier={() => showFeature(spotGlacier)}
 						ates={spotAtes}
+						longView={weather === 'longrange' ? prefs.mapLongRange : null}
 					/>
 				{/if}
 			</MapPanel>

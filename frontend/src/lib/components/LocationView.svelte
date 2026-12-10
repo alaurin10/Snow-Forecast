@@ -644,7 +644,11 @@
 							>{c.snowUnit}</small
 						></span
 					>
-					<span class="small"
+					<span
+						class="small"
+						title="{periodName(storm.first)}{storm.periods > 1
+							? ` → ${periodName(storm.last)}`
+							: ''} · {startsIn(dateOf(snap.now), storm.first)}"
 						><strong
 							><span class="nw">{periodName(storm.first)}</span
 							>{#if storm.periods > 1}&#32;→&#32;<span class="nw">{periodName(storm.last)}</span
@@ -652,7 +656,14 @@
 						>
 						· <span class="nw">{startsIn(dateOf(snap.now), storm.first)}</span></span
 					>
-					<span class="small muted"
+					<span
+						class="small muted"
+						title="Heaviest {periodName(storm.peak)}: {snow(
+							storm.peak.snow_cm,
+							units
+						)}{storm.snow_level_min_m !== null
+							? ` · snow level ${elevation(storm.snow_level_min_m, units)}`
+							: ''}"
 						><span class="nw"
 							>Heaviest {periodName(storm.peak)}: {snow(storm.peak.snow_cm, units)}</span
 						>{#if storm.snow_level_min_m !== null}&nbsp;·&#32;<span class="nw"
@@ -1171,6 +1182,13 @@
 	}
 	.outlook > div + div {
 		border-left: 1px solid var(--grid);
+	}
+	/* One line each, cut short rather than wrapped, so the card keeps its height whichever
+	   elevation or storm it shows. */
+	.outlook .small {
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 	.stormcell {
 		background: var(--accent-soft);
