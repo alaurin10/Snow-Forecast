@@ -882,6 +882,11 @@ class Built:
     country: str = ""
 
 
+# How long a request waits, past a build slot's wait, for the same point being made by
+# another (a build takes 5–20 s): a thread isn't held for ever by a build that hangs.
+SAME_POINT_WAIT_S = 40.0
+
+
 class SpotService:
     """Builds spots for the API, keeps the last few hundred, and bounds the work.
 
@@ -915,7 +920,7 @@ class SpotService:
         self._cache: OrderedDict[tuple[float, float], Built] = OrderedDict()
         self._lock = threading.Lock()
         self._builds = threading.BoundedSemaphore(max_builds)
-        self._wait_s = wait_s
+        self._wait_s = wait_s  # for a build slot
         self._key_locks: dict[tuple[float, float], threading.Lock] = {}
         self.visitor = RateLimiter(rate=1 / 15, burst=8, clock=clock)
         self.hits = RateLimiter(rate=2, burst=60, clock=clock)
@@ -1018,24 +1023,28 @@ class SpotService:
         key = round_point(lat, lon)
         with self._lock:
             key_lock = self._key_locks.setdefault(key, threading.Lock())
-        with key_lock:  # one build per point; others wait for it and take the result
+        # One build per point; others wait for it (a while) and take the result.
+        if not key_lock.acquire(timeout=self._wait_s + SAME_POINT_WAIT_S):
+            raise SpotBusy("still making this forecast; try again", 10, visitor=False)
+        try:
+            hit = self.cached(lat, lon)
+            if hit is not None:
+                return hit
+            if not self._builds.acquire(timeout=self._wait_s):
+                raise SpotBusy("busy making other forecasts; try again", 10, visitor=False)
             try:
-                hit = self.cached(lat, lon)
-                if hit is not None:
-                    return hit
-                if not self._builds.acquire(timeout=self._wait_s):
-                    raise SpotBusy("busy making other forecasts; try again", 10, visitor=False)
-                try:
-                    snap = self._build(*key)
-                except SpotUnavailable as e:
-                    self.down_until = self.clock() + 30
-                    self.down_reason = str(e)
-                    raise
-                finally:
-                    self._builds.release()
-                return self._store(key, snap)
+                snap = self._build(*key)
+            except SpotUnavailable as e:
+                self.down_until = self.clock() + 30
+                self.down_reason = str(e)
+                raise
             finally:
-                with self._lock:
+                self._builds.release()
+            return self._store(key, snap)
+        finally:
+            key_lock.release()
+            with self._lock:
+                if self._key_locks.get(key) is key_lock:
                     self._key_locks.pop(key, None)
 
 

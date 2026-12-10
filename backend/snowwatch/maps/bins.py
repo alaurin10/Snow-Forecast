@@ -176,10 +176,13 @@ def save(path: Path, acc: np.ndarray) -> None:
     save_npy_file(path, acc if acc.dtype == np.float16 else acc.astype(np.float16))
 
 
-def load(path: Path) -> np.ndarray | None:
-    """A band grid, memory-mapped (only the cells read come off the disk)."""
+def load(path: Path, *, kept: bool = False) -> np.ndarray | None:
+    """A band grid, memory-mapped (only the cells read come off the disk); `kept`: the map
+    stays open for the next request (the API's taps and tiles, maps/mmaps.py)."""
+    from snowwatch.maps import mmaps
+
     try:
-        arr = np.load(path, mmap_mode="r")
+        arr = mmaps.load(path) if kept else np.load(path, mmap_mode="r")
     except (OSError, ValueError):
         return None
     if arr.ndim != 3 or arr.shape[2] != len(ELEVS):

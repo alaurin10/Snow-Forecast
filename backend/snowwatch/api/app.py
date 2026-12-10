@@ -185,8 +185,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(AccessLog, headers=security_headers)
 
     @app.get("/api/livez")
-    def livez() -> dict[str, bool]:
-        """Process is up. Used by the Docker healthcheck."""
+    async def livez() -> dict[str, bool]:
+        """Process is up. Used by the Docker healthcheck. Async, so it answers on the event
+        loop even while every worker thread is busy."""
         return {"ok": True}
 
     @app.get("/api/health")
@@ -241,24 +242,28 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
     @app.get("/api/precip")
-    def precip_index() -> FileResponse:
+    def precip_index(request: Request) -> Response:
         """The map's precipitation timeline: frame files, times and the box they cover."""
-        path = settings.precip_dir / "index.json"
-        if not path.exists():
-            raise HTTPException(503, "precipitation frames not ready yet")
-        return FileResponse(
-            path, media_type="application/json", headers={"Cache-Control": "no-cache"}
+        return json_file(
+            settings.precip_dir / "index.json",
+            request,
+            0,
+            "precipitation frames not ready yet",
+            media_type="application/json",
+            cache_control="no-cache",
         )
 
     @app.get("/api/precip/wide")
-    def precip_wide_index() -> FileResponse:
+    def precip_wide_index(request: Request) -> Response:
         """The radar beyond the box: radar and nowcast over most of North America, coarser
         (the same index format; docs/RADAR-PLAN.md M6)."""
-        path = settings.precip_dir / "wide" / "index.json"
-        if not path.exists():
-            raise HTTPException(503, "wide radar frames not ready yet")
-        return FileResponse(
-            path, media_type="application/json", headers={"Cache-Control": "no-cache"}
+        return json_file(
+            settings.precip_dir / "wide" / "index.json",
+            request,
+            0,
+            "wide radar frames not ready yet",
+            media_type="application/json",
+            cache_control="no-cache",
         )
 
     @app.get("/api/precip/wide/{name}")
@@ -488,8 +493,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
     # Small JSON files the worker rewrites now and then, as last read: (file time, JSON,
-    # gzipped JSON). Glaciers and runs compress to about a quarter.
-    json_files: dict[Path, tuple[float, bytes, bytes]] = {}
+    # gzipped JSON, ETag). Glaciers and runs compress to about a quarter.
+    json_files: dict[Path, tuple[float, bytes, bytes, str]] = {}
 
     def json_file(
         path: Path,
@@ -497,17 +502,30 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         max_age: int,
         missing: str,
         media_type: str = "application/geo+json",
+        cache_control: str | None = None,
     ) -> Response:
+        """The file, gzipped when the browser takes gzip, and a 304 when it has it already
+        (the ETag is a hash of the file)."""
         try:
             mtime = path.stat().st_mtime
         except OSError as e:
             raise HTTPException(503, missing) from e
         hit = json_files.get(path)
         if hit is None or hit[0] != mtime:
-            body = path.read_bytes()
-            hit = (mtime, body, gzip.compress(body, 6))
+            try:
+                body = path.read_bytes()
+            except OSError as e:  # replaced between the stat and the read: try again
+                raise HTTPException(503, missing) from e
+            etag = f'"{hashlib.sha256(body).hexdigest()[:20]}"'
+            hit = (mtime, body, gzip.compress(body, 6), etag)
             json_files[path] = hit
-        headers = {"Cache-Control": f"public, max-age={max_age}", "Vary": "Accept-Encoding"}
+        headers = {
+            "Cache-Control": cache_control or f"public, max-age={max_age}",
+            "Vary": "Accept-Encoding",
+            "ETag": hit[3],
+        }
+        if request.headers.get("if-none-match") == hit[3]:
+            return Response(status_code=304, headers=headers)
         if "gzip" in request.headers.get("accept-encoding", ""):
             headers["Content-Encoding"] = "gzip"
             return Response(hit[2], media_type=media_type, headers=headers)

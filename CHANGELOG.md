@@ -27,6 +27,14 @@ Notable changes to Snow Watch. The format follows
     heavy or blowing snow), and a summit above the clouds leads the reasons.
 
 ### Changed
+- **Faster map taps.** A tap on the map reads one cell from every frame's probe file,
+  several hundred of them; the API now keeps those files open between taps instead of
+  opening and mapping each one again (about 65 ms down to 7 ms for 700 frames), and reads
+  the snow-by-elevation key file only when it changes. A file the worker rewrote or
+  pruned is never read stale.
+- **The radar's index answers 304.** `/api/precip` and `/api/precip/wide`, which the map
+  asks for every few minutes, send an ETag and a 304 when the browser has the latest, as
+  do the stations, ski-map and label files.
 - **Worker: lighter forecast runs.** A run reads each location's cached ensembles from
   the database just before that location is fetched, a few at a time, instead of every
   location's (about 580 kB of JSON each) before the first fetch. NBM's cloud base and top
