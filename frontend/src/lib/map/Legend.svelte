@@ -1,29 +1,26 @@
 <!--
-  The keys in the map's top-right corner: the terrain overlay's (slope classes, aspect
-  colours or elevation bands; Sun & shade and Wind effect carry theirs in their controls)
-  and, beside it on desktop, the weather layer's card (children). Side by side, tops
-  level, so one changing height never moves the other.
+  The terrain overlay's key in the map's top-right corner: slope classes, aspect colours or
+  elevation bands (Sun & shade and Wind effect carry theirs in their controls; every
+  weather layer's key, Long range included, lives in the bottom panel).
 -->
 <script lang="ts">
 	import type { UnitSystem } from '../units';
 	import type { MapOverlay } from '../prefs.svelte';
 	import { ASPECT_COLORS, SECTORS, SLOPE_CLASSES } from './terrain/analysis';
 	import { elevationBands } from './style';
-	import type { Snippet } from 'svelte';
 
 	interface Props {
 		overlay: MapOverlay;
 		units: UnitSystem;
 		zoom: number;
-		children?: Snippet;
 	}
 
-	let { overlay, units, zoom, children }: Props = $props();
+	let { overlay, units, zoom }: Props = $props();
 	const bands = $derived(elevationBands(units).bands.slice().reverse());
 	const terrain = $derived(overlay === 'slope' || overlay === 'aspect' || overlay === 'bands');
 </script>
 
-{#if terrain || children}
+{#if terrain}
 	<div class="stack">
 		{#if terrain}
 			<div class="legend glass" role="note" aria-label="Terrain key">
@@ -56,7 +53,6 @@
 				{/if}
 			</div>
 		{/if}
-		{@render children?.()}
 	</div>
 {/if}
 
@@ -69,7 +65,8 @@
 		transition: right 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
 		z-index: 1000;
 		display: flex;
-		align-items: flex-start;
+		flex-direction: column;
+		align-items: flex-end;
 		gap: 8px;
 		pointer-events: none;
 	}

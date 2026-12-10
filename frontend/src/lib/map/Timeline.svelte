@@ -33,7 +33,8 @@
 	import { TERRAIN_NOTE } from './layers/snowtiles';
 	import { isMonth, LONG_VIEWS, longKey, monthTick } from './longrange';
 	import { tempColor } from './precip/totalgl';
-	import { cellsKey } from './legend';
+	import { cellsKey, type WeatherLegend } from './legend';
+	import LegendCard from './LegendCard.svelte';
 
 	interface Props {
 		view: WeatherView;
@@ -82,10 +83,12 @@
 		} | null;
 		/** Where that slider is: hours from the first frame. */
 		fieldHours?: number;
-		/** The layer's full key (the map's legend card) is open; with `onkey`, the key here
-		 *  is the button that opens and folds it. */
+		/** The long range's full key: with `onkey`, the key here is the button that pops it
+		 *  up above the panel (`keyOpen`); `compactKey` on phones. */
+		fullKey?: WeatherLegend | null;
 		keyOpen?: boolean;
 		onkey?: () => void;
+		compactKey?: boolean;
 	}
 
 	let {
@@ -110,8 +113,10 @@
 		totalHours = $bindable(24),
 		field = null,
 		fieldHours = $bindable(0),
+		fullKey = null,
 		keyOpen = false,
-		onkey
+		onkey,
+		compactKey = false
 	}: Props = $props();
 	/** The time on the temperature slider, in words. */
 	const fieldWhen = $derived(field ? tempLabel(field.t0 + fieldHours * 3600) : null);
@@ -271,6 +276,12 @@
 </script>
 
 <section class="controls glass" aria-label="Precipitation">
+	{#if fullKey && keyOpen && onkey}
+		<!-- Over the map just above the panel, out of the flow: nothing moves. -->
+		<div class="keypop" class:compact={compactKey}>
+			<LegendCard legend={fullKey} onclose={onkey} compact={compactKey} />
+		</div>
+	{/if}
 	<!-- Fixed rows, so the box keeps its size whatever it shows. -->
 	<div class="main">
 		{#if view.mode === 'pick'}
@@ -578,7 +589,7 @@
 				{@const lk = longKey(prefs.mapLongRange, units)}
 				<span class="key long-key" aria-label="Key, {lk.title}" title={lk.title}>
 					{#if lk.pattern}
-						<span class="end">Cold</span>
+						<span class="end">Colder</span>
 						<span class="pgrid" aria-hidden="true">
 							{#each lk.pattern as row, r (r)}
 								{#each row as c (c.label)}
@@ -590,7 +601,7 @@
 								{/each}
 							{/each}
 						</span>
-						<span class="end">Mild</span>
+						<span class="end">Milder</span>
 						<span class="wetdry"><small>Wet</small><small>Dry</small></span>
 					{:else if lk.ramp}
 						<span class="end num">{lk.ramp.lo}</span>
@@ -678,14 +689,20 @@
 			{/if}
 		{/snippet}
 		{#if onkey}
-			<!-- The key opens the full one (the map's legend card). -->
+			<!-- The key pops up the full one above the panel; its chevron's slot is always there,
+			     so opening it moves nothing. -->
 			<button
 				class="keybtn"
-				class:fixed={weather === 'longrange'}
 				aria-expanded={keyOpen}
-				aria-controls="map-key"
-				title={keyOpen ? 'Fold the key' : 'Show the key'}
-				onclick={onkey}>{@render keys()}</button
+				title={keyOpen ? 'Close the key' : 'Show the key'}
+				onclick={onkey}
+				>{@render keys()}<svg
+					class="chev"
+					viewBox="0 0 24 24"
+					width="14"
+					height="14"
+					aria-hidden="true"><path d={keyOpen ? 'M7 10l5 5 5-5' : 'M7 14l5-5 5 5'} /></svg
+				></button
 			>
 		{:else}
 			{@render keys()}
@@ -709,6 +726,7 @@
 	}
 	/* Placed by the map's dock (MapView), under the terrain controls when both show. */
 	.controls {
+		position: relative;
 		display: grid;
 		gap: 6px;
 		padding: 8px 12px 8px 8px;
@@ -803,14 +821,19 @@
 		min-width: 0;
 		overflow: hidden;
 	}
+	/* Only beside the long range's views: its whole width, always; the views scroll
+	   instead. */
 	.keybtn {
-		flex: 1;
+		flex: 0 0 auto;
+		gap: 4px;
 		display: flex;
 		align-items: center;
 		min-width: 0;
 		height: 100%;
 		padding: 0 4px;
-		margin: 0 -4px;
+		/* No overhang on the right: the row hides overflow, and focusing a button that
+		   sticks out scrolls the row to show it. */
+		margin: 0 0 0 -4px;
 		border: 0;
 		border-radius: 8px;
 		background: none;
@@ -822,9 +845,20 @@
 	.keybtn:hover {
 		background: var(--hover);
 	}
-	/* Beside the long range's views: its whole width, always; the views scroll instead. */
-	.keybtn.fixed {
-		flex: 0 0 auto;
+	.chev {
+		flex-shrink: 0;
+		fill: none;
+		stroke: var(--text-2);
+		stroke-width: 2;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	.keypop {
+		position: absolute;
+		right: 0;
+		bottom: calc(100% + 8px);
+		z-index: 2;
+		max-width: 100%;
 	}
 	.foot .key {
 		flex: 1;

@@ -1,6 +1,6 @@
 // The map holds still as the bottom panels open and close (only the rail folding moves
-// it, sideways); desktop's compass and zoom are the phone's style; every weather layer
-// has its full key on a card that never moves.
+// it, sideways); desktop's compass and zoom are the phone's style; no key card takes the
+// map's room, and the long range's full key pops up from the panel's key.
 import { expect, test, type Page } from '@playwright/test';
 import { settle } from './settle';
 
@@ -64,111 +64,92 @@ test("desktop's compass and zoom head the column of round buttons", async ({ pag
 	await page.getByRole('button', { name: 'Zoom out', exact: true }).click();
 });
 
-const LAYERS: [string, string][] = [
-	['radar', 'Precip rate'],
-	['totals', 'Snow total'],
-	['temp', 'Temperature'],
-	['wind', 'Gusts'],
-	['pressure', 'Pressure'],
-	['clouds', 'Cloud cover'],
-	['snowlevel', 'At the ground'],
-	['longrange', 'Snowfall vs usual']
-];
+const LAYERS = ['radar', 'totals', 'temp', 'wind', 'pressure', 'clouds', 'snowlevel', 'longrange'];
 
-test('every weather layer has its full key, on a card that holds still', async ({ page }, info) => {
-	test.skip(info.project.name !== 'desktop', 'desktop only');
+/** The weather panel, opened if it isn't. */
+async function weatherPanel(page: Page) {
+	const panel = page.getByRole('region', { name: 'Precipitation' });
+	if (!(await panel.isVisible({ timeout: 15_000 }).catch(() => false)))
+		await page
+			.getByRole('group', { name: 'Map controls' })
+			.getByRole('button', { name: /^Weather: / })
+			.click();
+	await expect(panel).toBeVisible({ timeout: 15_000 });
+	return panel;
+}
+
+test('the map keeps its room: no key card over it, only the panel’s key', async ({ page }) => {
 	test.setTimeout(120_000);
-	let first: number[] | null = null;
-	for (const [layer, title] of LAYERS) {
+	for (const layer of LAYERS) {
 		await page.addInitScript((l) => localStorage.setItem('sw.mapWeather', l), layer);
 		await page.goto('/map', { waitUntil: 'networkidle' });
-		const card = page.getByRole('region', { name: `Legend, ${title}` });
-		await expect(card, layer).toBeVisible({ timeout: 15_000 });
+		const panel = await weatherPanel(page);
 		await settle(page);
-		const b = (await card.boundingBox())!;
-		// Its top right corner and width stay put, whatever its height.
-		const at = [b.x + b.width, b.y, b.width].map(Math.round);
-		if (!first) first = at;
-		else expect(at, layer).toEqual(first);
-	}
-	// The long range's views, the pattern as its grid.
-	const views = page.getByRole('group', { name: 'Long range view' });
-	await views.getByRole('button', { name: 'Pattern' }).click();
-	const pattern = page.getByRole('region', { name: 'Legend, Storm pattern vs usual' });
-	await expect(pattern.getByRole('listitem')).toHaveCount(9);
-	await expect(pattern).toContainText('Colder');
-	// Folded to its title, and remembered.
-	await pattern.getByRole('button', { expanded: true }).click();
-	await expect(pattern.getByRole('listitem')).toHaveCount(0);
-	await page.reload({ waitUntil: 'networkidle' });
-	await expect(
-		page.getByRole('region', { name: /^Legend, / }).getByRole('button', { expanded: false })
-	).toBeVisible({ timeout: 15_000 });
-	// The panel's key still shows, and isn't a button: folding the card leaves it alone.
-	const key = page.locator('.foot .key').first();
-	await expect(key).toBeVisible();
-	await expect(page.locator('.keybtn')).toHaveCount(0);
-	// The card's own chevron opens it again.
-	await page
-		.getByRole('region', { name: /^Legend, / })
-		.getByRole('button')
-		.click();
-	await expect(page.getByRole('region', { name: /^Legend, / }).getByRole('listitem')).toHaveCount(
-		9
-	);
-	// Every long range view shows both: the card and the panel's key, whole.
-	for (const v of await views.getByRole('button').all()) {
-		await v.click();
-		const name = await v.textContent();
-		await expect(page.getByRole('region', { name: /^Legend, / }), name!).toBeVisible();
-		const kb = (await key.boundingBox())!;
-		expect(kb.width, name!).toBeGreaterThan(40);
+		await expect(panel.locator('.foot .key').first(), layer).toBeVisible();
+		await expect(page.getByRole('region', { name: /^Legend, / }), layer).toHaveCount(0);
+		// Only the long range's key pops up a full key.
+		await expect(panel.locator('.keybtn'), layer).toHaveCount(layer === 'longrange' ? 1 : 0);
 	}
 });
 
-test("a phone's key: in the panel's foot, and a folded card at the top right", async ({
+test("the long range's key pops up its full key above the panel, and it closes", async ({
 	page
-}, info) => {
-	test.skip(info.project.name !== 'phone', 'phones only');
+}) => {
 	await page.addInitScript(() => localStorage.setItem('sw.mapWeather', 'longrange'));
 	await page.goto('/map', { waitUntil: 'networkidle' });
-	const tabs = page.getByRole('group', { name: 'Map controls' });
+	const panel = await weatherPanel(page);
 	const views = page.getByRole('group', { name: 'Long range view' });
-	if (!(await views.isVisible())) await tabs.getByRole('button', { name: /^Weather: / }).click();
-	await expect(views).toBeVisible({ timeout: 15_000 });
 	await views.getByRole('button', { name: 'Pattern' }).click();
 	await settle(page);
-	// The panel's key shows whole, inside the panel, beside the views.
-	const keybtn = page.locator('.keybtn');
+	const vp = page.viewportSize()!;
+	// The key shows whole beside the views, in the window.
+	const keybtn = panel.locator('.keybtn');
 	await expect(keybtn).toBeVisible();
+	await expect(keybtn).toHaveAttribute('aria-expanded', 'false');
 	const kb = (await keybtn.boundingBox())!;
 	expect(kb.width).toBeGreaterThan(40);
-	expect(kb.x + kb.width).toBeLessThanOrEqual(page.viewportSize()!.width);
-	const panelBox = (await page.locator('.foot').boundingBox())!;
-	// The card starts folded to its title, at the upper right, well above the panel.
-	const card = page.getByRole('region', { name: /^Legend, / });
-	await expect(card).toBeVisible();
-	await expect(card.getByRole('listitem')).toHaveCount(0);
-	const folded = (await card.boundingBox())!;
-	expect(folded.x).toBeGreaterThan(page.viewportSize()!.width / 2);
-	expect(folded.y).toBeLessThan(page.viewportSize()!.height / 3);
-	// Tapping its title opens it, small, still above the panel.
-	await card.getByRole('button', { expanded: false }).click();
-	await expect(card.getByRole('listitem')).toHaveCount(9);
-	const open = (await card.boundingBox())!;
-	expect(open.width).toBeLessThanOrEqual(190);
-	expect(open.y + open.height).toBeLessThan(panelBox.y);
-	// The panel's key folds it again; the panel never moved.
+	expect(kb.x + kb.width).toBeLessThanOrEqual(vp.width);
+	const before = (await panel.boundingBox())!;
+	const pin = await pinAt(page);
+	// Pressed: the full key, above the panel, in the window; nothing else moves.
 	await keybtn.click();
-	await expect(card.getByRole('listitem')).toHaveCount(0);
-	expect(await page.locator('.foot').boundingBox()).toEqual(panelBox);
-	// Remembered.
+	const card = page.getByRole('region', { name: 'Legend, Storm pattern vs usual' });
+	await expect(card).toBeVisible();
+	await expect(card.getByRole('listitem')).toHaveCount(9);
+	await expect(card).toContainText('Colder');
+	await expect(card).toContainText('Wetter');
+	const cb = (await card.boundingBox())!;
+	expect(cb.y + cb.height).toBeLessThanOrEqual(before.y);
+	expect(cb.x).toBeGreaterThanOrEqual(0);
+	expect(cb.x + cb.width).toBeLessThanOrEqual(vp.width);
+	expect(cb.x + cb.width).toBeGreaterThan(vp.width / 2);
+	expect(await panel.boundingBox()).toEqual(before);
+	expect((await keybtn.boundingBox())!).toEqual(kb);
+	expect(await pinAt(page)).toEqual(pin);
+	// Escape closes it; so does a tap on the map, and changing the view.
+	await page.keyboard.press('Escape');
+	await expect(card).toHaveCount(0);
+	await keybtn.click();
+	await expect(card).toBeVisible();
+	await page.mouse.click(vp.width / 2, Math.max(80, before.y / 3));
+	await expect(page.getByRole('region', { name: /^Legend, / })).toHaveCount(0);
+	// (That tap also opens the spot's sheet, and on phones closes the panel.)
+	const spot = page.getByRole('dialog', { name: 'This spot' });
+	if (await spot.isVisible()) {
+		await page.keyboard.press('Escape');
+		await expect(spot).toHaveCount(0);
+	}
+	await weatherPanel(page);
+	await keybtn.click();
+	await expect(card).toBeVisible();
+	await views.getByRole('button', { name: 'Snow' }).click();
+	await expect(page.getByRole('region', { name: /^Legend, / })).toHaveCount(0);
+	// Never left open: a reload starts closed.
 	await keybtn.click();
 	await page.reload({ waitUntil: 'networkidle' });
-	await expect(page.getByRole('region', { name: /^Legend, / }).getByRole('listitem')).toHaveCount(
-		9,
-		{ timeout: 15_000 }
-	);
+	await weatherPanel(page);
+	await expect(page.locator('.keybtn')).toBeVisible();
+	await expect(page.getByRole('region', { name: /^Legend, / })).toHaveCount(0);
 });
 
 test('pinching out reaches the whole globe, above the open panel', async ({ page }, info) => {

@@ -205,8 +205,7 @@
 	import TimelineControls from '../map/Timeline.svelte';
 	import LayersSheet from '../map/LayersSheet.svelte';
 	import Legend from '../map/Legend.svelte';
-	import LegendCard from '../map/LegendCard.svelte';
-	import { weatherLegend } from '../map/legend';
+	import { longRangeLegend } from '../map/legend';
 	import Inspector from '../map/Inspector.svelte';
 	import AvalancheControls from '../map/AvalancheControls.svelte';
 	import ZoneCard from '../map/ZoneCard.svelte';
@@ -3790,39 +3789,45 @@
 	);
 	const radarShown = $derived(!!current && current.kind !== 'forecast');
 
-	// ---- The weather layer's full key ---------------------------------------------------
-	// At the map's top right, open or folded (remembered): on desktop open to begin with,
-	// beside the panel's own key; on phones smaller, folded to its title, and the panel's key
-	// opens it too.
-	const legend = $derived(
-		radar && on
-			? weatherLegend(weather, {
-					units,
-					wind: prefs.mapWind,
-					longRange: prefs.mapLongRange,
-					gaps: weather === 'radar' && prefs.mapRadarGaps === 'on' && radarShown,
-					satellite: weather === 'clouds' && !!current?.past
-				})
-			: null
+	// ---- The long range's full key ----------------------------------------------------
+	// Popped up above the panel from its key, and never left open: it closes on a tap
+	// elsewhere, on Escape, and when the layer or the view changes.
+	const fullKey = $derived(
+		radar && on && weather === 'longrange' ? longRangeLegend(prefs.mapLongRange, units) : null
 	);
-	const keyOpen = $derived((viewport.desktop ? prefs.mapLegend : prefs.mapLegendPhone) === 'open');
-	const toggleKey = () => prefs.setMapLegend(!keyOpen, viewport.desktop);
+	let keyPop = $state(false);
+	$effect(() => {
+		void weather;
+		void prefs.mapLongRange;
+		keyPop = false;
+	});
+	$effect(() => {
+		if (!keyPop) return;
+		const away = (e: PointerEvent) => {
+			const t = e.target as Element | null;
+			if (!t?.closest?.('.keypop, .keybtn')) keyPop = false;
+		};
+		window.addEventListener('pointerdown', away, true);
+		return () => window.removeEventListener('pointerdown', away, true);
+	});
 </script>
 
 <svelte:window
 	onkeydown={(e) =>
 		e.key === 'Escape' &&
-		(askAck
-			? prefs.setMapOverlay('none')
-			: moreOpen
-				? (moreOpen = false)
-				: toolsFanned
-					? (toolsFanned = false)
-					: targets.length
-						? closeTap()
-						: panel !== 'none'
-							? (panel = 'none')
-							: measuring && stopMeasure())}
+		(keyPop
+			? (keyPop = false)
+			: askAck
+				? prefs.setMapOverlay('none')
+				: moreOpen
+					? (moreOpen = false)
+					: toolsFanned
+						? (toolsFanned = false)
+						: targets.length
+							? closeTap()
+							: panel !== 'none'
+								? (panel = 'none')
+								: measuring && stopMeasure())}
 />
 
 <div
@@ -4158,17 +4163,7 @@
 			/>
 		{/if}
 
-		<Legend overlay={overlayMode} {units} {zoom}>
-			{#if legend}
-				<LegendCard
-					{legend}
-					open={keyOpen}
-					ontoggle={toggleKey}
-					compact={!viewport.desktop}
-					id="map-key"
-				/>
-			{/if}
-		</Legend>
+		<Legend overlay={overlayMode} {units} {zoom} />
 
 		<div class="top">
 			{#if glLost}
@@ -4467,8 +4462,10 @@
 						bind:fieldHours
 						ready={ready_}
 						{loadError}
-						keyOpen={legend ? keyOpen : undefined}
-						onkey={legend && !viewport.desktop ? toggleKey : undefined}
+						{fullKey}
+						keyOpen={keyPop}
+						onkey={fullKey ? () => (keyPop = !keyPop) : undefined}
+						compactKey={!viewport.desktop}
 					/>
 				{/if}
 				{@render typeRow(

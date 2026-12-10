@@ -1,35 +1,24 @@
-// The weather layer's full key on the map.
+// The long range's full key, popped up from the panel's key.
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import LegendCard from './LegendCard.svelte';
-import { weatherLegend } from './legend';
+import { longRangeLegend } from './legend';
 
 afterEach(cleanup);
 
-const ctx = { units: 'imperial', wind: 'gust', longRange: 'pattern' } as const;
-
 describe('LegendCard', () => {
-	it('shows every step with its value, and folds to its title', async () => {
-		const ontoggle = vi.fn();
-		const legend = weatherLegend('totals', ctx)!;
-		const { rerender } = render(LegendCard, { legend, open: true, ontoggle });
-		const card = screen.getByRole('region', { name: 'Legend, Snow total' });
-		expect(card.textContent).toContain('48');
-		expect(screen.getAllByRole('listitem')).toHaveLength(9);
-		const head = screen.getByRole('button', { expanded: true });
-		await fireEvent.click(head);
-		expect(ontoggle).toHaveBeenCalledOnce();
-		await rerender({ legend, open: false, ontoggle });
-		expect(screen.queryAllByRole('listitem')).toHaveLength(0);
-		expect(screen.getByRole('button', { expanded: false }).textContent).toContain('Snow total');
+	it('names every colour, and its head closes it', async () => {
+		const onclose = vi.fn();
+		const legend = longRangeLegend('snow', 'imperial');
+		render(LegendCard, { legend, onclose });
+		screen.getByRole('region', { name: `Legend, ${legend.title}` });
+		expect(screen.getAllByRole('listitem').length).toBeGreaterThanOrEqual(legend.rows.length);
+		await fireEvent.click(screen.getByRole('button', { name: 'Close the key' }));
+		expect(onclose).toHaveBeenCalledOnce();
 	});
 
 	it('draws the storm pattern as a grid with its axes', () => {
-		render(LegendCard, {
-			legend: weatherLegend('longrange', ctx)!,
-			open: true,
-			ontoggle: () => {}
-		});
+		render(LegendCard, { legend: longRangeLegend('pattern', 'imperial'), onclose: () => {} });
 		const grid = screen.getByRole('list', { name: 'Storm pattern' });
 		expect(grid.textContent).toContain('Colder');
 		expect(grid.textContent).toContain('Drier');
@@ -37,11 +26,10 @@ describe('LegendCard', () => {
 		expect(screen.getAllByRole('listitem')).toHaveLength(9);
 	});
 
-	it('draws a compact card for phones, every step still there', () => {
+	it('draws a compact card for phones, every cell still there', () => {
 		const { container } = render(LegendCard, {
-			legend: weatherLegend('longrange', ctx)!,
-			open: true,
-			ontoggle: () => {},
+			legend: longRangeLegend('pattern', 'imperial'),
+			onclose: () => {},
 			compact: true
 		});
 		expect(container.querySelector('.lcard.compact')).toBeTruthy();

@@ -32,6 +32,11 @@ Notable changes to Snow Watch. The format follows
     heavy or blowing snow), and a summit above the clouds leads the reasons.
 
 ### Changed
+- **The map keeps its room: one key, in the panel.** The key card at the map's top right
+  is gone on phones and desktop; each layer's key is the one-line key in the bottom panel.
+  Long range's key pops up its full key (every colour in words, the storm pattern as a
+  labelled grid) just above the panel; it closes on a tap elsewhere, on Escape, or when
+  the view changes. The pattern's ends read Colder and Milder.
 - **The map holds still as panels open.** Opening or closing Weather, Terrain or Base no
   longer slides the map up or down, on desktop or phones. Folding the sidebar still moves
   it sideways.
