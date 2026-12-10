@@ -7,6 +7,11 @@ Notable changes to Snow Watch. The format follows
 ## [Unreleased]
 
 ### Added
+- **A full key for every weather layer.** On desktop a card at the map's top right shows
+  every colour of the layer with its value or meaning. Radar has a column each for snow,
+  mix and rain. Long range's storm pattern is a 3×3 grid, colder to milder across and
+  wetter to drier down. The card folds to its title, and that choice is remembered. On
+  phones, tapping the key in the bottom panel opens the same card above the panel.
 - **A detailed cloud view: where the cloud sits against the mountain.** The Cloud chart
   can draw one cross-section from below the base up through the mid and high cloud to
   about 33,000 ft (10 km). The mountain's own heights take most of the chart and the sky
@@ -27,6 +32,12 @@ Notable changes to Snow Watch. The format follows
     heavy or blowing snow), and a summit above the clouds leads the reasons.
 
 ### Changed
+- **The map holds still as panels open.** Opening or closing Weather, Terrain or Base no
+  longer slides the map up or down, on desktop or phones. Folding the sidebar still moves
+  it sideways.
+- **Desktop's map buttons in the phone's style.** The phone's compass dial and a zoom pill
+  head the column, and every button is round. They replace MapLibre's zoom-and-compass
+  box.
 - **Long range first in a tapped spot.** With the Long range layer on, the spot's weeks and
   months ahead lead its panel, in the layer's view (Snow, Temp, Pattern…), rather than
   sitting under the terrain and the forecast. NOAA's outlooks are short values (8–14
