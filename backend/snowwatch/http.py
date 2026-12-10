@@ -272,6 +272,11 @@ class Fetcher:
         return used + pending + weight + reserve <= self.public_budget
 
     @property
+    def local_skipped(self) -> bool:
+        """Whether the self-hosted server is being skipped after it stopped answering."""
+        return bool(self.local_url) and self._clock() < self._local_down_until
+
+    @property
     def forecasts_falling_back(self) -> bool:
         """Whether forecasts are going to the public API: the server failed this run."""
         return self.fallbacks > 0 or self._clock() < self._local_down_until

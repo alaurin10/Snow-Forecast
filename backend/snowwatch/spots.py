@@ -51,8 +51,7 @@ from snowwatch.sources import nws, snotel
 from snowwatch.sources.base import Request, fetch
 from snowwatch.sources.openmeteo import (
     blend_request,
-    cloud_models,
-    clouds_request,
+    cloud_requests,
     elevation_request,
     ensemble_request,
     merge_models,
@@ -94,6 +93,11 @@ STATION_TTL_S = 3600.0  # a snow station's hours, for points' past days, kept th
 # at most this long.
 MAX_SPOT_AGE_S = 3 * 3600.0
 STAMP_READ_S = 30.0  # the API rereads the watcher's stamps this often
+# Upper air and clouds (pressure levels: only where a point is, not its bands) are kept
+# per cell of this size, ~2 km, finer than the models' grids but HRRR's and HRDPS's, so
+# a tap near an earlier one reuses them; as long as built spots, this many answers.
+ALOFT_CELL_DEG = 0.02
+ALOFT_ENTRIES = 600
 KEY_DIGITS = 3  # spots are built at the point rounded to ~100 m, which is also the cache key
 LOCAL_TIMEOUT_S = 60.0  # a cold area's first summit request took 52 s
 
@@ -503,6 +507,62 @@ def finish_ensembles(
     return out
 
 
+class AloftCache:
+    """One model's upper air or clouds per ALOFT_CELL_DEG cell (gzipped JSON), kept until
+    the country's models update (the watcher's `stamp`) or `ttl_s` without one, and
+    never past MAX_SPOT_AGE_S, like built spots."""
+
+    def __init__(
+        self,
+        ttl_s: float,
+        *,
+        max_entries: int = ALOFT_ENTRIES,
+        stamp: Callable[[str], float | None] | None = None,
+        clock: Callable[[], float] = time.monotonic,
+        wall: Callable[[], float] = time.time,
+    ) -> None:
+        self.ttl_s = ttl_s
+        self.max_entries = max_entries
+        self.stamp = stamp
+        self.clock = clock
+        self.wall = wall
+        self._cache: OrderedDict[tuple[Any, ...], tuple[float, float, bytes]] = OrderedDict()
+        self._lock = threading.Lock()
+
+    @staticmethod
+    def key(req: Request) -> tuple[Any, ...]:
+        p = req.params
+        cell = (
+            round(float(p["latitude"]) / ALOFT_CELL_DEG),
+            round(float(p["longitude"]) / ALOFT_CELL_DEG),
+        )
+        return (req.name, p.get("models"), p.get("hourly"), p.get("forecast_days"), *cell)
+
+    def get(self, req: Request, country: str) -> Any | None:
+        key = self.key(req)
+        with self._lock:
+            hit = self._cache.get(key)
+            if hit is None:
+                return None
+            at, at_wall, gz = hit
+            stamp = self.stamp(country) if self.stamp is not None else None
+            age = self.clock() - at
+            stale = age > self.ttl_s if stamp is None else at_wall < stamp <= self.wall()
+            if stale or age > MAX_SPOT_AGE_S:
+                del self._cache[key]
+                return None
+            self._cache.move_to_end(key)
+        return json.loads(gzip.decompress(gz))
+
+    def put(self, req: Request, data: Any) -> None:
+        gz = gzip.compress(json.dumps(data, separators=(",", ":")).encode(), 6)
+        with self._lock:
+            self._cache[self.key(req)] = (self.clock(), self.wall(), gz)
+            self._cache.move_to_end(self.key(req))
+            while len(self._cache) > self.max_entries:
+                self._cache.popitem(last=False)
+
+
 @dataclass
 class SpotContext:
     """What a build reads besides the forecasts: the outlines, saved locations, peaks."""
@@ -522,6 +582,7 @@ class SpotContext:
     station_hours: Callable[[str], Any] | None = None
     past_dir: Path | None = None  # the worker's MRMS hours (pastgrids.py)
     outlook_dir: Path | None = None  # the worker's GEFS pressure outlook (outlook.py)
+    aloft: AloftCache | None = None  # upper air and clouds per ~2 km cell
 
 
 PAST_STATION_KM = 15.0  # a station that may correct a point's past: this close …
@@ -598,6 +659,24 @@ def build_spot(
     def optional(req: Request) -> Callable[[], Any]:
         return lambda: _optional(fetcher, req, errors)
 
+    def aloft(req: Request, label: str) -> Callable[[], Any]:
+        """Upper air or clouds: a nearby tap's while fresh (`ctx.aloft`), else fetched."""
+
+        def run() -> Any:
+            cache = ctx.aloft
+            if cache is not None and (hit := cache.get(req, country)) is not None:
+                return hit
+            try:
+                data = fetch(fetcher, req, optional=True, allow_fallback=False)
+            except FetchError as e:
+                errors.append(f"{label}: {e}")
+                return None
+            if cache is not None and data is not None:
+                cache.put(req, data)
+            return data
+
+        return run
+
     # The point's own requests don't depend on the bands' elevations, only on where it
     # is: a provisional location with the point's lat/lon builds them.
     here = spot_location(lat, lon, Bands(0, 1, 2, "flat", "mid"), country, "here")
@@ -618,14 +697,16 @@ def build_spot(
             )
         )
         upper_f = {
-            m: pool.submit(timed(f"upper {m}", optional(upper_air_request(here, [m], rich=rich))))
+            m: pool.submit(
+                timed(f"upper {m}", aloft(upper_air_request(here, [m], rich=rich), f"upper {m}"))
+            )
             for m in cfg.upper_air_models(country)
         }
+        clouds_f = {
+            m: pool.submit(timed(f"clouds {m}", aloft(req, f"clouds {m}")))
+            for m, req in cloud_requests(here, cfg, rich=rich).items()
+        }
         side: dict[str, Future[Any]] = {}
-        cloud_set = cloud_models(cfg, country, rich=rich)
-        if cloud_set:
-            req = clouds_request(here, cloud_set[0], others=cloud_set[1])
-            side["clouds"] = pool.submit(timed("clouds", optional(req)))
         if country == "US" and ctx.alerts is not None:
             alerts = ctx.alerts
             side["nws_alerts"] = pool.submit(timed("alerts", lambda: alerts(lat, lon)))
@@ -703,6 +784,9 @@ def build_spot(
         upper = {m: data for m, f in upper_f.items() if (data := f.result()) is not None}
         if upper:
             responses["upper"] = merge_models(upper)
+        clouds = {m: data for m, f in clouds_f.items() if (data := f.result()) is not None}
+        if clouds:
+            responses["clouds"] = merge_models(clouds)
         for name, f in side.items():
             try:
                 data = f.result()
@@ -986,6 +1070,7 @@ def make_service(
     get_tile = label_tile
 
     alerts_lock = threading.Lock()
+    aloft_cache = AloftCache(cfg.spots.cache_minutes * 60, stamp=lambda c: stamp(c))
     # Snow stations for points' past days: the worker's file (re-read when it changes),
     # and each SNOTEL station's last days of hours, kept an hour and shared.
     stations_seen: dict[str, Any] = {"mtime": None, "list": []}
@@ -1060,6 +1145,7 @@ def make_service(
                 station_hours=station_hours,
                 past_dir=settings.past_dir,
                 outlook_dir=settings.outlook_dir,
+                aloft=aloft_cache,
             )
             times: dict[str, float] = {}
             t0 = time.monotonic()

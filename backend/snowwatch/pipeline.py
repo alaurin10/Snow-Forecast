@@ -36,10 +36,11 @@ from snowwatch.modelwatch import runs_for
 from snowwatch.sources import acis, bc_asws, eccc, nws, snotel
 from snowwatch.sources.base import Request, fetch
 from snowwatch.sources.openmeteo import (
+    SOURCE,
     blend_request,
-    cloud_models,
-    clouds_request,
+    cloud_requests,
     ensemble_request,
+    merge_models,
     multimodel_request,
     station_past_request,
     station_request,
@@ -82,6 +83,16 @@ def _try(
         return None
 
 
+def _cloud(
+    fetcher: Fetcher, req: Request, errors: list[str], label: str, allow_fallback: bool
+) -> Any | None:
+    """One model's clouds. A model only the self-hosted server is asked for is left out
+    while the server isn't answering: the map's model falls back alone, as before."""
+    if not req.fallback and fetcher.local_skipped:
+        return None
+    return _try(fetcher, req, None, errors, label=label, allow_fallback=allow_fallback)
+
+
 def fetch_forecasts(
     fetcher: Fetcher,
     loc: Location,
@@ -116,16 +127,24 @@ def fetch_forecasts(
         cache_key=key("multi"),
         allow_fallback=allow_fallback,
     )
-    req = upper_air_request(loc, cfg.upper_air_models(loc.country), rich=rich)
-    upper = _try(fetcher, req, key("upper"), errors, allow_fallback=allow_fallback)
-    if upper is not None:
-        out["upper"] = upper
-    models = cloud_models(cfg, loc.country, rich=rich)
-    if models:
-        req = clouds_request(loc, models[0], others=models[1])
-        clouds = _try(fetcher, req, key("clouds"), errors, allow_fallback=allow_fallback)
-        if clouds is not None:
-            out["clouds"] = clouds
+    # The clouds, one request per model, at once and alongside the upper air.
+    cloud_reqs = cloud_requests(loc, cfg, rich=rich)
+    with ThreadPoolExecutor(
+        max_workers=max(1, len(cloud_reqs)), thread_name_prefix="clouds"
+    ) as pool:
+        cloud_f = {
+            m: pool.submit(_cloud, fetcher, r, errors, f"clouds {m}", allow_fallback)
+            for m, r in cloud_reqs.items()
+        }
+        req = upper_air_request(loc, cfg.upper_air_models(loc.country), rich=rich)
+        upper = _try(fetcher, req, key("upper"), errors, allow_fallback=allow_fallback)
+        if upper is not None:
+            out["upper"] = upper
+        answers = {m: data for m, f in cloud_f.items() if (data := f.result()) is not None}
+    if answers:
+        out["clouds"] = merge_models(answers)
+        if (k := key("clouds")) is not None:
+            fetcher.cache(SOURCE, k, out["clouds"])
     return out
 
 

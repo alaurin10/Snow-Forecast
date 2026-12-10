@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 
 from snowwatch import mountain
 from snowwatch.analysis.build import ForecastInputs
-from snowwatch.analysis.series import parse_point, parse_points
+from snowwatch.analysis.series import PointData, parse_point, parse_points, split_models
 from snowwatch.capture import load_fixture
 from snowwatch.config import ForecastConfig
 from snowwatch.doc import MountainStation
@@ -18,11 +18,28 @@ from snowwatch.geo import haversine_km
 from snowwatch.models import Location
 from snowwatch.sources import acis, bc_asws, eccc, snotel
 from snowwatch.sources.nws import parse_alerts
+from snowwatch.sources.openmeteo import CLOUD_LEVELS, CLOUD_SHARED_VARS
 from snowwatch.sources.snotel import parse_snotel
 
 
 class MissingInput(ValueError):
     """A response the forecast can't be built without (blend or multi-model)."""
+
+
+def fill_cloud_levels(clouds: PointData, upper: PointData, models: list[str]) -> None:
+    """The levels' humidity and temperature the clouds request leaves to the upper-air
+    one (sources/openmeteo.py, CLOUD_HOURLY_RICH), copied into the clouds for each model
+    the clouds name. The two are asked over the middle and the summit: pressure-level
+    values there differ by no more than a grid cell's."""
+    for model, series in split_models(upper, models).items():
+        suffix = f"_{model}"
+        if not any(k.endswith(suffix) for k in clouds.hourly):
+            continue
+        for v in CLOUD_SHARED_VARS:
+            for p in CLOUD_LEVELS:
+                name = f"{v}_{p}hPa"
+                if name in series:
+                    clouds.hourly.setdefault(name + suffix, series[name])
 
 
 def inputs_from_responses(
@@ -48,6 +65,8 @@ def inputs_from_responses(
         clouds=parse_point(responses["clouds"]) if "clouds" in responses else None,
         warnings=list(warnings or []),
     )
+    if inputs.clouds is not None and inputs.upper is not None:
+        fill_cloud_levels(inputs.clouds, inputs.upper, cfg.upper_air_models(loc.country))
     # Ensembles: one point (mid, as before milestone 4) or all three bands in one answer.
     for s in cfg.ensembles:
         resp = responses.get(f"ens_{s}")

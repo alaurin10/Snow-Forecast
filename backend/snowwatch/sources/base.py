@@ -19,6 +19,9 @@ class Request:
     # request with today's lean variable lists (milestone 3's richer lists cost several
     # times the weight there). None: the same request.
     lean: Request | None = None
+    # False: never asked of the public API, even where a fallback is allowed (a model's
+    # part of a request only the self-hosted server answers in full).
+    fallback: bool = True
 
 
 def fetch(
@@ -39,6 +42,6 @@ def fetch(
         cache_key=cache_key,
         weight=req.weight,
         optional=optional,
-        allow_fallback=allow_fallback,
+        allow_fallback=allow_fallback and req.fallback,
         public=(req.lean.params, req.lean.weight) if req.lean else None,
     )

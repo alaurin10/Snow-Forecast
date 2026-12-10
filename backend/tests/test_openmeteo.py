@@ -57,13 +57,27 @@ def test_clouds_are_one_model_at_every_level_over_the_middle(cfg: ForecastConfig
         "gfs_seamless",
         ["ecmwf_ifs025", "gem_seamless", "icon_seamless", "ncep_hrrr_conus"],
     )
-    rich = om.clouds_request(loc, models[0], others=models[1])
-    assert rich.params["models"].split(",")[0] == "gfs_seamless"
-    assert "ncep_nbm_conus" not in rich.params["models"] and rich.lean == req
-    # There each level's humidity and temperature too, for cold cloud.
-    got = rich.params["hourly"].split(",")
-    assert "relative_humidity_850hPa" in got and "temperature_300hPa" in got
     assert om.cloud_models(cfg, "US", rich=False) == ("gfs_seamless", [])
+    assert list(om.cloud_requests(loc, cfg, rich=False).values()) == [req]
+    # One request per model, asked for at once; the map's model alone falls back.
+    reqs = om.cloud_requests(loc, cfg, rich=True)
+    assert list(reqs) == ["gfs_seamless", *models[1]]
+    assert all(r.params["models"] == m for m, r in reqs.items())
+    assert reqs["gfs_seamless"].lean == req and reqs["gfs_seamless"].fallback
+    assert all(r.lean is None and not r.fallback for m, r in reqs.items() if m != "gfs_seamless")
+    # Each level's humidity and temperature too, for cold cloud: those the upper-air
+    # request doesn't already carry.
+    got = reqs["ecmwf_ifs025"].params["hourly"].split(",")
+    assert "relative_humidity_925hPa" in got and "temperature_300hPa" in got
+    assert "relative_humidity_850hPa" not in got and "temperature_500hPa" not in got
+    upper = om.upper_air_request(loc, models[1], rich=True).params["hourly"].split(",")
+    for p in om.CLOUD_LEVELS:
+        for v in om.CLOUD_SHARED_VARS:
+            assert (f"{v}_{p}hPa" in got) != (f"{v}_{p}hPa" in upper)
+    assert len(got) == 2 * len(om.CLOUD_LEVELS) + 3 + 2 * len(om.CLOUD_OWN_LEVELS) == 41
+    # A short-range model only as far as its runs reach (48 h from today's midnight).
+    assert reqs["ncep_hrrr_conus"].params["forecast_days"] == "3"
+    assert reqs["ecmwf_ifs025"].params["forecast_days"] == "10"
 
 
 def test_ensemble_at_every_band_or_mid(cfg: ForecastConfig) -> None:

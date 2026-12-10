@@ -7,7 +7,7 @@ built with zoneinfo and daylight-saving changes come out right.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Sequence
+from collections.abc import Collection
 from typing import Any
 
 from snowwatch.config import ForecastConfig
@@ -121,7 +121,9 @@ CLOUD_LEVELS = (1000, 950, 925, 900, 850, 800, 750, 700, 650, 600, 500, 400, 300
 # Each level's cloud and height, and the model's own low, mid and high cloud, which the
 # levels are scaled to (analysis/clouds.py). From a self-hosted server also each level's
 # humidity and temperature: Open-Meteo's cloud at a level misses cold cloud, and
-# clouds.py raises it for ice.
+# clouds.py raises it for ice. The upper-air request already carries both at
+# RICH_LEVELS for the same models, so the clouds request asks only for the other levels
+# and the two are joined (inputs.fill_cloud_levels).
 CLOUD_HOURLY = [
     *[f"cloud_cover_{p}hPa" for p in CLOUD_LEVELS],
     *[f"geopotential_height_{p}hPa" for p in CLOUD_LEVELS],
@@ -129,10 +131,11 @@ CLOUD_HOURLY = [
     "cloud_cover_mid",
     "cloud_cover_high",
 ]
+CLOUD_OWN_LEVELS = tuple(p for p in CLOUD_LEVELS if p not in RICH_LEVELS)
+CLOUD_SHARED_VARS = ("relative_humidity", "temperature")
 CLOUD_HOURLY_RICH = [
     *CLOUD_HOURLY,
-    *[f"relative_humidity_{p}hPa" for p in CLOUD_LEVELS],
-    *[f"temperature_{p}hPa" for p in CLOUD_LEVELS],
+    *[f"{v}_{p}hPa" for v in CLOUD_SHARED_VARS for p in CLOUD_OWN_LEVELS],
 ]
 CLOUD_DAYS = 10  # the map's timeline
 
@@ -242,27 +245,26 @@ def clouds_request(
     loc: Location,
     model: str,
     *,
-    others: Sequence[str] = (),
     forecast_days: int = CLOUD_DAYS,
+    rich: bool = False,
+    fallback: bool = True,
 ) -> Request:
-    """The cloud cover at every pressure level over the location's middle: `model`'s (the
-    map's 3D clouds), and `others`' too (a self-hosted server: every model with pressure
-    levels, for the visibility at each band). With others, a fallback to the public API
-    asks for `model` alone."""
+    """One model's cloud cover at every pressure level over the location's middle.
+    `rich` (a self-hosted server): with the levels' humidity and temperature too, and a
+    fallback asks the public API for the lean request; `fallback=False`: none at all."""
     mid = loc.band("mid")
-    models = list(dict.fromkeys([model, *others]))
-    hourly = CLOUD_HOURLY_RICH if len(models) > 1 else CLOUD_HOURLY
+    hourly = CLOUD_HOURLY_RICH if rich else CLOUD_HOURLY
     params = {
         "latitude": f"{mid.lat:g}",
         "longitude": f"{mid.lon:g}",
         **_common(),
         "hourly": ",".join(hourly),
-        "models": ",".join(models),
+        "models": model,
         "forecast_days": str(forecast_days),
     }
-    w = estimate_weight(points=1, days=forecast_days, variables=len(hourly) * len(models))
-    lean = clouds_request(loc, model, forecast_days=forecast_days) if len(models) > 1 else None
-    return Request("clouds", SOURCE, FORECAST_URL, params, w, lean)
+    w = estimate_weight(points=1, days=forecast_days, variables=len(hourly))
+    lean = clouds_request(loc, model) if rich and fallback else None
+    return Request("clouds", SOURCE, FORECAST_URL, params, w, lean, fallback)
 
 
 def cloud_models(cfg: ForecastConfig, country: str, *, rich: bool) -> tuple[str, list[str]] | None:
@@ -273,6 +275,24 @@ def cloud_models(cfg: ForecastConfig, country: str, *, rich: bool) -> tuple[str,
         return None
     others = [m for m in cfg.upper_air_models(country) if m != model] if rich else []
     return model, others
+
+
+def cloud_requests(loc: Location, cfg: ForecastConfig, *, rich: bool) -> dict[str, Request]:
+    """The clouds, one request per model (the self-hosted server reads one request's
+    models in turn, so they're asked for at once and joined with `merge_models`): the
+    map's model first, then the others, the longest first. A short-range model is asked
+    only for the days its runs reach; only the map's model falls back to the public API."""
+    got = cloud_models(cfg, loc.country, rich=rich)
+    if not got:
+        return {}
+    model, others = got
+    short = set(cfg.short_range_for(loc.country))
+    short_days = -(-cfg.short_range_hours // 24) + 1  # from local midnight today
+    days = {m: short_days if m in short else CLOUD_DAYS for m in others}
+    out = {model: clouds_request(loc, model, rich=rich)}
+    for m in sorted(others, key=lambda m: -days[m]):
+        out[m] = clouds_request(loc, m, forecast_days=days[m], rich=True, fallback=False)
+    return out
 
 
 def station_request(
@@ -363,9 +383,7 @@ def location_requests(
         multimodel_request(loc, cfg.models_for(loc.country), rich=rich),
         upper_air_request(loc, cfg.upper_air_models(loc.country), rich=rich),
     ]
-    clouds = cloud_models(cfg, loc.country, rich=rich)
-    if clouds:
-        reqs.append(clouds_request(loc, clouds[0], others=clouds[1]))
+    reqs += list(cloud_requests(loc, cfg, rich=rich).values())
     if ensembles:
         reqs += [ensemble_request(loc, s) for s in cfg.ensembles]
     return reqs
