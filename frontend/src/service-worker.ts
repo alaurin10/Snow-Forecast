@@ -1,12 +1,14 @@
 // Offline support.
-// - App files (hashed JS/CSS, icons) are cached at install and served from cache.
+// - App files (hashed JS/CSS, icons) are cached at install and served from cache (the
+//   spare font files when first used).
 // - /api/* is network-first, falling back to the last good response (up to 2 days
-//   old) when offline. Owner endpoints (/api/me, /api/auth, /api/admin) are never
+//   old) when offline, or when the network hasn't answered in 3.5 s (15 s for a spot). Owner endpoints (/api/me, /api/auth, /api/admin) are never
 //   cached: they depend on who is signed in. Nor are the map's tap-for-numbers answers
 //   (/api/map/point): every tap is a new spot. A spot's full forecast (/api/spot, a point
 //   tapped on the map) is network-first too, keeping only the last 10.
 //   The copy is written in the background, so the page never waits for it; entries past
-//   2 days, and precipitation pictures the newest index no longer names, are pruned.
+//   2 days are pruned. Files named by content (map frames, snow-total and satellite
+//   tiles) aren't copied: the browser's own cache keeps them a year.
 // - Map tiles, terrain, label fonts and ski runs saved for offline use (Map → offline
 //   maps; see lib/offlineMaps.ts) are answered from that cache first. Other map tiles
 //   go straight to the network: they are many and big, and the server caches them. With
@@ -16,7 +18,7 @@
 /// <reference lib="webworker" />
 import { self } from '$app/service-worker';
 import { assets, immutable } from '$app/manifest';
-import { precipFiles, route, spotsToDrop } from './lib/swRoute';
+import { route, spotsToDrop } from './lib/swRoute';
 
 const shellFiles = [
 	'/',
@@ -25,6 +27,11 @@ const shellFiles = [
 	...assets.map((f) => `/${f.path}`)
 ];
 const SHELL = `shell-${hash(shellFiles.join('|'))}`;
+/** App files left out of the install, kept when first used: the fonts' .woff beside each
+ *  .woff2 (every browser this runs on takes .woff2), and the subsets for other scripts
+ *  (fetched only when a page shows their letters). About 900 kB of the install. */
+const later = (path: string) =>
+	path.endsWith('.woff') || (path.endsWith('.woff2') && !/-latin-\d/.test(path));
 const API = 'api-v2'; // v1 also held map tiles; dropped on activate
 const API_MAX_AGE_MS = 2 * 24 * 3600 * 1000;
 // Keep in step with OFFLINE_CACHE in lib/offlineMaps.ts.
@@ -52,7 +59,7 @@ self.addEventListener('install', (event: ExtendableEvent) => {
 	event.waitUntil(
 		// A new version waits until the page says to take over (its "Reload" button), so
 		// nobody's open page swaps code underneath them.
-		caches.open(SHELL).then((c) => c.addAll(shellFiles))
+		caches.open(SHELL).then((c) => c.addAll(shellFiles.filter((f) => !later(f))))
 	);
 });
 
@@ -88,22 +95,6 @@ async function pruneOld() {
 	}
 }
 
-/** Drop precipitation pictures the newest index no longer names: frame names change
- *  with every rebuild, so they would otherwise pile up for two days. */
-async function prunePrecip(index: Response) {
-	const keep = precipFiles(await index.json());
-	if (!keep.size) return;
-	const cache = await caches.open(API);
-	for (const req of await cache.keys()) {
-		const path = new URL(req.url).pathname;
-		// The wide radar's frames are listed in an index of their own (they go after two
-		// days, like everything else here).
-		if (path.startsWith('/api/precip/wide')) continue;
-		if (path.startsWith('/api/precip/') && !keep.has(path.slice('/api/precip/'.length)))
-			await cache.delete(req);
-	}
-}
-
 /** Keep only the newest few spots (each is a forecast for one tapped point). */
 async function pruneSpots() {
 	const cache = await caches.open(API);
@@ -124,26 +115,53 @@ async function keep(request: Request, copy: Response) {
 	const cache = await caches.open(API);
 	await cache.put(request, new Response(body, { status: copy.status, headers }));
 	const path = new URL(request.url).pathname;
-	if (path === '/api/precip') await prunePrecip(new Response(body));
 	if (path.startsWith('/api/spot')) await pruneSpots();
 	if (Date.now() - prunedAt > PRUNE_EVERY_MS) await pruneOld();
 }
 
-async function apiFirst(event: FetchEvent): Promise<Response> {
+/** How long a page waits on the network before a saved copy is shown instead (the answer
+ *  still goes into the cache when it comes, for next time). On a weak signal the page
+ *  otherwise sat on "Loading…" for a minute with a forecast on hand. A spot can take a
+ *  while to be made, so it waits longer. With no saved copy it waits for the network. */
+const API_WAIT_MS = 3500;
+const SPOT_WAIT_MS = 15_000;
+
+async function apiFirst(event: FetchEvent, waitMs: number): Promise<Response> {
 	const { request } = event;
-	try {
-		const res = await fetch(request);
+	const net = fetch(request).then((res) => {
 		if (res.ok && res.type === 'basic') event.waitUntil(keep(request, res.clone()).catch(() => {}));
 		return res;
+	});
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const slow = new Promise<'slow'>((done) => (timer = setTimeout(() => done('slow'), waitMs)));
+	try {
+		const first = await Promise.race([net, slow]);
+		if (first !== 'slow') return first;
+		const copy = await savedCopy(request);
+		if (!copy) return await net;
+		event.waitUntil(net.then(noop, noop)); // let it land in the cache
+		return copy;
 	} catch {
-		const cached = await caches.match(request, { cacheName: API });
-		const at = Number(cached?.headers.get('x-sw-cached-at') ?? 0);
-		if (cached && Date.now() - at < API_MAX_AGE_MS) return cached;
-		return new Response(JSON.stringify({ detail: 'offline' }), {
-			status: 503,
-			headers: { 'content-type': 'application/json' }
-		});
+		return (await savedCopy(request)) ?? offline();
+	} finally {
+		clearTimeout(timer);
 	}
+}
+
+const noop = () => {};
+
+/** The last good answer, if it's no more than 2 days old. */
+async function savedCopy(request: Request): Promise<Response | undefined> {
+	const cached = await caches.match(request, { cacheName: API });
+	const at = Number(cached?.headers.get('x-sw-cached-at') ?? 0);
+	return cached && Date.now() - at < API_MAX_AGE_MS ? cached : undefined;
+}
+
+function offline(): Response {
+	return new Response(JSON.stringify({ detail: 'offline' }), {
+		status: 503,
+		headers: { 'content-type': 'application/json' }
+	});
 }
 
 /** Saved map files first (they don't change), then the network. */
@@ -167,6 +185,24 @@ async function networkThenSaved(request: Request): Promise<Response> {
 	}
 }
 
+/** App files from the install's cache; one left out of it is kept when first fetched. */
+async function shellFirst(event: FetchEvent): Promise<Response> {
+	const { request } = event;
+	const hit = await caches.match(request, { cacheName: SHELL });
+	if (hit) return hit;
+	const res = await fetch(request);
+	if (res.ok) {
+		const copy = res.clone();
+		event.waitUntil(
+			caches
+				.open(SHELL)
+				.then((c) => c.put(request, copy))
+				.catch(noop)
+		);
+	}
+	return res;
+}
+
 async function pageNetworkFirst(request: Request): Promise<Response> {
 	try {
 		return await fetch(request);
@@ -186,10 +222,10 @@ self.addEventListener('fetch', (event: FetchEvent) => {
 	});
 	if (how === 'saved') event.respondWith(savedFirst(request));
 	else if (how === 'network-then-saved') event.respondWith(networkThenSaved(request));
-	else if (how === 'api' || how === 'spot') event.respondWith(apiFirst(event));
+	else if (how === 'api') event.respondWith(apiFirst(event, API_WAIT_MS));
+	else if (how === 'spot') event.respondWith(apiFirst(event, SPOT_WAIT_MS));
 	else if (how === 'page') event.respondWith(pageNetworkFirst(request));
-	else if (how === 'shell')
-		event.respondWith(caches.match(request, { cacheName: SHELL }).then((r) => r ?? fetch(request)));
+	else if (how === 'shell') event.respondWith(shellFirst(event));
 	// 'network': not answered here, so the browser goes straight to the network.
 });
 

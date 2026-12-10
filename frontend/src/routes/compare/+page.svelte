@@ -123,7 +123,7 @@
 	});
 
 	// --- Each location's forecast ----------------------------------------------------------
-	let snaps = $state<Record<string, Snapshot | 'error'>>({});
+	let snaps = $state.raw<Record<string, Snapshot | 'error'>>({});
 	// Asked for once each. Not reactive on purpose: the answers land in `snaps`.
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, never rendered
 	const asked = new Set<string>();
@@ -132,8 +132,8 @@
 			if (asked.has(id)) continue;
 			asked.add(id);
 			getSnapshot(id)
-				.then((s) => (snaps[id] = s))
-				.catch(() => (snaps[id] = 'error'));
+				.then((s) => (snaps = { ...snaps, [id]: s }))
+				.catch(() => (snaps = { ...snaps, [id]: 'error' }));
 		}
 	});
 	const loaded = $derived(

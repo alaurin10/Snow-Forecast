@@ -27,6 +27,23 @@ Notable changes to Snow Watch. The format follows
     heavy or blowing snow), and a summit above the clouds leads the reasons.
 
 ### Changed
+- **A forecast shows on a weak signal.** When the network hasn't answered in 3.5 s (15 s
+  for a spot), the app shows the forecast it saved last time (up to two days old) and
+  saves the new one when it comes, instead of sitting on "Loading…" for a minute. A
+  request whose connection drops is tried once more, and one that gets no answer at all
+  is given up after 30 s with a message saying so.
+- **Lighter on the phone.** Forecasts opened this session are kept 5 minutes, then asked
+  for again (a quick check when nothing changed), and only the last 8 are kept in
+  memory. The rail's forecasts start loading when the pointer rests on a name, not as it
+  passes over every one. The map keeps only the layer on screen's pictures downloaded,
+  the pressure's isobars for the last few dozen frames, and its picture canvases (about
+  27 MB) only once a layer draws into them. Large forecasts are no longer tracked value
+  by value for changes. The chart builds the detailed cloud view only on the Cloud
+  metric, remembers it per range as the day strip is dragged, and marks the day under
+  the pointer without measuring every label again. Installing the app no longer
+  downloads about 900 kB of spare fonts, and the map's frames and snow-total and
+  satellite tiles are left to the browser's own cache rather than copied into the
+  app's.
 - **Faster map taps.** A tap on the map reads one cell from every frame's probe file,
   several hundred of them; the API now keeps those files open between taps instead of
   opening and mapping each one again (about 65 ms down to 7 ms for 700 frames), and reads
@@ -127,6 +144,9 @@ Notable changes to Snow Watch. The format follows
   far side, which while the globe flattened showed through as a smeared second globe.
 
 ### Fixed
+- **Map: leaving it no longer leaves its workers running.** Each visit to the map left
+  one or more frame-loading workers running after you left it (three visits, three
+  more), holding memory until the tab was closed.
 - **Map: a new long-range run shows at once even while the layers are drawing.** When new
   long-range or outlook data came in while the weather layers were still drawing, the
   redraw it asked for was dropped, and the new run waited up to 30 minutes for the next

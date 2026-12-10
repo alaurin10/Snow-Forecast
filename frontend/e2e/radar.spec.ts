@@ -177,3 +177,42 @@ test("radar's blind spots are filled from the forecast, or left out", async ({ p
 	await look(page);
 	expect(await differ(page, filled, await canvas.screenshot())).toBeLessThan(0.002);
 });
+
+test('leaving the map ends its frame loaders', async ({ page }) => {
+	await page.route('**/api/tiles/**', (r) => r.abort());
+	await page.addInitScript(() => localStorage.setItem('sw.mapWeather', 'radar'));
+	let live = 0;
+	page.on('worker', (w) => {
+		live++;
+		w.on('close', () => live--);
+	});
+	/** The count once it has held for a moment (a map's loaders start as it settles). */
+	const steady = async () => {
+		let last = -1;
+		await expect
+			.poll(
+				() => {
+					const same = live === last;
+					last = live;
+					return same;
+				},
+				{ intervals: [1500], timeout: 30_000 }
+			)
+			.toBe(true);
+		return live;
+	};
+	await page.goto('/map', { waitUntil: 'networkidle' });
+	await expect(page.getByRole('slider', { name: 'Time' })).toBeVisible({ timeout: 30_000 });
+	const onMap = await steady();
+	expect(onMap).toBeGreaterThan(0); // the radar's loader at least
+	for (let i = 0; i < 2; i++) {
+		await page.getByRole('link', { name: 'Overview' }).first().click();
+		await expect(page).not.toHaveURL(/\/map/);
+		// Each visit's workers end with it (each used to stay: 1, 2, 3, … left running).
+		await expect.poll(() => live, { timeout: 10_000 }).toBeLessThanOrEqual(onMap - 1);
+		await page.goBack(); // in the app, as the Back button does
+		await expect(page).toHaveURL(/\/map/);
+		await expect.poll(() => live, { timeout: 30_000 }).toBeGreaterThanOrEqual(onMap);
+	}
+	expect(await steady()).toBeLessThanOrEqual(onMap);
+});

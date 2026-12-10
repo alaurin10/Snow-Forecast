@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { precipFiles, route, spotsToDrop } from './swRoute';
+import { route, spotsToDrop } from './swRoute';
 
 const O = 'https://snow.example';
 const at = (path: string, opts: Partial<Parameters<typeof route>[2]> = {}) =>
@@ -21,12 +21,22 @@ describe('route', () => {
 	});
 	it('keeps API answers for offline use, but not private ones or taps', () => {
 		expect(at('/api/precip')).toBe('api');
-		expect(at('/api/precip/r1-0123456789ab.png')).toBe('api');
-		expect(at('/api/sat/tiles/v/rgb/10/1/2.webp')).toBe('api');
+		expect(at('/api/precip/wide')).toBe('api');
+		expect(at('/api/sat')).toBe('api');
 		expect(at('/api/me')).toBe('network');
 		expect(at('/api/admin/locations')).toBe('network');
 		expect(at('/api/map/point?lat=1&lon=2')).toBe('network');
 		expect(at('/api/osm/ski.geojson')).toBe('network-then-saved');
+	});
+	it('leaves files named by content to the browser cache', () => {
+		for (const u of [
+			'/api/precip/r1-0123456789ab.png',
+			'/api/precip/f1-0123456789ab.bin',
+			'/api/precip/wide/r1-0123456789ab.webp',
+			'/api/sat/tiles/v/rgb/10/1/2.webp',
+			'/api/snowtiles/abc123/10/1/2.png'
+		])
+			expect(at(u)).toBe('network');
 	});
 	it('pages and app files', () => {
 		expect(at('/map', { navigate: true })).toBe('page');
@@ -50,30 +60,5 @@ describe('spots', () => {
 			`${O}/api/spot?lat=0&lon=0`,
 			`${O}/api/spot?lat=1&lon=0`
 		]);
-	});
-});
-
-describe('precipFiles', () => {
-	it("lists frames, totals, layer pictures, pressure lines and the snow total's steps", () => {
-		const files = precipFiles({
-			frames: [{ file: 'r1-a.png', data: 'r1-d.bin' }, { file: 2 }],
-			totals: [{ file: 't24-b.png' }],
-			layers: {
-				wind: { frames: [{ file: 'w1-c.png' }] },
-				pressure: { frames: [{ file: 'p1-f.webp', lines: 'p1l-g.json' }] },
-				empty: {}
-			},
-			steps: { steps: [{ data: 's6-e.bin' }] }
-		});
-		expect([...files].sort()).toEqual([
-			'p1-f.webp',
-			'p1l-g.json',
-			'r1-a.png',
-			'r1-d.bin',
-			's6-e.bin',
-			't24-b.png',
-			'w1-c.png'
-		]);
-		expect(precipFiles(null).size).toBe(0);
 	});
 });

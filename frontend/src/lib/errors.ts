@@ -10,5 +10,7 @@ export function friendlyError(e: unknown): string {
 		return e.message;
 	}
 	if (e instanceof TypeError) return 'Couldn’t reach the server. Check your connection.';
+	if (e instanceof DOMException && e.name === 'TimeoutError')
+		return 'The server took too long to answer. Try again in a moment.';
 	return e instanceof Error ? e.message : 'Something went wrong.';
 }

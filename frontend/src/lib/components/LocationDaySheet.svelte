@@ -24,7 +24,7 @@
 
 	let { id, name, date, units, onclose }: Props = $props();
 
-	let snap = $state<Snapshot | null>(null);
+	let snap = $state.raw<Snapshot | null>(null);
 	let error = $state<string | null>(null);
 	$effect(() => {
 		snap = null;

@@ -219,8 +219,10 @@
 	// above them the scale compresses. The cloud is drawn as soft shapes, hour by hour and
 	// height by height: layers at rising cover stacked, so denser cloud draws darker, as
 	// it will look on the mountain. Each band is a dotted line at its elevation.
+	// Only on the Cloud metric: the cross-section (smoothing, contours at 9 levels, curves)
+	// is built for nothing on the other metrics, and once per lane in the "All" view.
 	const mountain = $derived(
-		!!sky && !past && sky.cloud.length > 0 && prefs.cloudView === 'mountain'
+		metric === 'cloud' && !!sky && !past && sky.cloud.length > 0 && prefs.cloudView === 'mountain'
 	);
 	const sBands = $derived(skyBands ?? bands);
 	/** Where the chart's band sits in the sky's bands. */
@@ -255,8 +257,27 @@
 	/** The cover (%) at which the cloud's layers are traced, thin to dense. */
 	const CLOUD_LEVELS = [10, 20, 30, 40, 50, 60, 70, 80, 90];
 	const ringPath = d3line<[number, number]>().curve(curveCatmullRomClosed.alpha(0.5));
+	type Shapes = { shapes: { level: number; d: string }[]; end: number } | null;
+	/** Shapes already traced, per sky and range: dragging the day strip back over a range
+	 *  costs nothing. A few dozen ranges per forecast at most. */
+	const traced = new WeakMap<object, Map<string, Shapes>>();
 	const section = $derived.by(() => {
 		if (!mountain || !sky || !steps.length) return null;
+		const lines = sBands.map((b, i) => ({ key: b.band, y: ySec(b.elev_m), mine: i === myBand }));
+		const key = [steps[0].i0, steps.at(-1)!.i0, steps.length, N, skyOff, zLo, zSplit, zHi].join(
+			'|'
+		);
+		let memo = traced.get(sky);
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a cache, not state
+		if (!memo) traced.set(sky, (memo = new Map()));
+		if (!memo.has(key)) {
+			if (memo.size >= 48) memo.delete(memo.keys().next().value!);
+			memo.set(key, trace(sky));
+		}
+		const got = memo.get(key);
+		return got ? { ...got, lines } : null;
+	});
+	function trace(sky: SkyOut): Shapes {
 		const z = sky.z_m;
 		const nz = z.length;
 		// Every hour across the steps shown, at its own x: the cloud's columns.
@@ -370,9 +391,8 @@
 					.join('')
 			}))
 			.filter((g) => g.d);
-		const lines = sBands.map((b, i) => ({ key: b.band, y: ySec(b.elev_m), mine: i === myBand }));
-		return { shapes, lines, end: end / xEnd };
-	});
+		return { shapes, end: end / xEnd };
+	}
 
 	// Precipitation: snow owns the scale (inches of snow). Rain is never put on it: it shows
 	// as small marks along the bottom, labelled with the real inches of water.
@@ -697,14 +717,16 @@
 		const n = Math.max(1, Math.floor(plotW / DOT_GAP));
 		const gap = plotW / n;
 		const end = section.end * plotW;
+		// The dots up to the data's end, then the faint ones: each run one dashed line (zero
+		// dashes with round ends are dots), not a circle per dot (~600 of them).
+		const k = Math.max(0, Math.min(n, Math.floor(end / gap - 0.5) + 1));
+		const run = (a: number, b: number) => (a < b ? [(a + 0.5) * gap, (b - 0.5) * gap] : null);
 		return section.lines.map((ln) => ({
 			key: ln.key,
 			y: (ln.y / H) * plotH,
 			mine: ln.mine,
-			dots: Array.from({ length: n }, (_, i) => {
-				const x = (i + 0.5) * gap;
-				return { x, on: x <= end };
-			})
+			gap,
+			runs: [run(0, k), run(k, n)]
 		}));
 	});
 	const LABEL_H = 15; // px
@@ -934,8 +956,10 @@
 		measureCtx.font = font;
 		return measureCtx.measureText(str).width;
 	};
-	const xlabels = $derived.by(() => {
-		const out: { key: string; x: number; a: string; b: string; cur: boolean }[] = [];
+	// Placed once per range and width; which day is current is marked apart (below), so a
+	// hover doesn't measure every label again.
+	const xplaced = $derived.by(() => {
+		const out: { key: string; x: number; a: string; b: string; day: boolean }[] = [];
 		const t = hourly.t;
 		if (!(plotW > 0) || !t.length) return out;
 		const size = phone ? 11 : 12;
@@ -965,7 +989,6 @@
 		const placed: { x: number; w: number }[] = [];
 		const fits = (x: number, w: number) =>
 			x >= 0 && x + w <= plotW + 0.5 && placed.every((p) => x + w + 6 <= p.x || x >= p.x + p.w + 6);
-		const curDate = s ? dateOf(s.t) : '';
 		const todayDate = dateOf(band.hourly.t[0] ?? '');
 		for (const sp of spans) {
 			const [a, b] = sp.d === todayDate && !past && letters === 3 ? ['Today', ''] : form(sp.d);
@@ -975,7 +998,7 @@
 			const x = Math.min(Math.max(x0 + 5, 0), x1 - w - 5);
 			if (!fits(x, w)) continue;
 			placed.push({ x, w });
-			out.push({ key: sp.d, x, a, b, cur: sp.d === curDate });
+			out.push({ key: sp.d, x, a, b, day: true });
 		}
 		// One day: the hours between, every 3 hours where they fit, else every 6.
 		if (span <= 30) {
@@ -988,10 +1011,14 @@
 				const x = px(i) - w / 2;
 				if (!fits(x, w)) continue;
 				placed.push({ x, w });
-				out.push({ key: t[i], x, a: '', b: lab, cur: false });
+				out.push({ key: t[i], x, a: '', b: lab, day: false });
 			}
 		}
 		return out;
+	});
+	const xlabels = $derived.by(() => {
+		const curDate = s ? dateOf(s.t) : '';
+		return xplaced.map((l) => ({ ...l, cur: l.day && l.key === curDate }));
 	});
 
 	const when = (st: Step) => {
@@ -1598,14 +1625,19 @@
 			{#if bandDots.length}
 				<svg class="dotlayer" width={plotW} height={plotH} aria-hidden="true">
 					{#each bandDots as ln (ln.key)}
-						{#each ln.dots as d, i (i)}<circle
-								cx={d.x}
-								cy={ln.y}
-								r={ln.mine ? 1.7 : 1.3}
-								class="banddot"
-								class:mine={ln.mine}
-								class:faint={!d.on}
-							/>{/each}
+						{#each ln.runs as r, j (j)}
+							{#if r}<line
+									x1={r[0]}
+									x2={r[1] + 0.01}
+									y1={ln.y}
+									y2={ln.y}
+									stroke-dasharray="0 {ln.gap}"
+									stroke-width={ln.mine ? 3.4 : 2.6}
+									class="banddot"
+									class:mine={ln.mine}
+									class:faint={j === 1}
+								/>{/if}
+						{/each}
 					{/each}
 				</svg>
 			{/if}
@@ -2486,10 +2518,11 @@
 		pointer-events: none;
 	}
 	.banddot {
-		fill: var(--text-2);
+		stroke: var(--text-2);
+		stroke-linecap: round;
 	}
 	.banddot.mine {
-		fill: var(--text);
+		stroke: var(--text);
 	}
 	.banddot.faint {
 		opacity: 0.35;

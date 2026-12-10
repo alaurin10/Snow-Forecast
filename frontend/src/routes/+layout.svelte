@@ -101,7 +101,12 @@
 					getSnapshot(first.id, { fresh })
 						.then((s) => skyState.set('home', s, () => load(true)))
 						.catch(() => {});
-				load(false);
+				// The map covers the sky (only its night or day counts, and the last one is
+				// remembered): there it waits until the map's own files are in.
+				if (!page.url.pathname.startsWith('/map')) load(false);
+				else if (typeof requestIdleCallback === 'function')
+					requestIdleCallback(() => load(false), { timeout: 5000 });
+				else setTimeout(() => load(false), 3000);
 			})
 			.catch(() => {});
 	});
@@ -166,9 +171,15 @@
 		return () => window.removeEventListener('scroll', on);
 	});
 
-	// A location's forecast starts loading when it's pointed at, so it's there by the time
-	// the click lands (the page then uses the same copy).
-	const prefetch = (id: string) => void getSnapshot(id).catch(() => {});
+	// A location's forecast starts loading when it's pointed at a moment, so it's there by
+	// the time the click lands (the page then uses the same copy); a pointer passing down
+	// the rail doesn't fetch every one it crosses.
+	let prefetchTimer: ReturnType<typeof setTimeout> | undefined;
+	const prefetch = (id: string, wait = 100) => {
+		clearTimeout(prefetchTimer);
+		prefetchTimer = setTimeout(() => void getSnapshot(id).catch(() => {}), wait);
+	};
+	const unprefetch = () => clearTimeout(prefetchTimer);
 
 	function onkey(e: KeyboardEvent) {
 		if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -271,7 +282,8 @@
 								href={resolve('/location/[id]', { id: r.id })}
 								aria-current={open ? 'page' : undefined}
 								onpointerenter={() => prefetch(r.id)}
-								onfocus={() => prefetch(r.id)}
+								onpointerleave={unprefetch}
+								onfocus={() => prefetch(r.id, 0)}
 							>
 								<span class="lname">{r.name}</span>
 								<span class="ltot num" class:zero={!week}

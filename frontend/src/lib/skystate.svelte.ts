@@ -13,8 +13,8 @@ const REFETCH_MS = 10 * 60_000;
 type Source = 'home' | 'page';
 
 class SkyStore {
-	home = $state<Snapshot | null>(null);
-	page = $state<Snapshot | null>(null);
+	home = $state.raw<Snapshot | null>(null);
+	page = $state.raw<Snapshot | null>(null);
 	preview = $state<SkyState | null>(null);
 	/** The clock the sky follows (ms). */
 	now = $state(Date.now());

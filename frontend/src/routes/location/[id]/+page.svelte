@@ -18,7 +18,7 @@
 	import { friendlyError } from '../../../lib/errors';
 
 	const id = $derived(page.params.id ?? '');
-	let snap = $state<Snapshot | null>(null);
+	let snap = $state.raw<Snapshot | null>(null);
 	let shownId = $state('');
 	let error = $state<string | null>(null);
 	let notFound = $state(false);

@@ -611,7 +611,7 @@
 	/** The time on the shade slider; 0 until first placed. */
 	let sunTime = $state(0);
 	let windWindow = $state<WindWindow>('next24');
-	let windData = $state<MapWindOut | null>(null);
+	let windData = $state.raw<MapWindOut | null>(null);
 	let windLoaded = $state(false);
 	let areaState = $state<AreaState>('idle');
 	let analysisLayer: AnalysisLayer | null = null;
@@ -1748,7 +1748,7 @@
 			...(id === 'measure' ? { icon: RULER } : {})
 		}))
 	);
-	let timeline = $state<Timeline | null>(null);
+	let timeline = $state.raw<Timeline | null>(null);
 	/** Why the weather isn't showing, in words; null when it is. */
 	let loadError = $state<string | null>(null);
 	let frame = $state(0);
@@ -2094,9 +2094,13 @@
 				.then((fc) => {
 					isobarCache.set(file, fc);
 					if (!fc) isobarAsked.delete(file); // tried again next time
+					// The newest few dozen, like the wind's: a long play through the long
+					// range and the pressure otherwise kept every frame's lines.
+					while (isobarCache.size > 48) isobarCache.delete(isobarCache.keys().next().value!);
 					return fc;
 				});
 			isobarAsked.set(file, p);
+			while (isobarAsked.size > 48) isobarAsked.delete(isobarAsked.keys().next().value!);
 		}
 		return p;
 	}
@@ -2755,6 +2759,24 @@
 		if (looping && lc > 0 && Math.max(frame, pos) > lc) farWanted = true;
 	});
 	let idleTimer: ReturnType<typeof setTimeout> | undefined;
+	/** Frames downloaded since the last animation frame: noted in `ready_` together, so the
+	 *  timeline's buffer and what reads it update once a frame, not once per download. */
+	let arrived: string[] = [];
+	let arrivedRun = 0;
+	function noteReady(file: string) {
+		if (arrivedRun !== fetchRun) arrived = [];
+		arrivedRun = fetchRun;
+		if (arrived.push(file) > 1) return;
+		requestAnimationFrame(() => {
+			const files = arrived;
+			arrived = [];
+			if (arrivedRun !== fetchRun || !files.length) return;
+			// eslint-disable-next-line svelte/prefer-svelte-reactivity -- replaced wholesale
+			const next = new Set(ready_);
+			for (const f of files) next.add(f);
+			ready_ = next;
+		});
+	}
 	async function fetchAll() {
 		const run = ++fetchRun;
 		if (!timeline || !looping || glRadar) return;
@@ -2771,8 +2793,7 @@
 		await Promise.all(
 			order.map((f) =>
 				Promise.all([store.blob(f), f.fine ? store.blob({ file: f.fine }) : null]).then(() => {
-					// eslint-disable-next-line svelte/prefer-svelte-reactivity -- replaced wholesale
-					if (run === fetchRun) ready_ = new Set(ready_).add(f.file);
+					if (run === fetchRun) noteReady(f.file);
 				})
 			)
 		);
@@ -2793,10 +2814,19 @@
 		if (farWanted && ready) void untrack(fetchAll);
 	});
 	$effect(() => () => clearTimeout(idleTimer));
-	// Another loop (or a new index): note what's already downloaded, fetch the rest.
+	// Another loop (or a new index): note what's already downloaded, fetch the rest. Only
+	// this layer's pictures stay downloaded: flipping through the layers kept every one's
+	// (another's come back from the browser's cache when it's picked again).
 	$effect(() => {
 		const list = frames;
 		if (!ready) return;
+		untrack(() =>
+			store.keepOnly([
+				...list,
+				...list.flatMap((f) => (f.fine ? [{ file: f.fine }] : [])),
+				...view.picks
+			])
+		);
 		if (glRadar) {
 			ready_ = untrack(dataReady);
 			return;
@@ -3412,6 +3442,20 @@
 			offGlobe = null;
 			flow?.remove();
 			flow = null;
+			// The GL layers' own remove() ends their frame loaders' workers; map.remove()
+			// alone only forgets the layers (onRemove), leaving a worker per visit.
+			radarLayer?.remove();
+			radarLayer = null;
+			wideLayer?.remove();
+			wideLayer = null;
+			totalLayer?.remove();
+			totalLayer = null;
+			fieldLayer?.remove();
+			fieldLayer = null;
+			cloudLayer?.remove();
+			cloudLayer = null;
+			clouds3d?.remove();
+			clouds3d = null;
 			map?.remove();
 			map = null;
 			releaseTerrain?.();
