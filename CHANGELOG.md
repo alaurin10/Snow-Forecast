@@ -7,6 +7,9 @@ Notable changes to Snow Watch. The format follows
 ## [Unreleased]
 
 ### Added
+- **Observed covers the last 7 days.** The weather estimate for the past now goes back six
+  days before today instead of two. The older days come from one extra request a day per
+  location, so the forecast's cost barely changes.
 - **A full key for every weather layer.** On desktop a card at the map's top right shows
   every colour of the layer with its value or meaning. Radar has a column each for snow,
   mix and rain. Long range's storm pattern is a 3×3 grid, colder to milder across and
@@ -32,6 +35,9 @@ Notable changes to Snow Watch. The format follows
     heavy or blowing snow), and a summit above the clouds leads the reasons.
 
 ### Changed
+- **Observed no longer adjusts the estimate to nearby stations.** The past at each
+  elevation is the weather models' estimate for that spot. Station readings are kept apart,
+  for the station cards. Turn it back on with `past_station: true` in `config/forecast.yaml`.
 - **The map keeps its room: one key, in the panel.** The key card at the map's top right
   is gone on phones and desktop; each layer's key is the one-line key in the bottom panel.
   Long range's key pops up its full key (every colour in words, the storm pattern as a

@@ -17,6 +17,7 @@ Usage: python openmeteo_fixture.py PORT DATA_DIR (DATA_DIR gets the ensembles' m
 
 from __future__ import annotations
 
+import copy
 import json
 import math
 import sys
@@ -128,6 +129,10 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/v1/forecast":
             if "cloud_cover_850hPa" in hourly:
                 return self.answer(200, clouds(int(q.get("forecast_days", "10"))))
+            if "start_date" in q:
+                # The blend's older past days (the Observed tab's last 7 days): the
+                # captured blend moved three days earlier, without its daily part.
+                return self.answer(200, older(ANSWERS["blend"]))
             if "daily" in q:
                 blend = ANSWERS["blend"]
                 return self.answer(200, with_pressure(blend) if "pressure_msl" in hourly else blend)
@@ -138,6 +143,15 @@ class Handler(BaseHTTPRequestHandler):
             name = "upper" if "wind_speed_850hPa" in hourly else "multi"
             return self.answer(200, one_model(ANSWERS[name], q.get("models", "")))
         self.answer(404, {"error": True, "reason": "not here"})
+
+
+def older(blend: Any) -> Any:
+    """The blend's answer three days earlier, standing in for its older past days."""
+    points = copy.deepcopy(blend if isinstance(blend, list) else [blend])
+    for p in points:
+        p.pop("daily", None)
+        p["hourly"]["time"] = [t - 3 * 86400 for t in p["hourly"]["time"]]
+    return points
 
 
 def main(port: int, data_dir: Path) -> None:

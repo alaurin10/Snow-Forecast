@@ -96,13 +96,13 @@ behind `past_station` in `config/forecast.yaml`.
 
 ### Backend changes
 
-- **B1. Seven days of past.** A new `observed_days: 7` in `config/forecast.yaml` sets
-  `past.PAST_DAYS` (now 2) and the blend's `past_days` (now 3) for locations and map points
-  (`spots.py` uses the same `blend_request`). Cost on the public API: the blend's weight per
-  run goes from 9.36 to 11.34 (rich, self-hosted fallback: 12.62 to 15.28). At 8 runs a day,
-  that's +16 weighted calls per location a day, about 5 % of the ~316. With a self-hosted
-  server it's free, but check that it gives HRRR, HRDPS and ICON 7 days back with no gaps
-  (it read 3 in November).
+- **B1. Seven days of past.** `past.PAST_DAYS` goes from 2 to 6 (today and the six days
+  before it). The blend keeps `past_days: 3`, so the forecast and its cost are unchanged; the
+  older days come from one more request, `older_past_request` (7 to 3 days ago, `start_date`
+  and `end_date`), made once a day per location or map point and memoized for the day. It is
+  merged in front of the blend's past only for the Observed past (`series.with_older`; the
+  blend wins where they overlap). Cost: weight 6 a day per location, about 2 % of the ~316.
+  With a self-hosted server, check that it gives HRRR, HRDPS and ICON 7 days back.
 - **B2. `past_station: false`** (decision 1). With it go MRMS in the past (used only with a
   station) and the per-run `station_past` request. The Status page's daily check keeps
   scoring the served past against held-out stations; that's how we see the estimate's bias

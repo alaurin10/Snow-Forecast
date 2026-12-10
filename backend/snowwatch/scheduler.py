@@ -534,8 +534,12 @@ class Worker:
 
     def past_grids(self) -> None:
         """MRMS's hourly precipitation for the past days behind the chart (pastgrids.py):
-        the last 72 hours over the map's box. Failures are only logged."""
+        the last 72 hours over the map's box, only while a station corrects the past
+        (`past_station`; MRMS is used only with one). Failures are only logged."""
         from snowwatch import pastgrids
+
+        if not self.cfg.past_station:
+            return
 
         headers = {"User-Agent": self.settings.user_agent}
         try:

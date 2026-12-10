@@ -20,6 +20,7 @@ from fastapi.testclient import TestClient
 from snowwatch import spots
 from snowwatch.api.app import create_app
 from snowwatch.capture import load_fixture
+from snowwatch.config import ForecastConfig
 from snowwatch.doc import Snapshot
 from snowwatch.http import fetcher_for
 from snowwatch.locations.service import import_yaml
@@ -314,8 +315,8 @@ def test_spot_built_from_the_fixtures(settings: Settings, conn: sqlite3.Connecti
     # Forecasts from the server only; ensembles from the public API (OPEN_METEO_ENSEMBLES
     # public); no station, SNOTEL or BC requests.
     # One model per request for the multi-model forecast, upper air and clouds (6 + 5 + 5),
-    # joined.
-    assert sum("/v1/forecast" in x for x in log) == 1 + 6 + 5 + 5
+    # joined; and the blend's older past days (the Observed tab's last 7 days).
+    assert sum("/v1/forecast" in x for x in log) == 1 + 1 + 6 + 5 + 5
     mid = snap.bands[1]
     assert set(mid.periods[0].models) >= {"gfs_seamless", "ecmwf_ifs025", "ncep_hrrr_conus"}
     assert sum(v is not None for v in mid.periods[0].models.values()) >= 4
@@ -617,17 +618,18 @@ def test_a_nearby_spot_reuses_the_upper_air_and_clouds(settings: Settings) -> No
     aloft = AloftCache(3600)
     first: list[str] = []
     a = build(settings, None, log=first, aloft=aloft)
-    # The blend, then one model each: the multi-model forecast, upper air and clouds.
-    assert sum("/v1/forecast" in x for x in first) == 1 + 6 + 5 + 5
+    # The blend and its older past days, then one model each: the multi-model forecast,
+    # upper air and clouds.
+    assert sum("/v1/forecast" in x for x in first) == 1 + 1 + 6 + 5 + 5
     again: list[str] = []
     b = build(settings, None, lon=-121.008, log=again, aloft=aloft)
-    assert sum("/v1/forecast" in x for x in again) == 1 + 6
+    assert sum("/v1/forecast" in x for x in again) == 1 + 1 + 6
     assert a.clouds is not None and b.clouds is not None and b.clouds.layers == a.clouds.layers
     assert b.ridge is not None and b.sky is not None
     # Further away, another cell: asked for again.
     far: list[str] = []
     build(settings, None, lon=-121.05, log=far, aloft=aloft)
-    assert sum("/v1/forecast" in x for x in far) == 1 + 6 + 5 + 5
+    assert sum("/v1/forecast" in x for x in far) == 1 + 1 + 6 + 5 + 5
 
 
 def test_aloft_answers_last_until_the_models_update() -> None:
@@ -911,6 +913,12 @@ def awdb_storm(start: datetime, days: int = 5) -> list[dict[str, Any]]:
     ]
 
 
+def station_config() -> ForecastConfig:
+    """The config with `past_station` on: off since the Observed tab's redesign
+    (docs/OBSERVED-REDESIGN-PLAN.md), the correction still works when it's turned on."""
+    return config().model_copy(update={"past_station": True})
+
+
 def test_a_point_corrects_its_past_with_the_nearest_station(settings: Settings) -> None:
     crystal = FIXTURES / "crystal"
     station_past: list[str] = []
@@ -932,7 +940,7 @@ def test_a_point_corrects_its_past_with_the_nearest_station(settings: Settings) 
             stations=[map_station("1:WA:SNTL", 47.05, -121.0, 2000)],
             station_hours=lambda triplet: awdb_storm(captured_at()),
         )
-        snap = build_spot(f, config(), ctx, 47.0, -121.0, captured_at())
+        snap = build_spot(f, station_config(), ctx, 47.0, -121.0, captured_at())
     assert station_past == ["47.05"]
     assert snap.past_info is not None and snap.past_info.station == "Station 1"
     mid = snap.bands[1]
@@ -963,7 +971,7 @@ def test_a_station_past_that_comes_back_as_a_list_still_corrects_the_past(
             stations=[map_station("1:WA:SNTL", 47.05, -121.0, 2000)],
             station_hours=lambda triplet: awdb_storm(captured_at()),
         )
-        snap = build_spot(f, config(), ctx, 47.0, -121.0, captured_at())
+        snap = build_spot(f, station_config(), ctx, 47.0, -121.0, captured_at())
     assert snap.past_info is not None and snap.past_info.station == "Station 1"
     mid = snap.bands[1]
     assert mid.past_src is not None and "stn" in mid.past_src.water
@@ -992,7 +1000,7 @@ def test_a_slow_station_never_makes_a_point_late(
                 station_hours=slow,
             )
             t0 = clock.monotonic()
-            snap = build_spot(f, config(), ctx, 47.0, -121.0, captured_at())
+            snap = build_spot(f, station_config(), ctx, 47.0, -121.0, captured_at())
             return clock.monotonic() - t0, snap
 
     # The same build with no station nearby, timed and taken off: only the waiting
@@ -1025,7 +1033,7 @@ def test_a_bad_station_past_answer_leaves_the_past_the_models(
             stations=[map_station("1:WA:SNTL", 47.05, -121.0, 2000)],
             station_hours=lambda triplet: awdb_storm(captured_at()),
         )
-        snap = build_spot(f, config(), ctx, 47.0, -121.0, captured_at())
+        snap = build_spot(f, station_config(), ctx, 47.0, -121.0, captured_at())
     assert snap.past_info is None or snap.past_info.station is None
     assert any(w.startswith("station past:") for w in snap.warnings)
 

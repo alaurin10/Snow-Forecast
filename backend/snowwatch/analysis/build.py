@@ -43,6 +43,7 @@ from snowwatch.analysis.series import (
     r,
     split_models,
     total,
+    with_older,
 )
 from snowwatch.analysis.skiday import DayFacts, rate
 from snowwatch.analysis.slr import (
@@ -123,6 +124,9 @@ class ForecastInputs:
     multi: list[PointData]  # base, mid, summit
     upper: PointData | None = None
     clouds: PointData | None = None  # one model's cloud cover at each pressure level
+    # The blend's days before its own past, for the Observed tab's last 7 days
+    # (docs/OBSERVED-REDESIGN-PLAN.md): base, mid, summit, or None.
+    blend_before: list[PointData] | None = None
     ensembles: dict[str, PointData] = field(default_factory=dict)  # at mid
     # Each system at base, mid and summit, when it was asked for all three (milestone 4).
     ensemble_bands: dict[str, list[PointData]] = field(default_factory=dict)
@@ -728,7 +732,9 @@ def build_snapshot(
     # The past days behind the chart: the location's freezing level from the lowest
     # band, as the forecast's is.
     past_from = past_start(now_h, tz)
-    past_fl = inputs.blend[0].get("freezing_level_height")
+    older: Sequence[PointData | None] = inputs.blend_before or [None, None, None]
+    past_blend = [with_older(b, o) for b, o in zip(inputs.blend, older, strict=True)]
+    past_fl = past_blend[0].get("freezing_level_height")
     past_station = _station_past(inputs, cfg)
     past_mrms = _mrms_for_past(inputs, past_station, past_from, now_h)
     bands_out = [
@@ -754,6 +760,7 @@ def build_snapshot(
             past_fl,
             past_station,
             past_mrms.get(loc.bands[i].band) if past_mrms else None,
+            past_blend[i],
         )
         for i in range(3)
     ]
@@ -1650,6 +1657,7 @@ def _band_out(
     past_fl: Hourly | None = None,
     past_station: StationPast | None = None,
     past_mrms: Mapping[int, float] | None = None,
+    past_blend: PointData | None = None,
 ) -> BandOut:
     """own_members, own_pool: this band's own ensemble (period totals, pooled members),
     when every system was asked at every band; else mid's are scaled to it. past_from,
@@ -1804,7 +1812,7 @@ def _band_out(
         d6_10_cm=windows["d6_10"].snow_cm,
     )
     past, past_src, past_alone = _past_out(
-        blend,
+        past_blend or blend,
         past_from,
         now_h,
         past_fl or {},
@@ -1913,7 +1921,9 @@ def _mrms_for_past(
     obs = inputs.past_obs
     if station is None or not obs:
         return None
-    need = MRMS_COVER * (now_h - start) / 3600
+    # MRMS keeps its last 72 hours (pastgrids.HOURS); the past's earlier days keep the
+    # model where it has none (replace_water).
+    need = MRMS_COVER * min(now_h - start, 72 * 3600) / 3600
     if any(len(obs.get(k) or {}) < need for k in ("base", "mid", "summit", "station")):
         return None
     liquid = {h: v - station.model_snow_water.get(h, 0.0) for h, v in station.model_water.items()}
