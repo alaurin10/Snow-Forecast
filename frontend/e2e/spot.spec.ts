@@ -46,7 +46,7 @@ for (const theme of ['light', 'dark'] as const) {
 		await panel.getByRole('link', { name: 'Full forecast here' }).click();
 
 		await expect(page).toHaveURL(/\/spot\?lat=50\.\d{3}&lon=-122\.\d{3}/);
-		await expect(page.getByRole('tablist', { name: 'Sections' })).toBeVisible({
+		await expect(page.getByRole('heading', { name: 'Day by day' })).toBeVisible({
 			timeout: 15_000
 		});
 		// Named after the terrain: a peak (from the map's label tiles), a saved location or
@@ -110,7 +110,7 @@ test('back from a spot, the map is where it was', async ({ page }) => {
 	expect(before).not.toBeNull();
 	const panel = await tapSpot(page);
 	await panel.getByRole('link', { name: 'Full forecast here' }).click();
-	await expect(page.getByRole('tablist', { name: 'Sections' })).toBeVisible({
+	await expect(page.getByRole('heading', { name: 'Day by day' })).toBeVisible({
 		timeout: 15_000
 	});
 	await page.goBack();
@@ -136,7 +136,7 @@ test('a right-click on the map opens the full forecast there', async ({ page }, 
 	const b = (await canvas.boundingBox())!;
 	await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2, { button: 'right' });
 	await expect(page).toHaveURL(/\/spot\?lat=/, { timeout: 15_000 });
-	await expect(page.getByRole('tablist', { name: 'Sections' })).toBeVisible({
+	await expect(page.getByRole('heading', { name: 'Day by day' })).toBeVisible({
 		timeout: 15_000
 	});
 });
@@ -188,7 +188,7 @@ test('only the owner can save a spot, placing its low and high points in Manage'
 	test.skip(info.project.name === 'phone', 'one screen size is enough');
 	const spot = '/spot?lat=50.120&lon=-122.950';
 	await page.goto(spot, { waitUntil: 'networkidle' });
-	await expect(page.getByRole('tablist', { name: 'Sections' })).toBeVisible({
+	await expect(page.getByRole('heading', { name: 'Day by day' })).toBeVisible({
 		timeout: 15_000
 	});
 	await expect(page.getByRole('link', { name: 'Save as location' })).toHaveCount(0);

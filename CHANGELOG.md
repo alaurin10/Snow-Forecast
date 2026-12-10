@@ -27,6 +27,15 @@ Notable changes to Snow Watch. The format follows
     heavy or blowing snow), and a summit above the clouds leads the reasons.
 
 ### Changed
+- **Long range first in a tapped spot.** With the Long range layer on, the spot's weeks and
+  months ahead lead its panel, in the layer's view (Snow, Temp, Pattern…), rather than
+  sitting under the terrain and the forecast. NOAA's outlooks are short values (8–14
+  days: Colder 60% · Wetter 40%) at the end of the weather, and the panel's sentences
+  are gone.
+- **A spot's page shows its shape at once.** Before the app has loaded, the page already
+  shows the spot's header, tabs and cards where the forecast will put them, in the right
+  colours: a first visit at night starts dark, so the page no longer flips from light to
+  dark, and nothing moves when the forecast arrives.
 - **One home for every map key.** The Long range layer's key is no longer a box over the
   map: it's one row in the bottom panel beside its views (a bar with its ends, or the
   storm pattern's 3×3 grid), the same height as every other layer's key. Every colour in
@@ -37,10 +46,11 @@ Notable changes to Snow Watch. The format follows
   where only a flat tint was left.
 - **Fewer piled-up pins on the globe.** Zoomed out on the globe, the snowiest location of
   each pile shows with a count of the ones it covers; the flat map shows them all.
-- **Snow totals in blues, mixed precipitation in one purple.** The snow-total ramp goes
-  from light blue to navy, no longer borrowing radar's pink, orange and yellow; the top
-  of radar's snow ramp is navy too, so purple means only mixed precipitation, on the map
-  and the charts alike. Checked for colour-blind readers.
+- **Snow totals that are easy to tell apart, and mixed precipitation in one purple.** The
+  snow-total and observed-snowfall colours are blues for a dusting to a good storm, then
+  violet, magenta and pink for the big ones and deep wine for the deepest; every step
+  stands apart from the next, colour-blind readers included. The top of radar's snow ramp
+  is navy, so purple there means only mixed precipitation, on the map and the charts alike.
 - **The map's tabs keep their width** whatever Base, Terrain and Weather show, so the row
   never moves.
 - **Shorter words, explanations folded away.** The forecast's "About" card shows its
@@ -190,6 +200,12 @@ Notable changes to Snow Watch. The format follows
 ### Fixed
 - **A pan on a busy phone no longer opens the full forecast.** After the page falls
   behind, a long press waits until it has kept up for 0.3 s with no touch still queued.
+- **A spot's full forecast no longer fails on one of its extras.** The nearest snow
+  station's past days, the calibration and the pressure outlook are each optional: one
+  that fails (an odd answer, a file caught half-written) leaves a warning and the rest of
+  the forecast, where it used to fail the whole spot with "The server had a problem". A
+  spot started early never answers with an error, and the page waits out a short "busy"
+  answer once before showing one.
 - **"Powder" no longer looks like "Poor"** in the day by day: it has its own tag.
 - **"in 1 hours"** on the share card reads "in 1 hour".
 - **Map: leaving it no longer leaves its workers running.** Each visit to the map left

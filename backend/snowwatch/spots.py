@@ -36,7 +36,7 @@ from zoneinfo import ZoneInfo
 
 from snowwatch import modelwatch
 from snowwatch.analysis.build import ForecastInputs, build_snapshot
-from snowwatch.analysis.series import parse_point
+from snowwatch.analysis.series import one_point
 from snowwatch.api.ratelimit import RateLimiter
 from snowwatch.calibrate import spot_calibration
 from snowwatch.config import ForecastConfig
@@ -610,6 +610,8 @@ def _station_inputs(inputs: ForecastInputs, st: MapStation, hourly: Any, past: A
     tz = ZoneInfo(inputs.blend[1].tz)
     january = tz.utcoffset(datetime(2026, 1, 15))
     offset = january.total_seconds() / 3600 if january is not None else -8.0
+    if not isinstance(past, dict):
+        raise ValueError(f"station past is a {type(past).__name__}, not one point")
     got = snotel.hourly_readings(hourly, offset)
     inputs.station_hours = {
         "depth": got["SNWD"],
@@ -617,7 +619,7 @@ def _station_inputs(inputs: ForecastInputs, st: MapStation, hourly: Any, past: A
         "prec": got["PREC"],
         "temp": got["TOBS"],
     }
-    inputs.station_past = parse_point(past)
+    inputs.station_past = one_point(past)
     inputs.station_ref = (st.name, float(st.elev_m or 0.0))
 
 
@@ -808,24 +810,42 @@ def build_spot(
     responses.update(ens.responses)
     inputs = inputs_from_responses(loc, responses, cfg, warnings=errors)
     if stn is not None and stn_got.get("hours") and stn_got.get("past"):
-        _station_inputs(inputs, stn, stn_got["hours"], stn_got["past"])
-        if country == "US" and ctx.past_dir is not None and ctx.past_dir.exists():
-            from snowwatch import pastgrids
+        st = stn
 
-            now_h = int(now.timestamp()) // 3600 * 3600
-            points: dict[str, tuple[float, float]] = {b.band: (b.lat, b.lon) for b in loc.bands}
-            points["station"] = (stn.lat, stn.lon)
-            got_mrms = pastgrids.read_points(
-                ctx.past_dir, points, range(now_h - 72 * 3600, now_h + 1, 3600)
-            )
-            inputs.past_obs = got_mrms if any(got_mrms.values()) else None
+        def station() -> None:
+            _station_inputs(inputs, st, stn_got["hours"], stn_got["past"])
+            if country == "US" and ctx.past_dir is not None and ctx.past_dir.exists():
+                from snowwatch import pastgrids
+
+                now_h = int(now.timestamp()) // 3600 * 3600
+                points: dict[str, tuple[float, float]] = {b.band: (b.lat, b.lon) for b in loc.bands}
+                points["station"] = (st.lat, st.lon)
+                got_mrms = pastgrids.read_points(
+                    ctx.past_dir, points, range(now_h - 72 * 3600, now_h + 1, 3600)
+                )
+                inputs.past_obs = got_mrms if any(got_mrms.values()) else None
+
+        _extra(inputs.warnings, "station past", station)
+        if inputs.station_ref is None:
+            # Stopped before the station was set: the past days stay the model's.
+            inputs.station_hours = None
+            inputs.station_past = None
+            inputs.past_obs = None
     if cfg.calibration == "apply" and cfg.spots.calibration and ctx.conn is not None:
         # The nearest calibrated location's model factors, if its station is close.
-        inputs.calibration = spot_calibration(ctx.conn, ctx.locations, lat, lon, elevs[0])
+        conn = ctx.conn
+        inputs.calibration = _extra(
+            inputs.warnings,
+            "calibration",
+            lambda: spot_calibration(conn, ctx.locations, lat, lon, elevs[0]),
+        )
     if ctx.outlook_dir is not None:
         from snowwatch import outlook
 
-        inputs.pressure_outlook = outlook.point(ctx.outlook_dir, lat, lon)
+        outlook_dir = ctx.outlook_dir
+        inputs.pressure_outlook = _extra(
+            inputs.warnings, "pressure outlook", lambda: outlook.point(outlook_dir, lat, lon)
+        )
     snap, _ = build_snapshot(loc, inputs, cfg, now)
     snap.spot = SpotInfo(
         lat=lat,
@@ -848,6 +868,17 @@ _PEAKS_POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="spot-peaks")
 # Snow stations' hours for points' past days, apart from the build's pool for the same
 # reason: a slow answer mustn't hold the build up when its pool closes.
 _STATION_POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="spot-station")
+
+
+def _extra(errors: list[str], label: str, work: Callable[[], Any]) -> Any | None:
+    """One of a spot's extras (the station's past days, calibration, the pressure
+    outlook): a failure is a warning, never the forecast's. None then."""
+    try:
+        return work()
+    except Exception as e:
+        log.warning("spot %s failed: %s", label, e, exc_info=True)
+        errors.append(f"{label}: {e}")
+        return None
 
 
 def _optional(fetcher: Fetcher, req: Request, errors: list[str]) -> Any | None:

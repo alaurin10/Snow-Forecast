@@ -9,7 +9,9 @@ trap 'rm -rf "$data"' EXIT
 cd "$here/../../backend"
 export DATA_DIR="$data" STATIC_DIR="$here/../build" OWNER_PASSWORD="e2e-owner-password"
 uv run --frozen snowwatch init >/dev/null
-uv run --frozen snowwatch rebuild --from tests/fixtures/live-20261104 >/dev/null
+# The saved answers with a made-up cloud answer added, so locations have a cloud profile.
+uv run --frozen python "$here/clouds_fixture.py" tests/fixtures/live-20261104 "$data/fixtures"
+uv run --frozen snowwatch rebuild --from "$data/fixtures" >/dev/null
 # No avalanche zones (they come from the network), but the file, so the map's
 # avalanche layers load and say there's no zone here.
 mkdir -p "$data/avalanche"

@@ -19,7 +19,7 @@ test("a forecast's air pressure: each day's to about 2 months", async ({ page })
 	const problems = watch(page);
 	await page.addInitScript(() => localStorage.setItem('sw.units', 'metric'));
 	await page.goto(SPOT, { waitUntil: 'networkidle' });
-	await expect(page.getByRole('tablist', { name: 'Sections' })).toBeVisible({
+	await expect(page.getByRole('heading', { name: 'Day by day' })).toBeVisible({
 		timeout: 30_000
 	});
 
@@ -35,8 +35,9 @@ test("a forecast's air pressure: each day's to about 2 months", async ({ page })
 	await expect(card.getByText(/^Daily average, (8|9) weeks$/)).toBeVisible();
 	await expect(card.getByText('Ensemble', { exact: true })).toBeVisible();
 	await expect(card.getByText('Long range', { exact: true })).toBeVisible();
-	// Folded into the card's How section.
-	await expect(card.getByText(/climate model \(CFS\)/)).toBeAttached();
+	// How to read it, folded away: the models named once opened.
+	await card.getByText('How to read it').click();
+	await expect(card.getByText(/climate model \(CFS\)/)).toBeVisible();
 	const levels = card.getByRole('group', { name: 'Pressure at' });
 	await expect(levels.getByRole('button', { name: 'This spot' })).toHaveAttribute(
 		'aria-pressed',

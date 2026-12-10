@@ -281,25 +281,70 @@ test('the map panel keeps its rows where the loading skeleton put them', async (
 		await page.mouse.click(box.x + box.width * 0.3, box.y + box.height * 0.6);
 		await expect(panel).toBeVisible({ timeout: 1500 });
 	}).toPass({ timeout: 20_000 });
+	// With the long range on, its weeks come first, in their own section.
+	const long = panel.getByRole('region', { name: 'Long range' });
 	const section = panel.getByRole('region', { name: 'Snow and weather' });
 	const rows = async () =>
-		section.evaluate((el) => {
+		panel.evaluate((el) => {
 			const top = el.getBoundingClientRect().top;
 			const at = (s: string) => {
 				const e = el.querySelector(s);
 				return e ? Math.round(e.getBoundingClientRect().top - top) : null;
 			};
-			return { stats: at('.mp-stats'), weeks: at('.weeks') };
+			return {
+				weeks: at('[aria-label="Long range"] .weeks'),
+				terrain: at('[aria-label="Terrain"]'),
+				stats: at('[aria-label="Snow and weather"] .mp-stats')
+			};
 		});
 	await expect(section.locator('[aria-busy="true"]')).toBeVisible();
 	await settle(page);
 	const before = await rows();
-	// The weeks ahead have their row while loading.
+	// The weeks ahead have their row while loading, at the top.
 	expect(before.weeks, info.project.name).not.toBeNull();
+	expect(before.weeks!, info.project.name).toBeLessThan(before.terrain!);
 	release();
 	await expect(section.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 15_000 });
-	await expect(section.getByRole('list', { name: 'Weeks ahead' })).toBeVisible();
+	await expect(long.getByRole('list', { name: 'Weeks ahead' })).toBeVisible();
 	await settle(page);
-	// The snow figures stay where the skeleton had them.
-	expect((await rows()).stats, info.project.name).toBe(before.stats);
+	// The weeks, the terrain and the snow figures stay where the skeleton had them.
+	expect(await rows(), info.project.name).toEqual(before);
+});
+
+test("a spot's page lands where its loading shape put it", async ({ page }, info) => {
+	test.slow();
+	// Hold the forecast back, to measure the shape before it arrives.
+	let release: () => void = () => {};
+	const held = new Promise<void>((r) => (release = r));
+	await page.route('**/api/spot?**', async (route) => {
+		await held;
+		await route.continue();
+	});
+	const phone = info.project.name === 'phone';
+	// The shape's parts and the page's own, in order: header, tools, outlook, chart.
+	const shape = phone
+		? ['.ls-head', '.ls-row', '.ls-tabs', '.ls-chart']
+		: ['.ls-lhead', '.ls-tools', '.ls-outlook', '.ls-chart'];
+	const real = phone
+		? ['.mhead', '.mrow', '[role="tablist"]', '.chartcard']
+		: ['.lhead', '.ltools', '.card.outlook', '.chartcard'];
+	const tops = (sels: string[]) =>
+		page.evaluate(
+			(sels) =>
+				sels.map((s) => {
+					const e = document.querySelector(s);
+					return e ? Math.round(e.getBoundingClientRect().top + scrollY) : null;
+				}),
+			sels
+		);
+	await page.goto('/spot?lat=47.0&lon=-121.0');
+	await expect(page.locator('main .locskel')).toBeVisible({ timeout: 15_000 });
+	// app.html's first paint has gone once the app is up.
+	await expect(page.locator('#boot')).toHaveCount(0);
+	// No settling: the shape is still from its first frame (its cards don't rise in).
+	const before = await tops(shape);
+	release();
+	await expect(page.getByRole('tab', { name: 'Forecast' })).toBeVisible({ timeout: 60_000 });
+	await settle(page);
+	expect(await tops(real), info.project.name).toEqual(before);
 });

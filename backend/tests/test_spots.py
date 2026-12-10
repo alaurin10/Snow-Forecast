@@ -656,25 +656,36 @@ def test_aloft_answers_last_until_the_models_update() -> None:
 
 def test_spot_requests_run_at_once(settings: Settings) -> None:
     """A cold area waits for the slowest request, not the sum: with every answer taking
-    0.3 s, the build takes about two of them (the terrain, then the bands' forecasts)."""
+    0.3 s, the build takes about two of them (the terrain, then the bands' forecasts)
+    longer than with instant answers. The instant build is timed too and taken off, so a
+    slow CI runner's own work doesn't count, only the waiting."""
     import time as clock
 
     inner = spot_transport()
+    delay = 0.3
 
-    def slow(req: httpx.Request) -> httpx.Response:
-        clock.sleep(0.3)
-        return inner.handle_request(req)
+    def build(wait: float, times: dict[str, float]) -> float:
+        def answer(req: httpx.Request) -> httpx.Response:
+            if wait:
+                clock.sleep(wait)
+            return inner.handle_request(req)
 
+        opts: dict[str, Any] = {"transport": httpx.MockTransport(answer), "tries": 1}
+        with fetcher_for(spot_settings(settings), **opts) as f:
+            ctx = SpotContext(borders=load_borders(BORDERS), locations=[], peaks=[])
+            t0 = clock.monotonic()
+            snap = build_spot(f, config(), ctx, 47.0, -121.0, captured_at(), times)
+            took = clock.monotonic() - t0
+        assert snap.spot is not None and len(snap.ensembles) == 3
+        return took
+
+    build(0, {})  # warm: caches and imports, so neither timed run pays for them
+    base = build(0, {})
     times: dict[str, float] = {}
-    opts: dict[str, Any] = {"transport": httpx.MockTransport(slow), "tries": 1}
-    with fetcher_for(spot_settings(settings), **opts) as f:
-        ctx = SpotContext(borders=load_borders(BORDERS), locations=[], peaks=[])
-        t0 = clock.monotonic()
-        snap = build_spot(f, config(), ctx, 47.0, -121.0, captured_at(), times)
-        took = clock.monotonic() - t0
-    assert snap.spot is not None and len(snap.ensembles) == 3
-    # 18 requests one after another would take 5.4 s.
-    assert took < 1.5, took
+    waited = build(delay, times) - base
+    # 18 requests one after another would wait 5.4 s; at once, about two rounds (0.6 s).
+    # Up to four rounds passes: room for scheduling, while a chain of requests fails.
+    assert waited < 4 * delay, (waited, base)
     assert set(times) >= {
         "elevation",
         "blend",
@@ -930,6 +941,34 @@ def test_a_point_corrects_its_past_with_the_nearest_station(settings: Settings) 
     assert snap.snotel is None
 
 
+def test_a_station_past_that_comes_back_as_a_list_still_corrects_the_past(
+    settings: Settings,
+) -> None:
+    """Regression: the model at the station answered as a list (a multi-point answer)
+    raised AttributeError in parse_point and lost the whole spot."""
+    crystal = FIXTURES / "crystal"
+    inner = spot_transport()
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        params = dict(req.url.params)
+        if params.get("past_days") == "3" and params.get("forecast_days") == "1":
+            return httpx.Response(200, json=load_fixture(crystal / "blend.json.gz")[1:])
+        return inner.handle_request(req)
+
+    with fetcher_for(spot_settings(settings), transport=httpx.MockTransport(handler), tries=1) as f:
+        ctx = SpotContext(
+            borders=load_borders(BORDERS),
+            locations=list(seed().values()),
+            peaks=[],
+            stations=[map_station("1:WA:SNTL", 47.05, -121.0, 2000)],
+            station_hours=lambda triplet: awdb_storm(captured_at()),
+        )
+        snap = build_spot(f, config(), ctx, 47.0, -121.0, captured_at())
+    assert snap.past_info is not None and snap.past_info.station == "Station 1"
+    mid = snap.bands[1]
+    assert mid.past_src is not None and "stn" in mid.past_src.water
+
+
 def test_a_slow_station_never_makes_a_point_late(
     settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -939,21 +978,85 @@ def test_a_slow_station_never_makes_a_point_late(
 
     monkeypatch.setattr(spots_mod, "STATION_WAIT_S", 0.2)
 
-    def slow(triplet: str) -> Any:
-        clock.sleep(2.0)
-        return awdb_storm(captured_at())
+    def build(station: bool) -> tuple[float, Any]:
+        def slow(triplet: str) -> Any:
+            clock.sleep(2.0)
+            return awdb_storm(captured_at())
 
-    with fetcher_for(spot_settings(settings), transport=spot_transport(), tries=1) as f:
+        with fetcher_for(spot_settings(settings), transport=spot_transport(), tries=1) as f:
+            ctx = SpotContext(
+                borders=load_borders(BORDERS),
+                locations=list(seed().values()),
+                peaks=[],
+                stations=[map_station("1:WA:SNTL", 47.05, -121.0, 2000)] if station else [],
+                station_hours=slow,
+            )
+            t0 = clock.monotonic()
+            snap = build_spot(f, config(), ctx, 47.0, -121.0, captured_at())
+            return clock.monotonic() - t0, snap
+
+    # The same build with no station nearby, timed and taken off: only the waiting
+    # counts, not a slow runner's own work. A 2 s station costs at most its 0.2 s wait.
+    build(False)  # warm
+    base, _ = build(False)
+    took, snap = build(True)
+    assert took - base < 1.0, (took, base)
+    assert snap.past_info is not None and snap.past_info.station is None
+    assert any("no answer within" in w for w in snap.warnings)
+
+
+@pytest.mark.parametrize("past", [[{"hourly": {}}], "not a point"])
+def test_a_bad_station_past_answer_leaves_the_past_the_models(
+    settings: Settings, past: Any
+) -> None:
+    inner = spot_transport()
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        params = dict(req.url.params)
+        if params.get("past_days") == "3" and params.get("forecast_days") == "1":
+            return httpx.Response(200, json=past)
+        return inner.handle_request(req)
+
+    with fetcher_for(spot_settings(settings), transport=httpx.MockTransport(handler), tries=1) as f:
         ctx = SpotContext(
             borders=load_borders(BORDERS),
             locations=list(seed().values()),
             peaks=[],
             stations=[map_station("1:WA:SNTL", 47.05, -121.0, 2000)],
-            station_hours=slow,
+            station_hours=lambda triplet: awdb_storm(captured_at()),
         )
-        t0 = clock.monotonic()
         snap = build_spot(f, config(), ctx, 47.0, -121.0, captured_at())
-        took = clock.monotonic() - t0
-    assert took < 1.5
-    assert snap.past_info is not None and snap.past_info.station is None
-    assert any("no answer within" in w for w in snap.warnings)
+    assert snap.past_info is None or snap.past_info.station is None
+    assert any(w.startswith("station past:") for w in snap.warnings)
+
+
+def test_a_broken_pressure_outlook_never_fails_a_point(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from snowwatch import outlook
+
+    def broken(*a: Any, **k: Any) -> Any:
+        raise ValueError("half-written file")
+
+    monkeypatch.setattr(outlook, "point", broken)
+    with fetcher_for(spot_settings(settings), transport=spot_transport(), tries=1) as f:
+        ctx = SpotContext(
+            borders=load_borders(BORDERS),
+            locations=list(seed().values()),
+            peaks=[],
+            outlook_dir=tmp_path,
+        )
+        snap = build_spot(f, config(), ctx, 47.0, -121.0, captured_at())
+    assert snap.spot is not None
+    assert any(w.startswith("pressure outlook: half-written file") for w in snap.warnings)
+
+
+def test_api_spot_early_never_errors(spot_client: TestClient) -> None:
+    svc = spot_client.app.state.spots  # type: ignore[attr-defined]
+
+    def boom(lat: float, lon: float) -> Any:
+        raise RuntimeError("unexpected")
+
+    svc._build = boom
+    r = spot_client.get("/api/spot", params={"lat": 47.3, "lon": -121.2, "early": 1})
+    assert r.status_code == 204

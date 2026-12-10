@@ -605,18 +605,20 @@ export function rampTop(ramp: Ramp, units: UnitSystem): string {
 
 // ---- Snowfall totals ------------------------------------------------------------------
 
-/** Lower bound in cm of snow; on whole inches (1, 3, 6, 9, 12, 18, 24, 36, 48). One blue,
- *  light to deep navy, so no step looks like the mix (purple) or rain (green to red). */
+/** Lower bound in cm of snow; on whole inches (1, 3, 6, 9, 12, 18, 24, 36, 48). Blues for
+ *  a dusting to a good storm, then violet, magenta and pink for the big ones and deep wine
+ *  for the deepest, as snowfall maps draw them; each step stands apart from the next,
+ *  colour-blind readers included. */
 export const TOTAL: RampStep[] = [
-	{ from: 2.54, color: '#7faee9' },
-	{ from: 7.62, color: '#6598d9' },
-	{ from: 15.24, color: '#4c83c9' },
-	{ from: 22.86, color: '#356fb6' },
-	{ from: 30.48, color: '#1e5ba1' },
-	{ from: 45.72, color: '#06478b' },
-	{ from: 60.96, color: '#003473' },
-	{ from: 91.44, color: '#00225a' },
-	{ from: 121.92, color: '#001141' }
+	{ from: 2.54, color: '#d6edfb' },
+	{ from: 7.62, color: '#86c0f1' },
+	{ from: 15.24, color: '#3a89df' },
+	{ from: 22.86, color: '#1f4aa8' },
+	{ from: 30.48, color: '#a48ce8' },
+	{ from: 45.72, color: '#9b1d7e' },
+	{ from: 60.96, color: '#e0507f' },
+	{ from: 91.44, color: '#f7a8b8' },
+	{ from: 121.92, color: '#6e0f3f' }
 ];
 
 /** Legend tick for a TOTAL step: "6" (inches) or "15" (cm). */
