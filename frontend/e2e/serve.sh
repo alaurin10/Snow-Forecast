@@ -12,7 +12,7 @@ uv run --frozen snowwatch init >/dev/null
 # The saved answers with a made-up cloud answer added, so locations have a cloud profile.
 uv run --frozen python "$here/clouds_fixture.py" tests/fixtures/live-20261104 "$data/fixtures"
 # Made-up snow on the ground at Crystal's elevations (the worker reads SNODAS; ground.py),
-# so the Observed tab's Ground column and tile have numbers.
+# so the Observed tab's Depth column has numbers.
 mkdir -p "$data/ground"
 cat >"$data/ground/loc-crystal.json" <<'JSON'
 {"base":[{"date":"2026-10-28","depth_cm":0,"src":"snodas"},{"date":"2026-11-04","depth_cm":8,"src":"snodas"}],"mid":[{"date":"2026-10-28","depth_cm":10,"src":"snodas"},{"date":"2026-11-04","depth_cm":35,"src":"snodas"}],"summit":[{"date":"2026-10-28","depth_cm":30,"src":"snodas"},{"date":"2026-11-04","depth_cm":71,"src":"snodas"}]}

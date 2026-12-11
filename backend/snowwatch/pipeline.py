@@ -19,7 +19,6 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
-from zoneinfo import ZoneInfo
 
 from snowwatch import budget, mountain
 from snowwatch import ensembles as ens
@@ -43,7 +42,6 @@ from snowwatch.sources.openmeteo import (
     ensemble_request,
     merge_models,
     multimodel_request,
-    older_past_request,
     station_past_request,
     station_request,
     upper_air_request,
@@ -288,16 +286,6 @@ def _fetch_location(
             out[req.name] = data
         elif system in cached:
             out[req.name] = cached[system]
-
-    # The blend's older past days, for the Observed tab's last 7 days: finished days, so
-    # asked once a day (the location's date) and kept between runs.
-    day = now.astimezone(ZoneInfo(loc.tz)).date() if loc.tz else now.date()
-    req = older_past_request(loc, day)
-    older = _memoized(
-        fetcher, req, "blend_before", f"blend_before/{loc.id}/{day}", 24 * 3600, errors, key, memo
-    )
-    if older is not None:
-        out["blend_before"] = older
 
     mid = loc.band("mid")
     if loc.country == "US":

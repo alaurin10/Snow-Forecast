@@ -1,11 +1,22 @@
 # Snow Watch: the Observed tab, redesigned around the last few days
 
-Status: **built** (11 Dec 2026), milestones 1–5, with the recommended answer to each
-decision at the end. Where the build differs from the plan (the older days' request, the
-chart as its own component, "estimate there" from the tab's own estimate), the sections
-below say so. It supersedes
-the presentation in `docs/OBSERVED-PLAN.md` (milestones 1–1c) and builds on the past-days
-work in `docs/PAST-DAY-PLAN.md`.
+Status: **built** (11 Dec 2026), milestones 1–5, then **reworked after review** (same day):
+
+- **3 days and today, not 7.** The past is the blend's own `past_days` 3 (`PAST_DAYS = 3`);
+  the once-a-day older-days request is gone.
+- **The chart is the forecast chart's past view** (`ForecastChart` with `pastDays`): its
+  metric cards, plot, readout and key, in 3-hour steps. No tiles and no readout sentences.
+- **By elevation** is a plain table: snow with a bar on one scale, rain, the day's high,
+  then the total and the depth.
+- **Station cards** are numeric tables (Measured, Estimate, Depth by day, and in all), no
+  bars.
+- **Field reports** left the tab: they're on the Backcountry tab and the map.
+
+Elsewhere the build follows the recommended answer to each decision at the end, with
+"estimate there" from the tab's own estimate rather than a request at each station. The
+sections below are the plan as written. It supersedes the presentation in
+`docs/OBSERVED-PLAN.md` (milestones 1–1c) and builds on the past-days work in
+`docs/PAST-DAY-PLAN.md`.
 
 ## The use case
 

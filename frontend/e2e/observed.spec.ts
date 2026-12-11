@@ -1,17 +1,19 @@
-// The Observed tab's "Last 7 days" chart and "By elevation" table (docs/OBSERVED-REDESIGN-PLAN.md): nothing on the
-// page moves when the band or the hour read changes, on a phone and on a desktop
-// (the phone and desktop projects).
+// The Observed tab (docs/OBSERVED-REDESIGN-PLAN.md): the forecast chart's view of the last
+// days, the table of every elevation and the station cards. Nothing on the page moves when
+// the band, the metric, the hour read or the station view changes, on a phone and on a
+// desktop (the phone and desktop projects).
 import { expect, test, type Page } from '@playwright/test';
 
-const PARTS = ['.tiles', '.readout', '.plot', '.dates'];
+const PARTS = ['.top', '.readout', '.cards', '.key', '[role=slider]', '.xaxis'];
 
 async function boxes(page: Page): Promise<string> {
-	const card = page.locator('section.pw');
+	const card = page.locator('section.chartcard');
 	// Relative to the chart's card: a tap may scroll the page, which isn't a jump.
 	const top = (await card.boundingBox())!.y;
 	const own = await Promise.all(
 		PARTS.map(async (sel) => {
-			const b = await card.locator(sel).boundingBox();
+			const el = card.locator(sel).first();
+			const b = (await el.isVisible()) ? await el.boundingBox() : null;
 			return b ? [b.x, b.y - top, b.width, b.height].map(Math.round).join(',') : 'none';
 		})
 	);
@@ -31,13 +33,15 @@ async function boxes(page: Page): Promise<string> {
 	return [...own, ...rows, next].join(' ');
 }
 
-test('last 7 days keeps its place across bands and hours', async ({ page }) => {
+const when = (page: Page) =>
+	page.locator('section.chartcard').locator('.readout strong:visible, .mwhen:visible').first();
+
+test('the last days keep their place across bands, metrics and hours', async ({ page }) => {
 	await page.goto('/location/crystal', { waitUntil: 'networkidle' });
 	await page.getByRole('tab', { name: 'Observed' }).click();
-	const card = page.locator('section.pw');
-	await expect(card.getByRole('heading', { name: 'Last 7 days' })).toBeVisible();
-	await expect(card.locator('.dates span')).toHaveCount(7);
-	await expect(card.locator('.rwhen')).toHaveText(/^Now · /);
+	const card = page.locator('section.chartcard');
+	await expect(card.getByRole('heading', { name: /^Last \d days$/ })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Field reports nearby' })).toHaveCount(0);
 	await card.scrollIntoViewIfNeeded();
 	const first = await boxes(page);
 	const picker = page.locator('[role=group][aria-label^="Elevation"]:visible').first();
@@ -47,25 +51,28 @@ test('last 7 days keeps its place across bands and hours', async ({ page }) => {
 		await elev.nth(i).click();
 		expect(await boxes(page)).toBe(first);
 	}
-	const plot = card.getByRole('slider', { name: 'Hour read' });
+	const metrics = card.locator('[aria-label="Chart metric"] button');
+	for (let i = (await metrics.count()) - 1; i >= 0; i--) {
+		await metrics.nth(i).click();
+		expect(await boxes(page)).toBe(first);
+	}
+	const plot = card.locator('[role=slider]').first();
 	await plot.focus();
-	for (const key of ['Shift+ArrowLeft', 'Shift+ArrowLeft', 'ArrowLeft', 'End']) {
+	const opened = await when(page).textContent();
+	for (const key of ['ArrowLeft', 'ArrowLeft', 'ArrowRight', 'ArrowLeft']) {
 		await page.keyboard.press(key);
 		expect(await boxes(page)).toBe(first);
 	}
-	await expect(card.locator('.rwhen')).toHaveText(/^Now · /);
-	// A tap on the plot reads that hour.
-	const b = (await plot.boundingBox())!;
-	await page.mouse.click(b.x + b.width * 0.1, b.y + b.height / 2);
-	await expect(card.locator('.rwhen')).not.toHaveText(/^Now/);
-	expect(await boxes(page)).toBe(first);
-	// The table: Crystal's ground at each elevation, and a tap picks a band and a day.
+	await expect(when(page)).not.toHaveText(opened ?? '');
+	// The table: Crystal's depth at each elevation, and a tap picks a band and reads a day.
 	const table = page.locator('section.be');
 	await expect(table.locator('.row')).toHaveCount(3);
-	await expect(table.locator('.row').first().locator('.ground .amt')).toHaveText(/\d/);
-	await table.locator('.row').first().locator('.cell').nth(2).click();
+	await expect(
+		table.locator('.row').first().locator('.cell.sum').last().locator('.amt')
+	).toHaveText(/\d/);
+	await table.locator('.row').first().locator('button.cell').nth(1).click();
 	await expect(elev.last()).toHaveAttribute('aria-pressed', 'true');
-	await expect(card.locator('.rwhen')).toHaveText(/ · Noon$/);
+	await expect(when(page)).toHaveText(/Noon/);
 	expect(await boxes(page)).toBe(first);
 });
 
@@ -79,16 +86,16 @@ test('the station cards keep their size whatever they show', async ({ page }) =>
 	expect(await cards.count()).toBeGreaterThan(0);
 	const measure = async () => {
 		const top = (await section.boundingBox())!.y;
-		const own = await cards.evaluateAll(
-			(els, top) =>
-				els.map((e) => {
-					const r = e.getBoundingClientRect();
-					return [r.x, r.y - top, r.width, r.height].map(Math.round).join(',');
-				}),
-			top
-		);
-		const key = (await section.locator('.key').boundingBox())!;
-		return [...own, Math.round(key.y - top)].join(' ');
+		return (
+			await section.locator('.sc, .tr').evaluateAll(
+				(els, top) =>
+					els.map((e) => {
+						const r = e.getBoundingClientRect();
+						return [r.x, r.y - top, r.width, r.height].map(Math.round).join(',');
+					}),
+				top
+			)
+		).join(' ');
 	};
 	const first = await measure();
 	for (const view of ['Temp', 'Water', 'Snow']) {

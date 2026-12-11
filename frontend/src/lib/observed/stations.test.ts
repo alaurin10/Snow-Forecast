@@ -74,23 +74,19 @@ describe('station cards', () => {
 		]
 	};
 
-	it('shows a station’s own days on the seven dates, a dash where it published none', () => {
+	it('shows a station’s own days on the chart’s dates, a dash where it published none', () => {
 		const [rh] = stationCards(bands, NOW, [roundhouse], null, []);
 		expect(rh.kind).toBe('Observer');
 		expect(rh.days.map((d) => d.date)).toEqual([
-			'2026-11-27',
-			'2026-11-28',
-			'2026-11-29',
 			'2026-11-30',
 			'2026-12-01',
 			'2026-12-02',
 			'2026-12-03'
 		]);
-		expect(rh.days[5].snow).toBe(9);
-		expect(rh.days[6].snow).toBeNull();
+		expect(rh.days[2].snow).toBe(9);
+		expect(rh.days[3].snow).toBeNull();
 		// Estimate there: 12 cm on 2 Dec at every band, so 12 at its height.
-		expect(rh.est?.[5].snow).toBe(12);
-		expect(rh.est?.[0].snow).toBeNull();
+		expect(rh.est?.[2].snow).toBe(12);
 	});
 
 	it('gives no estimate for a station far off or far outside the elevations', () => {

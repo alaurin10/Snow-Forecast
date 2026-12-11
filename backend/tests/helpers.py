@@ -213,18 +213,6 @@ def fixture_transport(*, fail: tuple[str, ...] = (), log: list[str] | None = Non
             if any(f in "station_past" for f in fail):
                 return httpx.Response(500)
             return httpx.Response(200, json=empty_point(params))
-        if "start_date" in params and "," in params.get("latitude", ""):
-            # The blend's older past days (the Observed tab's last 7 days): not captured,
-            # so three points with no hours (the past starts where the blend's does).
-            lats, lons = params["latitude"].split(","), params["longitude"].split(",")
-            elevs = params.get("elevation", "0,0,0").split(",")
-            return httpx.Response(
-                200,
-                json=[
-                    empty_point(params | {"latitude": a, "longitude": b, "elevation": e})
-                    for a, b, e in zip(lats, lons, elevs, strict=False)
-                ],
-            )
         key = index.get((url, frozenset(params.items())))
         if key is None and "daily" in params and params.get("forecast_days") == "16":
             # The blend asks for 16 days since milestone 4B; these captures asked for 11,

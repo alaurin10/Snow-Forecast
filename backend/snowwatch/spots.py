@@ -56,7 +56,6 @@ from snowwatch.sources.openmeteo import (
     ensemble_request,
     merge_models,
     multimodel_request,
-    older_past_request,
     station_past_request,
     upper_air_request,
 )
@@ -750,10 +749,6 @@ def build_spot(
             timed(
                 "blend", lambda: fetch(fetcher, blend_request(loc, rich=rich), allow_fallback=False)
             )
-        )
-        # The days before the blend's past, for the Observed tab's last 7 days.
-        side["blend_before"] = pool.submit(
-            timed("blend before", optional(older_past_request(loc, now.date())))
         )
         multi_f = {
             m: pool.submit(

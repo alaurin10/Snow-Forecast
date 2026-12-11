@@ -6,8 +6,7 @@ a low deck whose base and top rise and fall over the days (and clears now and th
 mid cloud building ahead of it, and high cloud that comes and goes, all at the standard
 heights of the pressure levels, with the model's own low, mid and high cover to match.
 
-Run as a script, it copies a fixture folder and adds each location's clouds answer (and
-the blend's older past days, which the captures also predate):
+Run as a script, it copies a fixture folder and adds each location's clouds answer:
 python clouds_fixture.py SRC DST (the copy is rebuilt from, so the locations get a sky).
 """
 
@@ -66,16 +65,6 @@ def main(src: Path, dst: Path) -> None:
         folder = dst / loc["id"]
         if folder.is_dir() and not (folder / "clouds.json.gz").exists():
             (folder / "clouds.json.gz").write_bytes(body)
-        # The blend's older past days (the Observed tab's last 7 days): the captures
-        # predate them, so the captured blend three days earlier stands in.
-        blend = folder / "blend.json.gz"
-        if blend.exists() and not (folder / "blend_before.json.gz").exists():
-            older = json.loads(gzip.decompress(blend.read_bytes()))
-            for point in older if isinstance(older, list) else [older]:
-                point.pop("daily", None)
-                point["hourly"]["time"] = [t - 3 * DAY for t in point["hourly"]["time"]]
-            (folder / "blend_before.json.gz").write_bytes(gzip.compress(json.dumps(older).encode()))
-
 
 if __name__ == "__main__":
     main(Path(sys.argv[1]), Path(sys.argv[2]))

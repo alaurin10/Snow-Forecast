@@ -315,8 +315,8 @@ def test_spot_built_from_the_fixtures(settings: Settings, conn: sqlite3.Connecti
     # Forecasts from the server only; ensembles from the public API (OPEN_METEO_ENSEMBLES
     # public); no station, SNOTEL or BC requests.
     # One model per request for the multi-model forecast, upper air and clouds (6 + 5 + 5),
-    # joined; and the blend's older past days (the Observed tab's last 7 days).
-    assert sum("/v1/forecast" in x for x in log) == 1 + 1 + 6 + 5 + 5
+    # joined.
+    assert sum("/v1/forecast" in x for x in log) == 1 + 6 + 5 + 5
     mid = snap.bands[1]
     assert set(mid.periods[0].models) >= {"gfs_seamless", "ecmwf_ifs025", "ncep_hrrr_conus"}
     assert sum(v is not None for v in mid.periods[0].models.values()) >= 4
@@ -618,18 +618,17 @@ def test_a_nearby_spot_reuses_the_upper_air_and_clouds(settings: Settings) -> No
     aloft = AloftCache(3600)
     first: list[str] = []
     a = build(settings, None, log=first, aloft=aloft)
-    # The blend and its older past days, then one model each: the multi-model forecast,
-    # upper air and clouds.
-    assert sum("/v1/forecast" in x for x in first) == 1 + 1 + 6 + 5 + 5
+    # The blend, then one model each: the multi-model forecast, upper air and clouds.
+    assert sum("/v1/forecast" in x for x in first) == 1 + 6 + 5 + 5
     again: list[str] = []
     b = build(settings, None, lon=-121.008, log=again, aloft=aloft)
-    assert sum("/v1/forecast" in x for x in again) == 1 + 1 + 6
+    assert sum("/v1/forecast" in x for x in again) == 1 + 6
     assert a.clouds is not None and b.clouds is not None and b.clouds.layers == a.clouds.layers
     assert b.ridge is not None and b.sky is not None
     # Further away, another cell: asked for again.
     far: list[str] = []
     build(settings, None, lon=-121.05, log=far, aloft=aloft)
-    assert sum("/v1/forecast" in x for x in far) == 1 + 1 + 6 + 5 + 5
+    assert sum("/v1/forecast" in x for x in far) == 1 + 6 + 5 + 5
 
 
 def test_aloft_answers_last_until_the_models_update() -> None:

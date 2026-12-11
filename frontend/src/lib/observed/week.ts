@@ -1,14 +1,12 @@
-// The Observed tab's chart (docs/OBSERVED-REDESIGN-PLAN.md, section 1): the band's last
-// seven days as 168 hour slots, today's at the end, so the axis never moves with the time
-// of day. A slot is the past estimate's hour, or, for the hour holding now, the forecast's
-// first hour; the slots after now are empty (`future`).
+// The Observed tab's days (docs/OBSERVED-REDESIGN-PLAN.md): the band's last four days as
+// hour slots, today's at the end. A slot is the past estimate's hour, or, for today up to
+// now, the forecast's first hours; the slots after now are empty.
 import type { BandOut, HourlyOut } from '../types.gen';
 import { dateOf, hourOf } from '../time';
 
-export const DAYS = 7;
-export const SLOTS = DAYS * 24;
-/** Hours per snow bar. */
-export const BIN = 6;
+/** The past days and today (the snapshot's past is three whole days before today). */
+export const DAYS = 4;
+const SLOTS = DAYS * 24;
 
 export interface Hour {
 	t: string;
@@ -25,7 +23,7 @@ export interface Hour {
 }
 
 export interface Week {
-	/** The seven dates, oldest first. */
+	/** The dates, oldest first. */
 	dates: string[];
 	/** One per slot: null where there's no hour (after now, or a gap). */
 	hours: (Hour | null)[];
@@ -82,55 +80,6 @@ export function weekOf(band: BandOut, now: string): Week {
 	return { dates, hours, now: nowSlot, nowFrac: Number(now.slice(14, 16)) / 60 || 0 };
 }
 
-/** Snow (cm) and rain (mm) in the `n` hours up to and including now. */
-export function totals(w: Week, n: number): { snow: number; rain: number; hours: number } {
-	let snow = 0;
-	let rain = 0;
-	let hours = 0;
-	for (let k = Math.max(0, w.now - n + 1); k <= w.now; k++) {
-		const h = w.hours[k];
-		if (!h) continue;
-		snow += h.snow;
-		rain += h.rain;
-		hours += 1;
-	}
-	return { snow, rain, hours };
-}
-
-/** The snow bars: snow and rain per `BIN` hours, and the running snow total at the end. */
-export function bins(w: Week): { snow: number; rain: number; cum: number; any: boolean }[] {
-	let cum = 0;
-	return Array.from({ length: SLOTS / BIN }, (_, b) => {
-		let snow = 0;
-		let rain = 0;
-		let any = false;
-		for (let k = b * BIN; k < (b + 1) * BIN; k++) {
-			const h = w.hours[k];
-			if (!h) continue;
-			snow += h.snow;
-			rain += h.rain;
-			any = true;
-		}
-		cum += snow;
-		return { snow, rain, cum, any };
-	});
-}
-
-/** Runs of consecutive slots with a value, as [first, last] pairs (for lines with gaps). */
-export function runs(vals: (number | null)[]): [number, number][] {
-	const out: [number, number][] = [];
-	let start = -1;
-	vals.forEach((v, i) => {
-		if (v !== null && start < 0) start = i;
-		if (v === null && start >= 0) {
-			out.push([start, i - 1]);
-			start = -1;
-		}
-	});
-	if (start >= 0) out.push([start, vals.length - 1]);
-	return out;
-}
-
 export interface DayTotal {
 	date: string;
 	snow: number;
@@ -144,7 +93,7 @@ export interface DayTotal {
 	hours: number;
 }
 
-/** Each of the week's days: snow (cm), rain (mm), the high, up to now. */
+/** Each day: snow (cm), rain (mm), the high, up to now. */
 export function days(w: Week): DayTotal[] {
 	return w.dates.map((date, d) => {
 		let snow = 0;
@@ -170,7 +119,7 @@ export function days(w: Week): DayTotal[] {
 }
 
 /** The band's snow on the ground: the latest morning's depth and its change since the
- *  first of the week's mornings (null where there's none). */
+ *  morning before the first date (null where there's none). */
 export function groundOf(
 	band: BandOut,
 	firstDate: string

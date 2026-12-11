@@ -102,11 +102,10 @@ def test_snapshots_carry_the_new_fields(loc_id: str) -> None:
 
 
 @pytest.mark.parametrize("loc_id", ["crystal", "snoqualmie", "whistler"])
-def test_the_snapshot_stays_under_440_kb(loc_id: str) -> None:
-    # 16 days (milestone 4B): 298–311 KB of JSON (44–49 KB gzipped) on 28 Nov 2026. The
-    # Observed tab's 7 days of past (docs/OBSERVED-REDESIGN-PLAN.md) add up to ~570 bytes
-    # an hour for the three bands, 167 hours at most: ~430 KB (about 12 KB more gzipped).
-    assert len(rich(loc_id)[0].model_dump_json()) < 440_000
+def test_the_snapshot_stays_under_380_kb(loc_id: str) -> None:
+    # 16 days (milestone 4B): 298–311 KB of JSON (44–49 KB gzipped) on 28 Nov 2026; the
+    # Observed tab's 4 days of past add ~570 bytes an hour for the three bands.
+    assert len(rich(loc_id)[0].model_dump_json()) < 380_000
 
 
 def test_column_headline_uses_the_column_ratios() -> None:
