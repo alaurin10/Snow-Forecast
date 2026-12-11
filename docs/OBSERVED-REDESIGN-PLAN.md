@@ -1,6 +1,9 @@
 # Snow Watch: the Observed tab, redesigned around the last few days
 
-Status: **plan** (10 Dec 2026), waiting on the owner's decisions at the end. It supersedes
+Status: **built** (11 Dec 2026), milestones 1–5, with the recommended answer to each
+decision at the end. Where the build differs from the plan (the older days' request, the
+chart as its own component, "estimate there" from the tab's own estimate), the sections
+below say so. It supersedes
 the presentation in `docs/OBSERVED-PLAN.md` (milestones 1–1c) and builds on the past-days
 work in `docs/PAST-DAY-PLAN.md`.
 

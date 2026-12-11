@@ -3,7 +3,7 @@
 **Superseded in part (10 Dec 2026):** `docs/OBSERVED-REDESIGN-PLAN.md` plans the tab
 around the last few days at the location's own elevations, from one estimate made the
 same way everywhere, with stations shown only as themselves. The station research below
-still stands.
+still stands. That redesign is built (December 2026).
 
 Status: **milestones 1 and 1b built** (3 Dec 2026): every location finds the weather
 stations on its own mountain, in four keyless networks, and the Observed tab leads with

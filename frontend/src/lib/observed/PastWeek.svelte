@@ -253,7 +253,7 @@
 		<div class="tile">
 			<span class="tl">Ground</span>
 			<strong class="tv num">{ground.value}</strong>
-			<span class="ts num">{ground.sub}</span>
+			<span class="ts gs num">{ground.sub}</span>
 		</div>
 	</div>
 
@@ -389,6 +389,9 @@
 	}
 	.ts {
 		color: var(--rain-ink, var(--rain));
+	}
+	.ts.gs {
+		color: var(--text-2);
 	}
 	.tv {
 		font-size: 1.35rem;
