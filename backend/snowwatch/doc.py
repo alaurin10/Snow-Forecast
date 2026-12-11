@@ -250,6 +250,17 @@ class SnotelDay(BaseModel):
     tmax_c: float | None = None
 
 
+class StationHours(BaseModel):
+    """The snow station's hourly readings over the Observed tab's days: one a hour from
+    `start` (the past's first hour) to now, None where it sent none."""
+
+    start: str
+    depth_cm: list[float | None]
+    swe_mm: list[float | None]
+    prec_mm: list[float | None]  # the gauge's running total
+    temp_c: list[float | None]
+
+
 class SnowSeason(BaseModel):
     """The snow station's snow water this season beside its median (swemedian.py), by
     day from `start` (1 Oct): this season's to today, the median for the whole season."""
@@ -272,6 +283,7 @@ class Snotel(BaseModel):
     network: str = "NRCS SNOTEL"
     distance_km: float | None = None  # from the mid band
     season: SnowSeason | None = None
+    hours: StationHours | None = None
 
 
 class MountainDay(BaseModel):

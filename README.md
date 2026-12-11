@@ -56,8 +56,8 @@ snow stations measured, and the official avalanche rating.
   Environment Canada's CaLDAS in Canada, read at each elevation's height). The past is
   the weather models' estimate for each elevation, made the same way everywhere. Nearby
   stations (SNOTEL, BC's snow pillows, Environment Canada's and NOAA's observers) are
-  shown only as themselves: a plot and the numbers of what each measured, beside the
-  estimate at its height, and its depth. The snow station's snowpack this season is
+  shown only as themselves: a chart of what each measured (the snow station's hour by
+  hour) and the numbers by day, beside the estimate at its height, and its depth. The snow station's snowpack this season is
   charted against its 1991-2020 median (NRCS's).
 - **Works like an app**: installs to the home screen, works offline with the last
   forecast and saved map areas, an optional daily alert briefing for powder days

@@ -107,3 +107,36 @@ describe('station cards', () => {
 		]);
 	});
 });
+
+describe('a station’s days from its hours', () => {
+	const dates = ['2026-12-01', '2026-12-02', '2026-12-03'];
+	const flat = (n: number, v: number | null) => Array<number | null>(n).fill(v);
+	it('counts each day’s new snow to the next midnight, and today’s to now', async () => {
+		const { daysFromHours } = await import('./stations');
+		// 40 cm, 46 cm from the 2nd's noon, a jumpy hour at 23:00 on the 2nd, 50 cm from 06:00 today.
+		const depth = [...flat(36, 40), ...flat(12, 46), ...flat(6, 46), ...flat(4, 50)];
+		depth[47] = 70;
+		const temp = depth.map((_, k) => (k < 24 ? -5 : k < 48 ? -2 + (k % 3) : 1));
+		const days = daysFromHours(
+			{
+				start: '2026-12-01T00:00-08:00',
+				depth_cm: depth,
+				swe_mm: flat(58, null),
+				prec_mm: flat(58, null),
+				temp_c: temp
+			},
+			dates,
+			[]
+		);
+		expect(days.map((d) => d.snow)).toEqual([0, 6, 4]);
+		expect(days.map((d) => d.depth)).toEqual([40, 46, 50]);
+		expect(days[1].lo).toBe(-2);
+		expect(days[1].hi).toBe(0);
+	});
+	it('rounds a scale to whole steps', async () => {
+		const { niceScale } = await import('./stations');
+		expect(niceScale(31, 47)).toEqual({ lo: 30, hi: 50, ticks: [30, 40, 50] });
+		expect(niceScale(-7.2, 3.1).ticks).toEqual([-10, 0, 10]);
+		expect(niceScale(11, 16).ticks).toEqual([10, 15, 20]);
+	});
+});

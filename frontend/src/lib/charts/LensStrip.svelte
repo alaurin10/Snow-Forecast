@@ -69,6 +69,9 @@
 	const MIN_GRAB = 44; // px: the least a window offers to drag
 	const HANDLE_REACH = 28; // px beyond the grab area that still takes a handle
 	const MIN_SPAN = 18; // hours, while stretching (it settles on whole days)
+	// px inside each end of the track: the handles of a window at either end stay on the
+	// strip, clear of the screen's edge (where a swipe goes back a page).
+	const PAD = 18;
 	const reduce =
 		typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -100,7 +103,9 @@
 	let raf = 0;
 	let last = 0;
 
-	const x = (h: number) => (h / Math.max(1, end)) * W;
+	/** The track's width between its insets. */
+	const TW = $derived(Math.max(1, W - 2 * PAD));
+	const x = (h: number) => PAD + (h / Math.max(1, end)) * TW;
 	const clampA = (a: number, s: number) => {
 		const [lo, hi] = bounds(s);
 		return Math.max(lo, Math.min(hi - s, a));
@@ -192,7 +197,7 @@
 				vel = 0;
 			}
 			emit(false);
-			if (Math.abs(vel) * (W / Math.max(1, end)) < 0.02) {
+			if (Math.abs(vel) * (TW / Math.max(1, end)) < 0.02) {
 				vel = 0;
 				settle();
 			} else more = true;
@@ -201,7 +206,7 @@
 	}
 
 	const hourAt = (e: PointerEvent) =>
-		((e.clientX - (root?.getBoundingClientRect().left ?? 0)) / Math.max(1, W)) * end;
+		((e.clientX - (root?.getBoundingClientRect().left ?? 0) - PAD) / TW) * end;
 
 	function down(e: PointerEvent) {
 		if (!W) return;
@@ -235,7 +240,7 @@
 		if (!drag) return;
 		const h = hourAt(e);
 		const t = performance.now();
-		if (Math.abs(h - drag.h0) > (5 / Math.max(1, W)) * end) drag.moved = true;
+		if (Math.abs(h - drag.h0) > (5 / TW) * end) drag.moved = true;
 		drag.samples.push({ t, h });
 		drag.samples = drag.samples.filter((q) => t - q.t < 100);
 		if (drag.mode === 'tap' && drag.moved) {
@@ -292,7 +297,7 @@
 		const t = performance.now();
 		const s = d.samples.filter((q) => t - q.t < 80);
 		const v = s.length > 1 ? (s[s.length - 1].h - s[0].h) / (s[s.length - 1].t - s[0].t || 1) : 0;
-		if (reduce || Math.abs(v) * (W / Math.max(1, end)) < 0.08) return settle();
+		if (reduce || Math.abs(v) * (TW / Math.max(1, end)) < 0.08) return settle();
 		vel = v;
 		kick();
 	}

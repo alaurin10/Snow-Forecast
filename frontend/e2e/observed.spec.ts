@@ -98,7 +98,7 @@ test('the station cards keep their size whatever they show', async ({ page }) =>
 	const measure = () =>
 		section.evaluate((sec) => {
 			const top = sec.getBoundingClientRect().y;
-			return [...sec.querySelectorAll('.sc, .tr, .plotrow, .key')]
+			return [...sec.querySelectorAll('.sc, .top, .tr, .plotrow, .more')]
 				.map((e) => {
 					const r = e.getBoundingClientRect();
 					return [r.x, r.y - top, r.width, r.height].map(Math.round).join(',');
@@ -114,4 +114,38 @@ test('the station cards keep their size whatever they show', async ({ page }) =>
 		);
 		expect(await measure()).toBe(first);
 	}
+});
+
+test('the timeline’s handles stay on its strip, clear of the screen’s edge', async ({ page }) => {
+	await page.goto('/location/crystal', { waitUntil: 'networkidle' });
+	await page.getByRole('tab', { name: 'Observed' }).click();
+	const card = page.locator('section.chartcard');
+	const strip = card.locator('.tl:visible [role=slider]').first();
+	await strip.scrollIntoViewIfNeeded();
+	const vw = page.viewportSize()!.width;
+	// The tab slides in: measure once the strip is drawn at its own size.
+	await expect
+		.poll(() => strip.evaluate((el) => el.getBoundingClientRect().width === el.clientWidth))
+		.toBe(true);
+	const check = async () => {
+		const s = (await strip.boundingBox())!;
+		for (const h of await card.locator('.tl:visible .hd').all()) {
+			const b = (await h.boundingBox())!;
+			// On the strip, and far enough in that a drag isn't the phone's swipe back.
+			expect(b.x).toBeGreaterThanOrEqual(s.x);
+			expect(b.x + b.width).toBeLessThanOrEqual(s.x + s.width);
+			expect(b.x).toBeGreaterThanOrEqual(24);
+			expect(b.x + b.width).toBeLessThanOrEqual(vw - 24);
+		}
+	};
+	// Opens on every day (the window fills the strip), then at either end of the days.
+	await check();
+	await strip.focus();
+	await page.keyboard.press('-');
+	await page.keyboard.press('Home');
+	await page.waitForTimeout(500);
+	await check();
+	await page.keyboard.press('End');
+	await page.waitForTimeout(500);
+	await check();
 });

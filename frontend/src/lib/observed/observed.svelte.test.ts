@@ -389,20 +389,24 @@ describe('observed tab', () => {
 		// Morse Lake once (the snow station, also in the nearby list), then nearest first.
 		expect(names).toEqual(['Morse Lake', 'Unsurveyed', 'High Camp', 'Low Flat']);
 		expect(container.querySelector('details.nearest')).toBeNull();
-		// Each card: the days, what it measured, the estimate at its height, its depth.
+		// Each card: its depth now, a chart on a labelled scale, then the days: what it
+		// measured, the estimate at its height (a station near enough), its depth.
 		const rowNames = (k: Element) =>
-			[...k.querySelectorAll('.tr [role=rowheader]')].map((r) => r.textContent);
+			[...k.querySelectorAll('.tr [role=rowheader]')].map((r) => r.textContent).join();
 		const sc = [...container.querySelectorAll('.sc')];
-		expect(sc.every((k) => rowNames(k).join() === 'Measured,Estimate,Depth')).toBe(true);
+		const snowRows = sc.map(rowNames);
+		expect(snowRows.every((r) => /^New snow,(Estimate,)?Depth$/.test(r))).toBe(true);
 		expect(sc[0].querySelectorAll('.th [role=columnheader]')).toHaveLength(7);
-		// A plot over the days, and a key that names its marks.
-		expect(sc.every((k) => k.querySelector('.plotrow svg'))).toBe(true);
-		expect(container.querySelector('section.st .key')?.textContent).toMatch(/New snow\s*Depth/);
+		expect(sc.every((k) => k.querySelector('.plot svg'))).toBe(true);
+		expect(sc.every((k) => k.querySelectorAll('.ticks span').length >= 2)).toBe(true);
+		expect(sc.every((k) => k.querySelector('.now')?.textContent?.startsWith('Depth'))).toBe(true);
 		// The switch changes what every card shows, never how many there are or their rows.
 		await fireEvent.click(getByRole('button', { name: 'Temp' }));
 		expect(container.querySelectorAll('.sc')).toHaveLength(4);
-		expect(container.querySelector('.sc .th .all')?.textContent).toBe('Range');
-		expect(sc.every((k) => rowNames(k).join() === 'Measured,Estimate,Depth')).toBe(true);
+		expect(container.querySelector('.sc .th .all')?.textContent).toBe('5 days');
+		expect(sc.map(rowNames)).toEqual(
+			snowRows.map((r) => r.replace('New snow', 'High').replace('Depth', 'Low'))
+		);
 		await fireEvent.click(getByRole('button', { name: '30 days' }));
 		expect(getByRole('heading', { name: 'The last 30 days' })).toBeTruthy();
 		// No stations: no section.

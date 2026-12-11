@@ -19,10 +19,12 @@ Notable changes to Snow Watch. The format follows
   Canada, read at each elevation's height. It replaces the "Last 7 days on the mountain"
   grid and the "Model snowpack" card.
 - **Station cards on the Observed tab.** Up to four stations near the location, each as
-  itself: a plot of what it measured each day (new snow with its depth, the low to high,
-  or the water, one switch for all) over a small table of the numbers, the tab's estimate
-  at its height for one on or close to the mountain, and its snow depth. The snow
-  station's card opens its last 30 days.
+  itself, with its snow depth now: a chart on a labelled scale of what it measured (its
+  snow depth or temperature hour by hour for the snow station, from its hourly readings;
+  day by day for others; or each day's water, one switch for all) over a table of each
+  day's new snow (or high and low, or water), the tab's estimate at its height for one
+  on or close to the mountain, and its depth at the day's end. Today counts to the
+  station's latest reading. The snow station's card opens its last 30 days.
 - **The snow station's snowpack against its median.** A "Snowpack" chart of its snow
   water this season beside the 1991-2020 median for every day to the end of July, with
   today's value, the median's and the share of it. The medians are NRCS's, gathered by
@@ -244,6 +246,12 @@ Notable changes to Snow Watch. The format follows
   far side, which while the globe flattened showed through as a smeared second globe.
 
 ### Fixed
+- **The timeline's handles stay on its strip.** A window at either end of the timeline
+  (the Observed chart's opens over every day) kept a handle off the strip or at the very
+  edge of the screen, where a drag became the phone's swipe back. The strip now leaves
+  room at both ends.
+- **No chance of snow on a past hour.** The Observed chart's readout no longer gives a
+  "% chance" for an hour already gone.
 - **The map's key on phones and desktop.** The key card sits at the top right on every
   device. On phones it is compact and starts folded to its title; the panel's key opens it.
   On desktop it is open by default and folds only by its own chevron, so the card and the
