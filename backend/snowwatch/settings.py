@@ -191,6 +191,11 @@ class Settings(BaseSettings):
         return self.data_dir / "past"
 
     @property
+    def ground_dir(self) -> Path:
+        """Snow on the ground by day and each location's bands (see snowwatch/ground.py)."""
+        return self.data_dir / "ground"
+
+    @property
     def outlook_dir(self) -> Path:
         """GEFS's ensemble-average pressure past the forecast (see snowwatch/outlook.py)."""
         return self.data_dir / "outlook"

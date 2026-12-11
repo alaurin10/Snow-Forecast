@@ -37,6 +37,10 @@
 	import ModelTable from './ModelTable.svelte';
 	import ChanceLadder from './ChanceLadder.svelte';
 	import TrackRecord from './TrackRecord.svelte';
+	import ForecastCheck from '../observed/ForecastCheck.svelte';
+	import MeasuredVsForecast from '../observed/MeasuredVsForecast.svelte';
+	import { stationRead, stormOf } from '../observed/read';
+	import { dateOf } from '../time';
 
 	interface Props {
 		snap: Snapshot;
@@ -65,6 +69,17 @@
 	}: Props = $props();
 	const c = $derived(converters(units));
 	const mid = $derived(snap.bands[1]);
+	// The forecast against the snow station (moved here from the Observed tab): its storm,
+	// or its last seven days.
+	const stnRead = $derived(snap.snotel ? stationRead(snap.snotel, units) : null);
+	const storm = $derived(stnRead ? stormOf(stnRead.days, dateOf(snap.now)) : null);
+	const checkDates = $derived(
+		storm ? storm.days.map((d) => d.date) : (stnRead?.days.slice(-7).map((d) => d.date) ?? [])
+	);
+	const checksShown = $derived(
+		!!stnRead &&
+			(scoresLoad !== 'ready' || (!!scores && (scores.pairs.length > 0 || scores.rows.length > 0)))
+	);
 	const reads = $derived<WindowRead[]>([windowRead(band, 'next5'), windowRead(band, 'd6_10')]);
 	// Both windows on one scale, so their ranges compare by eye; the models' scale also
 	// reaches the furthest model.
@@ -301,6 +316,16 @@
 				{#if open.track}
 					<div class="fbody">
 						<TrackRecord heading={false} data={scores} {units} load={scoresLoad} />
+						{#if checksShown}
+							<ForecastCheck
+								data={scores}
+								dates={checkDates}
+								when={storm ? storm.since : 'last 7 days'}
+								{units}
+								load={scoresLoad}
+							/>
+							<MeasuredVsForecast data={scores} {units} load={scoresLoad} {width} />
+						{/if}
 					</div>
 				{/if}
 			</details>

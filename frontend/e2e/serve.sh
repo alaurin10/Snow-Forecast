@@ -11,6 +11,12 @@ export DATA_DIR="$data" STATIC_DIR="$here/../build" OWNER_PASSWORD="e2e-owner-pa
 uv run --frozen snowwatch init >/dev/null
 # The saved answers with a made-up cloud answer added, so locations have a cloud profile.
 uv run --frozen python "$here/clouds_fixture.py" tests/fixtures/live-20261104 "$data/fixtures"
+# Made-up snow on the ground at Crystal's elevations (the worker reads SNODAS; ground.py),
+# so the Observed tab's Ground column and tile have numbers.
+mkdir -p "$data/ground"
+cat >"$data/ground/loc-crystal.json" <<'JSON'
+{"base":[{"date":"2026-10-28","depth_cm":0,"src":"snodas"},{"date":"2026-11-04","depth_cm":8,"src":"snodas"}],"mid":[{"date":"2026-10-28","depth_cm":10,"src":"snodas"},{"date":"2026-11-04","depth_cm":35,"src":"snodas"}],"summit":[{"date":"2026-10-28","depth_cm":30,"src":"snodas"},{"date":"2026-11-04","depth_cm":71,"src":"snodas"}]}
+JSON
 uv run --frozen snowwatch rebuild --from "$data/fixtures" >/dev/null
 # No avalanche zones (they come from the network), but the file, so the map's
 # avalanche layers load and say there's no zone here.

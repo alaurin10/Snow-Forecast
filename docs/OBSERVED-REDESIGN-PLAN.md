@@ -1,6 +1,9 @@
 # Snow Watch: the Observed tab, redesigned around the last few days
 
-Status: **plan** (10 Dec 2026), waiting on the owner's decisions at the end. It supersedes
+Status: **built** (11 Dec 2026), milestones 1–5, with the recommended answer to each
+decision at the end. Where the build differs from the plan (the older days' request, the
+chart as its own component, "estimate there" from the tab's own estimate), the sections
+below say so. It supersedes
 the presentation in `docs/OBSERVED-PLAN.md` (milestones 1–1c) and builds on the past-days
 work in `docs/PAST-DAY-PLAN.md`.
 
@@ -108,23 +111,31 @@ behind `past_station` in `config/forecast.yaml`.
   scoring the served past against held-out stations; that's how we see the estimate's bias
   without applying it.
 - **B3. Snow on the ground at each band, by day.** `BandOut.past_depth: list[DepthDay]`
-  (`date`, `depth_cm`, `src`: `snodas`, `caldas` or `model`), 8 mornings so the tab can show
-  the 7-day change. For each band, take the cells within 3 km of the location whose ground
-  height (the DEM the map builds, `maps/elevation.py`) is within 150 m of the band, and use
-  their median. That's needed because every seeded location puts its three bands at one
-  coordinate (decision 5). The worker keeps 8 days of SNODAS's depth grid cropped to the map
-  box (one new 5 MB tar a day, kept as compressed int16) and asks CaLDAS through WCS per day.
-- **B4. Stations, independent of the estimate.** A new
-  `/api/locations/{id}/stations` (and `/api/spot/stations`) giving up to 4 stations:
-  the ones `mountain.py` already finds on the mountain, then the nearest snow stations
-  within 30 km. For each: name, network, how it measures (observer, sensor, gauge),
-  elevation, distance and bearing from the location, and its last 7 local days: new snow,
-  water, rain where known, depth, low and high. Each also gets **estimate there**: the same
-  blend at the station's own spot and height, by day. That's one multi-point Open-Meteo
-  request per location (weight 4), every 6 h: +16 weighted calls a day on the public API
-  (decision 6). Records are fetched as today (`mountain.py`, SNOTEL, BC, ECCC, ACIS) and
-  kept 3–6 h. An observer's day is the 24 hours ending at their morning reading, and it is
-  shown on that reading's date, as NOAA and ECCC date it.
+  (`date`, `depth_cm`, `src`: `snodas` or `caldas`), up to 8 mornings so the tab can show
+  the 7-day change. Built in `snowwatch/ground.py`: the worker's hourly `ground` job keeps
+  10 days of SNODAS's grid (one 5 MB tar a day from NSIDC) and CaLDAS's (GeoMet WCS: one
+  analysis a day from the reference times it still offers, about a day and a half; the
+  rest of the week builds up from then on) cropped to the map box as compressed int16 cm, then writes each
+  location's bands to `data/ground/loc-<id>.json`, which builds read. A band's depth is the
+  median of the ground within 3 km (CaLDAS: 6 km) of the point whose height is within
+  150 m of the band's (the nearest tenth in height where none is that close), read from a
+  ~100 m terrain patch
+  (Mapterhorn tiles at zoom 11, kept on disk): every seeded location puts its three bands
+  at one coordinate (decision 5). Spots read the same files. Without them the Ground tile
+  at mid falls back to the models' snowpack. Checked live (10 Dec): SNODAS gives Crystal
+  32 / 59 / 71 cm base to summit; CaLDAS separates base from mid (Whistler 2 / 106 cm) but
+  not mid from summit, its 2.5 km cells being as coarse as that.
+- **B4. Stations, independent of the estimate.** Built in the browser from what the app
+  already has (`observed/stations.ts`): up to 4 stations, the ones on the mountain
+  (`on_mountain`), then the snow station, then the nearest snow stations from `/nearby`.
+  For each: name, kind (Observer, SNOTEL, Snow pillow, Climate station), elevation,
+  distance, and its days on the chart's 7 dates (new snow, water, depth, low and high; a
+  day not published stays empty). **Estimate there** is the location's own estimate read at
+  the station's height, between the elevations' (`estimateAt`), for a station within 15 km
+  and within 300 m of the elevations: the same numbers the tab shows, so the card says how
+  far they were from what the station measured, at no cost in requests. (The plan's
+  separate Open-Meteo request at each station's spot, weight +16 a day, wasn't needed for
+  that; it can come later if the model's own value at the station's spot is wanted.)
 - **B5.** Regenerate `api-schema.json` and `types.gen.ts`. Snapshot size: 61 past hours
   per band are 4.6 KB of Crystal's 43.5 KB (gzipped). 7 days come to about 12 KB, so +7.5 KB
   a snapshot. That's fine in the snapshot, which keeps it offline; it could move to its own

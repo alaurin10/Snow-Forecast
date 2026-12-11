@@ -676,6 +676,14 @@ def _past_obs(
     return got if any(got.values()) else None
 
 
+def _ground(loc: Location) -> dict[str, list[dict[str, Any]]] | None:
+    """Snow on the ground at each band by morning, from the worker's file (ground.py)."""
+    from snowwatch import ground
+    from snowwatch.settings import get_settings
+
+    return ground.read_location(get_settings().ground_dir, loc.id)
+
+
 def _pressure_outlook(loc: Location) -> Outlook | None:
     """GEFS's ensemble-average pressure at the location past the forecast, from the
     worker's file (snowwatch/outlook.py); None without one."""
@@ -749,6 +757,7 @@ def _build_store(
             stations[loc.snotel] = meta
         inputs = inputs_from_responses(loc, responses, cfg, stations=stations, warnings=warnings)
         inputs.past_obs = _past_obs(loc, stations.get(loc.snotel or ""), now)
+        inputs.ground = _ground(loc)
         inputs.pressure_outlook = _pressure_outlook(loc)
         inputs.nbm_clouds = nbm(loc, now) if nbm is not None else _nbm_clouds(loc, now)
         if cfg.calibration != "off":

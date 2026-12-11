@@ -1464,6 +1464,7 @@ export interface BandOut {
 	hourly: HourlyOut;
 	label: string;
 	past?: HourlyOut | null;
+	past_depth?: DepthDay[] | null;
 	past_src?: PastSources | null;
 	periods: PeriodOut[];
 	stats: ElevationOut;
@@ -1507,6 +1508,15 @@ export interface HourlyOut {
 	wetbulb_c?: (number | null)[];
 	wind_hi: (number | null)[];
 	wind_kmh: (number | null)[];
+}
+/**
+ * This interface was referenced by `ApiTypes`'s JSON-Schema
+ * via the `definition` "DepthDay".
+ */
+export interface DepthDay {
+	date: string;
+	depth_cm: number;
+	src: string;
 }
 /**
  * Where each past hour's values came from, aligned with `BandOut.past.t`: "stn"

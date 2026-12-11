@@ -192,6 +192,15 @@ class BandOut(BaseModel):
     # snapshots built before it existed.
     past: HourlyOut | None = None
     past_src: PastSources | None = None
+    # Snow on the ground here each morning of the last 8 days, oldest first, from SNODAS
+    # (US) or CaLDAS (Canada) read at this band's height (snowwatch/ground.py).
+    past_depth: list[DepthDay] | None = None
+
+
+class DepthDay(BaseModel):
+    date: str
+    depth_cm: float
+    src: str  # "snodas" | "caldas"
 
 
 class DailyEns(BaseModel):

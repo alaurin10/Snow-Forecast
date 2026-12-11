@@ -582,6 +582,7 @@ class SpotContext:
     stations: list[MapStation] = field(default_factory=list)
     station_hours: Callable[[str], Any] | None = None
     past_dir: Path | None = None  # the worker's MRMS hours (pastgrids.py)
+    ground_dir: Path | None = None  # the worker's snow-depth days (ground.py)
     outlook_dir: Path | None = None  # the worker's GEFS pressure outlook (outlook.py)
     aloft: AloftCache | None = None  # upper air and clouds per ~2 km cell
 
@@ -837,6 +838,27 @@ def build_spot(
             inputs.station_hours = None
             inputs.station_past = None
             inputs.past_obs = None
+    if ctx.ground_dir is not None and ctx.ground_dir.exists():
+        gdir = ctx.ground_dir
+
+        def ground_here() -> dict[str, list[dict[str, Any]]] | None:
+            import httpx
+
+            from snowwatch import ground
+            from snowwatch.maps.geomet import Net
+
+            with httpx.Client(follow_redirects=True, timeout=15) as client:
+                return ground.for_point(
+                    gdir,
+                    Net(client),
+                    country,
+                    lat,
+                    lon,
+                    [(b.band, b.elev_m) for b in loc.bands],
+                    now.date(),
+                )
+
+        inputs.ground = _extra(inputs.warnings, "ground", ground_here)
     if cfg.calibration == "apply" and cfg.spots.calibration and ctx.conn is not None:
         # The nearest calibrated location's model factors, if its station is close.
         conn = ctx.conn
@@ -1190,6 +1212,7 @@ def make_service(
                 stations=map_stations(),
                 station_hours=station_hours,
                 past_dir=settings.past_dir,
+                ground_dir=settings.ground_dir,
                 outlook_dir=settings.outlook_dir,
                 aloft=aloft_cache,
             )

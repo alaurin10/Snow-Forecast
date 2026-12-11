@@ -19,7 +19,7 @@
 		water,
 		type UnitSystem
 	} from '../units';
-	import { bins, BIN, runs, SLOTS, totals, weekOf } from './week';
+	import { bins, BIN, groundOf, runs, SLOTS, totals, weekOf } from './week';
 
 	interface Props {
 		band: BandOut;
@@ -50,15 +50,24 @@
 		}));
 	});
 	const ground = $derived.by(() => {
-		if (!pack) return { value: '–', sub: '' };
-		const first = pack.dates.indexOf(week.dates[0]);
-		const then = first >= 0 ? pack.depth_cm[first] : null;
-		const d = then !== null && pack.now_cm !== null ? pack.now_cm - then : null;
+		const g = groundOf(band, week.dates[0]);
+		const fromPack =
+			!g && pack && pack.now_cm !== null
+				? {
+						depth: pack.now_cm,
+						change: ((then) => (then == null ? null : pack.now_cm! - then))(
+							pack.depth_cm[pack.dates.indexOf(week.dates[0])]
+						)
+					}
+				: null;
+		const v = g ?? fromPack;
+		if (!v) return { value: '–', sub: '' };
+		const d = v.change;
 		const sub =
 			d === null || Math.abs(c.snow(d) ?? 0) < (units === 'imperial' ? 0.5 : 1)
 				? ''
 				: `${d > 0 ? '+' : '−'}${fmtSnow(Math.abs(d), units)}`;
-		return { value: fmtSnow(pack.now_cm, units), sub };
+		return { value: fmtSnow(v.depth, units), sub };
 	});
 
 	// The plot is 1680 × its lane's height in its own units, stretched to the width.
@@ -244,7 +253,7 @@
 		<div class="tile">
 			<span class="tl">Ground</span>
 			<strong class="tv num">{ground.value}</strong>
-			<span class="ts num">{ground.sub}</span>
+			<span class="ts gs num">{ground.sub}</span>
 		</div>
 	</div>
 
@@ -380,6 +389,9 @@
 	}
 	.ts {
 		color: var(--rain-ink, var(--rain));
+	}
+	.ts.gs {
+		color: var(--text-2);
 	}
 	.tv {
 		font-size: 1.35rem;

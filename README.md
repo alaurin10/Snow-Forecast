@@ -49,16 +49,16 @@ snow stations measured, and the official avalanche rating.
   models' pressure-level cloud, and NBM's cloud base in the US. An estimate: a cloud base
   can be off by 1,000 ft (300 m) or more.
 - **Resort days**: a Powder / Great / Good / Fair / Poor rating with its reasons.
-- **Observed**: what actually happened, as one page. The weather stations on the
-  mountain (found in SNOTEL, BC's snow pillows, Environment Canada's and NOAA's observer
-  networks), what each measured over the last week, by elevation.
-  The storm's new snow at the snow station as one big number with its big idea ("Wet
-  storm, then colder"), the last seven days beside what was forecast, the storm day by
-  day, the snow now at each elevation (an estimate from the last two days' snow, rain,
-  warmth and wind), how the forecast and each model did, then hour by hour, the
-  station's month, the stations around it by elevation and recent field reports (NWAC's
-  observations and Avalanche Canada's Mountain Information Network), whose photos also
-  show on the Webcams tab.
+- **Observed**: what happened over the last 7 days, to judge conditions now. New snow
+  in the last 24 hours, 3 days and 7 days and the snow on the ground, then snow and rain,
+  temperature, wind and sky on one timeline, at the elevation you pick; every elevation by
+  day (rain and days above freezing marked) with its snow on the ground (NOAA's SNODAS in
+  the US, Environment Canada's CaLDAS in Canada, read at each elevation's height). The
+  past is the weather models' estimate for each elevation, made the same way everywhere.
+  Nearby stations (SNOTEL, BC's snow pillows, Environment Canada's and NOAA's observers)
+  are shown only as themselves: what each measured, beside the estimate at its height.
+  Then recent field reports (NWAC's observations and Avalanche Canada's Mountain
+  Information Network), whose photos also show on the Webcams tab.
 - **Works like an app**: installs to the home screen, works offline with the last
   forecast and saved map areas, an optional daily alert briefing for powder days
   and storms.
@@ -68,6 +68,8 @@ snow stations measured, and the official avalanche rating.
   third-party login: one owner password unlocks managing locations.
 
 <img src="docs/images/calendar-desktop.png" alt="The calendar: storm cycles across every location" width="800">
+
+<img src="docs/images/observed-desktop.png" alt="The Observed tab: the last 7 days at one elevation, every elevation by day, and nearby stations" width="800">
 
 ## Quick start (Docker)
 
