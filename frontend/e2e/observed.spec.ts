@@ -33,6 +33,19 @@ async function boxes(page: Page): Promise<string> {
 	return [...own, ...rows, next].join(' ');
 }
 
+/** The layout once fonts are in and two looks a moment apart agree: what a click must keep. */
+async function settled(page: Page): Promise<string> {
+	await page.evaluate(() => document.fonts.ready);
+	let last = await boxes(page);
+	for (let i = 0; i < 20; i++) {
+		await page.waitForTimeout(150);
+		const now = await boxes(page);
+		if (now === last) return now;
+		last = now;
+	}
+	return last;
+}
+
 const when = (page: Page) =>
 	page.locator('section.chartcard').locator('.readout strong:visible, .mwhen:visible').first();
 
@@ -46,7 +59,7 @@ test('the last days keep their place across bands, metrics and hours', async ({ 
 	await expect(page.getByRole('heading', { name: 'Snowpack' })).toBeVisible();
 	await expect(page.getByRole('heading', { name: 'Field reports nearby' })).toHaveCount(0);
 	await card.scrollIntoViewIfNeeded();
-	const first = await boxes(page);
+	const first = await settled(page);
 	const picker = page.locator('[role=group][aria-label^="Elevation"]:visible').first();
 	const elev = picker.locator('button');
 	expect(await elev.count()).toBe(3);
