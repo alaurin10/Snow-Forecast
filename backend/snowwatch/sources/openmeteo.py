@@ -8,7 +8,6 @@ built with zoneinfo and daylight-saving changes come out right.
 from __future__ import annotations
 
 from collections.abc import Collection
-from datetime import date, timedelta
 from typing import Any
 
 from snowwatch.config import ForecastConfig
@@ -171,7 +170,7 @@ def _common() -> dict[str, str]:
 
 
 # Whole days before today the blend returns every run (the Backcountry tab's past 72
-# hours, the Observed tab's newest days).
+# hours, the Observed tab's last 4 days).
 BLEND_PAST_DAYS = 3
 
 
@@ -198,32 +197,6 @@ def blend_request(
     )
     lean = blend_request(loc, past_days=past_days, forecast_days=forecast_days) if rich else None
     return Request("blend", SOURCE, FORECAST_URL, params, w, lean)
-
-
-# The Observed tab's last 7 days (docs/OBSERVED-REDESIGN-PLAN.md) reach further back than
-# the blend's past: the older days come from one request a day (`older_past_request`),
-# since finished days don't change. Asked from this many days before today …
-OLDER_PAST_FROM = 7
-# … to this many (one more each end than the window needs, so a day in UTC rather than
-# local time still covers it; the blend's own hours win where the two overlap).
-OLDER_PAST_TO = BLEND_PAST_DAYS
-
-
-def older_past_request(loc: Location, today: date) -> Request:
-    """The blend at every band for the days before its own past (the Observed tab's
-    last 7 days): the same variables, `today` the location's date. 5 days: weight 6 on
-    the public API, once a day."""
-    params = {
-        **_coords(loc),
-        **_common(),
-        "hourly": ",".join(BLEND_HOURLY),
-        "start_date": (today - timedelta(days=OLDER_PAST_FROM)).isoformat(),
-        "end_date": (today - timedelta(days=OLDER_PAST_TO)).isoformat(),
-    }
-    w = estimate_weight(
-        points=3, days=OLDER_PAST_FROM - OLDER_PAST_TO + 1, variables=len(BLEND_HOURLY)
-    )
-    return Request("blend_before", SOURCE, FORECAST_URL, params, w)
 
 
 def multimodel_request(
@@ -438,8 +411,7 @@ def local_daily_weight(loc: Location, cfg: ForecastConfig) -> float:
     """Estimated weight per day of everything else (forecasts at every band, upper air,
     clouds): free on a self-hosted server, public otherwise."""
     base = sum(r.weight for r in location_requests(loc, cfg, ensembles=False))
-    older = older_past_request(loc, date(2026, 1, 1)).weight  # once a day
-    return round(base * len(cfg.schedule.runs_utc) + older, 1)
+    return round(base * len(cfg.schedule.runs_utc), 1)
 
 
 def daily_weight(loc: Location, cfg: ForecastConfig) -> float:

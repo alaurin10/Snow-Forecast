@@ -7,24 +7,21 @@ Notable changes to Snow Watch. The format follows
 ## [Unreleased]
 
 ### Added
-- **Station cards on the Observed tab.** Up to four stations near the location, each as
-  itself: what it measured on each of the last 7 days (Snow, Temp or Water, one switch for
-  all), and, for one on or close to the mountain, the tab's estimate at its height beside
-  it. The snow station's card opens its last 30 days.
+- **Observed: the last 3 days and today, on the forecast chart.** The Observed tab leads
+  with the forecast chart's own view of the past at the elevation picked at the top of the
+  page: the same metric cards (snow and rain, temperature, wind, cloud, snow level, snow
+  ratio), plot and readout, in 3-hour steps up to now. It replaces the "What happened"
+  card and its week strip.
 - **Observed shows every elevation by day, and the snow on the ground at each.** A "By
-  elevation" table under the chart: each elevation's new snow on each of the last 7 days,
-  greener on a day with rain and dotted on a day above freezing, and its snow on the ground
-  with the week's change. Tap a day to read it on the chart. The depth is NOAA's SNODAS in
-  the US and Environment Canada's CaLDAS in Canada, read at each elevation's height. It
-  replaces the "Last 7 days on the mountain" grid and the "Model snowpack" card.
-- **Observed covers the last 7 days.** The weather estimate for the past now goes back six
-  days before today instead of two. The older days come from one extra request a day per
-  location, so the forecast's cost barely changes.
-- **A "Last 7 days" chart leads the Observed tab.** At the elevation picked at the top of
-  the page: new snow in the last 24 hours, 3 days and 7 days and the snow on the ground,
-  then snow and rain, temperature, wind and sky on one axis of seven whole days with the
-  dates under it and a line at now. Tap or drag to read an hour. It replaces the "What
-  happened" card and its week strip.
+  elevation" table under the chart: each elevation's new snow on each day (with a bar on
+  one scale), its rain and its high, then the total and the snow on the ground. Tap a day
+  to read it on the chart. The depth is NOAA's SNODAS in the US and Environment Canada's
+  CaLDAS in Canada, read at each elevation's height. It replaces the "Last 7 days on the
+  mountain" grid and the "Model snowpack" card.
+- **Station cards on the Observed tab.** Up to four stations near the location, each as
+  itself: a small table of what it measured on each day and in all (Snow, Temp or Water,
+  one switch for all), the tab's estimate at its height for one on or close to the
+  mountain, and its snow depth. The snow station's card opens its last 30 days.
 - **A full key for every weather layer.** On desktop a card at the map's top right shows
   every colour of the layer with its value or meaning. Radar has a column each for snow,
   mix and rain. Long range's storm pattern is a 3×3 grid, colder to milder across and
@@ -57,6 +54,7 @@ Notable changes to Snow Watch. The format follows
 - **Observed no longer adjusts the estimate to nearby stations.** The past at each
   elevation is the weather models' estimate for that spot. Station readings are kept apart,
   for the station cards. Turn it back on with `past_station: true` in `config/forecast.yaml`.
+- **Field reports left the Observed tab.** They're on the Backcountry tab and the map.
 - **Long range's full key stays open while you pan.** It closes only by its key, its
   head or Escape, and follows the view you switch to.
 - **The map keeps its room: one key, in the panel.** The key card at the map's top right

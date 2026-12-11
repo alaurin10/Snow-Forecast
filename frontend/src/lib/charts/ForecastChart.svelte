@@ -79,8 +79,8 @@
 		first?: boolean;
 		/** Just the strip (under the lanes of the "All" view). */
 		tlonly?: boolean;
-		/** The Observed tab's chart: the band's past two days and the rest of today, in
-		 *  3-hour steps, with no range picker or timeline (docs/PAST-DAY-PLAN.md). */
+		/** The Observed tab's chart: the band's past days and the rest of today, in 3-hour
+		 *  steps, with no range picker or timeline (docs/OBSERVED-REDESIGN-PLAN.md). */
 		pastDays?: boolean;
 		/** How well you'll see on the mountain (the snapshot's `sky`): the cloud view
 		 *  becomes a cross-section through the mountain's heights. */
@@ -118,12 +118,9 @@
 	// Any whole number of days up to the longest the data fills (the strip under the chart
 	// can stretch to any of them); the buttons are the usual ones.
 	const maxR = $derived<number>(ranges[ranges.length - 1] ?? 1);
-	const R = $derived<Range>(pastDays ? 3 : Math.max(1, Math.min(maxR, Math.round(range) || 1)));
-	/** Hours per step. */
-	const SH = $derived(stepHours(R));
-	// The Observed tab's view (docs/PAST-DAY-PLAN.md): the past days in front of the rest
-	// of today, as one series; "now" is then an index into it (H0). The forecast chart
-	// never shows them.
+	// The Observed tab's view (docs/OBSERVED-REDESIGN-PLAN.md): the past days in front of
+	// the rest of today, as one series; "now" is then an index into it (H0). The forecast
+	// chart never shows them.
 	const past = $derived(pastDays && band.past?.t.length ? band.past : null);
 	const H0 = $derived(past ? past.t.length : 0);
 	const restOfToday = $derived.by(() => {
@@ -132,9 +129,16 @@
 		return firstHours(band.hourly, n < 0 ? band.hourly.t.length : n);
 	});
 	const hourly = $derived(past ? joinHourly(past, restOfToday) : band.hourly);
+	/** The past view's whole days (the past days and today), always in 3-hour steps. */
+	const pastSpan = $derived(Math.max(1, Math.ceil(hourly.t.length / 24)));
+	const R = $derived<Range>(
+		pastDays ? pastSpan : Math.max(1, Math.min(maxR, Math.round(range) || 1))
+	);
+	/** Hours per step. */
+	const SH = $derived(pastDays ? 3 : stepHours(R));
 	// Every step to the end of the data; the chart shows a window of them. It starts now
 	// and moves with the timeline under the chart.
-	const allSteps = $derived(buildSteps(hourly, R, true));
+	const allSteps = $derived(buildSteps(hourly, pastDays ? 3 : R, true));
 	/** The first step at or after now: where the chart opens. */
 	const nowStep = $derived.by(() => {
 		const k = allSteps.findIndex((st) => st.i0 >= H0);
@@ -186,7 +190,9 @@
 							: null;
 		const idx = Array.from({ length: st.hours }, (_, j) => st.i0 + j).filter((i) => i < H0);
 		const code = group ? lowestSource(idx.map((i) => group[i])) : 'mdl';
-		return code ? `Past, ${SOURCE_WORDS[code]}` : 'Past';
+		// The models' own estimate is what the whole past is: only a step from anything
+		// else says so.
+		return code && code !== 'mdl' ? `Past, ${SOURCE_WORDS[code]}` : null;
 	};
 	const N = $derived(Math.max(1, steps.length));
 	const W = $derived(1000 / N);
@@ -196,7 +202,11 @@
 	const hv = $derived.by(() => {
 		if (!steps.length) return 0;
 		const t = hoverT ? Date.parse(hoverT) : NaN;
-		if (Number.isNaN(t)) return Math.min(steps.length - 1, Math.floor(steps.length / 4));
+		// The past view opens on the newest step before now.
+		if (Number.isNaN(t))
+			return pastDays
+				? Math.max(0, Math.min(steps.length - 1, nowStep - 1))
+				: Math.min(steps.length - 1, Math.floor(steps.length / 4));
 		let k = steps.findIndex((s) => Date.parse(s.t) > t) - 1;
 		if (k < 0) k = Date.parse(steps[0].t) > t ? 0 : steps.length - 1;
 		return k;
@@ -1463,7 +1473,7 @@
 	{/if}
 	<div class="top">
 		<div class="titlerow">
-			<h2>{pastDays ? 'Hour by hour' : 'Forecast'}</h2>
+			<h2>{pastDays ? `Last ${pastSpan} days` : 'Forecast'}</h2>
 			{#if canExpand}
 				<button
 					class="expand"

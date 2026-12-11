@@ -1,89 +1,73 @@
 <!--
-  What nearby stations measured on the chart's seven dates, as themselves
-  (docs/OBSERVED-REDESIGN-PLAN.md, section 3): one card per station, with one switch for
-  every card (Snow · Temp · Water). Measured is filled; "estimate there", the location's
-  estimate at the station's height, is outlined beside it. A day the station hasn't
-  published is a dash. Every card has the same fixed size; the switch changes only what's
-  inside.
+  What nearby stations measured on the chart's days, as themselves
+  (docs/OBSERVED-REDESIGN-PLAN.md, section 3): one card per station, a row of what it
+  measured each day and in all, and, for a station on or near the mountain, the
+  location's estimate at its height in the row under it; then its snow depth. One switch
+  for every card (Snow · Temp · Water). A day the station hasn't published is a dash.
+  Every card has the same rows whatever the switch shows.
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { glide } from '../glide';
 	import { safeHref } from '../links';
-	import { weekday } from '../time';
-	import {
-		converters,
-		distance,
-		elevation,
-		snow as fmtSnow,
-		temperature,
-		water as fmtWater,
-		type UnitSystem
-	} from '../units';
+	import { dateOf, weekday } from '../time';
+	import { converters, distance, elevation, type UnitSystem } from '../units';
 	import type { Card, CardDay } from './stations';
 
 	type View = 'snow' | 'temp' | 'water';
 
 	interface Props {
 		cards: Card[];
+		now: string;
 		units: UnitSystem;
 		/** Under the cards, when the snow station's own 30 days are open. */
 		detail?: Snippet;
 	}
 
-	let { cards, units, detail }: Props = $props();
+	let { cards, now, units, detail }: Props = $props();
 	let view = $state<View>('snow');
 	let open = $state(false);
 	const c = $derived(converters(units));
 	const dates = $derived(cards[0]?.days.map((d) => d.date) ?? []);
+	const today = $derived(dateOf(now));
 
-	const val = (d: CardDay, v: View): number | null =>
-		v === 'snow' ? d.snow : v === 'water' ? d.water : d.hi;
-	const sum = (rows: CardDay[], v: View): number | null => {
-		const got = rows.map((d) => val(d, v)).filter((x): x is number => x !== null);
-		return got.length ? got.reduce((a, b) => a + b, 0) : null;
+	const fmt = (v: number | null, kind: View): string => {
+		if (v === null) return '–';
+		if (kind === 'snow') return (c.snow(v) ?? 0).toFixed(c.snowDigits);
+		if (kind === 'water') return (c.water(v) ?? 0).toFixed(c.waterDigits);
+		return `${Math.round(c.temp(v) ?? 0)}°`;
 	};
-	const ext = (rows: CardDay[] | null, f: (d: CardDay) => number | null, pick: 'min' | 'max') => {
-		const got = (rows ?? []).map(f).filter((x): x is number => x !== null);
-		return got.length ? Math[pick](...got) : null;
-	};
-	function big(rows: CardDay[] | null): string {
+	/** A day's value in the view: temp is the day's high. */
+	const cell = (d: CardDay | undefined): string =>
+		!d ? '–' : view === 'temp' ? fmt(d.hi, 'temp') : fmt(view === 'snow' ? d.snow : d.water, view);
+	/** The days together: a sum, or the coldest low and warmest high. */
+	const all = (rows: CardDay[] | null): string => {
 		if (!rows) return '–';
 		if (view === 'temp') {
-			const lo = ext(rows, (d) => d.lo, 'min');
-			const hi = ext(rows, (d) => d.hi, 'max');
-			return lo === null || hi === null
-				? '–'
-				: `${temperature(lo, units).replace(/°.*/, '°')} / ${temperature(hi, units)}`;
+			const lo = rows.map((d) => d.lo).filter((x): x is number => x !== null);
+			const hi = rows.map((d) => d.hi).filter((x): x is number => x !== null);
+			return lo.length && hi.length
+				? `${fmt(Math.min(...lo), 'temp')}/${fmt(Math.max(...hi), 'temp')}`
+				: '–';
 		}
-		const s = sum(rows, view);
-		return s === null ? '–' : view === 'snow' ? fmtSnow(s, units) : fmtWater(s, units);
-	}
-
-	// One scale for every card, so they compare by eye.
-	const top = $derived.by(() => {
-		const all = cards.flatMap((k) => [...k.days, ...(k.est ?? [])]);
-		if (view === 'snow') return Math.max(5, ...all.map((d) => d.snow ?? 0));
-		if (view === 'water') return Math.max(5, ...all.map((d) => d.water ?? 0));
-		return Math.max(5, ...all.map((d) => d.hi ?? -50));
-	});
-	const bottom = $derived(
-		view === 'temp'
-			? Math.min(-5, ...cards.flatMap((k) => [...k.days, ...(k.est ?? [])]).map((d) => d.lo ?? 50))
-			: 0
+		const got = rows
+			.map((d) => (view === 'snow' ? d.snow : d.water))
+			.filter((x): x is number => x !== null);
+		return got.length
+			? fmt(
+					got.reduce((a, b) => a + b, 0),
+					view
+				)
+			: '–';
+	};
+	const depth = (d: CardDay) => (d.depth === null ? '–' : (c.snow(d.depth) ?? 0).toFixed(0));
+	const lastDepth = (k: Card) => {
+		const d = [...k.days].reverse().find((x) => x.depth !== null);
+		return d ? depth(d) : '–';
+	};
+	const unit = $derived(
+		view === 'snow' ? c.snowUnit : view === 'water' ? c.waterUnit : c.tempUnit.slice(1)
 	);
-	const pctOf = (v: number) => ((v - bottom) / (top - bottom)) * 100;
-	const depthTop = $derived(Math.max(10, ...cards.flatMap((k) => k.days.map((d) => d.depth ?? 0))));
-	const depthPath = (k: Card): string =>
-		k.days
-			.map((d, i) =>
-				d.depth === null
-					? null
-					: `${(((i + 0.5) / 7) * 100).toFixed(2)},${(100 - (d.depth / depthTop) * 90).toFixed(1)}`
-			)
-			.filter(Boolean)
-			.join(' ');
-	const measured = (d: CardDay) => (view === 'temp' ? d.hi !== null : val(d, view) !== null);
 </script>
 
 {#if cards.length}
@@ -106,80 +90,46 @@
 								<a href={safeHref(k.url)} target="_blank" rel="noopener noreferrer">{k.name}</a>
 							{:else}{k.name}{/if}
 						</strong>
-						<span class="kd">{k.kind}</span>
-					</div>
-					<div class="where num">
-						{elevation(k.elev_m, units)}{k.distance_km !== null
-							? ` · ${distance(k.distance_km, units)}`
-							: ''}
 						{#if k.snotel && detail}
 							<button class="more" aria-expanded={open} onclick={() => (open = !open)}
 								>30 days</button
 							>
 						{/if}
 					</div>
-					<div class="bigs">
-						<span class="b"><small>Measured</small><strong class="num">{big(k.days)}</strong></span>
-						<span class="b est"
-							><small>Estimate there</small><strong class="num">{big(k.est)}</strong></span
-						>
+					<div class="where num">
+						{k.kind} · {elevation(k.elev_m, units)}{k.distance_km !== null
+							? ` · ${distance(k.distance_km, units)}`
+							: ''}
 					</div>
-					<div class="plot" aria-hidden="true">
-						{#each k.days as d, i (d.date)}
-							{@const e = k.est?.[i] ?? null}
-							<div class="col">
-								{#if !measured(d)}<span class="dash">–</span>{/if}
-								{#if view === 'temp'}
-									{#if d.lo !== null && d.hi !== null}
-										<i
-											class="rng m"
-											style:bottom="{pctOf(d.lo)}%"
-											style:height="{Math.max(2, pctOf(d.hi) - pctOf(d.lo))}%"
-										></i>
-									{/if}
-									{#if e && e.lo !== null && e.hi !== null}
-										<i
-											class="rng e"
-											style:bottom="{pctOf(e.lo)}%"
-											style:height="{Math.max(2, pctOf(e.hi) - pctOf(e.lo))}%"
-										></i>
-									{/if}
-								{:else}
-									{@const mv = val(d, view)}
-									{@const ev = e ? val(e, view) : null}
-									{#if mv !== null && mv > 0}
-										<i class="bar m {view}" style:height="{Math.max(2, pctOf(mv))}%"></i>
-									{/if}
-									{#if ev !== null && ev > 0}
-										<i class="bar e {view}" style:height="{Math.max(2, pctOf(ev))}%"></i>
-									{/if}
-								{/if}
-							</div>
-						{/each}
-						{#if view === 'temp'}
-							<i class="frz" style:bottom="{pctOf(0)}%"></i>
-						{/if}
-						{#if view === 'snow'}
-							<svg viewBox="0 0 100 100" preserveAspectRatio="none">
-								<polyline points={depthPath(k)} />
-							</svg>
-						{/if}
-					</div>
-					<div class="days">
-						{#each dates as d, i (d)}
-							<span>{i === dates.length - 1 ? 'Today' : weekday(d).slice(0, 2)}</span>
-						{/each}
+					<div class="tbl" role="table" aria-label="{k.name} by day">
+						<div class="tr th" role="row">
+							<span class="rl num" role="columnheader">{unit}</span>
+							{#each dates as d (d)}
+								<span role="columnheader" class:today={d === today}
+									>{d === today ? 'Today' : weekday(d)}</span
+								>
+							{/each}
+							<span role="columnheader" class="all">{view === 'temp' ? 'Range' : 'Total'}</span>
+						</div>
+						<div class="tr meas" role="row">
+							<span class="rl" role="rowheader">Measured</span>
+							{#each k.days as d (d.date)}<span class="num" role="cell">{cell(d)}</span>{/each}
+							<span class="num all" role="cell">{all(k.days)}</span>
+						</div>
+						<div class="tr est" role="row" class:off={!k.est}>
+							<span class="rl" role="rowheader">Estimate</span>
+							{#each dates as d, i (d)}<span class="num" role="cell">{cell(k.est?.[i])}</span
+								>{/each}
+							<span class="num all" role="cell">{all(k.est)}</span>
+						</div>
+						<div class="tr dep" role="row">
+							<span class="rl" role="rowheader">Depth</span>
+							{#each k.days as d (d.date)}<span class="num" role="cell">{depth(d)}</span>{/each}
+							<span class="num all" role="cell">{lastDepth(k)}</span>
+						</div>
 					</div>
 				</article>
 			{/each}
-		</div>
-		<div class="key" aria-hidden="true">
-			<span><i class="sw m {view}"></i>Measured</span>
-			<span><i class="sw e"></i>Estimate there</span>
-			{#if view === 'snow'}<span><i class="ln"></i>Depth</span>{/if}
-			<span class="unit"
-				>{view === 'snow' ? c.snowUnit : view === 'water' ? c.waterUnit : c.tempUnit}</span
-			>
 		</div>
 		{#if open && detail}{@render detail()}{/if}
 	</section>
@@ -195,207 +145,126 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 8px;
-		height: 32px;
+		height: 34px;
 	}
 	.head h2 {
 		margin: 0;
 	}
 	.cards {
 		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
 		gap: 10px;
 	}
 	.sc {
 		display: grid;
-		grid-template-rows: 20px 18px 40px 72px 16px;
-		gap: 4px;
-		padding: 10px 12px;
+		grid-template-rows: 22px 18px auto;
+		gap: 6px;
+		padding: 12px 14px;
+		border: 1px solid var(--line, rgb(127 127 127 / 0.18));
 		border-radius: 12px;
-		background: rgb(127 127 127 / 0.06);
 		min-width: 0;
 	}
 	.top {
 		display: flex;
-		align-items: baseline;
+		align-items: center;
 		justify-content: space-between;
 		gap: 8px;
 		min-width: 0;
 	}
 	.nm {
-		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-size: var(--fs-sm);
 	}
 	.nm a {
 		color: inherit;
+		text-decoration: none;
 	}
-	.kd,
-	.where,
-	.days,
-	.key {
-		font-size: var(--fs-xs);
-		color: var(--text-2);
-		white-space: nowrap;
-	}
-	.where {
-		display: flex;
-		align-items: center;
-		gap: 8px;
+	.nm a:hover {
+		text-decoration: underline;
 	}
 	.more {
-		margin-left: auto;
-		padding: 0 8px;
-		height: 18px;
+		flex: none;
+		padding: 2px 8px;
 		border: 1px solid var(--line, rgb(127 127 127 / 0.3));
-		border-radius: 9px;
-		background: none;
+		border-radius: 999px;
 		font: inherit;
+		font-size: var(--fs-xs);
 		color: var(--text-2);
+		background: transparent;
 		cursor: pointer;
 	}
-	.bigs {
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		gap: 8px;
+	.more[aria-expanded='true'] {
+		color: var(--accent);
+		border-color: var(--accent);
 	}
-	.b {
-		display: grid;
-		grid-template-rows: 14px 24px;
-		min-width: 0;
-	}
-	.b small {
-		font-size: var(--fs-2xs, 0.7rem);
+	.where {
+		font-size: var(--fs-xs);
 		color: var(--text-2);
-		white-space: nowrap;
-	}
-	.b strong {
-		font-size: 1.1rem;
-		line-height: 24px;
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
-	.b.est strong {
+	.tbl {
+		display: grid;
+		margin-top: 4px;
+	}
+	.tr {
+		display: grid;
+		grid-template-columns: 74px repeat(4, minmax(0, 1fr)) minmax(0, 1.25fr);
+		align-items: center;
+		height: 26px;
+		font-size: var(--fs-sm);
+		text-align: right;
+	}
+	.tr > span {
+		white-space: nowrap;
+		overflow: hidden;
+	}
+	.tr .rl {
+		text-align: left;
+		font-size: var(--fs-xs);
 		color: var(--text-2);
+	}
+	.th {
+		height: 20px;
+		font-size: var(--fs-xs);
+		color: var(--text-3);
+	}
+	.th .rl {
+		color: var(--text-3);
+	}
+	.th .today {
+		color: var(--accent);
 		font-weight: 600;
 	}
-	.plot {
-		position: relative;
-		display: grid;
-		grid-template-columns: repeat(7, minmax(0, 1fr));
-		border-bottom: 1px solid var(--line, rgb(127 127 127 / 0.25));
+	.meas {
+		font-weight: 600;
+		border-top: 1px solid var(--line, rgb(127 127 127 / 0.18));
 	}
-	.col {
-		position: relative;
-		display: flex;
-		align-items: flex-end;
-		justify-content: center;
-		gap: 2px;
+	.est {
+		color: var(--text-2);
 	}
-	.dash {
-		position: absolute;
-		bottom: 2px;
-		left: 0;
-		right: 0;
-		text-align: center;
+	.est.off {
 		color: var(--text-3);
-		font-size: var(--fs-xs);
 	}
-	.bar {
-		width: 34%;
-		border-radius: 2px 2px 0 0;
+	.dep {
+		color: var(--text-2);
+		border-top: 1px dashed var(--line, rgb(127 127 127 / 0.18));
 	}
-	.bar.m.snow {
-		background: var(--snow);
+	.all {
+		font-weight: 600;
 	}
-	.bar.m.water {
-		background: var(--rain);
-	}
-	.bar.e {
-		background: transparent;
-		border: 1.5px solid var(--text-2);
-		border-bottom: 0;
-	}
-	.rng {
-		position: absolute;
-		width: 26%;
-		border-radius: 3px;
-	}
-	.rng.m {
-		left: 18%;
-		background: var(--temp);
-	}
-	.rng.e {
-		right: 18%;
-		border: 1.5px solid var(--text-2);
-	}
-	.frz {
-		position: absolute;
-		left: 0;
-		right: 0;
-		height: 0;
-		border-top: 1px dashed var(--text-3);
-		pointer-events: none;
-	}
-	.plot svg {
-		position: absolute;
-		inset: 0;
-		width: 100%;
-		height: 100%;
-		overflow: visible;
-		pointer-events: none;
-	}
-	.plot polyline {
-		fill: none;
-		stroke: color-mix(in srgb, var(--snow) 65%, #0b1f4d);
-		stroke-width: 1.5;
-		vector-effect: non-scaling-stroke;
-	}
-	.days {
-		display: grid;
-		grid-template-columns: repeat(7, minmax(0, 1fr));
-		text-align: center;
-		font-size: var(--fs-2xs, 0.7rem);
-	}
-	.key {
-		display: flex;
-		gap: 12px;
-		align-items: center;
-	}
-	.key span {
-		display: inline-flex;
-		align-items: center;
-		gap: 4px;
-	}
-	.sw {
-		width: 10px;
-		height: 10px;
-		border-radius: 2px;
-	}
-	.sw.m {
-		background: var(--snow);
-	}
-	.sw.m.temp {
-		background: var(--temp);
-	}
-	.sw.m.water {
-		background: var(--rain);
-	}
-	.sw.e {
-		border: 1.5px solid var(--text-2);
-	}
-	.ln {
-		width: 12px;
-		height: 0;
-		border-top: 2px solid color-mix(in srgb, var(--snow) 65%, #0b1f4d);
-	}
-	.unit {
-		margin-left: auto;
-		color: var(--text-3);
+	.th .all {
+		font-weight: 400;
 	}
 	@media (max-width: 640px) {
 		.cards {
-			grid-template-columns: minmax(0, 1fr);
+			grid-template-columns: 1fr;
+		}
+		.tr {
+			grid-template-columns: 64px repeat(4, minmax(0, 1fr)) minmax(0, 1.3fr);
 		}
 	}
 </style>

@@ -1,20 +1,21 @@
 <!--
-  The Observed tab: what happened over the last seven days, as one page to scroll
-  (docs/OBSERVED-REDESIGN-PLAN.md). The estimate at the band picked at the top of the page,
-  every elevation by day with the snow on the ground, then what nearby stations measured,
-  each as itself, and field reports. A section with nothing to show isn't shown.
+  The Observed tab: what happened over the last few days, as one page to scroll
+  (docs/OBSERVED-REDESIGN-PLAN.md). The forecast chart's own view of the past at the band
+  picked at the top of the page, every elevation by day with the snow on the ground, then
+  what nearby stations measured, each as itself. A section with nothing to show isn't
+  shown.
 -->
 <script lang="ts">
 	import type { BandOut, NearbyOut, Snapshot } from '../types.gen';
 	import type { UnitSystem } from '../units';
-	import { hourOf } from '../time';
+	import { dateOf, hourOf } from '../time';
+	import ForecastChart from '../charts/ForecastChart.svelte';
+	import type { Metric } from '../charts/forecast';
 	import { stationRead } from './read';
 	import { stationCards } from './stations';
-	import PastWeek from './PastWeek.svelte';
 	import ByElevation from './ByElevation.svelte';
 	import Stations from './Stations.svelte';
 	import SnowpackDetail from './SnowpackDetail.svelte';
-	import FieldReports from './FieldReports.svelte';
 
 	interface Props {
 		snap: Snapshot;
@@ -32,7 +33,8 @@
 	const shown = $derived(band ?? snap.bands[1] ?? snap.bands[0]);
 	const hasPast = $derived(!!shown?.past?.t.length);
 	const hasTable = $derived(snap.bands.some((b) => !!b.past?.t.length || !!b.past_depth?.length));
-	let readSlot = $state<number | null>(null);
+	let metric = $state<Metric>('precip');
+	let hoverT = $state<string | null>(null);
 	const station = $derived(snap.snotel ?? null);
 	const read = $derived(station ? stationRead(station, units) : null);
 	const cards = $derived(
@@ -44,22 +46,21 @@
 			(nearby?.stations ?? []).map((s) => ({ station: s.station, distance_km: s.distance_km }))
 		)
 	);
-	// Avalanche Canada's reports cover Canada: elsewhere the card shows only when one is close.
-	const showReports = $derived(
-		!!nearby &&
-			(nearby.reports.length > 0 || (snap.location.country === 'CA' && !!nearby.reports_at))
-	);
+	/** A day tapped in the table: read its middle (or its last hour so far) on the chart. */
+	function readDay(b: string, date: string) {
+		onband?.(b);
+		const pick = snap.bands.find((x) => x.band === b) ?? shown;
+		const ts = [...(pick.past?.t ?? []), ...pick.hourly.t.filter((t) => t <= snap.now)];
+		const day = ts.filter((t) => dateOf(t) === date);
+		hoverT = day.find((t) => hourOf(t) === 12) ?? day.at(-1) ?? hoverT;
+	}
 </script>
 
 <div class="stackcol">
 	{#if hasPast && shown}
-		<PastWeek
-			band={shown}
-			now={snap.now}
-			{units}
-			pack={shown.band === 'mid' ? (snap.snowpack ?? null) : null}
-			bind:read={readSlot}
-		/>
+		<section class="card chartcard">
+			<ForecastChart band={shown} bands={snap.bands} {units} pastDays bind:metric bind:hoverT />
+		</section>
 	{/if}
 	{#if hasTable}
 		<ByElevation
@@ -67,20 +68,14 @@
 			now={snap.now}
 			{units}
 			picked={shown.band}
-			onpick={(b, day) => {
-				onband?.(b);
-				readSlot = Math.min(6 * 24 + hourOf(snap.now), day * 24 + 12);
-			}}
+			onpick={readDay}
 		/>
 	{/if}
-	<Stations {cards} {units}>
+	<Stations {cards} now={snap.now} {units}>
 		{#snippet detail()}
 			{#if read}<SnowpackDetail {read} {units} {width} />{/if}
 		{/snippet}
 	</Stations>
-	{#if showReports && nearby}
-		<FieldReports data={nearby} {units} />
-	{/if}
 </div>
 
 <style>
@@ -88,9 +83,15 @@
 		display: grid;
 		gap: 16px;
 	}
+	.chartcard {
+		padding: 18px 20px 16px;
+	}
 	@media (max-width: 640px) {
 		.stackcol {
 			gap: 12px;
+		}
+		.chartcard {
+			padding: 12px 10px;
 		}
 	}
 </style>
