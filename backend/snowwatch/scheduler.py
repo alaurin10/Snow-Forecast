@@ -557,6 +557,21 @@ class Worker:
         except Exception:
             log.exception("past grids failed")
 
+    def ground(self) -> None:
+        """Snow on the ground by day (ground.py): SNODAS's and CaLDAS's days not kept yet,
+        then every location's bands. Failures are only logged."""
+        from snowwatch import ground
+        from snowwatch.maps.geomet import Net
+
+        headers = {"User-Agent": self.settings.user_agent}
+        try:
+            locs = list_locations(connect(self.settings.database))
+            with httpx.Client(headers=headers, follow_redirects=True, timeout=60) as client:
+                n = ground.refresh(self.settings.ground_dir, self._map_box(), Net(client), locs)
+            log.info("ground: %d new days", n)
+        except Exception:
+            log.exception("ground failed")
+
     def pressure_outlook(self, redraw: bool = True) -> None:
         """The pressure past the forecast's 16 days (outlook.py): GEFS's newest 00z run
         and CFS's runs after it, the whole world, once. A new one redraws the map's layers
@@ -874,6 +889,7 @@ HEAVY_JOBS = frozenset(
         "totals_fields",
         "weather_layers",
         "past_grids",
+        "ground",
         "pressure_outlook",
         "long_range",
         "noaa_long_range",
@@ -1015,6 +1031,7 @@ def build_scheduler(worker: Worker, times: HeavyTimes | None = None) -> Blocking
     for job, minutes, name, delay in (
         (worker.snow_stations, mc.stations_minutes, "snow_stations", 0),
         (worker.past_grids, 60, "past_grids", 3),
+        (worker.ground, 60, "ground", 5),
         (worker.pressure_outlook, 60, "pressure_outlook", 2),
         (worker.long_range, 60, "long_range", 4),
         (worker.noaa_long_range, 60, "noaa_long_range", 6),

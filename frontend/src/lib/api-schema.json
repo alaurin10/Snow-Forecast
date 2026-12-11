@@ -571,6 +571,20 @@
           ],
           "default": null
         },
+        "past_depth": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/DepthDay"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "past_src": {
           "anyOf": [
             {
@@ -1657,6 +1671,26 @@
         "wcode"
       ],
       "title": "DayOut",
+      "type": "object"
+    },
+    "DepthDay": {
+      "properties": {
+        "date": {
+          "type": "string"
+        },
+        "depth_cm": {
+          "type": "number"
+        },
+        "src": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "date",
+        "depth_cm",
+        "src"
+      ],
+      "title": "DepthDay",
       "type": "object"
     },
     "ElevationOut": {

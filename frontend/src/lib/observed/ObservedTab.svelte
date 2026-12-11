@@ -11,23 +11,22 @@
 	import type { LoadState } from '../load';
 	import type { BandOut, NearbyOut, Snapshot, VerificationOut } from '../types.gen';
 	import { distance, elevation, type UnitSystem } from '../units';
-	import { dateOf } from '../time';
+	import { dateOf, hourOf } from '../time';
 	import { stationRead, stormOf } from './read';
-	import { snowStation } from './grid';
 	import { stationFit } from './mountain';
-	import WeekGrid from './WeekGrid.svelte';
+	import ByElevation from './ByElevation.svelte';
 	import PastWeek from './PastWeek.svelte';
 	import ForecastCheck from './ForecastCheck.svelte';
 	import SnowpackDetail from './SnowpackDetail.svelte';
 	import MeasuredVsForecast from './MeasuredVsForecast.svelte';
 	import NearbyStations from './NearbyStations.svelte';
 	import FieldReports from './FieldReports.svelte';
-	import ModelSnowpack from './ModelSnowpack.svelte';
 
 	interface Props {
 		snap: Snapshot;
-		/** The band picked at the top of the page. */
+		/** The band picked at the top of the page, and picking another. */
 		band?: BandOut;
+		onband?: (band: string) => void;
 		scores: VerificationOut | null;
 		scoresLoad?: LoadState;
 		nearby: NearbyOut | null;
@@ -41,6 +40,7 @@
 	let {
 		snap,
 		band = undefined,
+		onband,
 		scores,
 		scoresLoad = 'ready',
 		nearby,
@@ -63,15 +63,6 @@
 	const ownStation = $derived(
 		!!station && !!read && (fit?.onMountain || mountain.some((m) => m.id === station.triplet))
 	);
-	// The grid's stations: the snow station joins them when it speaks for the resort.
-	const gridStations = $derived(
-		station && ownStation && !mountain.some((m) => m.id === station.triplet)
-			? [...mountain, snowStation(station, snap.bands)]
-			: mountain
-	);
-	// The grid, where there's anything to put on it: a station on the mountain, or the
-	// past hours' estimate at the elevations.
-	const gridShown = $derived(gridStations.length > 0 || snap.bands.some((b) => !!b.past?.t.length));
 	const nearestSummary = $derived.by(() => {
 		if (!station) return '';
 		const parts = [`Nearest snow station: ${station.name ?? station.triplet}`];
@@ -100,21 +91,21 @@
 			band={shown}
 			now={snap.now}
 			{units}
-			pack={snap.snowpack ?? null}
+			pack={shown.band === 'mid' ? (snap.snowpack ?? null) : null}
 			bind:read={readSlot}
 		/>
 	{/if}
-	{#if gridShown}
-		<WeekGrid bands={snap.bands} stations={gridStations} {today} {units} {spot} />
-	{:else if !station}
-		<section class="card" aria-labelledby="what-h">
-			<h2 id="what-h">Last 7 days on the mountain</h2>
-			<p class="muted small">
-				{spot
-					? 'A point on the map has no station of its own, and no estimate yet.'
-					: 'No station reports from this mountain yet, and no estimate yet.'}
-			</p>
-		</section>
+	{#if hasPast || snap.bands.some((b) => !!b.past_depth?.length)}
+		<ByElevation
+			bands={spot ? [shown] : snap.bands}
+			now={snap.now}
+			{units}
+			picked={shown.band}
+			onpick={(b, day) => {
+				onband?.(b);
+				readSlot = Math.min(6 * 24 + hourOf(snap.now), day * 24 + 12);
+			}}
+		/>
 	{/if}
 
 	{#snippet stationCards()}
@@ -155,7 +146,6 @@
 			{width}
 		/>
 	{/if}
-	<ModelSnowpack {snap} {units} />
 	{#if showReports && nearby}
 		<FieldReports data={nearby} {units} />
 	{/if}

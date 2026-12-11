@@ -128,3 +128,49 @@ export function runs(vals: (number | null)[]): [number, number][] {
 	if (start >= 0) out.push([start, vals.length - 1]);
 	return out;
 }
+
+export interface DayTotal {
+	date: string;
+	snow: number;
+	rain: number;
+	/** The day's warmest hour (°C), null without one. */
+	high: number | null;
+	/** Hours with an estimate (0: nothing to show). */
+	hours: number;
+}
+
+/** Each of the week's days: snow (cm), rain (mm), the high, up to now. */
+export function days(w: Week): DayTotal[] {
+	return w.dates.map((date, d) => {
+		let snow = 0;
+		let rain = 0;
+		let high: number | null = null;
+		let hours = 0;
+		for (let k = d * 24; k < (d + 1) * 24; k++) {
+			const h = w.hours[k];
+			if (!h) continue;
+			snow += h.snow;
+			rain += h.rain;
+			if (h.temp !== null) high = high === null ? h.temp : Math.max(high, h.temp);
+			hours += 1;
+		}
+		return { date, snow, rain, high, hours };
+	});
+}
+
+/** The band's snow on the ground: the latest morning's depth and its change since the
+ *  first of the week's mornings (null where there's none). */
+export function groundOf(
+	band: BandOut,
+	firstDate: string
+): { depth: number; change: number | null; date: string } | null {
+	const rows = band.past_depth ?? [];
+	const last = rows.at(-1);
+	if (!last) return null;
+	const first = rows.find((r) => r.date >= addDays(firstDate, -1));
+	return {
+		depth: last.depth_cm,
+		change: first && first !== last ? last.depth_cm - first.depth_cm : null,
+		date: last.date
+	};
+}

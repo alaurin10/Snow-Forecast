@@ -10,6 +10,7 @@ from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from snowwatch.analysis import backcountry as bc
@@ -81,6 +82,7 @@ from snowwatch.doc import (
     DailyEns,
     DailyRow,
     DayOut,
+    DepthDay,
     ElevationOut,
     EnsStats,
     HourlyOut,
@@ -147,6 +149,8 @@ class ForecastInputs:
     # MRMS's hourly precipitation (mm in the hour ending at each time) at each band
     # ("base", "mid", "summit") and at the station ("station"), from the worker's files.
     past_obs: dict[str, dict[int, float]] | None = None
+    # Snow on the ground at each band by morning (snowwatch/ground.py, the worker's files).
+    ground: dict[str, list[dict[str, Any]]] | None = None
     # Each model's bias factor and weight here (milestone 5), with `calibration` on.
     calibration: Calibration | None = None
     # GEFS's ensemble-average sea-level pressure at the location past the forecast's 16
@@ -797,6 +801,10 @@ def build_snapshot(
         depth,
         snow_level,
     )
+    if inputs.ground:
+        for b in bands_out:
+            rows = inputs.ground.get(b.band) or []
+            b.past_depth = [DepthDay(**d) for d in rows] or None
     vis = _visibility(loc, inputs, cfg, now_h, shown, bands_out, depth)
     if vis is not None:
         _own_layers(bands_out, vis, tz)

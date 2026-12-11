@@ -1,4 +1,4 @@
-// The Observed tab's "Last 7 days" chart (docs/OBSERVED-REDESIGN-PLAN.md): nothing on the
+// The Observed tab's "Last 7 days" chart and "By elevation" table (docs/OBSERVED-REDESIGN-PLAN.md): nothing on the
 // page moves when the band or the hour read changes, on a phone and on a desktop
 // (the phone and desktop projects).
 import { expect, test, type Page } from '@playwright/test';
@@ -7,17 +7,28 @@ const PARTS = ['.tiles', '.readout', '.plot', '.dates'];
 
 async function boxes(page: Page): Promise<string> {
 	const card = page.locator('section.pw');
+	// Relative to the chart's card: a tap may scroll the page, which isn't a jump.
+	const top = (await card.boundingBox())!.y;
 	const own = await Promise.all(
 		PARTS.map(async (sel) => {
 			const b = await card.locator(sel).boundingBox();
-			return b ? [b.x, b.y, b.width, b.height].map(Math.round).join(',') : 'none';
+			return b ? [b.x, b.y - top, b.width, b.height].map(Math.round).join(',') : 'none';
 		})
 	);
-	const next = await card.evaluate((el) => {
+	const table = page.locator('section.be');
+	const rows = await table.locator('.row, .hrow').evaluateAll(
+		(els, top) =>
+			els.map((e) => {
+				const r = e.getBoundingClientRect();
+				return [r.x, r.y - top, r.width, r.height].map(Math.round).join(',');
+			}),
+		top
+	);
+	const next = await table.evaluate((el, top) => {
 		const r = el.nextElementSibling?.getBoundingClientRect();
-		return r ? Math.round(r.y) : -1;
-	});
-	return [...own, next].join(' ');
+		return r ? Math.round(r.y - top) : -1;
+	}, top);
+	return [...own, ...rows, next].join(' ');
 }
 
 test('last 7 days keeps its place across bands and hours', async ({ page }) => {
@@ -29,7 +40,9 @@ test('last 7 days keeps its place across bands and hours', async ({ page }) => {
 	await expect(card.locator('.rwhen')).toHaveText(/^Now · /);
 	await card.scrollIntoViewIfNeeded();
 	const first = await boxes(page);
-	const elev = page.locator('.ltools .elev button');
+	const picker = page.locator('[role=group][aria-label^="Elevation"]:visible').first();
+	const elev = picker.locator('button');
+	expect(await elev.count()).toBe(3);
 	for (let i = 0; i < (await elev.count()); i++) {
 		await elev.nth(i).click();
 		expect(await boxes(page)).toBe(first);
@@ -45,5 +58,13 @@ test('last 7 days keeps its place across bands and hours', async ({ page }) => {
 	const b = (await plot.boundingBox())!;
 	await page.mouse.click(b.x + b.width * 0.1, b.y + b.height / 2);
 	await expect(card.locator('.rwhen')).not.toHaveText(/^Now/);
+	expect(await boxes(page)).toBe(first);
+	// The table: Crystal's ground at each elevation, and a tap picks a band and a day.
+	const table = page.locator('section.be');
+	await expect(table.locator('.row')).toHaveCount(3);
+	await expect(table.locator('.row').first().locator('.ground .amt')).toHaveText(/\d/);
+	await table.locator('.row').first().locator('.cell').nth(2).click();
+	await expect(elev.last()).toHaveAttribute('aria-pressed', 'true');
+	await expect(card.locator('.rwhen')).toHaveText(/ · Noon$/);
 	expect(await boxes(page)).toBe(first);
 });

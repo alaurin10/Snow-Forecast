@@ -7,6 +7,12 @@ Notable changes to Snow Watch. The format follows
 ## [Unreleased]
 
 ### Added
+- **Observed shows every elevation by day, and the snow on the ground at each.** A "By
+  elevation" table under the chart: each elevation's new snow on each of the last 7 days,
+  greener on a day with rain and dotted on a day above freezing, and its snow on the ground
+  with the week's change. Tap a day to read it on the chart. The depth is NOAA's SNODAS in
+  the US and Environment Canada's CaLDAS in Canada, read at each elevation's height. It
+  replaces the "Last 7 days on the mountain" grid and the "Model snowpack" card.
 - **Observed covers the last 7 days.** The weather estimate for the past now goes back six
   days before today instead of two. The older days come from one extra request a day per
   location, so the forecast's cost barely changes.

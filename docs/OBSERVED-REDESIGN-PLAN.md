@@ -108,12 +108,16 @@ behind `past_station` in `config/forecast.yaml`.
   scoring the served past against held-out stations; that's how we see the estimate's bias
   without applying it.
 - **B3. Snow on the ground at each band, by day.** `BandOut.past_depth: list[DepthDay]`
-  (`date`, `depth_cm`, `src`: `snodas`, `caldas` or `model`), 8 mornings so the tab can show
-  the 7-day change. For each band, take the cells within 3 km of the location whose ground
-  height (the DEM the map builds, `maps/elevation.py`) is within 150 m of the band, and use
-  their median. That's needed because every seeded location puts its three bands at one
-  coordinate (decision 5). The worker keeps 8 days of SNODAS's depth grid cropped to the map
-  box (one new 5 MB tar a day, kept as compressed int16) and asks CaLDAS through WCS per day.
+  (`date`, `depth_cm`, `src`: `snodas` or `caldas`), up to 8 mornings so the tab can show
+  the 7-day change. Built in `snowwatch/ground.py`: the worker's hourly `ground` job keeps
+  10 days of SNODAS's grid (one 5 MB tar a day from NSIDC) and CaLDAS's (GeoMet WCS, the
+  days it still offers) cropped to the map box as compressed int16 cm, then writes each
+  location's bands to `data/ground/loc-<id>.json`, which builds read. A band's depth is the
+  median of the ground within 3 km of the point whose height is within 150 m of the band's
+  (the nearest tenth in height where none is that close), read from a ~100 m terrain patch
+  (Mapterhorn tiles at zoom 11, kept on disk): every seeded location puts its three bands
+  at one coordinate (decision 5). Spots read the same files. Without them the Ground tile
+  at mid falls back to the models' snowpack.
 - **B4. Stations, independent of the estimate.** A new
   `/api/locations/{id}/stations` (and `/api/spot/stations`) giving up to 4 stations:
   the ones `mountain.py` already finds on the mountain, then the nearest snow stations

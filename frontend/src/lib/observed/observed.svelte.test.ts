@@ -15,7 +15,6 @@ import MeasuredVsForecast from './MeasuredVsForecast.svelte';
 import NearbyStations from './NearbyStations.svelte';
 import FieldReports from './FieldReports.svelte';
 import ObservedTab from './ObservedTab.svelte';
-import { roundhouse } from '../fixtures/mountain';
 
 afterEach(cleanup);
 
@@ -473,10 +472,8 @@ describe('observed tab', () => {
 			width: 380
 		});
 		const headings = [...container.querySelectorAll('h2')].map((h) => h.textContent?.trim());
-		// The grid leads, with Morse Lake measuring the elevation it stands at.
-		expect(headings[0]).toBe('Last 7 days on the mountain');
-		expect(container.querySelector('.rows')?.textContent).toContain('Morse Lake');
-		expect(headings.slice(1)).toEqual([
+		// No past in this snapshot: no chart and no table, only the station's cards.
+		expect(headings).toEqual([
 			expect.stringMatching(/^How the forecast did/),
 			'The last 30 days',
 			'Forecast check, day by day',
@@ -528,84 +525,100 @@ describe('observed tab', () => {
 	});
 });
 
-describe('observed tab at a resort with stations of its own', () => {
-	const snap = (): Snapshot => ({
+describe('observed tab, by elevation', () => {
+	const DAYS = ['2026-11-27', '2026-11-28', '2026-11-29', '2026-11-30', '2026-12-01', '2026-12-02'];
+	const withPast = (): Snapshot => ({
 		...bc,
 		now: '2026-12-03T12:00-08:00',
-		on_mountain: [roundhouse()]
-	});
-
-	it('leads with the week on one grid, and folds away a snow station off the mountain', () => {
-		const { container } = render(ObservedTab, {
-			snap: snap(),
-			scores: null,
-			nearby: nearby(),
-			units: 'metric',
-			width: 380
-		});
-		const first = container.querySelector('h2');
-		expect(first?.textContent).toBe('Last 7 days on the mountain');
-		const grid = container.querySelector('[aria-labelledby="week-h"]')!;
-		const dates = [...grid.querySelectorAll('.dates li')].map((d) => d.textContent);
-		expect(dates).toEqual(['Fri27', 'Sat28', 'Sun29', 'Mon30', 'Tue1', 'Wed2', 'Today3']);
-		const rows = [...grid.querySelectorAll('.rows > li strong')].map((s) => s.textContent);
-		expect(rows).toEqual(['Peak', 'Roundhouse', 'Village']);
-		const mid = grid.querySelectorAll('.rows > li')[1];
-		expect([...mid.querySelectorAll('.cells .amt')].map((c) => c.textContent)).toEqual([
-			'2',
-			'0',
-			'4',
-			'9',
-			'2',
-			'–',
-			'–'
-		]);
-		expect(mid.querySelectorAll('.cells .measured').length).toBe(5);
-		// Callaghan Creek, 14 km away and 830 m below the Roundhouse, folds away.
-		const nearest = container.querySelector('details.nearest');
-		expect(nearest).toBeTruthy();
-		expect(nearest?.hasAttribute('open')).toBe(false);
-		expect(nearest?.querySelector('summary')?.textContent).toMatch(
-			/Nearest snow station: Callaghan Creek · 1,020 m · 14 km away/
-		);
-		// No storm timeline, no "snow now", no past chart.
-		const headings = [...container.querySelectorAll('h2')].map((h) => h.textContent?.trim());
-		expect(headings).not.toContain('Storm timeline');
-		expect(headings).not.toContain('The snow now');
-	});
-
-	it('says every day is an estimate where the mountain has no station', () => {
-		const withPast: Snapshot = {
-			...bc,
-			now: '2026-12-03T12:00-08:00',
-			on_mountain: [],
-			bands: bc.bands.map((b) => ({
+		bands: bc.bands.map((b, i) => {
+			const t = [...DAYS, '2026-12-03']
+				.flatMap((d) =>
+					Array.from({ length: 24 }, (_, h) => `${d}T${String(h).padStart(2, '0')}:00-08:00`)
+				)
+				.filter((x) => x < '2026-12-03T12:00');
+			const n = t.length;
+			return {
 				...b,
 				past: {
 					...b.hourly,
-					t: ['2026-12-03T00:00', '2026-12-03T01:00'],
-					snow_cm: [1, 1],
-					rain_mm: [0, 0],
-					temp_c: [-3, -3]
-				}
-			}))
-		};
+					t,
+					// 1 cm an hour on 29 Nov at every band; rain at the base on 1 Dec.
+					snow_cm: t.map((x) => (x.startsWith('2026-11-29') ? 1 : 0)),
+					rain_mm: t.map((x) => (i === 0 && x.startsWith('2026-12-01') ? 0.5 : 0)),
+					temp_c: t.map((x) => (i === 0 && x.startsWith('2026-12-01') ? 2 : -4)),
+					wind_kmh: Array(n).fill(10),
+					gust_kmh: Array(n).fill(20),
+					wdir: Array(n).fill(200),
+					cloud: Array(n).fill(50),
+					is_day: Array(n).fill(1),
+					snow_level_m: Array(n).fill(null)
+				},
+				past_depth: [
+					{ date: '2026-11-26', depth_cm: 40 + 30 * i, src: 'caldas' },
+					{ date: '2026-12-03', depth_cm: 60 + 30 * i, src: 'caldas' }
+				]
+			};
+		})
+	});
+
+	it('shows every elevation, highest first, by day, with the ground at the end', () => {
 		const { container } = render(ObservedTab, {
-			snap: withPast,
+			snap: withPast(),
 			scores: null,
 			nearby: nearby(),
 			units: 'metric',
 			width: 380
 		});
-		const grid = container.querySelector('[aria-labelledby="week-h"]')!;
-		expect(grid.textContent).toMatch(/No station reports from this mountain/);
-		expect(grid.querySelectorAll('.cells .measured').length).toBe(0);
-		expect(grid.querySelectorAll('.cells .estimate').length).toBe(3);
+		const headings = [...container.querySelectorAll('h2')].map((h) => h.textContent?.trim());
+		expect(headings.slice(0, 2)).toEqual(['Last 7 days', 'By elevation']);
+		const table = container.querySelector('section.be')!;
+		const heads = [...table.querySelectorAll('.dh')].map((d) => d.textContent?.trim());
+		expect(heads).toEqual(['Fri', 'Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Today', 'Ground']);
+		const rows = [...table.querySelectorAll('.row')];
+		expect(rows.map((r) => r.querySelector('.lab b')?.textContent)).toEqual([
+			'Peak',
+			'Roundhouse',
+			'Village'
+		]);
+		const base = rows[2];
+		expect([...base.querySelectorAll('.cell .amt')].map((c) => c.textContent)).toEqual([
+			'0',
+			'0',
+			'24',
+			'0',
+			'0',
+			'0',
+			'0'
+		]);
+		const cells = base.querySelectorAll('.cell');
+		expect(cells[4].classList.contains('wet')).toBe(true);
+		expect(cells[4].querySelector('.dot')).toBeTruthy();
+		expect(cells[6].classList.contains('today')).toBe(true);
+		expect(base.querySelector('.ground .amt')?.textContent).toBe('60');
+		expect(base.querySelector('.ground .rn')?.textContent).toBe('+20');
+		// Every cell keeps the same rows (amount and rain), wet or not.
+		expect([...table.querySelectorAll('.cell')].every((c) => c.querySelector('.rn'))).toBe(true);
+	});
+
+	it('picks a band and reads its day on the chart when a cell is tapped', async () => {
+		const picked: string[] = [];
+		const { container } = render(ObservedTab, {
+			snap: withPast(),
+			scores: null,
+			nearby: nearby(),
+			units: 'metric',
+			onband: (b: string) => picked.push(b),
+			width: 380
+		});
+		const summit = container.querySelectorAll('section.be .row')[0];
+		await fireEvent.click(summit.querySelectorAll('.cell')[2]);
+		expect(picked).toEqual(['summit']);
+		expect(container.querySelector('.rwhen')?.textContent).toMatch(/^Sun .* · Noon$/);
 	});
 });
 
 describe('observed tab for a spot', () => {
-	it('says a spot has no station of its own, then lists the nearby ones', () => {
+	it('shows no sentence where there is nothing yet', () => {
 		const { container } = render(ObservedTab, {
 			snap: { ...us, snotel: null },
 			scores: null,
@@ -615,7 +628,8 @@ describe('observed tab for a spot', () => {
 			spot: true,
 			width: 380
 		});
-		expect(container.textContent).toContain('has no station of its own');
+		expect(container.textContent).not.toContain('has no station of its own');
+		expect(container.querySelector('section.be')).toBeNull();
 		expect(container.textContent).not.toContain('Manage page');
 	});
 });
