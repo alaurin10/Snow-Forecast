@@ -1,15 +1,20 @@
 # Snow Watch: the Observed tab, redesigned around the last few days
 
-Status: **built** (11 Dec 2026), milestones 1–5, then **reworked after review** (same day):
+Status: **built** (11 Dec 2026), milestones 1–5, then **reworked twice after review**
+(same day):
 
-- **3 days and today, not 7.** The past is the blend's own `past_days` 3 (`PAST_DAYS = 3`);
-  the once-a-day older-days request is gone.
-- **The chart is the forecast chart's past view** (`ForecastChart` with `pastDays`): its
-  metric cards, plot, readout and key, in 3-hour steps. No tiles and no readout sentences.
-- **By elevation** is a plain table: snow with a bar on one scale, rain, the day's high,
-  then the total and the depth.
-- **Station cards** are numeric tables (Measured, Estimate, Depth by day, and in all), no
-  bars.
+- **4 days and today.** The past is the blend's own `past_days` 4 (`PAST_DAYS = 4`), so
+  the chart's 5-day range covers it; the once-a-day older-days request is gone.
+- **The chart is the forecast chart** (`ForecastChart` with `pastDays`): its metric
+  cards, plot, readout, key, ranges, timeline and full screen view, over the past. The
+  timeline strip runs over the past days and hatches what's still to come.
+- **By elevation** is a plain table: each day's snow, its rain under it only on a day it
+  rained, then the total and the depth.
+- **Station cards**: a plot of what each station measured (new snow with depth, the low
+  to high, or the water) over a table of the numbers (Measured, Estimate, Depth).
+- **Snowpack against its median**: the snow station's snow water this season beside the
+  NRCS 1991-2020 median (`swemedian.py`, daily files the worker gathers monthly). Daily
+  snow depth has no published median, so the chart compares snow water.
 - **Field reports** left the tab: they're on the Backcountry tab and the map.
 
 Elsewhere the build follows the recommended answer to each decision at the end, with

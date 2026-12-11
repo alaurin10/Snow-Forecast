@@ -79,8 +79,8 @@
 		first?: boolean;
 		/** Just the strip (under the lanes of the "All" view). */
 		tlonly?: boolean;
-		/** The Observed tab's chart: the band's past days and the rest of today, in 3-hour
-		 *  steps, with no range picker or timeline (docs/OBSERVED-REDESIGN-PLAN.md). */
+		/** The Observed tab's chart: the band's past days and the rest of today, with the
+		 *  forecast's own ranges and timeline over them (docs/OBSERVED-REDESIGN-PLAN.md). */
 		pastDays?: boolean;
 		/** How well you'll see on the mountain (the snapshot's `sky`): the cloud view
 		 *  becomes a cross-section through the mountain's heights. */
@@ -114,10 +114,6 @@
 	}: Props = $props();
 	const phone = $derived(viewport.phone);
 	const c = $derived(converters(units));
-	const ranges = $derived(availableRanges(band.hourly.t.length));
-	// Any whole number of days up to the longest the data fills (the strip under the chart
-	// can stretch to any of them); the buttons are the usual ones.
-	const maxR = $derived<number>(ranges[ranges.length - 1] ?? 1);
 	// The Observed tab's view (docs/OBSERVED-REDESIGN-PLAN.md): the past days in front of
 	// the rest of today, as one series; "now" is then an index into it (H0). The forecast
 	// chart never shows them.
@@ -129,16 +125,16 @@
 		return firstHours(band.hourly, n < 0 ? band.hourly.t.length : n);
 	});
 	const hourly = $derived(past ? joinHourly(past, restOfToday) : band.hourly);
-	/** The past view's whole days (the past days and today), always in 3-hour steps. */
-	const pastSpan = $derived(Math.max(1, Math.ceil(hourly.t.length / 24)));
-	const R = $derived<Range>(
-		pastDays ? pastSpan : Math.max(1, Math.min(maxR, Math.round(range) || 1))
-	);
+	const ranges = $derived(availableRanges(hourly.t.length));
+	// Any whole number of days up to the longest the data fills (the strip under the chart
+	// can stretch to any of them); the buttons are the usual ones.
+	const maxR = $derived<number>(ranges[ranges.length - 1] ?? 1);
+	const R = $derived<Range>(Math.max(1, Math.min(maxR, Math.round(range) || 1)));
 	/** Hours per step. */
-	const SH = $derived(pastDays ? 3 : stepHours(R));
+	const SH = $derived(stepHours(R));
 	// Every step to the end of the data; the chart shows a window of them. It starts now
-	// and moves with the timeline under the chart.
-	const allSteps = $derived(buildSteps(hourly, pastDays ? 3 : R, true));
+	// (the past view: ends at the end of today) and moves with the timeline under it.
+	const allSteps = $derived(buildSteps(hourly, R, true));
 	/** The first step at or after now: where the chart opens. */
 	const nowStep = $derived.by(() => {
 		const k = allSteps.findIndex((st) => st.i0 >= H0);
@@ -148,8 +144,7 @@
 	const maxOff = $derived(Math.max(0, allSteps.length - nWin));
 	const off = $derived.by(() => {
 		const t = startMs ?? (start ? Date.parse(start) : null);
-		if (pastDays) return 0;
-		if (t === null) return Math.min(maxOff, nowStep);
+		if (t === null) return pastDays ? maxOff : Math.min(maxOff, nowStep);
 		const k = allSteps.findIndex((st) => Date.parse(st.t) >= t);
 		return k < 0 ? maxOff : Math.min(maxOff, k);
 	});
@@ -205,7 +200,7 @@
 		// The past view opens on the newest step before now.
 		if (Number.isNaN(t))
 			return pastDays
-				? Math.max(0, Math.min(steps.length - 1, nowStep - 1))
+				? Math.max(0, Math.min(steps.length - 1, nowStep - 1 - off))
 				: Math.min(steps.length - 1, Math.floor(steps.length / 4));
 		let k = steps.findIndex((s) => Date.parse(s.t) > t) - 1;
 		if (k < 0) k = Date.parse(steps[0].t) > t ? 0 : steps.length - 1;
@@ -1217,15 +1212,24 @@
 	// --- The strip under the chart (LensStrip.svelte): every forecast day in miniature,
 	// with a window over the days shown. Positions are "strip hours", hours from today's
 	// midnight, so the part of today already gone is drawn too (hatched).
+	// The past view's strip runs over its own series, from the first past day's midnight,
+	// and hatches what's still to come instead.
 	const today = $derived(dateOf(band.hourly.t[0] ?? ''));
-	/** Hours from today's midnight to the first forecast hour. */
-	const lead = $derived(band.hourly.t.length ? hourOf(band.hourly.t[0]) : 0);
-	const stripEnd = $derived(band.hourly.t.length + lead);
+	/** Hours from the strip's first midnight to the chart's first hour. */
+	const lead = $derived(hourly.t.length ? hourOf(hourly.t[0]) : 0);
+	const stripEnd = $derived(hourly.t.length + lead);
+	/** The strip's hatched span: today before now, or (the past view) after now. */
+	const hatch = $derived<[number, number]>(past ? [H0 + lead, stripEnd] : [0, lead]);
 	function daySnow(date: string) {
+		if (past)
+			return hourly.t.reduce(
+				(a, t, i) => a + (dateOf(t) === date ? (hourly.snow_cm[i] ?? 0) : 0),
+				0
+			);
 		return band.periods.filter((p) => p.date === date).reduce((a, p) => a + (p.snow_cm ?? 0), 0);
 	}
 	const stripDays = $derived.by<StripDay[]>(() => {
-		const t = band.hourly.t;
+		const t = hourly.t;
 		const out: StripDay[] = [];
 		t.forEach((x, i) => {
 			if (i > 0 && dateOf(x) === dateOf(t[i - 1])) return;
@@ -1240,14 +1244,14 @@
 				letter: weekday(d).slice(0, 1),
 				num: String(Number(d.slice(8))),
 				amount: cm >= 0.25 ? (c.snow(cm) ?? 0).toFixed(c.snowDigits) : '',
-				today: d === today
+				today: d === today && !past
 			});
 		});
 		return out;
 	});
 	/** 6-hour bins of the forecast's snow (rain alone as a stub), from today's midnight. */
 	const stripBins = $derived.by<StripBin[]>(() => {
-		const h = band.hourly;
+		const h = hourly;
 		const raw: { a: number; b: number; sn: number; rn: number }[] = [];
 		for (let a = 0; a < stripEnd; a += 6) {
 			let sn = 0;
@@ -1270,7 +1274,7 @@
 	const daysFor = (hrs: number) => Math.max(1, Math.min(maxR, Math.round(hrs / 24)));
 	/** Every step at each step size, for where a window of each size may start and end. */
 	const stepsBySize = $derived(
-		new Map([1, 3, 5, 10].map((r) => [stepHours(r), buildSteps(band.hourly, r, true)]))
+		new Map([1, 3, 5, 10].map((r) => [stepHours(r), buildSteps(hourly, r, true)]))
 	);
 	function stripBounds(hrs: number): [number, number] {
 		const all = stepsBySize.get(stepHours(daysFor(hrs))) ?? [];
@@ -1290,8 +1294,14 @@
 		const [lo, hi] = stripBounds(hrs);
 		range = hrs >= hi - lo - 12 ? maxR : daysFor(hrs);
 		const i = Math.round(a - lead);
-		const t = band.hourly.t;
-		startMs = i <= 0 ? null : Date.parse(t[Math.min(i, t.length - 1)]);
+		const t = hourly.t;
+		// The forecast's window at its start, the past view's at its end: back to "now".
+		startMs =
+			!past && i <= 0
+				? null
+				: past && a + hrs >= hi
+					? null
+					: Date.parse(t[Math.max(0, Math.min(i, t.length - 1))]);
 		const n = steps.length;
 		if (n) hoverT = steps[Math.min(n - 1, Math.max(0, Math.floor(f * n)))].t;
 	}
@@ -1322,7 +1332,7 @@
 	// Full screen, the timeline is always there (it's how you move through the days); in
 	// the "All" view, once, under the lanes.
 	const showTimeline = $derived(
-		!embedded && !pastDays && (fullscreen ? !lane || tlonly : prefs.showTimeline === 'on')
+		!embedded && (fullscreen ? !lane || tlonly : prefs.showTimeline === 'on')
 	);
 
 	// ---- Full window (phones and tablets) ------------------------------------------------
@@ -1330,7 +1340,7 @@
 	// page. A CSS overlay, not the Fullscreen API (which iPhones don't offer for elements);
 	// it asks for landscape where the browser allows it.
 	let expanded = $state(false);
-	const canExpand = $derived(!viewport.desktop && !embedded && !fullscreen && !pastDays);
+	const canExpand = $derived(!viewport.desktop && !embedded && !fullscreen);
 	/** Full screen: the one chart, or every lane stacked ("All"). */
 	let fsView = $state<'chart' | 'all'>('chart');
 	const ALL_LANES: Metric[] = ['precip', 'temp', 'wind', 'cloud', 'fl', 'slr'];
@@ -1473,7 +1483,7 @@
 	{/if}
 	<div class="top">
 		<div class="titlerow">
-			<h2>{pastDays ? `Last ${pastSpan} days` : 'Forecast'}</h2>
+			<h2>{pastDays ? 'Past days' : 'Forecast'}</h2>
 			{#if canExpand}
 				<button
 					class="expand"
@@ -1497,32 +1507,32 @@
 				/>
 			{/if}
 		</div>
-		{#if !pastDays}<div class="controls">
-				<div class="seg" role="group" use:glide aria-label="Time range">
-					{#each ranges as r (r)}
-						<!-- Five ranges (to 15 days, milestone 4B) fit a phone only as "15d". -->
-						<button
-							aria-pressed={R === r}
-							aria-label="{r} {r === 1 ? 'day' : 'days'}"
-							onclick={() => pickRange(r)}
-							>{phone ? `${r}d` : `${r} ${r === 1 ? 'day' : 'days'}`}</button
-						>
-					{/each}
-				</div>
-				<button
-					class="tltoggle"
-					hidden={fullscreen}
-					aria-pressed={showTimeline}
-					aria-label={showTimeline ? 'Hide the timeline' : 'Show the timeline'}
-					title={showTimeline ? 'Hide the timeline' : 'Show the timeline'}
-					onclick={() => prefs.setShowTimeline(!showTimeline)}
-				>
-					<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"
-						><path d="M3 18h18M6 18v-4M10 18V9M14 18v-6M18 18V7" /></svg
+		<div class="controls">
+			<div class="seg" role="group" use:glide aria-label="Time range">
+				{#each ranges as r (r)}
+					<!-- Five ranges (to 15 days, milestone 4B) fit a phone only as "15d". -->
+					<button
+						aria-pressed={R === r}
+						aria-label="{r} {r === 1 ? 'day' : 'days'}"
+						onclick={() => pickRange(r)}
+						>{phone ? `${r}d` : `${r} ${r === 1 ? 'day' : 'days'}`}</button
 					>
-					<span>Timeline</span>
-				</button>
-			</div>{/if}
+				{/each}
+			</div>
+			<button
+				class="tltoggle"
+				hidden={fullscreen}
+				aria-pressed={showTimeline}
+				aria-label={showTimeline ? 'Hide the timeline' : 'Show the timeline'}
+				title={showTimeline ? 'Hide the timeline' : 'Show the timeline'}
+				onclick={() => prefs.setShowTimeline(!showTimeline)}
+			>
+				<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"
+					><path d="M3 18h18M6 18v-4M10 18V9M14 18v-6M18 18V7" /></svg
+				>
+				<span>Timeline</span>
+			</button>
+		</div>
 	</div>
 	<div class="readout">
 		<span class="faint">{resolution[SH]}</span>
@@ -1715,6 +1725,7 @@
 			<LensStrip
 				end={stripEnd}
 				now={lead}
+				{hatch}
 				bins={stripBins}
 				days={stripDays}
 				view={stripView}
@@ -1764,7 +1775,7 @@
 			<button class="fsclose" onclick={closeFull} aria-label="Close the full screen chart">✕</button
 			>
 			<div class="fstitle">
-				<strong>Forecast</strong>
+				<strong>{pastDays ? 'Past days' : 'Forecast'}</strong>
 				{#if place || band.label}<span>{[place?.name, band.label].filter(Boolean).join(' · ')}</span
 					>{/if}
 			</div>
@@ -1787,6 +1798,7 @@
 					bind:metric
 					bind:hoverT
 					bind:startMs
+					{pastDays}
 					fullscreen
 				/>
 			{:else}
@@ -1801,6 +1813,7 @@
 						bind:hoverT
 						bind:startMs
 						metric={m}
+						{pastDays}
 						fullscreen
 						lane
 						first={i === 0}
@@ -1814,6 +1827,7 @@
 					bind:range
 					bind:hoverT
 					bind:startMs
+					{pastDays}
 					fullscreen
 					lane
 					tlonly
@@ -2856,14 +2870,9 @@
 		display: none;
 	}
 	.fc.phone .readout,
-	.fc.phone:not(.pastdays) .top h2,
+	.fc.phone .top h2,
 	.fc.embedded .top {
 		display: none;
-	}
-	/* The past days have no range control: the title stays on top, as a card's title. */
-	.fc.phone.pastdays .top {
-		order: -1;
-		flex-direction: row;
 	}
 	.fc.phone .titlerow {
 		flex: 0 0 auto;

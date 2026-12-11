@@ -40,7 +40,10 @@ test('the last days keep their place across bands, metrics and hours', async ({ 
 	await page.goto('/location/crystal', { waitUntil: 'networkidle' });
 	await page.getByRole('tab', { name: 'Observed' }).click();
 	const card = page.locator('section.chartcard');
-	await expect(card.getByRole('heading', { name: /^Last \d days$/ })).toBeVisible();
+	await expect(card.getByRole('heading', { name: 'Past days', includeHidden: true })).toHaveCount(
+		1
+	);
+	await expect(page.getByRole('heading', { name: 'Snowpack' })).toBeVisible();
 	await expect(page.getByRole('heading', { name: 'Field reports nearby' })).toHaveCount(0);
 	await card.scrollIntoViewIfNeeded();
 	const first = await boxes(page);
@@ -49,6 +52,13 @@ test('the last days keep their place across bands, metrics and hours', async ({ 
 	expect(await elev.count()).toBe(3);
 	for (let i = 0; i < (await elev.count()); i++) {
 		await elev.nth(i).click();
+		expect(await boxes(page)).toBe(first);
+	}
+	// The forecast chart's own ranges, in place.
+	const ranges = card.locator('[aria-label="Time range"] button:visible');
+	expect(await ranges.count()).toBeGreaterThan(1);
+	for (let i = (await ranges.count()) - 1; i >= 0; i--) {
+		await ranges.nth(i).click();
 		expect(await boxes(page)).toBe(first);
 	}
 	const metrics = card.locator('[aria-label="Chart metric"] button');
@@ -84,19 +94,17 @@ test('the station cards keep their size whatever they show', async ({ page }) =>
 	await section.scrollIntoViewIfNeeded();
 	const cards = section.locator('.sc');
 	expect(await cards.count()).toBeGreaterThan(0);
-	const measure = async () => {
-		const top = (await section.boundingBox())!.y;
-		return (
-			await section.locator('.sc, .tr').evaluateAll(
-				(els, top) =>
-					els.map((e) => {
-						const r = e.getBoundingClientRect();
-						return [r.x, r.y - top, r.width, r.height].map(Math.round).join(',');
-					}),
-				top
-			)
-		).join(' ');
-	};
+	// In one frame, relative to the section: a click may scroll the page, which isn't a jump.
+	const measure = () =>
+		section.evaluate((sec) => {
+			const top = sec.getBoundingClientRect().y;
+			return [...sec.querySelectorAll('.sc, .tr, .plotrow, .key')]
+				.map((e) => {
+					const r = e.getBoundingClientRect();
+					return [r.x, r.y - top, r.width, r.height].map(Math.round).join(',');
+				})
+				.join(' ');
+		});
 	const first = await measure();
 	for (const view of ['Temp', 'Water', 'Snow']) {
 		await section.getByRole('button', { name: view }).click();

@@ -35,6 +35,8 @@
 		end: number;
 		/** Hours from today's midnight to now: the part of today already gone. */
 		now: number;
+		/** The hatched hours, if not the part of today already gone ([0, now]). */
+		hatch?: [number, number];
 		bins: StripBin[];
 		days: StripDay[];
 		/** The window the chart shows, in strip hours. */
@@ -52,6 +54,7 @@
 	let {
 		end,
 		now,
+		hatch,
 		bins,
 		days,
 		view,
@@ -374,7 +377,13 @@
 						patternTransform="rotate(45)"><rect width="2" height="5" class="hatch" /></pattern
 					>
 				</defs>
-				<rect x="0" y="0" width={x(now)} height={BARS_H} fill="url(#gone-{uid})" />
+				<rect
+					x={x(hatch?.[0] ?? 0)}
+					y="0"
+					width={Math.max(0, x(hatch?.[1] ?? now) - x(hatch?.[0] ?? 0))}
+					height={BARS_H}
+					fill="url(#gone-{uid})"
+				/>
 				{#each days.slice(1) as d (d.a)}
 					<path d="M{x(d.a)} {BAR_TOP}V{BARS_H - 6}" class="sep" />
 				{/each}

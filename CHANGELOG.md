@@ -7,21 +7,26 @@ Notable changes to Snow Watch. The format follows
 ## [Unreleased]
 
 ### Added
-- **Observed: the last 3 days and today, on the forecast chart.** The Observed tab leads
-  with the forecast chart's own view of the past at the elevation picked at the top of the
-  page: the same metric cards (snow and rain, temperature, wind, cloud, snow level, snow
-  ratio), plot and readout, in 3-hour steps up to now. It replaces the "What happened"
-  card and its week strip.
+- **Observed: the last 4 days and today, on the forecast chart.** The Observed tab leads
+  with the forecast chart itself over the past at the elevation picked at the top of the
+  page: the same metric cards, plot, readout, ranges (1, 3 and 5 days, with bars as wide
+  as the forecast's) and timeline to zoom and pan, and its full screen view on phones. It
+  replaces the "What happened" card and its week strip.
 - **Observed shows every elevation by day, and the snow on the ground at each.** A "By
-  elevation" table under the chart: each elevation's new snow on each day (with a bar on
-  one scale), its rain and its high, then the total and the snow on the ground. Tap a day
-  to read it on the chart. The depth is NOAA's SNODAS in the US and Environment Canada's
-  CaLDAS in Canada, read at each elevation's height. It replaces the "Last 7 days on the
-  mountain" grid and the "Model snowpack" card.
+  elevation" table under the chart: each elevation's new snow on each day, its rain under
+  it on a day it rained, then the total and the snow on the ground. Tap a day to read it
+  on the chart. The depth is NOAA's SNODAS in the US and Environment Canada's CaLDAS in
+  Canada, read at each elevation's height. It replaces the "Last 7 days on the mountain"
+  grid and the "Model snowpack" card.
 - **Station cards on the Observed tab.** Up to four stations near the location, each as
-  itself: a small table of what it measured on each day and in all (Snow, Temp or Water,
-  one switch for all), the tab's estimate at its height for one on or close to the
-  mountain, and its snow depth. The snow station's card opens its last 30 days.
+  itself: a plot of what it measured each day (new snow with its depth, the low to high,
+  or the water, one switch for all) over a small table of the numbers, the tab's estimate
+  at its height for one on or close to the mountain, and its snow depth. The snow
+  station's card opens its last 30 days.
+- **The snow station's snowpack against its median.** A "Snowpack" chart of its snow
+  water this season beside the 1991-2020 median for every day to the end of July, with
+  today's value, the median's and the share of it. The medians are NRCS's, gathered by
+  the worker once a month.
 - **A full key for every weather layer.** On desktop a card at the map's top right shows
   every colour of the layer with its value or meaning. Radar has a column each for snow,
   mix and rain. Long range's storm pattern is a 3×3 grid, colder to milder across and

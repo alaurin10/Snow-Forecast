@@ -250,6 +250,15 @@ class SnotelDay(BaseModel):
     tmax_c: float | None = None
 
 
+class SnowSeason(BaseModel):
+    """The snow station's snow water this season beside its median (swemedian.py), by
+    day from `start` (1 Oct): this season's to today, the median for the whole season."""
+
+    start: str
+    swe_mm: list[float | None]
+    median_mm: list[float | None]
+
+
 class Snotel(BaseModel):
     triplet: str
     name: str | None
@@ -262,6 +271,7 @@ class Snotel(BaseModel):
     daily: list[SnotelDay]
     network: str = "NRCS SNOTEL"
     distance_km: float | None = None  # from the mid band
+    season: SnowSeason | None = None
 
 
 class MountainDay(BaseModel):

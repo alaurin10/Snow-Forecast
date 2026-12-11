@@ -1,11 +1,11 @@
-// The Observed tab's days (docs/OBSERVED-REDESIGN-PLAN.md): the band's last four days as
+// The Observed tab's days (docs/OBSERVED-REDESIGN-PLAN.md): the band's last five days as
 // hour slots, today's at the end. A slot is the past estimate's hour, or, for today up to
 // now, the forecast's first hours; the slots after now are empty.
 import type { BandOut, HourlyOut } from '../types.gen';
 import { dateOf, hourOf } from '../time';
 
-/** The past days and today (the snapshot's past is three whole days before today). */
-export const DAYS = 4;
+/** The past days and today (the snapshot's past is four whole days before today). */
+export const DAYS = 5;
 const SLOTS = DAYS * 24;
 
 export interface Hour {

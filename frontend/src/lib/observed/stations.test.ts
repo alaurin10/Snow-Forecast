@@ -78,15 +78,16 @@ describe('station cards', () => {
 		const [rh] = stationCards(bands, NOW, [roundhouse], null, []);
 		expect(rh.kind).toBe('Observer');
 		expect(rh.days.map((d) => d.date)).toEqual([
+			'2026-11-29',
 			'2026-11-30',
 			'2026-12-01',
 			'2026-12-02',
 			'2026-12-03'
 		]);
-		expect(rh.days[2].snow).toBe(9);
-		expect(rh.days[3].snow).toBeNull();
+		expect(rh.days[3].snow).toBe(9);
+		expect(rh.days[4].snow).toBeNull();
 		// Estimate there: 12 cm on 2 Dec at every band, so 12 at its height.
-		expect(rh.est?.[2].snow).toBe(12);
+		expect(rh.est?.[3].snow).toBe(12);
 	});
 
 	it('gives no estimate for a station far off or far outside the elevations', () => {

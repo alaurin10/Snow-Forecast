@@ -102,13 +102,12 @@ describe('the forecast chart', () => {
 });
 
 describe("the Observed tab's past chart", () => {
-	it('shows the past days and the rest of today, without range or timeline', () => {
+	it('shows the past days and the rest of today, with the forecast ranges and timeline', () => {
 		const { container } = render(ForecastChart, {
 			props: { band, bands: snap.bands, units: 'imperial', pastDays: true }
 		});
-		expect(container.textContent).toMatch(/Last \d days/);
-		expect(container.querySelector('[aria-label="Time range"]')).toBeNull();
-		expect(container.querySelector('.sday')).toBeNull();
+		expect(container.textContent).toContain('Past days');
+		expect(container.querySelector('[aria-label="Time range"]')).not.toBeNull();
 		expect(container.querySelector('.pastveil')).not.toBeNull();
 		expectInside(container);
 	});

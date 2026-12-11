@@ -191,6 +191,11 @@ class Settings(BaseSettings):
         return self.data_dir / "past"
 
     @property
+    def median_dir(self) -> Path:
+        """SNOTEL's median snow water by day of the year (see snowwatch/swemedian.py)."""
+        return self.data_dir / "median"
+
+    @property
     def ground_dir(self) -> Path:
         """Snow on the ground by day and each location's bands (see snowwatch/ground.py)."""
         return self.data_dir / "ground"

@@ -1,8 +1,8 @@
 <!--
   Every elevation on the chart's days, highest first (docs/OBSERVED-REDESIGN-PLAN.md,
-  section 2): each day's new snow with a bar on one scale for the whole table, the rain
-  under it, and the day's high (warm above freezing); then the days' total and the snow on
-  the ground. Tapping a day reads it on the chart. Fixed sizes throughout.
+  section 2): each day's new snow, with the rain under it only on a day it rained, then
+  the days' total and the snow on the ground. Tapping a day reads it on the chart. Every
+  cell is the same size, with rain or without.
 -->
 <script lang="ts">
 	import type { BandOut } from '../types.gen';
@@ -39,24 +39,22 @@
 	);
 	const dates = $derived(rows[0]?.dates ?? []);
 	const today = $derived(dateOf(now));
-	/** One scale for every day in the table. */
-	const top = $derived(Math.max(5, ...rows.flatMap((r) => r.days.map((d) => d.snow))));
 	const snowTxt = (cm: number) => {
 		const v = c.snow(cm) ?? 0;
 		return v < (units === 'imperial' ? 0.05 : 0.5) ? '0' : v.toFixed(c.snowDigits);
 	};
+	/** Rain worth showing: a hundredth of an inch, a tenth of a millimetre. */
+	const wet = (mm: number) => (c.water(mm) ?? 0) >= (units === 'imperial' ? 0.005 : 0.1);
 	const rainTxt = (mm: number) => (c.water(mm) ?? 0).toFixed(c.waterDigits);
-	const tempTxt = (t: number) => `${Math.round(c.temp(t) ?? 0)}°`;
-	const dayNum = (d: string) => String(Number(d.slice(8, 10)));
+	const dry = (cm: number) => snowTxt(cm) === '0';
 </script>
 
 <section class="card be" aria-labelledby="be-h">
 	<div class="head">
 		<h2 id="be-h">By elevation</h2>
 		<span class="key" aria-hidden="true">
-			<span><i class="sw snow"></i>Snow {c.snowUnit}</span>
-			<span><i class="sw rain"></i>Rain {c.waterUnit}</span>
-			<span><i class="sw temp"></i>High</span>
+			<span class="ks">Snow {c.snowUnit}</span>
+			<span class="kr">Rain {c.waterUnit}</span>
 		</span>
 	</div>
 	<div class="grid" role="table" aria-label="New snow by day at each elevation">
@@ -64,11 +62,11 @@
 			<span role="columnheader"></span>
 			{#each dates as d (d)}
 				<span class="dh" class:today={d === today} role="columnheader"
-					>{d === today ? 'Today' : weekday(d)}<small class="num">{dayNum(d)}</small></span
+					>{d === today ? 'Today' : weekday(d)}</span
 				>
 			{/each}
-			<span class="dh tot" role="columnheader">Total<small></small></span>
-			<span class="dh" role="columnheader">Depth<small></small></span>
+			<span class="dh sep" role="columnheader">Total</span>
+			<span class="dh" role="columnheader">Depth</span>
 		</div>
 		{#each rows as r (r.band.band)}
 			<div class="row" role="row" class:picked={r.band.band === picked}>
@@ -77,39 +75,26 @@
 					<span class="num">{elevation(r.band.elev_m, units)}</span>
 				</span>
 				{#each r.days as d (d.date)}
-					{@const wet = c.water(d.rain)! >= (units === 'imperial' ? 0.005 : 0.1)}
 					<button
 						class="cell"
 						class:today={d.date === today}
+						class:dry={!d.hours || dry(d.snow)}
 						disabled={!d.hours}
 						aria-label="{r.band.label}, {weekday(d.date)}: {d.hours
-							? `${snowTxt(d.snow)} ${c.snowUnit} snow${wet ? `, ${rainTxt(d.rain)} ${c.waterUnit} rain` : ''}`
+							? `${snowTxt(d.snow)} ${c.snowUnit} snow${wet(d.rain) ? `, ${rainTxt(d.rain)} ${c.waterUnit} rain` : ''}`
 							: 'no estimate'}"
 						onclick={() => onpick?.(r.band.band, d.date)}
 					>
 						<span class="amt num">{d.hours ? snowTxt(d.snow) : '–'}</span>
-						<span class="bar"><i style:width="{d.hours ? (d.snow / top) * 100 : 0}%"></i></span>
-						<span class="rn num">{d.hours && wet ? rainTxt(d.rain) : ''}</span>
-						<span class="hi num" class:warm={d.high !== null && d.high > 0}
-							>{d.high !== null ? tempTxt(d.high) : ''}</span
-						>
+						{#if d.hours && wet(d.rain)}<span class="rn num">{rainTxt(d.rain)}</span>{/if}
 					</button>
 				{/each}
-				<span class="cell sum tot" role="cell">
+				<span class="cell sum sep" role="cell">
 					<span class="amt num">{r.any ? snowTxt(r.total) : '–'}</span>
-					<span class="bar"></span>
-					<span class="rn num"
-						>{r.any && c.water(r.rain)! >= (units === 'imperial' ? 0.005 : 0.1)
-							? rainTxt(r.rain)
-							: ''}</span
-					>
-					<span class="hi"></span>
+					{#if r.any && wet(r.rain)}<span class="rn num">{rainTxt(r.rain)}</span>{/if}
 				</span>
 				<span class="cell sum" role="cell">
 					<span class="amt num">{r.ground ? (c.snow(r.ground.depth) ?? 0).toFixed(0) : '–'}</span>
-					<span class="bar"></span>
-					<span class="rn"></span>
-					<span class="hi"></span>
 				</span>
 			</div>
 		{/each}
@@ -119,7 +104,7 @@
 <style>
 	.be {
 		display: grid;
-		gap: 12px;
+		gap: 10px;
 	}
 	.head {
 		display: flex;
@@ -135,27 +120,13 @@
 		display: flex;
 		gap: 12px;
 		font-size: var(--fs-xs);
-		color: var(--text-2);
 		white-space: nowrap;
 	}
-	.key span {
-		display: inline-flex;
-		align-items: center;
-		gap: 5px;
+	.ks {
+		color: var(--text);
 	}
-	.sw {
-		width: 10px;
-		height: 3px;
-		border-radius: 2px;
-	}
-	.sw.snow {
-		background: var(--snow);
-	}
-	.sw.rain {
-		background: var(--rain);
-	}
-	.sw.temp {
-		background: var(--temp);
+	.kr {
+		color: var(--rain);
 	}
 	.grid {
 		display: grid;
@@ -163,28 +134,25 @@
 	.hrow,
 	.row {
 		display: grid;
-		grid-template-columns: 76px repeat(4, minmax(0, 1fr)) minmax(0, 0.9fr) minmax(0, 0.8fr);
+		grid-template-columns: 84px repeat(7, minmax(0, 1fr));
 		align-items: stretch;
 	}
 	.row {
 		border-top: 1px solid var(--line, rgb(127 127 127 / 0.18));
 	}
 	.dh {
-		display: grid;
-		justify-items: center;
-		height: 34px;
+		height: 22px;
 		font-size: var(--fs-xs);
 		color: var(--text-2);
+		text-align: center;
 		white-space: nowrap;
-	}
-	.dh small {
-		height: 14px;
-		font-size: var(--fs-2xs, 0.7rem);
-		color: var(--text-3);
 	}
 	.dh.today {
 		color: var(--accent);
 		font-weight: 600;
+	}
+	.sep {
+		border-left: 1px solid var(--line, rgb(127 127 127 / 0.18));
 	}
 	.lab {
 		display: grid;
@@ -203,14 +171,14 @@
 		color: var(--accent);
 	}
 	.cell {
-		display: grid;
-		grid-template-rows: 22px 6px 15px 15px;
-		align-content: center;
-		justify-items: center;
-		height: 70px;
-		padding: 0 6px;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 1px;
+		height: 52px;
+		padding: 0 2px;
 		border: 0;
-		border-radius: 8px;
 		font: inherit;
 		color: var(--text);
 		background: transparent;
@@ -225,45 +193,23 @@
 	}
 	.cell:disabled {
 		cursor: default;
+	}
+	.cell.dry .amt {
 		color: var(--text-3);
+		font-weight: 400;
 	}
 	.cell.sum {
 		cursor: default;
 	}
-	.cell.tot {
-		border-left: 1px solid var(--line, rgb(127 127 127 / 0.18));
-		border-radius: 0;
-	}
 	.amt {
 		font-size: var(--fs-md, 1rem);
 		font-weight: 600;
-		line-height: 22px;
+		line-height: 20px;
 	}
-	.bar {
-		align-self: center;
-		width: 100%;
-		max-width: 44px;
-		height: 4px;
-		border-radius: 2px;
-		overflow: hidden;
-	}
-	.bar i {
-		display: block;
-		height: 100%;
-		border-radius: 2px;
-		background: var(--snow);
-	}
-	.rn,
-	.hi {
+	.rn {
 		font-size: var(--fs-xs);
-		line-height: 15px;
+		line-height: 14px;
 		color: var(--rain);
-	}
-	.hi {
-		color: var(--text-3);
-	}
-	.hi.warm {
-		color: var(--temp);
 	}
 	.cell:focus-visible {
 		outline: 2px solid var(--accent);
@@ -272,16 +218,13 @@
 	@media (max-width: 640px) {
 		.hrow,
 		.row {
-			grid-template-columns: 52px repeat(4, minmax(0, 1fr)) minmax(0, 0.95fr) minmax(0, 0.85fr);
+			grid-template-columns: 52px repeat(7, minmax(0, 1fr));
 		}
 		.lab .num {
 			display: none;
 		}
-		.cell {
-			padding: 0 2px;
-		}
-		.key {
-			gap: 8px;
+		.amt {
+			font-size: var(--fs-sm);
 		}
 	}
 </style>

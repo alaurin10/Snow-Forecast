@@ -23,7 +23,7 @@ const series = (t: string[], snow: (t: string) => number) => ({
 });
 
 describe('the Observed days', () => {
-	it('puts the past and today up to now on four dates, today last', () => {
+	it('puts the past and today up to now on five dates, today last', () => {
 		const past = hours('2026-11-30', 72);
 		const band = {
 			past: series(past, (t) => (t.startsWith('2026-12-01') ? 1 : 0)),
@@ -34,12 +34,13 @@ describe('the Observed days', () => {
 			]
 		} as unknown as BandOut;
 		const w = weekOf(band, '2026-12-03T05:30-08:00');
-		expect(DAYS).toBe(4);
-		expect(w.dates).toEqual(['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03']);
+		expect(DAYS).toBe(5);
+		expect(w.dates).toEqual(['2026-11-29', '2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03']);
 		const d = days(w);
-		expect(d.map((x) => x.snow)).toEqual([0, 24, 0, 12]);
+		expect(d.map((x) => x.snow)).toEqual([0, 0, 24, 0, 12]);
 		// Today counts only up to now: midnight to 5 AM.
-		expect(d[3].hours).toBe(6);
+		expect(d[0].hours).toBe(0);
+		expect(d[4].hours).toBe(6);
 		expect(groundOf(band, w.dates[0])).toEqual({ depth: 64, change: 24, date: '2026-12-03' });
 	});
 });
