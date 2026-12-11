@@ -113,14 +113,18 @@ behind `past_station` in `config/forecast.yaml`.
 - **B3. Snow on the ground at each band, by day.** `BandOut.past_depth: list[DepthDay]`
   (`date`, `depth_cm`, `src`: `snodas` or `caldas`), up to 8 mornings so the tab can show
   the 7-day change. Built in `snowwatch/ground.py`: the worker's hourly `ground` job keeps
-  10 days of SNODAS's grid (one 5 MB tar a day from NSIDC) and CaLDAS's (GeoMet WCS, the
-  days it still offers) cropped to the map box as compressed int16 cm, then writes each
+  10 days of SNODAS's grid (one 5 MB tar a day from NSIDC) and CaLDAS's (GeoMet WCS: one
+  analysis a day from the reference times it still offers, about a day and a half; the
+  rest of the week builds up from then on) cropped to the map box as compressed int16 cm, then writes each
   location's bands to `data/ground/loc-<id>.json`, which builds read. A band's depth is the
-  median of the ground within 3 km of the point whose height is within 150 m of the band's
-  (the nearest tenth in height where none is that close), read from a ~100 m terrain patch
+  median of the ground within 3 km (CaLDAS: 6 km) of the point whose height is within
+  150 m of the band's (the nearest tenth in height where none is that close), read from a
+  ~100 m terrain patch
   (Mapterhorn tiles at zoom 11, kept on disk): every seeded location puts its three bands
   at one coordinate (decision 5). Spots read the same files. Without them the Ground tile
-  at mid falls back to the models' snowpack.
+  at mid falls back to the models' snowpack. Checked live (10 Dec): SNODAS gives Crystal
+  32 / 59 / 71 cm base to summit; CaLDAS separates base from mid (Whistler 2 / 106 cm) but
+  not mid from summit, its 2.5 km cells being as coarse as that.
 - **B4. Stations, independent of the estimate.** Built in the browser from what the app
   already has (`observed/stations.ts`): up to 4 stations, the ones on the mountain
   (`on_mountain`), then the snow station, then the nearest snow stations from `/nearby`.

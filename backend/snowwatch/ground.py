@@ -3,19 +3,20 @@
 The analyses the map's depth layer draws: NOAA NOHRSC's SNODAS in the US (1 km, daily at
 06 UTC, maps/sources/snodas.py) and Environment Canada's CaLDAS in Canada (2.5 km, through
 GeoMet). The worker keeps each day's grid cropped to the map's box (`data/ground/`, a
-compressed int16 in cm, KEEP_DAYS of them), and reads every location's elevations from
-them once a new day is in (`<id>.json`).
+compressed int16 in cm, KEEP_DAYS of them), and each round reads every location's
+elevations from them into `loc-<id>.json`.
 
 Every seeded location puts its three elevations at one point, so a band's depth can't be
 the cell under that point. It is the median depth of the ground within RADIUS_KM of the
-point whose height is within BAND_M of the band's: read from a fine terrain patch
-(~100 m pixels, Mapterhorn's tiles, kept on disk) with each pixel taking the depth of the
-cell it lies in. Where no ground is that close in height, the nearest NEAR_SHARE of it in
-height is used.
+point (3 km for SNODAS, 6 km for CaLDAS's coarser cells) whose height is within BAND_M of
+the band's, read from a fine terrain patch (~100 m pixels, Mapterhorn's tiles, kept on
+disk), each pixel taking the depth of the cell it lies in. Where no ground is that close
+in height, the nearest NEAR_SHARE of it in height is used.
 """
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import math
@@ -33,11 +34,11 @@ log = logging.getLogger("snowwatch.ground")
 
 KEEP_DAYS = 10  # grids kept (8 mornings are shown)
 SHOWN_DAYS = 8
-RADIUS_KM = 3.0
+RADIUS_KM = {"snodas": 3.0, "caldas": 6.0}  # CaLDAS's cells are 2.5 km
 BAND_M = 150.0
 NEAR_SHARE = 0.1
-PATCH_KM = 4.0  # half the terrain patch's side
-PATCH_PX = 80  # its pixels a side (~100 m)
+PATCH_KM = 7.0  # half the terrain patch's side
+PATCH_PX = 140  # its pixels a side (~100 m)
 PATCH_ZOOM = 11  # Mapterhorn zoom read for it (~75 m a pixel at 47°N)
 MISSING = -1
 CALDAS = "CaLDAS-NSRPS_2.5km_SnowDepth"  # metres
@@ -140,16 +141,29 @@ def refresh_snodas(folder: Path, box: Box, net: Net, today: date) -> int:
     return added
 
 
+def caldas_times(dims: dict[str, str]) -> list[int]:
+    """The analyses GeoMet offers: CaLDAS is one analysis at a time ("t/t/PT0H"), the earlier
+    ones kept as reference times (3-hourly, about a day and a half back), each valid at its
+    reference time."""
+    from snowwatch.maps.geomet import iso_ts, parse_times
+
+    times = set(parse_times(dims.get("reference_time", "")))
+    times |= set(parse_times(dims.get("time", "")))
+    for key in ("time.default", "reference_time.default"):
+        if dims.get(key):
+            with contextlib.suppress(ValueError):
+                times.add(iso_ts(dims[key]))
+    return sorted(times)
+
+
 def refresh_caldas(folder: Path, box: Box, net: Net) -> int:
     """CaLDAS's analyses GeoMet still offers, one a UTC day (its latest), not kept yet."""
-    from snowwatch.maps.geomet import capabilities_dims, parse_times, ts_iso, wcs_grid
+    from snowwatch.maps.geomet import capabilities_dims, ts_iso, wcs_grid
     from snowwatch.maps.region import box_region
 
     folder.mkdir(parents=True, exist_ok=True)
-    dims = capabilities_dims(net, CALDAS)
-    times = parse_times(dims.get("time", ""))
     by_day: dict[date, int] = {}
-    for t in times:
+    for t in caldas_times(capabilities_dims(net, CALDAS)):
         by_day[datetime.fromtimestamp(t, UTC).date()] = t
     have = kept(folder, "caldas")
     s, w, n, e = box
@@ -158,7 +172,7 @@ def refresh_caldas(folder: Path, box: Box, net: Net) -> int:
     for day, t in sorted(by_day.items())[-KEEP_DAYS:]:
         if day in have:
             continue
-        g = wcs_grid(net, CALDAS, ts_iso(t), region, margin=0.1)
+        g = wcs_grid(net, CALDAS, ts_iso(t), region, margin=0.1, ref=ts_iso(t))
         if g is None:
             continue
         save(path_for(folder, "caldas", day), crop(g, box, 100.0))  # m -> cm
@@ -214,9 +228,9 @@ def patch(folder: Path, net: Net | None, lat: float, lon: float) -> Patch | None
     return Patch(lats, lons, elev.astype(np.float32), km)
 
 
-def band_depth(p: Patch, depth: np.ndarray, elev_m: float) -> float | None:
+def band_depth(p: Patch, depth: np.ndarray, elev_m: float, radius_km: float = 3.0) -> float | None:
     """The median depth (cm) of the ground near the point at about the band's height."""
-    near = (p.km <= RADIUS_KM) & np.isfinite(depth)
+    near = (p.km <= radius_km) & np.isfinite(depth)
     if near.sum() < 3:
         return None
     dz = np.abs(p.elev - elev_m)
@@ -244,7 +258,7 @@ def series(
             continue
         depth = g.sample(p.lats, p.lons)
         for name, elev in bands:
-            d = band_depth(p, depth, elev)
+            d = band_depth(p, depth, elev, RADIUS_KM[src])
             if d is not None:
                 out[name].append({"date": day.isoformat(), "depth_cm": round(d, 1), "src": src})
     return out

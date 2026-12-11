@@ -186,3 +186,15 @@ def test_a_snapshot_carries_each_bands_depth() -> None:
     # Without the worker's file: none.
     plain = build_snapshot(seed()["crystal"], fixture_inputs("crystal"), config(), captured_at())[0]
     assert all(b.past_depth is None for b in plain.bands)
+
+
+def test_caldas_offers_its_earlier_analyses_as_reference_times() -> None:
+    dims = {
+        "time": "2026-12-10T18:00:00Z/2026-12-10T18:00:00Z/PT0H",
+        "time.default": "2026-12-10T18:00:00Z",
+        "reference_time": "2026-12-09T09:00:00Z/2026-12-10T18:00:00Z/PT3H",
+    }
+    times = ground.caldas_times(dims)
+    days = {datetime.fromtimestamp(t, UTC).date() for t in times}
+    assert days == {date(2026, 12, 9), date(2026, 12, 10)}
+    assert max(times) == int(datetime(2026, 12, 10, 18, tzinfo=UTC).timestamp())
