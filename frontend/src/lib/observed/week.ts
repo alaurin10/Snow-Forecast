@@ -14,6 +14,7 @@ export interface Hour {
 	t: string;
 	snow: number;
 	rain: number;
+	water: number;
 	temp: number | null;
 	wind: number | null;
 	gust: number | null;
@@ -44,6 +45,7 @@ function hourAt(h: HourlyOut, i: number): Hour {
 		t: h.t[i],
 		snow: h.snow_cm[i] ?? 0,
 		rain: h.rain_mm[i] ?? 0,
+		water: h.water_mm[i] ?? 0,
 		temp: h.temp_c[i] ?? null,
 		wind: h.wind_kmh[i] ?? null,
 		gust: h.gust_kmh[i] ?? null,
@@ -133,7 +135,10 @@ export interface DayTotal {
 	date: string;
 	snow: number;
 	rain: number;
-	/** The day's warmest hour (°C), null without one. */
+	/** All the water: rain and melted snow (mm). */
+	water: number;
+	/** The day's coldest and warmest hours (°C), null without one. */
+	low: number | null;
 	high: number | null;
 	/** Hours with an estimate (0: nothing to show). */
 	hours: number;
@@ -144,6 +149,8 @@ export function days(w: Week): DayTotal[] {
 	return w.dates.map((date, d) => {
 		let snow = 0;
 		let rain = 0;
+		let water = 0;
+		let low: number | null = null;
 		let high: number | null = null;
 		let hours = 0;
 		for (let k = d * 24; k < (d + 1) * 24; k++) {
@@ -151,10 +158,14 @@ export function days(w: Week): DayTotal[] {
 			if (!h) continue;
 			snow += h.snow;
 			rain += h.rain;
-			if (h.temp !== null) high = high === null ? h.temp : Math.max(high, h.temp);
+			water += h.water;
+			if (h.temp !== null) {
+				high = high === null ? h.temp : Math.max(high, h.temp);
+				low = low === null ? h.temp : Math.min(low, h.temp);
+			}
 			hours += 1;
 		}
-		return { date, snow, rain, high, hours };
+		return { date, snow, rain, water, low, high, hours };
 	});
 }
 

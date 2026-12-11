@@ -68,3 +68,35 @@ test('last 7 days keeps its place across bands and hours', async ({ page }) => {
 	await expect(card.locator('.rwhen')).toHaveText(/ · Noon$/);
 	expect(await boxes(page)).toBe(first);
 });
+
+test('the station cards keep their size whatever they show', async ({ page }) => {
+	await page.goto('/location/crystal', { waitUntil: 'networkidle' });
+	await page.getByRole('tab', { name: 'Observed' }).click();
+	const section = page.locator('section.st');
+	await expect(section.getByRole('heading', { name: 'Stations' })).toBeVisible();
+	await section.scrollIntoViewIfNeeded();
+	const cards = section.locator('.sc');
+	expect(await cards.count()).toBeGreaterThan(0);
+	const measure = async () => {
+		const top = (await section.boundingBox())!.y;
+		const own = await cards.evaluateAll(
+			(els, top) =>
+				els.map((e) => {
+					const r = e.getBoundingClientRect();
+					return [r.x, r.y - top, r.width, r.height].map(Math.round).join(',');
+				}),
+			top
+		);
+		const key = (await section.locator('.key').boundingBox())!;
+		return [...own, Math.round(key.y - top)].join(' ');
+	};
+	const first = await measure();
+	for (const view of ['Temp', 'Water', 'Snow']) {
+		await section.getByRole('button', { name: view }).click();
+		await expect(section.getByRole('button', { name: view })).toHaveAttribute(
+			'aria-pressed',
+			'true'
+		);
+		expect(await measure()).toBe(first);
+	}
+});

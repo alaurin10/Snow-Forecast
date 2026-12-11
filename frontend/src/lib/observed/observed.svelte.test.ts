@@ -12,7 +12,6 @@ import { stationRead } from './read';
 import ForecastCheck from './ForecastCheck.svelte';
 import SnowpackDetail from './SnowpackDetail.svelte';
 import MeasuredVsForecast from './MeasuredVsForecast.svelte';
-import NearbyStations from './NearbyStations.svelte';
 import FieldReports from './FieldReports.svelte';
 import ObservedTab from './ObservedTab.svelte';
 
@@ -375,58 +374,6 @@ const nearby = (over: Partial<NearbyOut> = {}): NearbyOut => ({
 	...over
 });
 
-describe('snow by elevation', () => {
-	it('plots each station by its height and depth, with the location’s elevations across', () => {
-		const { container, getByText } = render(NearbyStations, {
-			data: nearby(),
-			bands: us.bands,
-			own: '642:WA:SNTL',
-			units: 'metric',
-			width: 380
-		});
-		// Three stations with a height; the unsurveyed one is only in the table.
-		expect(container.querySelectorAll('circle.dot').length).toBe(3);
-		expect(container.querySelectorAll('circle.dot.own').length).toBe(1);
-		expect(container.querySelectorAll('line.band').length).toBe(3);
-		expect(container.textContent).toMatch(/Morse Lake: 80 cm at 1,650 m/);
-		expectMarksInside(container);
-		// Every station in the table, highest first.
-		const names = [...container.querySelectorAll('tbody th')].map((th) =>
-			th.textContent?.replace(/\s+/g, ' ').trim()
-		);
-		expect(names).toEqual(['High Camp', 'Morse Lake this location’s', 'Low Flat', 'Unsurveyed']);
-		expect(getByText('All 4 stations')).toBeTruthy();
-		expect(container.querySelector('details.list')?.hasAttribute('open')).toBe(false);
-		expect(getByText('Morse Lake', { selector: 'a' }).getAttribute('href')).toBe(
-			'https://example.org/642:WA:SNTL'
-		);
-	});
-
-	it('says when none is near, and when the list has not arrived', () => {
-		const a = render(NearbyStations, {
-			data: nearby({ stations: [] }),
-			bands: us.bands,
-			units: 'imperial'
-		});
-		expect(a.container.textContent).toMatch(/No snow station is reporting within 37 mi/);
-		cleanup();
-		const b = render(NearbyStations, {
-			data: nearby({ stations: [], stations_at: null }),
-			bands: us.bands,
-			units: 'imperial'
-		});
-		expect(b.container.textContent).toMatch(/next hourly check/);
-		cleanup();
-		const c = render(NearbyStations, {
-			data: null,
-			load: 'error',
-			bands: us.bands,
-			units: 'metric'
-		});
-		expect(c.getByRole('alert')).toBeTruthy();
-	});
-});
-
 const report = {
 	distance_km: 5,
 	report: {
@@ -463,41 +410,40 @@ describe('field reports', () => {
 });
 
 describe('observed tab', () => {
-	it('leads with the snow station on the mountain, and shows no card with nothing in it', () => {
-		const { container } = render(ObservedTab, {
+	it('shows each station as itself, the snow station first, and opens its 30 days', async () => {
+		const { container, getByRole } = render(ObservedTab, {
 			snap: us,
-			scores: scores(true),
 			nearby: nearby(),
 			units: 'metric',
 			width: 380
 		});
 		const headings = [...container.querySelectorAll('h2')].map((h) => h.textContent?.trim());
-		// No past in this snapshot: no chart and no table, only the station's cards.
-		expect(headings).toEqual([
-			expect.stringMatching(/^How the forecast did/),
-			'The last 30 days',
-			'Forecast check, day by day',
-			'Snow by elevation'
-		]);
-		// Morse Lake is on the mountain: nothing is folded away.
+		// No past in this snapshot: no chart and no table; the forecast checks are on the
+		// Confidence tab now.
+		expect(headings).toEqual(['Stations']);
+		const names = [...container.querySelectorAll('.sc .nm')].map((n) => n.textContent?.trim());
+		// Morse Lake once (the snow station, also in the nearby list), then nearest first.
+		expect(names).toEqual(['Morse Lake', 'Unsurveyed', 'High Camp', 'Low Flat']);
 		expect(container.querySelector('details.nearest')).toBeNull();
-		// Without a forecast check yet, its cards wait.
+		// The switch changes what every card shows, never how many there are.
+		await fireEvent.click(getByRole('button', { name: 'Temp' }));
+		expect(container.querySelectorAll('.sc')).toHaveLength(4);
+		await fireEvent.click(getByRole('button', { name: '30 days' }));
+		expect(getByRole('heading', { name: 'The last 30 days' })).toBeTruthy();
+		// No stations: no section.
 		cleanup();
-		const early = render(ObservedTab, {
-			snap: us,
-			scores: null,
+		const none = render(ObservedTab, {
+			snap: { ...us, snotel: null, on_mountain: [] },
 			nearby: nearby({ stations: [] }),
 			units: 'metric',
 			width: 380
 		});
-		expect(early.queryByRole('heading', { name: /How the forecast did/ })).toBeNull();
-		expect(early.queryByRole('heading', { name: 'Snow by elevation' })).toBeNull();
+		expect(none.queryByRole('heading', { name: 'Stations' })).toBeNull();
 	});
 
 	it('shows field reports in Canada even when there are none, elsewhere only when one is near', () => {
 		const canada = render(ObservedTab, {
 			snap: bc,
-			scores: null,
 			nearby: nearby(),
 			units: 'metric',
 			width: 380
@@ -507,7 +453,6 @@ describe('observed tab', () => {
 		cleanup();
 		const states = render(ObservedTab, {
 			snap: us,
-			scores: null,
 			nearby: nearby(),
 			units: 'metric',
 			width: 380
@@ -516,7 +461,6 @@ describe('observed tab', () => {
 		cleanup();
 		const near = render(ObservedTab, {
 			snap: us,
-			scores: null,
 			nearby: nearby({ reports: [report] }),
 			units: 'metric',
 			width: 380
@@ -564,7 +508,6 @@ describe('observed tab, by elevation', () => {
 	it('shows every elevation, highest first, by day, with the ground at the end', () => {
 		const { container } = render(ObservedTab, {
 			snap: withPast(),
-			scores: null,
 			nearby: nearby(),
 			units: 'metric',
 			width: 380
@@ -604,7 +547,6 @@ describe('observed tab, by elevation', () => {
 		const picked: string[] = [];
 		const { container } = render(ObservedTab, {
 			snap: withPast(),
-			scores: null,
 			nearby: nearby(),
 			units: 'metric',
 			onband: (b: string) => picked.push(b),
@@ -621,9 +563,7 @@ describe('observed tab for a spot', () => {
 	it('shows no sentence where there is nothing yet', () => {
 		const { container } = render(ObservedTab, {
 			snap: { ...us, snotel: null },
-			scores: null,
 			nearby: null,
-			nearbyLoad: 'ready',
 			units: 'metric',
 			spot: true,
 			width: 380

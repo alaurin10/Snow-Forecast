@@ -7,6 +7,10 @@ Notable changes to Snow Watch. The format follows
 ## [Unreleased]
 
 ### Added
+- **Station cards on the Observed tab.** Up to four stations near the location, each as
+  itself: what it measured on each of the last 7 days (Snow, Temp or Water, one switch for
+  all), and, for one on or close to the mountain, the tab's estimate at its height beside
+  it. The snow station's card opens its last 30 days.
 - **Observed shows every elevation by day, and the snow on the ground at each.** A "By
   elevation" table under the chart: each elevation's new snow on each of the last 7 days,
   greener on a day with rain and dotted on a day above freezing, and its snow on the ground
@@ -46,6 +50,10 @@ Notable changes to Snow Watch. The format follows
     heavy or blowing snow), and a summit above the clouds leads the reasons.
 
 ### Changed
+- **The forecast checks moved to the Confidence tab.** "How the forecast did" and
+  "Forecast check, day by day" are under "Track record here". The Observed tab's
+  "Snow by elevation" station chart and the folded off-mountain station are gone: every
+  station is now a card of its own.
 - **Observed no longer adjusts the estimate to nearby stations.** The past at each
   elevation is the weather models' estimate for that spot. Station readings are kept apart,
   for the station cards. Turn it back on with `past_station: true` in `config/forecast.yaml`.
