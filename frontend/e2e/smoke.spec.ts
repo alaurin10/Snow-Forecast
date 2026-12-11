@@ -47,20 +47,16 @@ for (const path of PAGES) {
 const SECTIONS: [string, string, string][] = [
 	['whistler', 'Confidence', 'How sure is this forecast?'],
 	['whistler', 'Backcountry', 'Avalanche weather, day by day'],
-	['whistler', 'Observed', 'Last 7 days on the mountain'],
+	['whistler', 'Observed', 'By elevation'],
 	['rainy', 'Backcountry', 'Touring weather'],
 	['rainy', 'Confidence', 'Day by day'],
-	['crystal', 'Observed', 'Snow by elevation']
+	['crystal', 'Observed', 'Stations']
 ];
 for (const [loc, tab, heading] of SECTIONS) {
 	test(`${loc} → ${tab} draws without errors or sideways scrolling`, async ({ page }) => {
 		const problems = watch(page);
 		await page.goto(`/location/${loc}`, { waitUntil: 'networkidle' });
 		await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: tab }).click();
-		// A snow station off the mountain folds its cards away under its name: open them,
-		// so they're drawn too.
-		const folded = page.locator('details.nearest > summary');
-		if (tab === 'Observed' && (await folded.count())) await folded.click();
 		await expect(page.getByRole('heading', { name: heading })).toBeVisible();
 		await page.waitForLoadState('networkidle');
 		const sideways = await page.evaluate(
