@@ -572,6 +572,28 @@ class Worker:
         except Exception:
             log.exception("ground failed")
 
+    def swe_median(self) -> None:
+        """SNOTEL's median snow water by day of the year (swemedian.py): once a month.
+        Failures are only logged."""
+        from snowwatch import swemedian
+
+        class _Get:
+            def __init__(self, client: httpx.Client) -> None:
+                self.client = client
+
+            def json(self, url: str) -> Any:
+                r = self.client.get(url)
+                r.raise_for_status()
+                return r.json()
+
+        headers = {"User-Agent": self.settings.user_agent}
+        try:
+            with httpx.Client(headers=headers, follow_redirects=True, timeout=60) as client:
+                if swemedian.refresh(self.settings.median_dir, _Get(client)):
+                    log.info("swe median: refreshed")
+        except Exception:
+            log.exception("swe median failed")
+
     def pressure_outlook(self, redraw: bool = True) -> None:
         """The pressure past the forecast's 16 days (outlook.py): GEFS's newest 00z run
         and CFS's runs after it, the whole world, once. A new one redraws the map's layers
@@ -890,6 +912,7 @@ HEAVY_JOBS = frozenset(
         "weather_layers",
         "past_grids",
         "ground",
+        "swe_median",
         "pressure_outlook",
         "long_range",
         "noaa_long_range",
@@ -1032,6 +1055,7 @@ def build_scheduler(worker: Worker, times: HeavyTimes | None = None) -> Blocking
         (worker.snow_stations, mc.stations_minutes, "snow_stations", 0),
         (worker.past_grids, 60, "past_grids", 3),
         (worker.ground, 60, "ground", 5),
+        (worker.swe_median, 24 * 60, "swe_median", 7),
         (worker.pressure_outlook, 60, "pressure_outlook", 2),
         (worker.long_range, 60, "long_range", 4),
         (worker.noaa_long_range, 60, "noaa_long_range", 6),

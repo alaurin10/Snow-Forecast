@@ -17,6 +17,19 @@ mkdir -p "$data/ground"
 cat >"$data/ground/loc-crystal.json" <<'JSON'
 {"base":[{"date":"2026-10-28","depth_cm":0,"src":"snodas"},{"date":"2026-11-04","depth_cm":8,"src":"snodas"}],"mid":[{"date":"2026-10-28","depth_cm":10,"src":"snodas"},{"date":"2026-11-04","depth_cm":35,"src":"snodas"}],"summit":[{"date":"2026-10-28","depth_cm":30,"src":"snodas"},{"date":"2026-11-04","depth_cm":71,"src":"snodas"}]}
 JSON
+# A made-up median snow water for Crystal's snow station (the worker gathers NRCS's;
+# swemedian.py), so the Observed tab's Snowpack chart draws: rising from Nov to April.
+mkdir -p "$data/median"
+uv run --frozen python -c '
+import json, math, sys
+from snowwatch.swemedian import days_of_year
+row = {}
+for md in days_of_year():
+    m, d = int(md[:2]), int(md[3:])
+    k = ((m - 10) % 12) * 30.4 + d  # days from 1 Oct
+    row[md] = round(max(0.0, 700 * math.sin(math.pi * (k - 30) / 260)), 1) if 30 < k < 290 else 0.0
+json.dump({"642:WA:SNTL": row}, open(sys.argv[1], "w"))
+' "$data/median/wteq-median.json"
 uv run --frozen snowwatch rebuild --from "$data/fixtures" >/dev/null
 # No avalanche zones (they come from the network), but the file, so the map's
 # avalanche layers load and say there's no zone here.

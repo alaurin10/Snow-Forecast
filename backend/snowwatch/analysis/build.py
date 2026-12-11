@@ -147,6 +147,8 @@ class ForecastInputs:
     past_obs: dict[str, dict[int, float]] | None = None
     # Snow on the ground at each band by morning (snowwatch/ground.py, the worker's files).
     ground: dict[str, list[dict[str, Any]]] | None = None
+    # The snow station's median snow water by "MM-DD" (swemedian.py).
+    swe_median: dict[str, float] | None = None
     # Each model's bias factor and weight here (milestone 5), with `calibration` on.
     calibration: Calibration | None = None
     # GEFS's ensemble-average sea-level pressure at the location past the forecast's 16
@@ -832,7 +834,7 @@ def build_snapshot(
         daily=daily,
         sun=_sun(inputs.blend[1], tz),
         alerts=inputs.alerts,
-        snotel=inputs.snotel,
+        snotel=_snotel_out(inputs, now_h, tz),
         on_mountain=inputs.on_mountain,
         ridge=ridge,
         backcountry=backcountry,
@@ -1634,6 +1636,24 @@ def _depth(swe: float | None, ratio: float | None, k: float) -> float | None:
     if swe is None:
         return None
     return swe * (ratio / 10 if ratio else k)
+
+
+# The snow station's daily rows the snapshot keeps (the request reaches back to 1 Oct for
+# its season; the app's cards and 30 days need no more than this).
+SNOTEL_DAYS = 46
+
+
+def _snotel_out(inputs: ForecastInputs, now_h: int, tz: ZoneInfo) -> Snotel | None:
+    """The snow station as the snapshot carries it: its last days, and its season's snow
+    water beside the median (swemedian.py) where there's one."""
+    sn = inputs.snotel
+    if sn is None:
+        return None
+    from snowwatch import swemedian
+
+    today = datetime.fromtimestamp(now_h, tz).date()
+    season = swemedian.season(today, [(r.date, r.swe_mm) for r in sn.daily], inputs.swe_median)
+    return sn.model_copy(update={"daily": sn.daily[-SNOTEL_DAYS:], "season": season})
 
 
 def _band_out(

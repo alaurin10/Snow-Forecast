@@ -394,7 +394,10 @@ describe('observed tab', () => {
 			[...k.querySelectorAll('.tr [role=rowheader]')].map((r) => r.textContent);
 		const sc = [...container.querySelectorAll('.sc')];
 		expect(sc.every((k) => rowNames(k).join() === 'Measured,Estimate,Depth')).toBe(true);
-		expect(sc[0].querySelectorAll('.th [role=columnheader]')).toHaveLength(6);
+		expect(sc[0].querySelectorAll('.th [role=columnheader]')).toHaveLength(7);
+		// A plot over the days, and a key that names its marks.
+		expect(sc.every((k) => k.querySelector('.plotrow svg'))).toBe(true);
+		expect(container.querySelector('section.st .key')?.textContent).toMatch(/New snow\s*Depth/);
 		// The switch changes what every card shows, never how many there are or their rows.
 		await fireEvent.click(getByRole('button', { name: 'Temp' }));
 		expect(container.querySelectorAll('.sc')).toHaveLength(4);
@@ -459,15 +462,13 @@ describe('observed tab, by elevation', () => {
 			width: 380
 		});
 		const headings = [...container.querySelectorAll('h2')].map((h) => h.textContent?.trim());
-		expect(headings.slice(0, 2)).toEqual(['Last 4 days', 'By elevation']);
-		// The chart is the forecast chart's own past view: its metric cards, no range.
+		expect(headings.slice(0, 2)).toEqual(['Past days', 'By elevation']);
+		// The chart is the forecast chart's own past view: its metric cards and ranges.
 		expect(container.querySelector('[aria-label="Chart metric"]')).toBeTruthy();
-		expect(container.querySelector('[aria-label="Time range"]')).toBeNull();
+		expect(container.querySelector('[aria-label="Time range"]')).toBeTruthy();
 		const table = container.querySelector('section.be')!;
-		const heads = [...table.querySelectorAll('.dh')].map((d) =>
-			d.textContent?.replace(/\d+/g, '').trim()
-		);
-		expect(heads).toEqual(['Mon', 'Tue', 'Wed', 'Today', 'Total', 'Depth']);
+		const heads = [...table.querySelectorAll('.dh')].map((d) => d.textContent?.trim());
+		expect(heads).toEqual(['Sun', 'Mon', 'Tue', 'Wed', 'Today', 'Total', 'Depth']);
 		const rows = [...table.querySelectorAll('.row')];
 		expect(rows.map((r) => r.querySelector('.lab b')?.textContent)).toEqual([
 			'Peak',
@@ -476,19 +477,13 @@ describe('observed tab, by elevation', () => {
 		]);
 		const base = rows[2];
 		const amts = [...base.querySelectorAll('.cell .amt')].map((c) => c.textContent);
-		// Four days, the total, the depth.
-		expect(amts).toEqual(['0', '24', '0', '0', '24', '60']);
+		// Five days (the first before the saved past), the total, the depth.
+		expect(amts).toEqual(['–', '0', '24', '0', '0', '24', '60']);
 		const cells = base.querySelectorAll('button.cell');
-		expect(cells[2].querySelector('.rn')?.textContent).toBe('12.0');
-		expect(cells[2].querySelector('.hi')?.classList.contains('warm')).toBe(true);
-		expect(cells[1].querySelector('.hi')?.classList.contains('warm')).toBe(false);
-		expect(cells[3].classList.contains('today')).toBe(true);
-		// Every cell keeps the same rows, wet or not.
-		expect(
-			[...table.querySelectorAll('.cell')].every(
-				(c) => c.querySelector('.rn') && c.querySelector('.hi')
-			)
-		).toBe(true);
+		// Rain only on the day it rained: no empty slot for it elsewhere.
+		expect(cells[3].querySelector('.rn')?.textContent).toBe('12.0');
+		expect(cells[2].querySelector('.rn')).toBeNull();
+		expect(cells[4].classList.contains('today')).toBe(true);
 		// No field reports here: they're on the Backcountry tab.
 		expect(headings).not.toContain('Field reports nearby');
 	});
@@ -503,7 +498,7 @@ describe('observed tab, by elevation', () => {
 			width: 380
 		});
 		const summit = container.querySelectorAll('section.be .row')[0];
-		await fireEvent.click(summit.querySelectorAll('button.cell')[1]);
+		await fireEvent.click(summit.querySelectorAll('button.cell')[2]);
 		expect(picked).toEqual(['summit']);
 		expect(container.querySelector('.readout strong')?.textContent).toMatch(/Dec 1/);
 	});

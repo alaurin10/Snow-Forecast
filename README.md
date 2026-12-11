@@ -49,14 +49,16 @@ snow stations measured, and the official avalanche rating.
   models' pressure-level cloud, and NBM's cloud base in the US. An estimate: a cloud base
   can be off by 1,000 ft (300 m) or more.
 - **Resort days**: a Powder / Great / Good / Fair / Poor rating with its reasons.
-- **Observed**: what happened over the last 3 days and today, to judge conditions now.
-  The forecast chart's own view of those days at the elevation you pick (snow and rain,
-  temperature, wind, cloud, snow level, snow ratio); every elevation by day, with its rain,
-  high, total and snow on the ground (NOAA's SNODAS in the US, Environment Canada's CaLDAS
-  in Canada, read at each elevation's height). The past is the weather models' estimate
-  for each elevation, made the same way everywhere. Nearby stations (SNOTEL, BC's snow
-  pillows, Environment Canada's and NOAA's observers) are shown only as themselves: what
-  each measured, beside the estimate at its height, and its depth.
+- **Observed**: what happened over the last 4 days and today, to judge conditions now.
+  The forecast chart itself over those days at the elevation you pick, with its ranges
+  and timeline (snow and rain, temperature, wind, cloud, snow level, snow ratio); every
+  elevation by day, with its rain, total and snow on the ground (NOAA's SNODAS in the US,
+  Environment Canada's CaLDAS in Canada, read at each elevation's height). The past is
+  the weather models' estimate for each elevation, made the same way everywhere. Nearby
+  stations (SNOTEL, BC's snow pillows, Environment Canada's and NOAA's observers) are
+  shown only as themselves: a plot and the numbers of what each measured, beside the
+  estimate at its height, and its depth. The snow station's snowpack this season is
+  charted against its 1991-2020 median (NRCS's).
 - **Works like an app**: installs to the home screen, works offline with the last
   forecast and saved map areas, an optional daily alert briefing for powder days
   and storms.

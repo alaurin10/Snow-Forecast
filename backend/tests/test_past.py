@@ -37,19 +37,19 @@ def ts(text: str) -> int:
     return int(datetime.fromisoformat(text).timestamp())
 
 
-def test_past_starts_at_midnight_three_days_back() -> None:
-    # Three whole days and today: the Observed tab's last 4 days.
+def test_past_starts_at_midnight_four_days_back() -> None:
+    # Four whole days and today: the Observed tab's last 5 days.
     now = ts("2026-11-28T07:00-08:00")
-    assert past_start(now, PACIFIC) == ts("2026-11-25T00:00-08:00")
-    # Just before midnight it's still three whole days back: 95 hours.
+    assert past_start(now, PACIFIC) == ts("2026-11-24T00:00-08:00")
+    # Just before midnight it's still four whole days back: 119 hours.
     late = ts("2026-11-28T23:00-08:00")
-    assert (late - past_start(late, PACIFIC)) // 3600 == 95
+    assert (late - past_start(late, PACIFIC)) // 3600 == 119
 
 
 def test_past_start_across_the_clock_change() -> None:
     # The clocks went back on 1 Nov 2026: midnight on 31 Oct was still daylight time.
     now = ts("2026-11-02T09:00-08:00")
-    assert past_start(now, PACIFIC) == ts("2026-10-30T00:00-07:00")
+    assert past_start(now, PACIFIC) == ts("2026-10-29T00:00-07:00")
 
 
 def test_past_hours_skip_hours_without_data() -> None:
@@ -98,7 +98,8 @@ def hour(past: HourlyOut, iso: str) -> int:
 def test_crystal_has_its_past_before_now() -> None:
     snap = station_snapshot()
     assert snap.past_info is not None
-    assert snap.past_info.start == "2026-11-25T00:00-08:00"
+    # The window starts four days back; the saved answers hold the blend's last 3 days.
+    assert snap.past_info.start == "2026-11-24T00:00-08:00"
     for band in snap.bands:
         _aligned(band)
         past = band.past

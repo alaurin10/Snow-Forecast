@@ -7380,6 +7380,17 @@
             }
           ]
         },
+        "season": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SnowSeason"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "swe_mm": {
           "anyOf": [
             {
@@ -7515,6 +7526,47 @@
         "precip_mm"
       ],
       "title": "SnotelDay",
+      "type": "object"
+    },
+    "SnowSeason": {
+      "description": "The snow station's snow water this season beside its median (swemedian.py), by\nday from `start` (1 Oct): this season's to today, the median for the whole season.",
+      "properties": {
+        "median_mm": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        "start": {
+          "type": "string"
+        },
+        "swe_mm": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "start",
+        "swe_mm",
+        "median_mm"
+      ],
+      "title": "SnowSeason",
       "type": "object"
     },
     "SnowpackOut": {

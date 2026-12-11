@@ -218,6 +218,13 @@ def fixture_transport(*, fail: tuple[str, ...] = (), log: list[str] | None = Non
             # The blend asks for 16 days since milestone 4B; these captures asked for 11,
             # so the answer stops at day 11 and the models carry the hours on.
             key = index.get((url, frozenset((params | {"forecast_days": "11"}).items())))
+        if key is None and "daily" in params and params.get("past_days") == "4":
+            # Four past days since the Observed tab's 5-day range; these captures asked for
+            # three, so the past starts a day later.
+            for fd in ("16", "11"):
+                key = key or index.get(
+                    (url, frozenset((params | {"past_days": "3", "forecast_days": fd}).items()))
+                )
         if key is None and params.get("elements") == "SNWD,WTEQ,PREC,TOBS":
             # SNOTEL's hourly request asks for snow water and the gauge too since the past
             # days (docs/PAST-DAY-PLAN.md); these captures asked for depth and temperature.

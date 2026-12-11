@@ -20,7 +20,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from snowwatch import budget, mountain
+from snowwatch import budget, mountain, swemedian
 from snowwatch import ensembles as ens
 from snowwatch.analysis.build import build_snapshot
 from snowwatch.analysis.flags import flag_key
@@ -304,7 +304,9 @@ def _fetch_location(
             errors.append("bc_asws: no BC snow-pillow data this run")
     elif loc.snotel:
         today = now.date()
-        req = snotel.daily_request(loc.snotel, today - timedelta(days=45), today)
+        # Back to 1 Oct, for the season's snow water beside its median (swemedian.py).
+        begin = min(today - timedelta(days=45), swemedian.season_start(today))
+        req = snotel.daily_request(loc.snotel, begin, today)
         memo_key = f"snotel_daily/{loc.snotel}/{today.isoformat()}"
         daily = memo.get(memo_key, memo.snotel_daily_s) if memo is not None else None
         if daily is not None:
@@ -664,6 +666,15 @@ def _past_obs(
     return got if any(got.values()) else None
 
 
+def _swe_median(loc: Location) -> dict[str, float] | None:
+    """The snow station's median snow water by day, from the worker's file."""
+    from snowwatch.settings import get_settings
+
+    if not loc.snotel:
+        return None
+    return swemedian.read_station(get_settings().median_dir, loc.snotel)
+
+
 def _ground(loc: Location) -> dict[str, list[dict[str, Any]]] | None:
     """Snow on the ground at each band by morning, from the worker's file (ground.py)."""
     from snowwatch import ground
@@ -746,6 +757,7 @@ def _build_store(
         inputs = inputs_from_responses(loc, responses, cfg, stations=stations, warnings=warnings)
         inputs.past_obs = _past_obs(loc, stations.get(loc.snotel or ""), now)
         inputs.ground = _ground(loc)
+        inputs.swe_median = _swe_median(loc)
         inputs.pressure_outlook = _pressure_outlook(loc)
         inputs.nbm_clouds = nbm(loc, now) if nbm is not None else _nbm_clouds(loc, now)
         if cfg.calibration != "off":

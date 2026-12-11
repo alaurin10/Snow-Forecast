@@ -67,13 +67,15 @@ for (const theme of ['light', 'dark'] as const) {
 		await expect(page.getByText('Day by day').first()).toBeVisible();
 		await noSideways(page);
 
-		// No trend or scorecard for a spot; no snow station of its own.
+		// No trend or scorecard for a spot.
 		await tabs.getByRole('tab', { name: 'Confidence' }).click();
 		await expect(page.getByText('How sure is this forecast?')).toBeVisible();
 		await expect(page.getByText('How the forecast has moved')).toHaveCount(0);
 		await expect(page.getByText('Track record here')).toHaveCount(0);
 		await tabs.getByRole('tab', { name: 'Observed' }).click();
-		await expect(page.getByText('has no station of its own')).toBeVisible();
+		// The past at the spot on the forecast chart, and its one elevation by day.
+		await expect(page.locator('section.chartcard')).toBeVisible();
+		await expect(page.locator('section.be .row')).toHaveCount(1);
 		await noSideways(page);
 
 		// On a phone, the header's back arrow goes to the map.

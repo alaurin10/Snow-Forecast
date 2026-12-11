@@ -1801,6 +1801,7 @@ export interface Snotel {
 	name: string | null;
 	network?: string;
 	obs_time: string | null;
+	season?: SnowSeason | null;
 	swe_mm: number | null;
 	triplet: string;
 }
@@ -1816,6 +1817,18 @@ export interface SnotelDay {
 	temp_c: number | null;
 	tmax_c?: number | null;
 	tmin_c?: number | null;
+}
+/**
+ * The snow station's snow water this season beside its median (swemedian.py), by
+ * day from `start` (1 Oct): this season's to today, the median for the whole season.
+ *
+ * This interface was referenced by `ApiTypes`'s JSON-Schema
+ * via the `definition` "SnowSeason".
+ */
+export interface SnowSeason {
+	median_mm: (number | null)[];
+	start: string;
+	swe_mm: (number | null)[];
 }
 /**
  * The models' snow on the ground at mid (milestone 3): for places with no station

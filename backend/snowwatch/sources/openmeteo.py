@@ -170,8 +170,8 @@ def _common() -> dict[str, str]:
 
 
 # Whole days before today the blend returns every run (the Backcountry tab's past 72
-# hours, the Observed tab's last 4 days).
-BLEND_PAST_DAYS = 3
+# hours, the Observed tab's last 5 days). 20 days in all: ~5 % more weight than 19.
+BLEND_PAST_DAYS = 4
 
 
 def blend_request(
