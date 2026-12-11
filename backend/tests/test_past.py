@@ -522,3 +522,20 @@ def test_light_snow_measured_is_a_floor_above_the_station_only() -> None:
     assert min(above.cm_per_mm[h] for h in NIGHT_HOURS) > 1.6
     below = run(station(6.0, 6.0, gain_cm=10.0), band_elev=1400)
     assert {below.cm_per_mm[h] for h in NIGHT_HOURS} == {1.0}
+
+
+def test_the_snapshot_carries_the_snow_stations_hours_over_the_past_days() -> None:
+    """The Observed tab's station card draws the snow station's own hours (its depth and
+    temperature) over the chart's days, from the past's first hour to now."""
+    from snowwatch.analysis.build import build_snapshot
+    from tests.helpers import captured_at, config, fixture_inputs, seed
+
+    snap = build_snapshot(seed()["crystal"], fixture_inputs("crystal"), config(), captured_at())[0]
+    assert snap.snotel is not None and snap.snotel.hours is not None
+    h = snap.snotel.hours
+    assert snap.past_info is not None and h.start == snap.past_info.start
+    n = len(h.depth_cm)
+    assert n == len(h.temp_c) == len(h.swe_mm) == len(h.prec_mm)
+    assert 24 * 4 <= n <= 24 * 5  # four whole days and today to now
+    assert sum(v is not None for v in h.depth_cm) > n * 0.8
+    assert sum(v is not None for v in h.temp_c) > n * 0.8

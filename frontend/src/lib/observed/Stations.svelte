@@ -1,20 +1,21 @@
 <!--
   What nearby stations measured on the chart's days, as themselves
-  (docs/OBSERVED-REDESIGN-PLAN.md, section 3): one card per station, a plot of what it
-  measured each day (new snow with its depth, the low to high, or the water), on one
-  scale for every card, each day's bar over its number; then a row of what it measured
-  each day and in all, and, for a station on or near the mountain, the location's
-  estimate at its height in the row under it; then its snow depth. One switch for every
-  card (Snow · Temp · Water). A day the station hasn't published is a dash. Every card
-  has the same rows whatever the switch shows.
+  (docs/OBSERVED-REDESIGN-PLAN.md, section 3). One card per station: its name and its snow
+  on the ground now; a chart of what it measured, hour by hour where it sends hours (its
+  snow depth, its temperature) or day by day (its water), on a labelled scale of its own,
+  each day over its column; then a table of each day: new snow (or the high and low, or
+  the water), the location's estimate at its height for a station on or near the
+  mountain, and how deep it was at the day's end. One switch for every card (Snow · Temp
+  · Water). A day the station hasn't published is a dash. A card keeps its size whatever
+  the switch shows.
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { glide } from '../glide';
 	import { safeHref } from '../links';
-	import { dateOf, weekday } from '../time';
+	import { dateOf, hourOf, weekday } from '../time';
 	import { converters, distance, elevation, type UnitSystem } from '../units';
-	import type { Card, CardDay } from './stations';
+	import { median, niceScale, type Card, type CardDay } from './stations';
 
 	type View = 'snow' | 'temp' | 'water';
 
@@ -32,77 +33,152 @@
 	const c = $derived(converters(units));
 	const dates = $derived(cards[0]?.days.map((d) => d.date) ?? []);
 	const today = $derived(dateOf(now));
+	const imperial = $derived(units === 'imperial');
 
-	const fmt = (v: number | null, kind: View): string => {
-		if (v === null) return '–';
-		if (kind === 'snow') return (c.snow(v) ?? 0).toFixed(c.snowDigits);
-		if (kind === 'water') return (c.water(v) ?? 0).toFixed(c.waterDigits);
-		return `${Math.round(c.temp(v) ?? 0)}°`;
+	// --- Values in the units shown ---
+	const snowU = (cm: number | null) => (cm === null ? null : (c.snow(cm) ?? 0));
+	const depthU = snowU;
+	const waterU = (mm: number | null) => (mm === null ? null : (c.water(mm) ?? 0));
+	const tempU = (t: number | null) => (t === null ? null : (c.temp(t) ?? 0));
+	const snowTxt = (cm: number | null) => {
+		const v = snowU(cm);
+		return v === null ? '–' : v < (imperial ? 0.05 : 0.5) ? '0' : v.toFixed(c.snowDigits);
 	};
-	/** A day's value in the view: temp is the day's high. */
+	const waterTxt = (mm: number | null) => {
+		const v = waterU(mm);
+		return v === null ? '–' : v < (imperial ? 0.005 : 0.05) ? '0' : v.toFixed(c.waterDigits);
+	};
+	const tempTxt = (t: number | null) => {
+		const v = tempU(t);
+		return v === null ? '–' : String(Math.round(v));
+	};
+	const depthTxt = (cm: number | null) => {
+		const v = depthU(cm);
+		return v === null ? '–' : v.toFixed(0);
+	};
+	/** A day's value in the view (temp: its high). */
 	const cell = (d: CardDay | undefined): string =>
-		!d ? '–' : view === 'temp' ? fmt(d.hi, 'temp') : fmt(view === 'snow' ? d.snow : d.water, view);
-	/** The days together: a sum, or the coldest low and warmest high. */
+		!d
+			? '–'
+			: view === 'temp'
+				? tempTxt(d.hi)
+				: view === 'snow'
+					? snowTxt(d.snow)
+					: waterTxt(d.water);
+	/** The days together: a sum, or the warmest high. */
 	const all = (rows: CardDay[] | null): string => {
 		if (!rows) return '–';
-		if (view === 'temp') {
-			const lo = rows.map((d) => d.lo).filter((x): x is number => x !== null);
-			const hi = rows.map((d) => d.hi).filter((x): x is number => x !== null);
-			return lo.length && hi.length
-				? `${fmt(Math.min(...lo), 'temp')}/${fmt(Math.max(...hi), 'temp')}`
-				: '–';
-		}
-		const got = rows
-			.map((d) => (view === 'snow' ? d.snow : d.water))
+		const v = rows
+			.map((d) => (view === 'temp' ? d.hi : view === 'snow' ? d.snow : d.water))
 			.filter((x): x is number => x !== null);
-		return got.length
-			? fmt(
-					got.reduce((a, b) => a + b, 0),
-					view
-				)
-			: '–';
+		if (!v.length) return '–';
+		if (view === 'temp') return tempTxt(Math.max(...v));
+		const sum = v.reduce((a, b) => a + b, 0);
+		return view === 'snow' ? snowTxt(sum) : waterTxt(sum);
 	};
-	const depth = (d: CardDay) => (d.depth === null ? '–' : (c.snow(d.depth) ?? 0).toFixed(0));
-	const lastDepth = (k: Card) => {
-		const d = [...k.days].reverse().find((x) => x.depth !== null);
-		return d ? depth(d) : '–';
+	/** The second row: each day's low (temp), else how deep it was at the day's end. */
+	const cell2 = (d: CardDay): string => (view === 'temp' ? tempTxt(d.lo) : depthTxt(d.depth));
+	const all2 = (rows: CardDay[]): string => {
+		if (view !== 'temp') return '';
+		const v = rows.map((d) => d.lo).filter((x): x is number => x !== null);
+		return v.length ? tempTxt(Math.min(...v)) : '–';
 	};
-	// One scale for every card, so they compare by eye (display units).
-	const PH = 64; // the plot's height, px
-	const vals = (k: Card) =>
-		k.days.map((d) => {
-			const v = view === 'snow' ? d.snow : view === 'water' ? d.water : null;
-			return v === null ? null : view === 'snow' ? (c.snow(v) ?? 0) : (c.water(v) ?? 0);
-		});
-	const top = $derived(
-		Math.max(
-			units === 'imperial' ? (view === 'snow' ? 2 : 0.5) : view === 'snow' ? 5 : 10,
-			...cards.flatMap((k) => vals(k).map((v) => v ?? 0))
-		)
-	);
-	const temps = $derived(
-		cards.flatMap((k) => k.days.flatMap((d) => [d.lo, d.hi])).filter((v): v is number => v !== null)
-	);
-	const tLo = $derived(Math.min(-8, ...temps));
-	const tHi = $derived(Math.max(4, ...temps));
-	const ty = (t: number) => PH - 4 - ((t - tLo) / (tHi - tLo)) * (PH - 8);
-	const depthTop = $derived(Math.max(10, ...cards.flatMap((k) => k.days.map((d) => d.depth ?? 0))));
-	const dy = (cm: number) => PH - 2 - (cm / depthTop) * (PH - 10);
-	/** Day i's centre in the plot's 0–100 × n box. */
-	const cx = (i: number) => i * 100 + 50;
-	const depthLine = (k: Card) =>
-		k.days
-			.map((d, i) => (d.depth === null ? null : `${cx(i)},${dy(d.depth).toFixed(1)}`))
-			.filter(Boolean)
-			.join(' ');
-	const scaleTxt = $derived(
-		view === 'temp'
-			? `${Math.round(c.temp(tHi) ?? 0)}°`
-			: top.toFixed(view === 'snow' ? c.snowDigits : c.waterDigits)
-	);
-	const unit = $derived(
-		view === 'snow' ? c.snowUnit : view === 'water' ? c.waterUnit : c.tempUnit.slice(1)
-	);
+	const rowLabel = $derived(view === 'snow' ? 'New snow' : view === 'temp' ? 'High' : 'Water');
+	const unit = $derived(view === 'snow' ? c.snowUnit : view === 'water' ? c.waterUnit : c.tempUnit);
+
+	// --- The chart: day i spans 100 units across, over its column of the table ---
+	const PH = 96; // px
+	const PT = 8; // room over the top line
+	const PB = 4;
+	const slotX = (k: number) => ((k + 0.5) / 24) * 100;
+	const dayX = (i: number) => i * 100 + 50;
+	/** Where a day's last reading sits: its end, or (today) now. */
+	const endX = (i: number) =>
+		dates[i] === today ? i * 100 + (hourOf(now) / 24) * 100 : (i + 1) * 100;
+	/** A depth sensor's hours, each the middle of the five around it: an inch of jitter
+	 * either way doesn't draw as snow falling and melting. */
+	const steady = (xs: (number | null)[]) =>
+		xs.map((v, j) => (v === null ? null : median(xs.slice(Math.max(0, j - 2), j + 3))));
+	type Pt = { x: number; v: number | null };
+
+	/** What the chart draws for a card in the view: a line (hours or days) or day bars. */
+	function series(k: Card): { kind: 'line' | 'bars' | 'range'; pts: Pt[]; lo?: Pt[] } {
+		if (view === 'water')
+			return { kind: 'bars', pts: k.days.map((d, i) => ({ x: dayX(i), v: waterU(d.water) })) };
+		const hrs = k.hourly ? (view === 'snow' ? k.hourly.depth : k.hourly.temp) : null;
+		if (hrs && hrs.some((v) => v !== null))
+			return {
+				kind: 'line',
+				pts: (view === 'snow' ? steady(hrs) : hrs).map((v, j) => ({
+					x: slotX(j),
+					v: view === 'snow' ? depthU(v) : tempU(v)
+				}))
+			};
+		if (view === 'snow')
+			return { kind: 'line', pts: k.days.map((d, i) => ({ x: endX(i), v: depthU(d.depth) })) };
+		return {
+			kind: 'range',
+			pts: k.days.map((d, i) => ({ x: dayX(i), v: tempU(d.hi) })),
+			lo: k.days.map((d, i) => ({ x: dayX(i), v: tempU(d.lo) }))
+		};
+	}
+	const freezing = $derived(imperial ? 32 : 0);
+	function scaleOf(k: Card, sr: ReturnType<typeof series>) {
+		const vals = [...sr.pts, ...(sr.lo ?? [])]
+			.map((p) => p.v)
+			.filter((v): v is number => v !== null);
+		if (view === 'water') return niceScale(0, Math.max(imperial ? 0.2 : 5, ...vals));
+		if (view === 'temp') {
+			const lo = Math.min(freezing, ...vals);
+			const hi = Math.max(freezing, ...vals);
+			return niceScale(lo, Math.max(hi, lo + (imperial ? 10 : 5)));
+		}
+		if (!vals.length) return niceScale(0, imperial ? 4 : 10);
+		// Snow depth: at least 4 in (10 cm) of scale, so a sensor's inch of noise stays small.
+		const span = imperial ? 4 : 10;
+		const lo = Math.min(...vals);
+		const hi = Math.max(...vals, lo + span);
+		return niceScale(Math.max(0, lo - (hi - lo) * 0.15), hi);
+	}
+	const yOf = (v: number, sc: { lo: number; hi: number }) =>
+		PT + ((sc.hi - v) / (sc.hi - sc.lo || 1)) * (PH - PT - PB);
+	/** A line through the points, broken where there's no value. */
+	function linePath(pts: Pt[], sc: { lo: number; hi: number }): string {
+		let d = '';
+		let pen = false;
+		for (const p of pts) {
+			if (p.v === null) {
+				pen = false;
+				continue;
+			}
+			d += `${pen ? 'L' : 'M'}${p.x.toFixed(1)} ${yOf(p.v, sc).toFixed(1)}`;
+			pen = true;
+		}
+		return d;
+	}
+	/** The same line closed down to the bottom, piece by piece. */
+	function areaPath(pts: Pt[], sc: { lo: number; hi: number }): string {
+		const out: string[] = [];
+		let run: Pt[] = [];
+		const flush = () => {
+			if (run.length > 1) {
+				const top = run.map((p) => `${p.x.toFixed(1)} ${yOf(p.v!, sc).toFixed(1)}`).join('L');
+				out.push(
+					`M${run[0].x.toFixed(1)} ${PH - PB}L${top}L${run[run.length - 1].x.toFixed(1)} ${PH - PB}Z`
+				);
+			}
+			run = [];
+		};
+		for (const p of pts) {
+			if (p.v === null) flush();
+			else run.push(p);
+		}
+		flush();
+		return out.join('');
+	}
+	const lastPt = (pts: Pt[]) => [...pts].reverse().find((p) => p.v !== null);
+	const tickTxt = (v: number) =>
+		view === 'temp' ? `${Math.round(v)}°` : view === 'water' ? v.toFixed(c.waterDigits) : String(v);
 </script>
 
 {#if cards.length}
@@ -115,79 +191,99 @@
 				<button aria-pressed={view === 'water'} onclick={() => (view = 'water')}>Water</button>
 			</div>
 		</div>
-		<div class="key" aria-hidden="true">
-			{#if view === 'snow'}
-				<span><i class="sw bar snow"></i>New snow</span><span><i class="sw ln"></i>Depth</span>
-			{:else if view === 'temp'}
-				<span><i class="sw bar temp"></i>Low to high</span><span
-					><i class="sw frz"></i>{units === 'imperial' ? '32°F' : '0°C'}</span
-				>
-			{:else}
-				<span><i class="sw bar water"></i>Water</span>
-			{/if}
-		</div>
 		<div class="cards">
 			{#each cards as k (k.id)}
+				{@const sr = series(k)}
+				{@const sc = scaleOf(k, sr)}
+				{@const W = dates.length * 100}
 				<article class="sc" aria-label={k.name}>
 					<div class="top">
-						<strong class="nm">
-							{#if safeHref(k.url)}
-								<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-								<a href={safeHref(k.url)} target="_blank" rel="noopener noreferrer">{k.name}</a>
-							{:else}{k.name}{/if}
-						</strong>
-						{#if k.snotel && detail}
-							<button class="more" aria-expanded={open} onclick={() => (open = !open)}
-								>30 days</button
+						<div class="who">
+							<strong class="nm">
+								{#if safeHref(k.url)}
+									<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
+									<a href={safeHref(k.url)} target="_blank" rel="noopener noreferrer">{k.name}</a>
+								{:else}{k.name}{/if}
+							</strong>
+							<span class="where num"
+								>{k.kind} · {elevation(k.elev_m, units)}{k.distance_km !== null
+									? ` · ${distance(k.distance_km, units)}`
+									: ''}</span
 							>
-						{/if}
-					</div>
-					<div class="where num">
-						{k.kind} · {elevation(k.elev_m, units)}{k.distance_km !== null
-							? ` · ${distance(k.distance_km, units)}`
-							: ''}
+						</div>
+						<div class="now">
+							<span>Depth</span>
+							<strong class="num"
+								>{depthTxt(k.depthNow)}{#if k.depthNow !== null}<small>
+										{c.snowUnit}</small
+									>{/if}</strong
+							>
+						</div>
 					</div>
 					<div class="plotrow" aria-hidden="true">
-						<span class="rl num">{scaleTxt}</span>
-						<svg viewBox="0 0 {dates.length * 100} {PH}" preserveAspectRatio="none">
-							{#if view === 'temp'}
-								{#if 0 > tLo && 0 < tHi}<line
-										class="frz"
-										x1="0"
-										x2={dates.length * 100}
-										y1={ty(0)}
-										y2={ty(0)}
-									/>{/if}
-								{#each k.days as d, i (d.date)}
-									{#if d.lo !== null && d.hi !== null}
-										<rect
-											class="bar temp"
-											class:warm={d.hi > 0}
-											x={cx(i) - 14}
-											width="28"
-											y={ty(d.hi)}
-											height={Math.max(2, ty(d.lo) - ty(d.hi))}
-											rx="4"
-										/>
-									{/if}
+						<div class="ticks">
+							{#each sc.ticks as t (t)}
+								<span class="num" style:top="{yOf(t, sc)}px">{tickTxt(t)}</span>
+							{/each}
+						</div>
+						<div class="plot">
+							<svg viewBox="0 0 {W} {PH}" preserveAspectRatio="none">
+								{#each sc.ticks as t (t)}
+									<line class="grid" x1="0" x2={W} y1={yOf(t, sc)} y2={yOf(t, sc)} />
 								{/each}
-							{:else}
-								{#each vals(k) as v, i (i)}
-									{#if v !== null && v > 0}
-										<rect
-											class="bar {view}"
-											x={cx(i) - 20}
-											width="40"
-											y={PH - 2 - (v / top) * (PH - 6)}
-											height={(v / top) * (PH - 6)}
-											rx="4"
-										/>
-									{/if}
+								{#each dates.slice(1) as d, i (d)}
+									<line class="sep" x1={(i + 1) * 100} x2={(i + 1) * 100} y1={PT} y2={PH - PB} />
 								{/each}
-								{#if view === 'snow'}<polyline class="ln" points={depthLine(k)} />{/if}
+								{#if dates.indexOf(today) >= 0}
+									<rect
+										class="todaybg"
+										x={dates.indexOf(today) * 100}
+										width="100"
+										y={PT}
+										height={PH - PT - PB}
+									/>
+								{/if}
+								{#if view === 'temp'}
+									<line class="frz" x1="0" x2={W} y1={yOf(freezing, sc)} y2={yOf(freezing, sc)} />
+								{/if}
+								{#if sr.kind === 'bars'}
+									{#each sr.pts as p, i (i)}
+										{#if p.v !== null && p.v > 0}
+											<rect
+												class="bar water"
+												x={p.x - 18}
+												width="36"
+												y={yOf(p.v, sc)}
+												height={Math.max(1.5, PH - PB - yOf(p.v, sc))}
+												rx="3"
+											/>
+										{/if}
+									{/each}
+								{:else if sr.kind === 'range'}
+									{#each sr.pts as p, i (i)}
+										{@const lo = sr.lo?.[i]?.v ?? null}
+										{#if p.v !== null && lo !== null}
+											<rect
+												class="bar temp"
+												x={p.x - 12}
+												width="24"
+												y={yOf(p.v, sc)}
+												height={Math.max(2, yOf(lo, sc) - yOf(p.v, sc))}
+												rx="3"
+											/>
+										{/if}
+									{/each}
+								{:else}
+									{#if view === 'snow'}<path class="area" d={areaPath(sr.pts, sc)} />{/if}
+									<path class="ln {view}" d={linePath(sr.pts, sc)} />
+								{/if}
+							</svg>
+							{#if sr.kind === 'line' && lastPt(sr.pts)}
+								{@const p = lastPt(sr.pts)!}
+								<i class="dot {view}" style:left="{(p.x / W) * 100}%" style:top="{yOf(p.v!, sc)}px"
+								></i>
 							{/if}
-							<line class="base" x1="0" x2={dates.length * 100} y1={PH - 1} y2={PH - 1} />
-						</svg>
+						</div>
 					</div>
 					<div class="tbl" role="table" aria-label="{k.name} by day">
 						<div class="tr th" role="row">
@@ -197,25 +293,32 @@
 									>{d === today ? 'Today' : weekday(d)}</span
 								>
 							{/each}
-							<span role="columnheader" class="all">{view === 'temp' ? 'Range' : 'Total'}</span>
+							<span role="columnheader" class="all">{dates.length} days</span>
 						</div>
 						<div class="tr meas" role="row">
-							<span class="rl" role="rowheader">Measured</span>
+							<span class="rl" role="rowheader">{rowLabel}</span>
 							{#each k.days as d (d.date)}<span class="num" role="cell">{cell(d)}</span>{/each}
 							<span class="num all" role="cell">{all(k.days)}</span>
 						</div>
-						<div class="tr est" role="row" class:off={!k.est}>
-							<span class="rl" role="rowheader">Estimate</span>
-							{#each dates as d, i (d)}<span class="num" role="cell">{cell(k.est?.[i])}</span
-								>{/each}
-							<span class="num all" role="cell">{all(k.est)}</span>
-						</div>
+						{#if k.est}
+							<div class="tr est" role="row">
+								<span class="rl" role="rowheader">Estimate</span>
+								{#each dates as d, i (d)}<span class="num" role="cell">{cell(k.est[i])}</span
+									>{/each}
+								<span class="num all" role="cell">{all(k.est)}</span>
+							</div>
+						{/if}
 						<div class="tr dep" role="row">
-							<span class="rl" role="rowheader">Depth</span>
-							{#each k.days as d (d.date)}<span class="num" role="cell">{depth(d)}</span>{/each}
-							<span class="num all" role="cell">{lastDepth(k)}</span>
+							<span class="rl" role="rowheader">{view === 'temp' ? 'Low' : 'Depth'}</span>
+							{#each k.days as d (d.date)}<span class="num" role="cell">{cell2(d)}</span>{/each}
+							<span class="num all" role="cell">{all2(k.days)}</span>
 						</div>
 					</div>
+					{#if k.snotel && detail}
+						<button class="more" aria-expanded={open} onclick={() => (open = !open)}
+							>{open ? 'Hide 30 days' : '30 days'}</button
+						>
+					{/if}
 				</article>
 			{/each}
 		</div>
@@ -240,13 +343,13 @@
 	}
 	.cards {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
 		gap: 10px;
 	}
 	.sc {
 		display: grid;
-		grid-template-rows: 22px 18px 64px auto;
-		gap: 6px;
+		align-content: start;
+		gap: 8px;
 		padding: 12px 14px;
 		border: 1px solid var(--line, rgb(127 127 127 / 0.18));
 		border-radius: 12px;
@@ -256,7 +359,13 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		gap: 8px;
+		gap: 10px;
+		height: 42px;
+		min-width: 0;
+	}
+	.who {
+		display: grid;
+		gap: 2px;
 		min-width: 0;
 	}
 	.nm {
@@ -272,9 +381,35 @@
 	.nm a:hover {
 		text-decoration: underline;
 	}
-	.more {
+	.where {
+		font-size: var(--fs-xs);
+		color: var(--text-2);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.now {
+		display: grid;
+		justify-items: end;
 		flex: none;
-		padding: 2px 8px;
+		line-height: 1.1;
+	}
+	.now span {
+		font-size: var(--fs-2xs, 0.7rem);
+		color: var(--text-3);
+	}
+	.now strong {
+		font-size: var(--fs-lg, 1.25rem);
+	}
+	.now small {
+		font-size: var(--fs-xs);
+		font-weight: 500;
+		color: var(--text-2);
+	}
+	.more {
+		justify-self: start;
+		height: 28px;
+		padding: 0 12px;
 		border: 1px solid var(--line, rgb(127 127 127 / 0.3));
 		border-radius: 999px;
 		font: inherit;
@@ -287,109 +422,102 @@
 		color: var(--accent);
 		border-color: var(--accent);
 	}
-	.where {
-		font-size: var(--fs-xs);
-		color: var(--text-2);
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	.tbl {
-		display: grid;
-		margin-top: 4px;
-	}
 	.tr,
 	.plotrow {
 		display: grid;
 		grid-template-columns: 74px repeat(5, minmax(0, 1fr)) minmax(0, 1.3fr);
-		align-items: center;
-		height: 26px;
-		font-size: var(--fs-sm);
-		text-align: center;
 	}
 	.plotrow {
-		height: 64px;
-		align-items: stretch;
+		position: relative;
+		height: 96px;
 	}
-	.plotrow svg {
+	.plot {
+		position: relative;
 		grid-column: 2 / span 5;
+		grid-row: 1;
+	}
+	.plot svg {
+		display: block;
 		width: 100%;
-		height: 64px;
+		height: 96px;
 		overflow: visible;
 	}
-	.plotrow .rl {
-		align-self: start;
+	.ticks {
+		position: relative;
+		grid-column: 1;
+		grid-row: 1;
+	}
+	.ticks span {
+		position: absolute;
+		right: 8px;
+		transform: translateY(-50%);
 		font-size: var(--fs-2xs, 0.7rem);
 		color: var(--text-3);
+		line-height: 1;
 	}
-	.bar.snow {
-		fill: var(--snow);
+	.plot .dot {
+		position: absolute;
+		width: 8px;
+		height: 8px;
+		margin: -4px 0 0 -4px;
+		border-radius: 50%;
+		border: 2px solid var(--surface, #fff);
+		pointer-events: none;
+	}
+	line.grid {
+		stroke: var(--grid, rgb(127 127 127 / 0.18));
+		vector-effect: non-scaling-stroke;
+	}
+	line.sep {
+		stroke: var(--grid, rgb(127 127 127 / 0.18));
+		stroke-dasharray: 2 3;
+		vector-effect: non-scaling-stroke;
+	}
+	.todaybg {
+		fill: color-mix(in srgb, var(--accent) 6%, transparent);
+	}
+	line.frz {
+		stroke: var(--text-3);
+		stroke-dasharray: 5 4;
+		vector-effect: non-scaling-stroke;
+	}
+	path.area {
+		fill: color-mix(in srgb, var(--snow) 22%, transparent);
+	}
+	path.ln {
+		fill: none;
+		stroke-width: 2.25;
+		vector-effect: non-scaling-stroke;
+		stroke-linejoin: round;
+		stroke-linecap: round;
+	}
+	path.ln.snow {
+		stroke: var(--snow);
+	}
+	path.ln.temp {
+		stroke: var(--temp);
+	}
+	.dot.snow {
+		background: var(--snow);
+	}
+	.dot.temp {
+		background: var(--temp);
 	}
 	.bar.water {
 		fill: var(--rain);
 	}
 	.bar.temp {
-		fill: color-mix(in srgb, var(--snow) 70%, transparent);
-	}
-	.bar.temp.warm {
 		fill: var(--temp);
+		opacity: 0.8;
 	}
-	polyline.ln {
-		fill: none;
-		stroke: var(--text);
-		stroke-width: 2;
-		vector-effect: non-scaling-stroke;
-		stroke-linejoin: round;
+	.tbl {
+		display: grid;
 	}
-	line.frz {
-		stroke: var(--text-3);
-		stroke-dasharray: 4 3;
-		vector-effect: non-scaling-stroke;
-	}
-	line.base {
-		stroke: var(--line, rgb(127 127 127 / 0.25));
-		vector-effect: non-scaling-stroke;
-	}
-	.key {
-		display: flex;
-		gap: 14px;
-		height: 16px;
-		font-size: var(--fs-xs);
-		color: var(--text-2);
-	}
-	.key span {
-		display: inline-flex;
+	.tr {
 		align-items: center;
-		gap: 5px;
-	}
-	.sw {
-		display: inline-block;
-		width: 10px;
-		height: 10px;
-		border-radius: 3px;
-	}
-	.sw.snow {
-		background: var(--snow);
-	}
-	.sw.water {
-		background: var(--rain);
-	}
-	.sw.temp {
-		background: linear-gradient(
-			var(--temp) 0 50%,
-			color-mix(in srgb, var(--snow) 70%, transparent) 50%
-		);
-	}
-	.sw.ln {
-		height: 2px;
-		width: 14px;
-		background: var(--text);
-	}
-	.sw.frz {
-		height: 0;
-		width: 14px;
-		border-top: 2px dashed var(--text-3);
-		border-radius: 0;
+		height: 26px;
+		font-size: var(--fs-sm);
+		text-align: center;
 	}
 	.tr > span {
 		white-space: nowrap;
@@ -416,14 +544,11 @@
 		font-weight: 600;
 		border-top: 1px solid var(--line, rgb(127 127 127 / 0.18));
 	}
-	.est {
-		color: var(--text-2);
-	}
-	.est.off {
-		color: var(--text-3);
-	}
+	.est,
 	.dep {
 		color: var(--text-2);
+	}
+	.dep {
 		border-top: 1px dashed var(--line, rgb(127 127 127 / 0.18));
 	}
 	.all {
@@ -439,6 +564,9 @@
 		.tr,
 		.plotrow {
 			grid-template-columns: 62px repeat(5, minmax(0, 1fr)) minmax(0, 1.3fr);
+		}
+		.tr {
+			font-size: var(--fs-xs);
 		}
 	}
 </style>

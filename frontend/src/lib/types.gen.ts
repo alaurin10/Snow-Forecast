@@ -1798,6 +1798,7 @@ export interface Snotel {
 	depth_cm: number | null;
 	distance_km?: number | null;
 	elev_m: number | null;
+	hours?: StationHours | null;
 	name: string | null;
 	network?: string;
 	obs_time: string | null;
@@ -1817,6 +1818,20 @@ export interface SnotelDay {
 	temp_c: number | null;
 	tmax_c?: number | null;
 	tmin_c?: number | null;
+}
+/**
+ * The snow station's hourly readings over the Observed tab's days: one a hour from
+ * `start` (the past's first hour) to now, None where it sent none.
+ *
+ * This interface was referenced by `ApiTypes`'s JSON-Schema
+ * via the `definition` "StationHours".
+ */
+export interface StationHours {
+	depth_cm: (number | null)[];
+	prec_mm: (number | null)[];
+	start: string;
+	swe_mm: (number | null)[];
+	temp_c: (number | null)[];
 }
 /**
  * The snow station's snow water this season beside its median (swemedian.py), by

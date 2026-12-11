@@ -1096,7 +1096,7 @@
 				sub: [
 					s.kind === 'mix' && rainy(s) ? `+${rainTxt(s)}` : null,
 					s.frz === 'freezing_rain' ? 'freezing rain' : s.frz === 'sleet' ? 'sleet' : null,
-					s.pop === null ? null : `${Math.round(s.pop)}% chance`,
+					s.pop === null || s.i0 < H0 ? null : `${Math.round(s.pop)}% chance`,
 					cum
 				]
 					.filter(Boolean)

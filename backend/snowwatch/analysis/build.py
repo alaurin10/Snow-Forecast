@@ -102,6 +102,7 @@ from snowwatch.doc import (
     Snapshot,
     Snotel,
     SnowpackOut,
+    StationHours,
     StormOut,
     SunDay,
     WarmingOut,
@@ -1653,7 +1654,38 @@ def _snotel_out(inputs: ForecastInputs, now_h: int, tz: ZoneInfo) -> Snotel | No
 
     today = datetime.fromtimestamp(now_h, tz).date()
     season = swemedian.season(today, [(r.date, r.swe_mm) for r in sn.daily], inputs.swe_median)
-    return sn.model_copy(update={"daily": sn.daily[-SNOTEL_DAYS:], "season": season})
+    return sn.model_copy(
+        update={
+            "daily": sn.daily[-SNOTEL_DAYS:],
+            "season": season,
+            "hours": _station_hours_out(inputs.station_hours, now_h, tz),
+        }
+    )
+
+
+def _station_hours_out(
+    hrs: dict[str, dict[int, float]] | None, now_h: int, tz: ZoneInfo
+) -> StationHours | None:
+    """The snow station's hourly readings from the past's first hour to now."""
+    if not hrs or not any(hrs.values()):
+        return None
+    start = past_start(now_h, tz)
+    span = range(start, now_h + 1, 3600)
+
+    def row(key: str) -> list[float | None]:
+        got = hrs.get(key) or {}
+        return [None if got.get(h) is None else round(got[h], 1) for h in span]
+
+    out = StationHours(
+        start=_iso(start, tz),
+        depth_cm=row("depth"),
+        swe_mm=row("swe"),
+        prec_mm=row("prec"),
+        temp_c=row("temp"),
+    )
+    if all(v is None for r in (out.depth_cm, out.swe_mm, out.temp_c) for v in r):
+        return None
+    return out
 
 
 def _band_out(
