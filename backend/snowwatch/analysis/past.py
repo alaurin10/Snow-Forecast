@@ -1,6 +1,6 @@
 """The past days behind the forecast chart (docs/PAST-DAY-PLAN.md).
 
-For each band, the hours from local midnight two days before today up to now, in the
+For each band, the hours from local midnight six days before today up to now, in the
 same shape as the forecast's hourly series so the chart reads both alike. Every value
 carries its source, best first: measured nearby (`stn`), an analysis of observations
 (`obs`), the model's estimate (`mdl`). Milestone 1 has the model's estimate only:
@@ -27,8 +27,8 @@ OBSERVED = "obs"
 MODEL = "mdl"
 SOURCES = (MEASURED, OBSERVED, MODEL)
 
-# Whole days shown before today.
-PAST_DAYS = 2
+# Whole days shown before today: with today, the last 7 days (docs/OBSERVED-REDESIGN-PLAN.md).
+PAST_DAYS = 6
 
 
 def past_start(now_h: int, tz: ZoneInfo, days: int = PAST_DAYS) -> int:

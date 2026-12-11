@@ -60,6 +60,23 @@ def parse_point(resp: Mapping[str, Any]) -> PointData:
     return data
 
 
+def with_older(point: PointData, older: PointData | None) -> PointData:
+    """`point` with `older`'s hours in front of its first one (the Observed tab's older
+    past days in front of the blend's own past); `point`'s hours win where both have one."""
+    if older is None:
+        return point
+    times = [t for series in point.hourly.values() for t in series]
+    first = min(times) if times else None
+    hourly = {
+        var: {
+            **{t: v for t, v in older.get(var).items() if first is None or t < first},
+            **point.get(var),
+        }
+        for var in dict.fromkeys([*older.hourly, *point.hourly])
+    }
+    return PointData(point.tz, point.utc_offset_s, hourly, point.daily)
+
+
 def parse_points(resp: Any) -> list[PointData]:
     """A multi-point response is a list; a single point is a dict."""
     return [parse_point(r) for r in resp] if isinstance(resp, list) else [parse_point(resp)]

@@ -6,10 +6,9 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/svelte';
 import crystal from '../fixtures/crystal.json';
 import whistler from '../fixtures/whistler.json';
-import type { NearbyOut, Snapshot, Snotel, VerificationOut } from '../types.gen';
+import type { NearbyOut, Snapshot, VerificationOut } from '../types.gen';
 import { expectMarksInside } from '../charts/__tests__/marks';
 import { stationRead } from './read';
-import WhatHappened from './WhatHappened.svelte';
 import ForecastCheck from './ForecastCheck.svelte';
 import SnowpackDetail from './SnowpackDetail.svelte';
 import MeasuredVsForecast from './MeasuredVsForecast.svelte';
@@ -17,126 +16,11 @@ import NearbyStations from './NearbyStations.svelte';
 import FieldReports from './FieldReports.svelte';
 import ObservedTab from './ObservedTab.svelte';
 import { roundhouse } from '../fixtures/mountain';
-import { stationFit } from './mountain';
 
 afterEach(cleanup);
 
 const us = crystal as unknown as Snapshot;
 const bc = whistler as unknown as Snapshot;
-
-/** A station with a storm: Sat 21 … Sat 28 Nov, wet at first, then colder. */
-const stormy = (): Snotel => {
-	const rows: [number, number, number, number, number][] = [
-		// depth cm, swe mm, gauge total mm, low, high
-		[30, 80, 200, -6, -2],
-		[30, 80, 200, -5, -1],
-		[35, 90, 211, 0, 3],
-		[38, 105, 228, 0, 3],
-		[46, 145, 270, -3, 0],
-		[54, 150, 276, -6, -1],
-		[54, 150, 276, -7, -2],
-		[54, 150, 276, -7, -2]
-	];
-	return {
-		triplet: '642:WA:SNTL',
-		name: 'Morse Lake',
-		network: 'NRCS SNOTEL',
-		elev_m: 1646,
-		obs_time: null,
-		depth_cm: 54,
-		swe_mm: 150,
-		change24_cm: 0,
-		change72_cm: 8,
-		daily: rows.map(([depth, swe, precip, lo, hi], i) => ({
-			date: `2026-11-${21 + i}`,
-			depth_cm: depth,
-			swe_mm: swe,
-			precip_mm: precip,
-			temp_c: (lo + hi) / 2,
-			tmin_c: lo,
-			tmax_c: hi
-		}))
-	};
-};
-const TODAY = '2026-11-28';
-
-describe('what happened', () => {
-	it('leads with the storm’s new snow in one big number and its big idea in a few words', () => {
-		const station = stormy();
-		const { container, getByRole } = render(WhatHappened, {
-			station,
-			read: stationRead(station, 'imperial'),
-			forecasts: new Map(),
-			today: TODAY,
-			units: 'imperial'
-		});
-		expect(getByRole('heading', { level: 2 }).textContent).toBe('What happened · since Sunday');
-		expect(container.querySelector('.big')?.textContent?.replace(/\s+/g, '')).toBe('9in');
-		expect(container.querySelector('.idea')?.textContent).toBe('Wet storm, then colder');
-		const tiles = [...container.querySelectorAll('.tile')].map((t) =>
-			t.textContent?.replace(/\s+/g, ' ').trim()
-		);
-		expect(tiles).toEqual([
-			'21 in on the ground +9 this week',
-			'3.0 in of water snow and rain',
-			'Wed last snow below freezing since'
-		]);
-		expect(container.textContent).toMatch(/Measured at Morse Lake · 5,400 ft/);
-	});
-
-	it('shows the last seven days, each beside what was forecast the evening before', () => {
-		const station = stormy();
-		const forecasts = new Map([
-			['2026-11-24', 20],
-			['2026-11-25', 6]
-		]);
-		const { container } = render(WhatHappened, {
-			station,
-			read: stationRead(station, 'imperial'),
-			forecasts,
-			today: TODAY,
-			units: 'imperial'
-		});
-		const days = [...container.querySelectorAll('.strip li')];
-		expect(days.length).toBe(7);
-		expect(days.at(-1)!.querySelector('.wd')?.textContent).toBe('Today');
-		expect(container.querySelector('.legend')?.textContent).toMatch(/Fell\s*Forecast/);
-		// A forecast bar beside each day, hidden where the day wasn't checked.
-		expect(container.querySelectorAll('.bar.fc').length).toBe(7);
-		expect(container.querySelectorAll('.bar.fc:not(.none)').length).toBe(2);
-		expect(days[2].querySelector('.sr-only')?.textContent).toBe(
-			'Tue: 3.1 in new snow, forecast 7.9 in, rain and snow, high 37°F, low 32°F'
-		);
-		expect(days[2].querySelector('.temps .warm')?.textContent).toBe('37°');
-	});
-
-	it('says when its station is off the mountain, and where it is', () => {
-		const { container, getByRole } = render(WhatHappened, {
-			station: bc.snotel!,
-			read: stationRead(bc.snotel!, 'metric'),
-			forecasts: new Map(),
-			today: bc.snotel!.daily.at(-1)!.date,
-			units: 'metric',
-			fit: stationFit(bc.snotel!, bc.bands, 'metric')
-		});
-		expect(getByRole('heading', { name: /^At the nearest snow station · / })).toBeTruthy();
-		expect(container.querySelector('.away')?.textContent).toBe(
-			'Callaghan Creek is 14 km from the resort, 830 m below Roundhouse. It can rain there while it snows higher up.'
-		);
-	});
-
-	it('shows a BC snow pillow', () => {
-		const { container } = render(WhatHappened, {
-			station: bc.snotel!,
-			read: stationRead(bc.snotel!, 'metric'),
-			forecasts: new Map(),
-			today: bc.snotel!.daily.at(-1)!.date,
-			units: 'metric'
-		});
-		expect(container.textContent).toMatch(/Callaghan Creek/);
-		expect(container.querySelectorAll('.strip li').length).toBe(7);
-	});
-});
 
 const storm = (): VerificationOut => ({
 	location_id: 'crystal',
@@ -592,8 +476,7 @@ describe('observed tab', () => {
 		// The grid leads, with Morse Lake measuring the elevation it stands at.
 		expect(headings[0]).toBe('Last 7 days on the mountain');
 		expect(container.querySelector('.rows')?.textContent).toContain('Morse Lake');
-		expect(headings[1]).toMatch(/^What happened · /);
-		expect(headings.slice(2)).toEqual([
+		expect(headings.slice(1)).toEqual([
 			expect.stringMatching(/^How the forecast did/),
 			'The last 30 days',
 			'Forecast check, day by day',

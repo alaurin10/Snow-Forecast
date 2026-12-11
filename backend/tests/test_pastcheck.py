@@ -10,7 +10,7 @@ from snowwatch import pastcheck
 from snowwatch.stations import MapStation
 from snowwatch.store import repo
 from tests.helpers import seed
-from tests.test_sixteen_days import server_snapshot
+from tests.test_past import station_snapshot
 
 
 def station(id: str, lat: float, lon: float, elev: float, network: str = "snotel") -> MapStation:
@@ -29,12 +29,13 @@ def station(id: str, lat: float, lon: float, elev: float, network: str = "snotel
 
 
 def test_a_run_records_its_finished_halves() -> None:
-    rows = pastcheck.halves_for(seed()["crystal"], server_snapshot("crystal"))
+    rows = pastcheck.halves_for(seed()["crystal"], station_snapshot())
     bands = {r["band"] for r in rows}
     assert bands == {"base", "mid", "summit"}
     mid = [r for r in rows if r["band"] == "mid"]
-    # 26 Nov 00:00 to 28 Nov 00:00: the halves wholly inside, each 12 hours.
-    assert len(mid) == 3 and {r["hours"] for r in mid} == {12}
+    # 25 Nov 00:00 (the saved answers' first past hour) to 28 Nov 00:00: the halves
+    # wholly inside, each 12 hours.
+    assert len(mid) == 5 and {r["hours"] for r in mid} == {12}
     # Morse Lake corrected them, so the served water isn't the model's.
     assert any(r["served_mm"] != r["model_mm"] for r in mid)
     assert {r["source"] for r in mid} == {"stn"}
@@ -67,7 +68,7 @@ def awdb(start: int, end: int, caught_in: float) -> list[dict[str, Any]]:
 
 def test_halves_are_checked_and_summed_up(conn: sqlite3.Connection) -> None:
     loc = seed()["crystal"]
-    rows = pastcheck.halves_for(loc, server_snapshot("crystal"))
+    rows = pastcheck.halves_for(loc, station_snapshot())
     repo.save_past_halves(conn, loc.id, rows)
     first = min(r["half_end"] - r["hours"] * 3600 for r in rows)
     last = max(r["half_end"] for r in rows)

@@ -65,6 +65,15 @@ def inputs_from_responses(
         clouds=parse_point(responses["clouds"]) if "clouds" in responses else None,
         warnings=list(warnings or []),
     )
+    if "blend_before" in responses:
+        try:
+            older = parse_points(responses["blend_before"])
+        except (TypeError, ValueError, KeyError, AttributeError):
+            older = []
+        if len(older) == 3:
+            inputs.blend_before = older
+        else:
+            inputs.warnings.append("blend_before: not three points; the past starts later")
     if inputs.clouds is not None and inputs.upper is not None:
         fill_cloud_levels(inputs.clouds, inputs.upper, cfg.upper_air_models(loc.country))
     # Ensembles: one point (mid, as before milestone 4) or all three bands in one answer.

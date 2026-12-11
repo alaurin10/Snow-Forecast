@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import copy
 from datetime import datetime
 from functools import cache
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from snowwatch.analysis.build import build_snapshot
@@ -25,7 +27,7 @@ from snowwatch.analysis.past import (
     station_water,
 )
 from snowwatch.analysis.series import PointData
-from snowwatch.doc import BandOut, Snapshot
+from snowwatch.doc import BandOut, HourlyOut, Snapshot
 from snowwatch.inputs import inputs_from_responses, load_responses, load_stations
 from tests.helpers import config, fixture_snapshot, seed
 from tests.test_sixteen_days import SERVER, captured, server_snapshot
@@ -37,18 +39,19 @@ def ts(text: str) -> int:
     return int(datetime.fromisoformat(text).timestamp())
 
 
-def test_past_starts_at_midnight_two_days_back() -> None:
+def test_past_starts_at_midnight_six_days_back() -> None:
+    # Six whole days and today: the Observed tab's last 7 days.
     now = ts("2026-11-28T07:00-08:00")
-    assert past_start(now, PACIFIC) == ts("2026-11-26T00:00-08:00")
-    # Just before midnight it's still two whole days back: 71 hours.
+    assert past_start(now, PACIFIC) == ts("2026-11-22T00:00-08:00")
+    # Just before midnight it's still six whole days back: 167 hours.
     late = ts("2026-11-28T23:00-08:00")
-    assert (late - past_start(late, PACIFIC)) // 3600 == 71
+    assert (late - past_start(late, PACIFIC)) // 3600 == 167
 
 
 def test_past_start_across_the_clock_change() -> None:
     # The clocks went back on 1 Nov 2026: midnight on 31 Oct was still daylight time.
     now = ts("2026-11-02T09:00-08:00")
-    assert past_start(now, PACIFIC) == ts("2026-10-31T00:00-07:00")
+    assert past_start(now, PACIFIC) == ts("2026-10-27T00:00-07:00")
 
 
 def test_past_hours_skip_hours_without_data() -> None:
@@ -76,16 +79,35 @@ def _aligned(band: BandOut) -> None:
         assert len(group) == n
 
 
-def test_crystal_has_two_days_of_past_before_now() -> None:
-    snap = server_snapshot("crystal")
+@cache
+def station_snapshot() -> Snapshot:
+    """Crystal with the past corrected by Morse Lake: `past_station`, off since the
+    Observed tab's redesign (docs/OBSERVED-REDESIGN-PLAN.md), still works when on."""
+    cfg = config().model_copy(update={"past_station": True})
+    inputs = inputs_from_responses(
+        seed()["crystal"],
+        load_responses(SERVER / "crystal"),
+        cfg,
+        stations=load_stations(SERVER / "shared"),
+    )
+    return build_snapshot(seed()["crystal"], inputs, cfg, captured(SERVER))[0]
+
+
+def hour(past: HourlyOut, iso: str) -> int:
+    return past.t.index(iso)
+
+
+def test_crystal_has_its_past_before_now() -> None:
+    snap = station_snapshot()
     assert snap.past_info is not None
-    assert snap.past_info.start == "2026-11-26T00:00-08:00"
+    # The window starts six days back; the saved answers hold the blend's last 3 days.
+    assert snap.past_info.start == "2026-11-22T00:00-08:00"
     for band in snap.bands:
         _aligned(band)
         past = band.past
         assert past is not None and band.past_src is not None
-        assert len(past.t) == 48
-        assert past.t[0] == "2026-11-26T00:00-08:00"
+        assert len(past.t) == 72
+        assert past.t[0] == "2026-11-25T00:00-08:00"
         # It ends the hour before the forecast starts: one unbroken series.
         gap = datetime.fromisoformat(band.hourly.t[0]) - datetime.fromisoformat(past.t[-1])
         assert gap.total_seconds() == 3600
@@ -100,7 +122,8 @@ def test_crystal_has_two_days_of_past_before_now() -> None:
 def test_the_storm_of_26_november_is_in_the_past() -> None:
     mid = server_snapshot("crystal").bands[1].past
     assert mid is not None
-    night_and_morning = slice(0, 12)  # 26 Nov, midnight to noon
+    at = hour(mid, "2026-11-26T00:00-08:00")
+    night_and_morning = slice(at, at + 12)  # 26 Nov, midnight to noon
     water = sum(v or 0.0 for v in mid.water_mm[night_and_morning])
     snow = sum(v or 0.0 for v in mid.snow_cm[night_and_morning])
     assert water > 20 and snow > 10
@@ -110,9 +133,11 @@ def test_the_storm_of_26_november_is_in_the_past() -> None:
 def test_morse_lake_makes_27_november_light_and_leaves_the_base_alone() -> None:
     # 27 Nov afternoon: Morse Lake's depth rose 3 in on 0.2 in of water (15:1) while its
     # thermometer read +1 °C. Mid and summit get light snow; nothing is warmed.
-    snap = server_snapshot("crystal")
+    snap = station_snapshot()
     assert snap.past_info is not None and snap.past_info.station == "Morse Lake"
-    afternoon = slice(36, 48)  # 27 Nov, noon to midnight
+    assert snap.bands[1].past is not None
+    at = hour(snap.bands[1].past, "2026-11-27T12:00-08:00")
+    afternoon = slice(at, at + 12)  # 27 Nov, noon to midnight
     model = model_only_snapshot()
     for band, alone in zip(snap.bands, model.bands, strict=True):
         assert band.past is not None and alone.past is not None
@@ -499,3 +524,51 @@ def test_light_snow_measured_is_a_floor_above_the_station_only() -> None:
     assert min(above.cm_per_mm[h] for h in NIGHT_HOURS) > 1.6
     below = run(station(6.0, 6.0, gain_cm=10.0), band_elev=1400)
     assert {below.cm_per_mm[h] for h in NIGHT_HOURS} == {1.0}
+
+
+# ---- The Observed tab's last 7 days (docs/OBSERVED-REDESIGN-PLAN.md) ------------------
+
+
+def shifted(resp: Any, hours: int) -> Any:
+    """A captured multi-point answer moved `hours` earlier: stands in for the blend's
+    older past days, which the captures don't have."""
+    out = copy.deepcopy(resp)
+    for point in out:
+        point.pop("daily", None)
+        point["hourly"]["time"] = [t - hours * 3600 for t in point["hourly"]["time"]]
+    return out
+
+
+def test_the_older_days_make_the_past_seven_days() -> None:
+    cfg = config()
+    responses = dict(load_responses(SERVER / "crystal"))
+    responses["blend_before"] = shifted(responses["blend"], 72)
+    inputs = inputs_from_responses(
+        seed()["crystal"], responses, cfg, stations=load_stations(SERVER / "shared")
+    )
+    assert inputs.blend_before is not None and len(inputs.blend_before) == 3
+    snap = build_snapshot(seed()["crystal"], inputs, cfg, captured(SERVER))[0]
+    for band in snap.bands:
+        _aligned(band)
+        past = band.past
+        assert past is not None
+        # Six whole days before today (28 Nov, midnight), hour by hour, no gaps.
+        assert past.t[0] == "2026-11-22T00:00-08:00" and len(past.t) == 6 * 24
+        assert len(set(past.t)) == len(past.t)
+    # The blend's own hours win where both have one: 25 Nov on are the blend's.
+    plain = server_snapshot("crystal").bands[1].past
+    mid = snap.bands[1].past
+    assert plain is not None and mid is not None
+    at = mid.t.index(plain.t[0])
+    assert mid.water_mm[at:] == plain.water_mm and mid.temp_c[at:] == plain.temp_c
+
+
+def test_with_older_puts_the_older_hours_in_front() -> None:
+    from snowwatch.analysis.series import with_older
+
+    new = PointData("UTC", 0, {"t": {100: 1.0, 200: 2.0}})
+    old = PointData("UTC", 0, {"t": {0: 9.0, 100: 9.0}, "w": {0: 5.0}})
+    got = with_older(new, old)
+    assert got.get("t") == {0: 9.0, 100: 1.0, 200: 2.0}
+    assert got.get("w") == {0: 5.0}
+    assert with_older(new, None) is new
