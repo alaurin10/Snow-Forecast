@@ -71,6 +71,7 @@
 		tempSlider,
 		WEATHER_WORDS,
 		weatherView,
+		WIND,
 		windLevel
 	} from '../map/weather';
 	import {
@@ -1984,6 +1985,9 @@
 	// ---- The wind aloft: the region's fine pictures over the world's, moving lines, isobars ----
 	/** The height of the wind aloft on show, or null. */
 	const aloft = $derived(weather === 'wind' ? windLevel(prefs.mapWind) : null);
+	/** The wind on show (gusts or aloft): its colours' ramp, which the moving lines and
+	 *  isobars go over; null under any other layer. */
+	const windRamp = $derived(weather === 'wind' ? (aloft?.ramp ?? WIND) : null);
 	/** Its frames lay the region's fine pictures over the world's coarse ones. */
 	const layered = $derived(!!aloft && on && frames.some((f) => !!f.fine));
 	/** The fine pictures' canvas over the index's box, over `overlay`, fading out towards
@@ -2081,7 +2085,7 @@
 		flow?.setShare(flowShare);
 	});
 	$effect(() => {
-		const level = aloft;
+		const level = windRamp;
 		const anomaly = longWind;
 		const list = frames;
 		const at = list.findIndex((f) => f.file === shown);
@@ -2103,7 +2107,7 @@
 			flow = null;
 			return;
 		}
-		const top = level ? level.ramp[level.ramp.length - 1].from : LONG_WIND_TOP_KMH;
+		const top = level ? level[level.length - 1].from : LONG_WIND_TOP_KMH;
 		const calm = level ? CALM_KMH : LONG_WIND_CALM_KMH;
 		const load = (x: string | undefined) => (x ? loadVectors(x) : Promise.resolve(null));
 		void Promise.all(sets.map((set) => Promise.all(set.map(load)))).then((got) => {
@@ -2181,11 +2185,11 @@
 		if (map.getRenderWorldCopies() !== round) map.setRenderWorldCopies(round);
 	});
 	/** A frame's isobars (lines file): the pressure's and the long range's own, or over the
-	 *  wind aloft the pressure's at its time. */
+	 *  wind (gusts or aloft) the pressure's at its time. */
 	function linesFor(f: Frame | undefined): string | undefined {
 		if (!f || !on) return undefined;
 		if (weather === 'pressure' || weather === 'longrange') return f.lines;
-		return aloft && prefs.mapWindIsobars === 'on' ? pressureLines(f.t) : undefined;
+		return windRamp && prefs.mapWindIsobars === 'on' ? pressureLines(f.t) : undefined;
 	}
 	let isobarsOn = '';
 	/** Bumped when the nearer frame's isobars are drawn, so the other's are mixed in over
@@ -2194,7 +2198,7 @@
 	$effect(() => {
 		const list = frames;
 		const at = list.findIndex((f) => f.file === shown);
-		const overWind = !!aloft && prefs.mapWindIsobars === 'on';
+		const overWind = !!windRamp && prefs.mapWindIsobars === 'on';
 		const file = at >= 0 ? linesFor(list[at]) : undefined;
 		const unit = pressureMapUnit(units);
 		const label = {

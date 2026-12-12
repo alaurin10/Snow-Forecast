@@ -5,7 +5,8 @@
              NBM's SNOWLVL in the US, blended as numbers like the frames (blend.py);
              drawn as rain, mix or snow at the ground, and kept as the height above it
              (totaldata.encode_level) for the map to do the same at every elevation
-  gust       wind gusts at 10 m, every 3 h to ~84 h: the same sources
+  gust       wind gusts at 10 m, every 3 h to ~84 h: the same sources; with RDPS's 10 m
+             wind direction as vectors for the map's moving lines, like the wind aloft's
   wind850    the free-air wind at three heights, low, mid and high: 850 hPa (about
   ridge      1,500 m), 700 hPa (about 3,000 m, ridge level; `ridge` for the wind effect
   wind250    and the loading roses) and 250 hPa (about 10,000 m, the jet stream). Fine
@@ -149,7 +150,9 @@ GUST = Field(
     (0.0, 120.0),
     MS_TO_KMH,
     WIND,
+    drawing=3,  # 3: with the 10 m wind's direction as vectors
 )
+GUST_DIR = "RDPS_10km_WindDir_10m"  # degrees, where the 10 m wind blows from
 # Coded snow-level cells take a real value from up to this many cells away (HRDPS 2.5 km:
 # ~15 km; RDPS 10 km: ~60 km): wide enough to cover a mountain range.
 CODE_FILL_CELLS = 6
@@ -321,6 +324,7 @@ def model_field(
     ground = r._ground(region, region_elevation) if spec is SNOW_LEVEL else None
     if spec is SNOW_LEVEL and ground is None:
         return None
+    gust_dir = run_of(r, GUST_DIR) if spec is GUST else None
 
     def job(t: int) -> Callable[[], LayerFrame | None]:
         def go() -> LayerFrame | None:
@@ -335,6 +339,11 @@ def model_field(
                     f"h:{hr.ref}" if use_h and hr else "-",
                     f"r:{rd.ref}" if use_r and rd else "-",
                     f"n:{us.run}:{lead}" if use_n and us else "-",
+                    *(
+                        [f"d:{gust_dir.ref}" if gust_dir and t in gust_dir.times else "-"]
+                        if spec is GUST
+                        else []
+                    ),
                     region.key,
                 ]
             )
@@ -371,7 +380,15 @@ def model_field(
             value = mosaic(layers).amount
             if ground is None:
                 name = r._save_ramp(value, spec.ramp, f"{spec.prefix}{t}")
-                return LayerFrame(t, name, key, "forecast", 0, 0, src, runs)
+                vectors = ""
+                if spec is GUST and gust_dir is not None and t in gust_dir.times:
+                    # The gusts blow the way the 10 m wind does: its direction (nearest
+                    # cell, as the wind aloft's) with the gust's speed, for the moving lines.
+                    direction = grid(r, GUST_DIR, gust_dir, t, region, (0.0, 360.0), smooth=False)
+                    if direction is not None:
+                        doc = region_vectors(value, direction, region)
+                        vectors = r._save_vectors(doc, f"vg{t}")
+                return LayerFrame(t, name, key, "forecast", 0, 0, src, runs, vectors=vectors)
             # Snow, mix or rain at the ground; the probe keeps the snow level itself. The
             # numbers let the map do the same at each pixel's own elevation.
             above = ground - value

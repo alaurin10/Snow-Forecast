@@ -54,6 +54,9 @@ Notable changes to Snow Watch. The format follows
     heavy or blowing snow), and a summit above the clouds leads the reasons.
 
 ### Changed
+- **Gusts move like the wind aloft.** The map's Gusts layer has the same moving lines as
+  Low, Mid and High, drifting the way the 10 m wind blows (RDPS's direction) and faster
+  where the gusts are stronger, and can show the isobars over it too.
 - **The forecast checks moved to the Confidence tab.** "How the forecast did" and
   "Forecast check, day by day" are under "Track record here". The Observed tab's
   "Snow by elevation" station chart and the folded off-mountain station are gone: every

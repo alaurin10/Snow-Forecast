@@ -257,7 +257,7 @@ class LayerFrame:
     bounds: list[list[float]] | None = None
     size: list[int] | None = None
     # The wind's east and north parts on a latitude/longitude grid, for the map's arrows
-    # (the wind aloft: layers.py, `vectors_doc`).
+    # (the wind aloft and the gusts: layers.py, `vectors_doc`).
     vectors: str = ""
 
     @classmethod
@@ -695,7 +695,7 @@ class Renderer:
             *self.dir.glob("*.webp"),
             *self.dir.glob(f"*.{dataframe.EXT}"),
             *self.dir.glob("p*l-*.json"),  # the pressure layer's lines
-            *self.dir.glob("v[lmh]*-*.json"),  # the wind aloft's vectors, over the region
+            *self.dir.glob("v[lmhg]*-*.json"),  # the wind's vectors (aloft, gusts), over the region
             *self.dir.glob("u[lmh]*-*.json"),  # and over the world
             *self.dir.glob("*.tmp"),
             *self.dir.glob("probe/*.npy"),

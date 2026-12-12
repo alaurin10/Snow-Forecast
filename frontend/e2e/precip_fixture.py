@@ -10,7 +10,8 @@ ground (the real one needs the network); and the sea-level pressure (a low drift
 east, with its isobars and probes) every 6 hours for two days, then GEFS's average; and
 the wind at ridge level (700 hPa) under a westerly jet: the region's fine pictures every
 3 hours for 12 hours, under them the world's coarse ones every 6 hours for two days,
-each with its vectors for the arrows; and ECMWF's weeks ahead (the Long range layer): a
+each with its vectors for the arrows; gusts at 10 m every 3 hours for 12 hours, blowing
+the jet's way at a third of its speed, with their vectors too; and ECMWF's weeks ahead (the Long range layer): a
 made-up EC46 run kept where the worker keeps it, so a tap reads it too, and its Snow and
 Pattern pictures. Written fresh each run (no binaries in git).
 
@@ -304,6 +305,36 @@ def wind_aloft(out: Path, region, now: int) -> dict[str, list[dict]]:
     return {level.local: local, level.wide: wide}
 
 
+def gusts(out: Path, region, now: int) -> list[dict]:
+    """Gusts at 10 m as layers.py draws them: every 3 hours for 12 hours, the jet's way
+    at a third of its speed, each with its vectors for the moving lines."""
+    r = Renderer(out, None)  # type: ignore[arg-type]
+    start = now // 21600 * 21600 + 21600
+    lons, lats = region.lonlats()
+    lon, lat = np.meshgrid(lons, lats)
+    frames = []
+    for i in range(5):
+        t = start + i * 10800
+        u, v = jet(lon, lat, i)
+        kmh, direction = layers.speed_dir(u / 3, v / 3)
+        name = r._save_ramp(kmh, layers.GUST.ramp, f"{layers.GUST.prefix}{t}")
+        doc = layers.region_vectors(kmh, direction, region)
+        frames.append(
+            {
+                "t": t,
+                "file": name,
+                "key": name,
+                "kind": "forecast",
+                "span_h": 0,
+                "hours": 0,
+                "src": {"north": "rdps", "south": "nbm"},
+                "runs": {"rdps": start - 21600},
+                "vectors": r._save_vectors(doc, f"vg{t}"),
+            }
+        )
+    return frames
+
+
 # The months over the North Pacific too (config map.long_range_ocean_region), and the
 # world's land for the sea's temperature.
 OCEAN = (-15.0, -180.0, 72.0, -75.0)
@@ -555,6 +586,7 @@ def main(out: Path) -> None:
             "clouds": {"frames": clouds(out, region, now)},
             "snowlevel": {"frames": snow_level(out, region, now)},
             "pressure": {"frames": pressure(out, now)},
+            "gust": {"frames": gusts(out, region, now)},
             **{k: {"frames": v} for k, v in wind_aloft(out, region, now).items()},
             **{k: {"frames": v} for k, v in long_range(out, region, now).items()},
         },
