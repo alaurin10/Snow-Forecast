@@ -372,7 +372,7 @@
 							onclick={() => prefs.setMapRadarGaps(false)}>Radar only</button
 						>
 					</div>
-				{:else if prefs.mapWeather === 'wind' && prefs.mapWind !== 'gust'}
+				{:else if prefs.mapWeather === 'wind'}
 					<div class="seg shade" role="group" use:glide aria-label="Isobars over the wind">
 						<button
 							aria-pressed={prefs.mapWindIsobars === 'on'}

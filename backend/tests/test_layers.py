@@ -183,6 +183,7 @@ VALUES = {
     "RDPS-WEonG_10km_SnowLevelHeight": 1500.0,
     "HRDPS-WEonG_2.5km_WindGust": 10.0,  # m/s
     "RDPS-WEonG_10km_WindGust": 12.0,
+    "RDPS_10km_WindDir_10m": 315.0,  # from the northwest
     "RDPS_10km_WindSpeed_700mb": 20.0,
     "RDPS_10km_WindDir_700mb": 225.0,
     "RDPS_10km_WindSpeed_850mb": 15.0,
@@ -343,6 +344,11 @@ def test_layers_are_drawn_blended_and_kept_as_numbers(
     g = lay["gust"]["frames"][0]
     assert probe_at(out, g["file"], top, 5)[0] == pytest.approx(36, abs=0.1)
     assert probe_at(out, g["file"], bottom, 5)[0] == pytest.approx(28.8, abs=0.1)
+    # Its vectors: the gust's speed blowing the 10 m wind's way (from the northwest, so
+    # to the southeast), for the map's moving lines.
+    vec = json.loads((out / g["vectors"]).read_text())
+    assert g["vectors"].startswith("vg")
+    assert (vec["u"][0], vec["v"][0]) == (25, -25)
     w = lay["ridge"]["frames"][0]
     assert probe_at(out, w["file"], 10, 5).tolist() == pytest.approx([72, 225], abs=0.1)
     d = lay["depth"]["frames"][0]

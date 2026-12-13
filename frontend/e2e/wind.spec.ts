@@ -107,6 +107,46 @@ test('the wind lines keep moving with the timeline paused', async ({ page }) => 
 	expect(problems).toEqual([]);
 });
 
+test('the gusts have moving lines and isobars, like the wind aloft', async ({ page }) => {
+	const problems = watch(page);
+	await page.emulateMedia({ reducedMotion: 'no-preference' });
+	await page.addInitScript(() => {
+		localStorage.setItem('sw.mapWeather', 'wind');
+		localStorage.setItem('sw.mapWind', 'gust');
+		localStorage.setItem('sw.units', 'metric');
+	});
+	const asked = (re: RegExp) => page.waitForResponse(re, { timeout: 30_000 });
+	const vectors = asked(file('vg', 'json'));
+	const isobars = asked(/\/api\/precip\/p\d+l-[0-9a-f]{12}\.json$/);
+	await page.goto('/map?lat=47.5&lon=-121.5', { waitUntil: 'networkidle' });
+	await expect(page.getByRole('slider', { name: 'Time' })).toBeVisible({ timeout: 30_000 });
+	// Every 0.25° over the region, blowing from the west.
+	const v = await (await vectors).json();
+	expect([v.dlon, v.dlat]).toEqual([0.25, -0.25]);
+	expect(Math.max(...v.u.filter((x: number | null) => x !== null))).toBeGreaterThan(30);
+	await isobars;
+	const flow = page.locator('canvas.wind-flow');
+	await expect(flow).toHaveCount(1, { timeout: 15_000 });
+	const lit = () =>
+		flow.evaluate((c: HTMLCanvasElement) => {
+			const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+			let n = 0;
+			for (let i = 3; i < d.length; i += 4) if (d[i] > 0) n++;
+			return n;
+		});
+	await expect.poll(lit, { timeout: 10_000 }).toBeGreaterThan(500);
+
+	await page.getByRole('button', { name: 'Layers' }).click();
+	const toggle = page
+		.getByRole('dialog', { name: 'Map layers' })
+		.getByRole('group', { name: 'Isobars over the wind' });
+	await expect(toggle.getByRole('button', { name: 'Isobars' })).toHaveAttribute(
+		'aria-pressed',
+		'true'
+	);
+	expect(problems).toEqual([]);
+});
+
 test('the jet stream has its own key, and the isobars can be left off', async ({ page }) => {
 	const problems = watch(page);
 	await page.emulateMedia({ reducedMotion: 'reduce' });
