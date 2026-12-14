@@ -16,6 +16,8 @@ import CompareChart from '../CompareChart.svelte';
 import rainy from '../../fixtures/rainy.json';
 import { buildTimeline, COMPARE_RANGES, METRICS, windowFor, type Comparison } from '../../compare';
 import { pathPoints } from './marks';
+import { prefs } from '../../prefs.svelte';
+import type { Metric } from '../forecast';
 
 const snowy = whistler as unknown as Snapshot;
 const dry = crystal as unknown as Snapshot;
@@ -23,6 +25,7 @@ const dry = crystal as unknown as Snapshot;
 afterEach(() => {
 	cleanup();
 	crosshair.reset();
+	prefs.setChartOverlay('none');
 });
 
 /** The forecast chart draws in a 1000-wide viewBox per plot: nothing may fall outside. */
@@ -89,6 +92,81 @@ describe.each([
 			container.querySelector('[role="slider"][aria-label="Days the chart shows"]')
 		).not.toBeNull();
 		expect(container.querySelector('.scap')!.textContent).toMatch(/ in · 12-hour bars$/);
+	});
+
+	const ALL: Metric[] = ['precip', 'temp', 'wind', 'cloud', 'fl', 'slr'];
+	const KEY: Record<Metric, string> = {
+		precip: 'Snow (in)',
+		temp: 'Temp (°F)',
+		wind: 'Wind (mph)',
+		cloud: 'Cloud (%)',
+		fl: 'Snow level (ft)',
+		slr: 'Snow ratio'
+	};
+	it.each(ALL.flatMap((m) => ALL.filter((o) => o !== m).map((o) => [m, o] as const)))(
+		'a second metric on the right: %s with %s',
+		(metric, second) => {
+			prefs.setChartOverlay(second);
+			const { container } = render(ForecastChart, {
+				props: { band, bands: snap.bands, units: 'imperial', metric, range: 5 }
+			});
+			expectInViewBox(container);
+			// Its mark: snow's bars, or a line.
+			const mark =
+				second === 'precip'
+					? ['.b-snow', '.b-heavy', '.b-mix'].map((q) =>
+							container.querySelector(q)!.getAttribute('d')
+						)
+					: [...container.querySelectorAll('.ovline')].map((e) => e.getAttribute('d'));
+			if (second !== 'precip' || snap === snowy) expect(mark.join('')).not.toBe('');
+			// Its scale on the right, numbers only, in its own colour.
+			const right = container.querySelector('.yaxis.right')!;
+			expect(right.classList.contains('ovaxis')).toBe(true);
+			const ticks = [...right.querySelectorAll('span')].map((e) => e.textContent!);
+			expect(ticks.length).toBeGreaterThanOrEqual(4);
+			for (const t of ticks) expect(t).toMatch(/^-?[\d.]+[°k]?$/);
+			// The key names it, with a button to take it off; the snow total is gone.
+			const key = container.querySelector('.key')!.textContent!;
+			expect(key).toContain(KEY[second]);
+			expect(key).not.toContain('Total');
+			if (metric === 'precip')
+				expect(container.querySelector('.line.m-precip')!.getAttribute('d')).toBe('');
+			// The dashed second line gives way.
+			expect(container.querySelector('.line2')!.getAttribute('d')).toBe('');
+			// Its card is ringed.
+			expect(container.querySelector('.mcard.ov')).not.toBeNull();
+		}
+	);
+
+	it('the second metric comes off with its button, and its card swaps the two', async () => {
+		prefs.setChartOverlay('temp');
+		const { container } = render(ForecastChart, {
+			props: { band, bands: snap.bands, units: 'imperial' }
+		});
+		// Its card leads: snow goes to the right-hand scale.
+		await fireEvent.click(container.querySelector('.mcard.ov')!);
+		expect(prefs.chartOverlay).toBe('precip');
+		expect(container.querySelector('.mcard.on')!.textContent).toContain('Temperature');
+		expect(container.querySelector('.key')!.textContent).toContain('Snow (in)');
+		await fireEvent.click(screen.getByRole('button', { name: 'Take Snow (in) off the chart' }));
+		expect(prefs.chartOverlay).toBe('none');
+		expect(container.querySelector('.yaxis.right')!.classList.contains('ovaxis')).toBe(false);
+		expect(container.querySelector('.mcard.ov')).toBeNull();
+		// Shift+Enter on a card puts it on.
+		const wind = [...container.querySelectorAll<HTMLElement>('.mcard')].find((b) =>
+			b.textContent!.includes('Wind')
+		)!;
+		await fireEvent.keyDown(wind, { key: 'Enter', shiftKey: true });
+		expect(prefs.chartOverlay).toBe('wind');
+	});
+
+	it('a popup chart keeps to one metric', () => {
+		prefs.setChartOverlay('temp');
+		const { container } = render(ForecastChart, {
+			props: { band, bands: snap.bands, units: 'imperial', embedded: true }
+		});
+		expect(container.querySelector('.ovline')).toBeNull();
+		expect(container.querySelector('.mcard.ov')).toBeNull();
 	});
 
 	it('model agreement keeps marks in bounds', () => {

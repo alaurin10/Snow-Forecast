@@ -8,6 +8,17 @@ import {
 } from './units';
 import { readGroups, type Group } from './compare';
 
+/** The forecast chart's second metric (charts/forecast.ts's Metric), or none. */
+export type ChartOverlay = 'precip' | 'slr' | 'temp' | 'wind' | 'cloud' | 'fl' | 'none';
+export const CHART_OVERLAYS: readonly ChartOverlay[] = [
+	'precip',
+	'slr',
+	'temp',
+	'wind',
+	'cloud',
+	'fl',
+	'none'
+] as const;
 /** Colour mode. */
 export type Theme = 'auto' | 'light' | 'dark';
 /** Theme family: Live Sky (the weather behind the page) or a still, fixed sky. */
@@ -194,6 +205,9 @@ class Prefs {
 	/** Snow totals on the forecast and Compare charts: a running total from now (lines keep
 	 *  their place as the window moves) or from the first day the chart shows. */
 	snowTotal = $state<'run' | 'window'>(load('sw.snowTotal', ['run', 'window'] as const, 'run'));
+	/** A second metric drawn over the forecast chart's own, on the right-hand scale (a card
+	 *  dragged onto the plot), or none. */
+	chartOverlay = $state<ChartOverlay>(load('sw.chartOverlay', CHART_OVERLAYS, 'none'));
 	band = $state<BandName>(load('sw.band', ['base', 'mid', 'summit'] as const, 'mid'));
 	mapWeather = $state<MapWeather>(loadWeather());
 	mapWind = $state<MapWind>(load('sw.mapWind', MAP_WINDS, 'gust'));
@@ -279,6 +293,11 @@ class Prefs {
 	setCloudView(v: 'mountain' | 'layers') {
 		this.cloudView = v;
 		save('sw.cloudView', v);
+	}
+
+	setChartOverlay(m: ChartOverlay) {
+		this.chartOverlay = m;
+		save('sw.chartOverlay', m);
 	}
 
 	setSnowTotal(t: 'run' | 'window') {

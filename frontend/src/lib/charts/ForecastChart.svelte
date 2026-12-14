@@ -27,6 +27,7 @@
 		availableRanges,
 		buildSteps,
 		firstHours,
+		fitAxis,
 		joinHourly,
 		lowestSource,
 		niceAxis,
@@ -44,6 +45,7 @@
 	import { prefs } from '../prefs.svelte';
 	import { scrubLock } from './scrub';
 	import LensStrip, { type StripBin, type StripDay } from './LensStrip.svelte';
+	import { metricDrag } from './metricdrag';
 
 	interface Props {
 		band: BandOut;
@@ -114,6 +116,15 @@
 	}: Props = $props();
 	const phone = $derived(viewport.phone);
 	const c = $derived(converters(units));
+	// A second metric over the first (a card dragged onto the plot): one mark in its own
+	// colour on the right-hand scale, in the snow total's place. Not in a popup or the "All"
+	// view's lanes, which show one metric each.
+	const canOverlay = $derived(!embedded && !lane && !tlonly);
+	const overlay = $derived<Metric | null>(
+		canOverlay && prefs.chartOverlay !== 'none' && prefs.chartOverlay !== metric
+			? prefs.chartOverlay
+			: null
+	);
 	// The Observed tab's view (docs/OBSERVED-REDESIGN-PLAN.md): the past days in front of
 	// the rest of today, as one series; "now" is then an index into it (H0). The forecast
 	// chart never shows them.
@@ -166,7 +177,10 @@
 	// No snow anywhere in the window: the plot says so, rather than leave an empty chart on
 	// a 0–0.2 in axis to be read (any rain still shows, on its own small scale).
 	const noSnow = $derived(
-		metric === 'precip' && steps.length > 0 && steps.every((st) => st.snow < 0.05)
+		metric === 'precip' &&
+			overlay === null &&
+			steps.length > 0 &&
+			steps.every((st) => st.snow < 0.05)
 	);
 	const noSnowRain = $derived(noSnow && steps.some((st) => st.rain > 0.005));
 	/** Where a past step's values came from, for its readout (null for the forecast). */
@@ -418,7 +432,7 @@
 	const rainOnly = (st: Step) => st.kind === 'rain' && rainy(st);
 	const rainMax = $derived(Math.max(units === 'imperial' ? 0.1 : 2.5, ...axSteps.map(rainIn)));
 	const rainH = (st: Step) => Math.max(3, (rainIn(st) / rainMax) * RAIN_H);
-	const showRain = $derived(metric === 'precip' || metric === 'slr');
+	const showRain = $derived(metric === 'precip' || metric === 'slr' || overlay === 'precip');
 	const rainBox = (_st: Step, k: number) => {
 		const rw = W * 0.5;
 		return { x: k * W + (W - rw) / 2, rw };
@@ -449,17 +463,21 @@
 	const cumAxis = $derived(axes[1]);
 	const yCum = (v: number) => H - (v / cumAxis.max) * (H - 4);
 
-	// Scale for the other metrics, in display units.
-	const view = $derived.by(() => {
-		const val = (st: Step): number | null => {
-			if (metric === 'precip') return snowIn(st);
-			if (metric === 'slr') return st.slr;
-			if (metric === 'temp') return c.temp(st.temp);
-			if (metric === 'wind') return c.speed(st.wind);
-			if (metric === 'cloud') return st.cloud;
+	/** A metric's value at a step, in display units. */
+	const valueOf =
+		(m: Metric) =>
+		(st: Step): number | null => {
+			if (m === 'precip') return snowIn(st);
+			if (m === 'slr') return st.slr;
+			if (m === 'temp') return c.temp(st.temp);
+			if (m === 'wind') return c.speed(st.wind);
+			if (m === 'cloud') return st.cloud;
 			// The snow level view: the snow level leads, the freezing level is the dashed line.
 			return c.height(st.snowLevel ?? st.fl);
 		};
+	// Scale for the other metrics, in display units.
+	const view = $derived.by(() => {
+		const val = valueOf(metric);
 		const vals = axSteps.map(val).filter((v): v is number => v !== null);
 		let axis;
 		if (metric === 'temp') {
@@ -483,6 +501,69 @@
 		return { val, axis };
 	});
 	const y = (v: number) => H - ((v - view.axis.min) / (view.axis.max - view.axis.min)) * H;
+
+	// --- A second metric over the first (a card dragged onto the plot): its scale and mark.
+	const MCOLOR: Record<Metric, string> = {
+		precip: 'var(--snow)',
+		temp: 'var(--temp)',
+		wind: 'var(--wind)',
+		cloud: 'rgb(var(--cloud))',
+		fl: 'var(--level)',
+		slr: 'var(--ratio)'
+	};
+	/** The left scale's steps, when its gridlines are evenly spaced from bottom to top, so
+	 *  the right scale's numbers can sit on them; else four. */
+	const leftSteps = $derived(
+		metric === 'precip'
+			? pAx.ticks.length - 1
+			: metric === 'cloud' || metric === 'slr'
+				? 4
+				: view.axis.ticks.length - 1
+	);
+	/** Where the right scale's top sits: the snow scale stops just short of the plot's top. */
+	const ovTop = $derived(metric === 'precip' ? 4 : 0);
+	const ov = $derived.by(() => {
+		if (!overlay) return null;
+		const m = overlay;
+		const val = valueOf(m);
+		const vals = axSteps.map(val).filter((v): v is number => v !== null);
+		const n = leftSteps;
+		let axis;
+		if (m === 'precip')
+			axis = fitAxis(0, Math.max(units === 'imperial' ? 0.2 : 0.5, ...vals), n, true);
+		else if (m === 'temp')
+			// Whole degrees only.
+			axis = fitAxis(
+				Math.min(c.freezing, ...vals) - 2,
+				Math.max(c.freezing, ...vals) + 2,
+				n,
+				false,
+				[1, 2, 3, 4, 5, 6, 8]
+			);
+		else if (m === 'wind') axis = fitAxis(0, Math.max(10, ...vals), n, true);
+		else if (m === 'cloud') axis = fitAxis(0, 100, n, true);
+		else if (m === 'slr') axis = fitAxis(4, 20, n);
+		else
+			axis = vals.length
+				? fitAxis(Math.min(...vals) * 0.95, Math.max(...vals) * 1.03, n)
+				: fitAxis(0, 1000, n, true);
+		return { m, val, axis, color: MCOLOR[m] };
+	});
+	const yOv = (v: number) =>
+		ov ? H - ((v - ov.axis.min) / (ov.axis.max - ov.axis.min)) * (H - ovTop) : H;
+	/** The right scale's numbers: bare (the key row names the unit), heights in thousands. */
+	const ovTick = (v: number) => {
+		if (!ov) return '';
+		if (ov.m === 'temp') return `${v}°`;
+		if (ov.m === 'fl' && Math.abs(v) >= 1000) return `${Math.round(v / 100) / 10}k`;
+		return `${v}`;
+	};
+	/** Put a metric on the right-hand scale (dropped onto the plot): not the chart's own. */
+	function addOverlay(m: Metric) {
+		if (canOverlay && m !== metric) prefs.setChartOverlay(m);
+	}
+	/** A card dragged and where it is (the chip under the pointer), while it is. */
+	let drag = $state<{ id: Metric; x: number; y: number; over: boolean } | null>(null);
 	const tickLabel = (v: number) => {
 		if (metric === 'temp') return `${v}°`;
 		if (metric === 'slr') return `${v}:1`;
@@ -611,6 +692,43 @@
 		const clouds: string[] = [];
 		let faint = '';
 		const zones: { y: number; h: number; cls: string }[] = [];
+		// The second metric's mark, on the right-hand scale.
+		let ovLine = '';
+		let ovFaint = '';
+		let ovRef = '';
+		/** Snow per step as bars (by kind) on a scale; mixed steps show their snow part. */
+		const snowBars = (yf: (v: number) => number) => {
+			const bw = W * 0.72;
+			steps.forEach((st, k) => {
+				const v = snowIn(st);
+				const kind = st.kind === 'rain' || st.kind === 'none' ? null : st.kind;
+				if (!kind || H - yf(v) < 0.3) return;
+				const x = k * W + W * 0.14;
+				bars[kind] +=
+					`M${x.toFixed(2)} ${yf(v).toFixed(1)}h${bw.toFixed(2)}V${H}h-${bw.toFixed(2)}z`;
+			});
+		};
+		/** The snow ratio: solid where snow is falling, faint where it is dry. */
+		const slrLines = (yf: (v: number) => number) => {
+			let solid = '';
+			let dry = '';
+			const at = (k: number) =>
+				`${(k * W + W / 2).toFixed(1)} ${yf(steps[k].slr as number).toFixed(1)}`;
+			for (let k = 1; k < steps.length; k++) {
+				if (steps[k - 1].slr === null || steps[k].slr === null) continue;
+				const seg = `M${at(k - 1)}L${at(k)}`;
+				if (steps[k - 1].snow > 0.05 || steps[k].snow > 0.05) solid += seg;
+				else dry += seg;
+			}
+			return [solid, dry];
+		};
+		if (ov) {
+			if (ov.m === 'precip') snowBars(yOv);
+			else if (ov.m === 'slr') [ovLine, ovFaint] = slrLines(yOv);
+			else ovLine = linePath(ov.val, yOv);
+			if (ov.m === 'temp' && c.freezing > ov.axis.min && c.freezing < ov.axis.max)
+				ovRef = `M0 ${yOv(c.freezing).toFixed(1)}H1000`;
+		}
 		if (showRain) {
 			// Rain: short solid marks on their own small scale, never on the snow axis.
 			steps.forEach((st, k) => {
@@ -621,28 +739,14 @@
 			});
 		}
 		if (metric === 'precip') {
-			const bw = W * 0.72;
-			steps.forEach((st, k) => {
-				// Snow only: mixed steps show their snow part; their rain is a rain mark.
-				const v = snowIn(st);
-				const kind = st.kind === 'rain' || st.kind === 'none' ? null : st.kind;
-				if (!kind || H - yP(v) < 0.3) return;
-				const x = k * W + W * 0.14;
-				bars[kind] +=
-					`M${x.toFixed(2)} ${yP(v).toFixed(1)}h${bw.toFixed(2)}V${H}h-${bw.toFixed(2)}z`;
-			});
-			line = linePath((st) => c.snow(st.cum), yCum);
+			// Snow only: mixed steps show their snow part; their rain is a rain mark.
+			snowBars(yP);
+			// The running total, unless a second metric has the right-hand scale.
+			if (!ov) line = linePath((st) => c.snow(st.cum), yCum);
 		} else if (metric === 'slr') {
 			for (const z of ZONES) zones.push({ y: y(z.hi), h: y(z.lo) - y(z.hi), cls: z.cls });
 			// Solid where snow is falling, faint where it is dry (the ratio if it snowed).
-			const at = (k: number) =>
-				`${(k * W + W / 2).toFixed(1)} ${y(steps[k].slr as number).toFixed(1)}`;
-			for (let k = 1; k < steps.length; k++) {
-				if (steps[k - 1].slr === null || steps[k].slr === null) continue;
-				const seg = `M${at(k - 1)}L${at(k)}`;
-				if (steps[k - 1].snow > 0.05 || steps[k].snow > 0.05) line += seg;
-				else faint += seg;
-			}
+			[line, faint] = slrLines(y);
 		} else if (metric === 'cloud') {
 			for (const l of LANES) {
 				const mid = l.y0 + l.h / 2;
@@ -665,9 +769,12 @@
 			}
 		} else {
 			line = linePath(view.val, y);
-			if (metric === 'wind') line2 = linePath((st) => c.speed(st.gust), y);
-			if (metric === 'fl') line2 = linePath((st) => c.height(st.fl), y);
-			if (metric === 'temp') line2 = linePath((st) => c.temp(st.wetbulb), y);
+			// The dashed second line gives way to a second metric.
+			if (!ov) {
+				if (metric === 'wind') line2 = linePath((st) => c.speed(st.gust), y);
+				if (metric === 'fl') line2 = linePath((st) => c.height(st.fl), y);
+				if (metric === 'temp') line2 = linePath((st) => c.temp(st.wetbulb), y);
+			}
 		}
 		// Model spread as a soft band behind the line.
 		const spread =
@@ -691,7 +798,7 @@
 						.join('') +
 					'Z';
 		}
-		return { bars, line, line2, band, clouds, faint, zones };
+		return { bars, line, line2, band, clouds, faint, zones, ovLine, ovFaint, ovRef };
 	});
 
 	// Night shading helps on the 1 and 3 day views, where bars are hours. On 5 and 10 days
@@ -814,13 +921,16 @@
 		const px = (yy: number) => (yy / H) * plotH;
 		// The data line's height (px) at x, joining the step points (the cross-section has
 		// none: its labels clear the ribbon instead).
-		const pts = (onSection ? [] : steps)
-			.map((st, k) => {
-				const v = view.val(st);
-				return v === null ? null : { x: ((k + 0.5) / N) * plotW, y: px(y(v)) };
-			})
-			.filter((q): q is { x: number; y: number } => q !== null);
-		const lineAt = (x: number) => {
+		const ptsOf = (val: (st: Step) => number | null, yf: (v: number) => number) =>
+			(onSection ? [] : steps)
+				.map((st, k) => {
+					const v = val(st);
+					return v === null ? null : { x: ((k + 0.5) / N) * plotW, y: px(yf(v)) };
+				})
+				.filter((q): q is { x: number; y: number } => q !== null);
+		// A second metric's line is kept clear of too (its bars, snow, sit low).
+		const lines = [ptsOf(view.val, y), ...(ov && ov.m !== 'precip' ? [ptsOf(ov.val, yOv)] : [])];
+		const lineAt = (pts: { x: number; y: number }[], x: number) => {
 			if (!pts.length) return null;
 			if (x <= pts[0].x) return pts[0].y;
 			for (let k = 1; k < pts.length; k++)
@@ -846,11 +956,12 @@
 		// How close the data line (or a ribbon) comes to a label box.
 		const gapTo = (x: number, w: number, top: number) => {
 			let gap = ribbonGap(top);
-			for (let xx = x - 4; xx <= x + w + 4; xx += 4) {
-				const ly = lineAt(xx);
-				if (ly === null) continue;
-				gap = Math.min(gap, ly < top ? top - ly : ly > top + LABEL_H ? ly - top - LABEL_H : 0);
-			}
+			for (const pts of lines)
+				for (let xx = x - 4; xx <= x + w + 4; xx += 4) {
+					const ly = lineAt(pts, xx);
+					if (ly === null) continue;
+					gap = Math.min(gap, ly < top ? top - ly : ly > top + LABEL_H ? ly - top - LABEL_H : 0);
+				}
 			return gap;
 		};
 		const clampTop = (t: number) => Math.min(Math.max(t, 1), plotH - LABEL_H - 1);
@@ -1180,9 +1291,16 @@
 
 	const hoverY = $derived.by(() => {
 		if (!s) return '0%';
-		if (metric === 'precip') return toPct(yCum(c.snow(s.cum) ?? 0));
+		// The snow total's line gives way to a second metric: no dot of its own then.
+		if (metric === 'precip') return ov ? null : toPct(yCum(c.snow(s.cum) ?? 0));
 		const v = view.val(s);
 		return v === null ? '-20%' : toPct(y(v));
+	});
+	/** The dot on the second metric's line (its bars, snow, need none). */
+	const ovHoverY = $derived.by(() => {
+		if (!s || !ov || ov.m === 'precip') return null;
+		const v = ov.val(s);
+		return v === null ? null : toPct(yOv(v));
 	});
 
 	function stepAt(e: PointerEvent): number {
@@ -1427,10 +1545,29 @@
 										{ sw: 'k-dash k-fl', label: 'Freezing' }
 									]
 								: [{ sw: 'k-line k-slr', label: 'Snow ratio' }];
+		// With a second metric, the chart's own keeps only its main mark (its dashed line and
+		// the snow total give way).
+		if (ov) items.splice(1);
 		// The cloud keeps one shade across the days: no veil to name.
 		if (!pastDays && metric !== 'cloud') items.push({ sw: 'k-veil', label: 'Less certain' });
 		return items;
 	});
+	/** The second metric's key: its mark, name and unit, and a button to take it off. */
+	const ovKey = $derived(
+		ov
+			? {
+					sw: ov.m === 'precip' ? 'k-bar' : 'k-line',
+					label: {
+						precip: `Snow (${c.snowUnit})`,
+						temp: `Temp (${c.tempUnit})`,
+						wind: `Wind (${c.speedUnit})`,
+						cloud: 'Cloud (%)',
+						fl: `Snow level (${c.heightUnit})`,
+						slr: 'Snow ratio'
+					}[ov.m]
+				}
+			: null
+	);
 	// The big reading above the plot.
 	const reading = $derived(cards.find((k) => k.id === metric));
 	const totalTxt = $derived(
@@ -1546,8 +1683,29 @@
 			<button
 				class="mcard"
 				class:on={metric === k.id}
+				class:ov={overlay === k.id}
+				class:lifted={drag?.id === k.id}
+				style:--mc={k.color}
 				aria-pressed={metric === k.id}
-				onclick={() => (metric = k.id)}
+				aria-keyshortcuts={canOverlay ? 'Shift+Enter' : undefined}
+				onclick={() => {
+					// The second metric's card swaps the two: it leads, the other goes right.
+					if (overlay === k.id) prefs.setChartOverlay(metric);
+					metric = k.id;
+				}}
+				onkeydown={(e) => {
+					if (e.key !== 'Enter' || !e.shiftKey || !canOverlay) return;
+					e.preventDefault();
+					addOverlay(k.id);
+				}}
+				use:metricDrag={{
+					id: k.id,
+					enabled: canOverlay,
+					target: () => plotEl,
+					onmove: (x, yy, over) => (drag = { id: k.id, x, y: yy, over }),
+					ondrop: () => addOverlay(k.id),
+					onend: () => (drag = null)
+				}}
 			>
 				<span class="mlabel"
 					><i style:background={k.color}></i><span class="mtxt long">{k.label}</span><span
@@ -1574,9 +1732,22 @@
 				>
 			</span>
 		{/if}
-		{#each keyItems as k (k.label)}<span aria-hidden="true"
+		{#each keyItems.slice(0, ov ? 1 : keyItems.length) as k (k.label)}<span aria-hidden="true"
 				><i class="ksw {k.sw}"></i>{k.label}</span
 			>{/each}
+		{#if ov && ovKey}<span class="kov"
+				><i class="ksw {ovKey.sw}" style:background={ov.color}></i>{ovKey.label}<button
+					class="kx"
+					aria-label="Take {ovKey.label} off the chart"
+					title="Remove"
+					onclick={() => prefs.setChartOverlay('none')}
+					><svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"
+						><path d="M3 3l6 6M9 3l-6 6" /></svg
+					></button
+				></span
+			>{#each keyItems.slice(1) as k (k.label)}<span aria-hidden="true"
+					><i class="ksw {k.sw}"></i>{k.label}</span
+				>{/each}{/if}
 	</div>
 	<div class="plotrow">
 		<div class="yaxis left" class:tint={metric === 'precip'}>
@@ -1588,6 +1759,8 @@
 		</div>
 		<div
 			class="plot"
+			class:dropping={drag?.over && drag.id !== metric}
+			style:--drop={drag ? MCOLOR[drag.id] : null}
 			bind:this={plotEl}
 			bind:clientHeight={plotH}
 			bind:clientWidth={plotW}
@@ -1636,6 +1809,11 @@
 				<path d={paths.bars.heavy} class="b-heavy" />
 				<path d={paths.bars.mix} class="b-mix" />
 				<path d={paths.bars.rain} class="b-rain" />
+				{#if ov}
+					<path d={paths.ovRef} class="ovref" style:stroke={ov.color} />
+					<path d={paths.ovFaint} class="ovline faint" style:stroke={ov.color} />
+					<path d={paths.ovLine} class="ovline" style:stroke={ov.color} />
+				{/if}
 				<path d={paths.faint} class="line faint m-{metric}" />
 				<path d={paths.band} class="band b-{metric}" />
 				<path d={paths.line2} class="line2 m-{metric}" />
@@ -1691,17 +1869,33 @@
 			{/each}
 			{#if s}
 				<div class="cursor" style:left="{((hv + 0.5) / N) * 100}%"></div>
-				{#if metric !== 'cloud'}
+				{#if metric !== 'cloud' && hoverY !== null}
 					<div
 						class="dot m-{metric}"
 						style:left="{((hv + 0.5) / N) * 100}%"
 						style:top={hoverY}
 					></div>
 				{/if}
+				{#if ov && ovHoverY !== null}
+					<div
+						class="dot ovdot"
+						style:left="{((hv + 0.5) / N) * 100}%"
+						style:top={ovHoverY}
+						style:border-color={ov.color}
+					></div>
+				{/if}
 			{/if}
 		</div>
-		<div class="yaxis right">
-			{#if metric === 'precip'}
+		<div
+			class="yaxis right"
+			class:ovaxis={!!ov}
+			class:dropping={drag?.over && drag.id !== metric}
+			style:--ov={ov?.color ?? null}
+			style:--drop={drag ? MCOLOR[drag.id] : null}
+		>
+			{#if ov}
+				{#each ov.axis.ticks as v (v)}<span style:top={toPct(yOv(v))}>{ovTick(v)}</span>{/each}
+			{:else if metric === 'precip'}
 				{#each cumAxis.ticks as v (v)}<span style:top={toPct(yCum(v))}>{v}</span>{/each}
 			{/if}
 		</div>
@@ -1757,7 +1951,7 @@
 			<span><i class="sw z-wet-sw"></i>Wet</span>
 			<span><i class="sw" style:background="var(--rain)"></i>Rain</span>
 		{:else if metric === 'temp'}
-			{#if hasWetbulb}<span title="Snow at or below about 0.5°C / 33°F"
+			{#if hasWetbulb && !ov}<span title="Snow at or below about 0.5°C / 33°F"
 					><i class="sw dot-sw"></i>Wet-bulb</span
 				>{/if}
 		{:else if metric === 'fl'}
@@ -1766,8 +1960,29 @@
 		{#if metric === 'temp' || metric === 'fl'}<span
 				><i class="sw band-sw b-{metric}"></i>Model range</span
 			>{/if}
+		<!-- Snow over another metric: its kinds of bar. -->
+		{#if overlay === 'precip'}
+			<span><i class="sw" style:background="var(--snow-heavy)"></i>Heavy</span>
+			<span><i class="sw" style:background="var(--mix)"></i>Mixed</span>
+			{#if metric !== 'slr'}<span><i class="sw" style:background="var(--rain)"></i>Rain</span>{/if}
+		{/if}
 	</div>
 </div>
+
+{#if drag}
+	{@const k = cards.find((x) => x.id === drag?.id)}
+	{#if k}<div
+			class="dragchip"
+			class:over={drag.over}
+			use:portal
+			style:left="{drag.x}px"
+			style:top="{drag.y}px"
+			style:--mc={k.color}
+			aria-hidden="true"
+		>
+			<i></i>{k.tiny}
+		</div>{/if}
+{/if}
 
 {#if expanded}
 	<div class="fsx" use:portal use:modal={{ onclose: closeFull }} transition:pop={{ scale: 0.97 }}>
@@ -1861,7 +2076,9 @@
 		--plot-h: 280px;
 		/* The scale columns either side of the plot: numbers only, so narrow. */
 		--gut-l: 40px;
-		--gut-r: 30px;
+		/* Wide enough for any second metric's numbers ("12.5k", "-10°"), so the plot keeps
+		   its width whatever is on the right. */
+		--gut-r: 34px;
 	}
 	.expand {
 		display: grid;
@@ -2204,6 +2421,19 @@
 			background-color var(--ease),
 			box-shadow var(--ease);
 	}
+	/* A card can be held and dragged onto the plot: no text selection or long-press menu. */
+	.mcard {
+		user-select: none;
+		-webkit-user-select: none;
+		-webkit-touch-callout: none;
+	}
+	/* The card on the right-hand scale: ringed in its colour. */
+	.mcard.ov {
+		box-shadow: inset 0 0 0 2px var(--mc);
+	}
+	.mcard.lifted {
+		opacity: 0.45;
+	}
 	.mcard:hover {
 		background: color-mix(in srgb, var(--surface-2) 70%, var(--sel));
 	}
@@ -2339,6 +2569,91 @@
 	.plotrow {
 		display: flex;
 		gap: 8px;
+	}
+	/* A card held over the plot: the plot and the right-hand scale, outlined in its colour. */
+	.plot.dropping {
+		outline: 2px dashed var(--drop);
+		outline-offset: -2px;
+		border-radius: 6px;
+		background: color-mix(in srgb, var(--drop) 7%, transparent);
+	}
+	.yaxis.right.dropping {
+		border-radius: 6px;
+		background: color-mix(in srgb, var(--drop) 18%, transparent);
+	}
+	.yaxis.right.ovaxis span {
+		color: color-mix(in srgb, var(--ov) 70%, var(--text-2));
+	}
+	/* The second metric's mark. */
+	.ovline {
+		fill: none;
+		stroke-width: 2.25;
+		stroke-linejoin: round;
+	}
+	.ovline.faint {
+		stroke-width: 1.5;
+		stroke-dasharray: 3 4;
+		opacity: 0.6;
+	}
+	.ovref {
+		fill: none;
+		stroke-width: 1;
+		stroke-dasharray: 4 4;
+		opacity: 0.55;
+	}
+	/* Its key, with the button that takes it off. */
+	.key .kov {
+		gap: 5px;
+	}
+	.kx {
+		display: grid;
+		place-items: center;
+		flex: none;
+		width: 18px;
+		height: 18px;
+		margin-left: 1px;
+		padding: 0;
+		border: 0;
+		border-radius: 999px;
+		background: var(--surface-2);
+		color: var(--text-2);
+		cursor: pointer;
+	}
+	.kx svg {
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.8;
+		stroke-linecap: round;
+	}
+	/* The card being dragged: a chip under the pointer (above a finger). */
+	.dragchip {
+		position: fixed;
+		z-index: 5000;
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		padding: 6px 12px;
+		border-radius: 999px;
+		background: var(--surface-2);
+		box-shadow:
+			0 6px 18px rgb(0 0 0 / 0.28),
+			inset 0 0 0 2px var(--mc);
+		color: var(--text);
+		font-size: var(--fs-xs);
+		font-weight: 600;
+		white-space: nowrap;
+		pointer-events: none;
+		transform: translate(-50%, calc(-100% - 22px)) scale(1);
+		transition: transform 120ms ease-out;
+	}
+	.dragchip.over {
+		transform: translate(-50%, calc(-100% - 22px)) scale(1.08);
+	}
+	.dragchip i {
+		width: 9px;
+		height: 9px;
+		border-radius: 3px;
+		background: var(--mc);
 	}
 	.yaxis {
 		position: relative;
@@ -3078,7 +3393,7 @@
 		}
 		.fc {
 			--gut-l: 30px;
-			--gut-r: 22px;
+			--gut-r: 30px;
 		}
 		.yaxis {
 			font-size: var(--fs-2xs);

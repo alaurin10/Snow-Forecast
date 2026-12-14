@@ -7,6 +7,12 @@ Notable changes to Snow Watch. The format follows
 ## [Unreleased]
 
 ### Added
+- **A second metric on the forecast chart.** Drag any metric card onto the plot (with a
+  finger, hold the card first) to draw it over the chart's own metric, in its colour, on
+  the right-hand scale. On the snow chart it takes the running total's place. Snow over
+  another metric draws its bars; the temperature brings a faint freezing line. Its card
+  is ringed. Tap that card to swap the two, or the ✕ in the key to take it off. The
+  choice is kept on this device. Shift+Enter on a focused card does the same as a drop.
 - **Observed: the last 4 days and today, on the forecast chart.** The Observed tab leads
   with the forecast chart itself over the past at the elevation picked at the top of the
   page: the same metric cards, plot, readout, ranges (1, 3 and 5 days, with bars as wide

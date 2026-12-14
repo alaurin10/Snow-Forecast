@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { availableRanges, buildSteps, niceAxis, pairedAxes, STEP, stepHours } from './forecast';
+import {
+	availableRanges,
+	buildSteps,
+	fitAxis,
+	niceAxis,
+	pairedAxes,
+	STEP,
+	stepHours
+} from './forecast';
 import type { HourlyOut } from '../types.gen';
 
 // 48 hours from Thu 1 PM; snow on Friday, rain for the first two hours.
@@ -225,5 +233,37 @@ describe('pairedAxes', () => {
 		const [a, b] = pairedAxes(0, 0);
 		expect(a.max).toBeGreaterThan(0);
 		expect(b.max).toBeGreaterThan(0);
+	});
+});
+
+describe('fitAxis', () => {
+	const round = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8];
+	const isRound = (step: number) => {
+		const mag = 10 ** Math.floor(Math.log10(step) + 1e-9);
+		return round.some((m) => Math.abs(m * mag - step) < 1e-6 * mag);
+	};
+	const cases: [number, number, number, boolean][] = [
+		[18, 41, 4, false],
+		[-12, 3, 4, false],
+		[0, 37, 4, true],
+		[0, 0.4, 3, true],
+		[1600, 2900, 5, false],
+		[4, 20, 6, false],
+		[0, 100, 4, true]
+	];
+	it.each(cases)('[%d, %d] in %d steps (zero %s): covers it on round steps', (lo, hi, n, z) => {
+		const a = fitAxis(lo, hi, n, z);
+		expect(a.ticks).toHaveLength(n + 1);
+		expect(a.min).toBeLessThanOrEqual(lo);
+		expect(a.max).toBeGreaterThanOrEqual(hi);
+		if (z) expect(a.min).toBe(0);
+		expect(isRound(a.ticks[1] - a.ticks[0])).toBe(true);
+		// Tight: one round step smaller wouldn't do.
+		expect(a.max - a.min).toBeLessThan((hi - Math.min(lo, z ? 0 : lo)) * 2.6 + 1e-9);
+	});
+	it('handles a flat range', () => {
+		const a = fitAxis(5, 5, 4);
+		expect(a.max).toBeGreaterThan(a.min);
+		expect(a.ticks).toHaveLength(5);
 	});
 });
