@@ -41,6 +41,12 @@ export interface ForecastShare {
 	/** A second metric on the right axis, as set up on the chart. */
 	overlay?: Metric | null;
 	range: Range;
+	/** The steps the chart shows (the window picked on its timeline); else the first days. */
+	steps?: Step[];
+	/** Whether that window starts now (then "next 5 days"; else its dates). */
+	fromNow?: boolean;
+	/** The hour that is now, as an index into the steps' hours (0 unless past days lead). */
+	now?: number;
 	generatedAt: string;
 }
 
@@ -103,13 +109,32 @@ function valueOf(m: Metric, units: UnitSystem): (s: Step) => number | null {
 							: s.slr;
 }
 
+/** As on the chart: from 5 days out a light veil over the plot ("Less certain"), from
+ *  10 days a second ("Rough trend"). The hours they start at, where they fall in view;
+ *  none on the cloud chart, which keeps one shade. */
+function veils(d: ForecastShare, steps: Step[]): number[] {
+	if (d.metric === 'cloud' || !steps.length) return [];
+	const now = d.now ?? 0;
+	const end = steps[steps.length - 1].i0 + stepHours(d.range);
+	return [now + 120, now + 240].filter((h) => h < end);
+}
+
+/** "next 5 days" for a window from now; else its days: "Sun Dec 20 – Thu Dec 24". */
+export function spanWords(d: Pick<ForecastShare, 'range' | 'fromNow'>, steps: Step[]): string {
+	if (d.fromNow !== false || !steps.length) return rangeWords(d.range);
+	const day = (iso: string) => `${weekday(dateOf(iso))} ${monthDay(dateOf(iso))}`;
+	const a = day(steps[0].t);
+	const b = day(steps[steps.length - 1].t);
+	return a === b ? a : `${a} – ${b}`;
+}
+
 export function drawForecastCard(ctx: Ctx, shape: Shape, d: ForecastShare, p: Palette): void {
-	const steps = buildSteps(d.band.hourly, d.range);
+	const steps = d.steps ?? buildSteps(d.band.hourly, d.range);
 	const r = frame(
 		ctx,
 		shape,
 		{
-			eyebrow: `${cardTitle(d)} · ${rangeWords(d.range)}`,
+			eyebrow: `${cardTitle(d)} · ${spanWords(d, steps)}`,
 			title: d.name,
 			subtitle: `${d.region} · ${d.band.label} ${elevation(d.band.elev_m, d.units)}`,
 			note: `Forecast from ${madeAt(d.generatedAt)}`
@@ -130,7 +155,10 @@ export function drawForecastCard(ctx: Ctx, shape: Shape, d: ForecastShare, p: Pa
 	const legendH = legend(
 		ctx,
 		r,
-		legendItems(d, p).filter((i) => stepHours(d.range) < 6 || i.label !== 'Night'),
+		[
+			...legendItems(d, p).filter((i) => stepHours(d.range) < 6 || i.label !== 'Night'),
+			...(veils(d, steps).length ? [{ label: 'Less certain', color: p.text3, alpha: 0.3 }] : [])
+		],
 		p
 	);
 	const chart = { x: r.x, y: r.y + used + 20, w: r.w, h: r.h - used - 20 - legendH - 18 };
@@ -154,7 +182,8 @@ function stats(d: ForecastShare, steps: Step[], p: Palette): Stat[] {
 	};
 	const fmtH = (m: number | null) => elevation(m, d.units);
 	if (d.metric === 'precip') {
-		const total = c.snow(steps[steps.length - 1].cum) ?? 0;
+		// What falls in the window (its running total may count from now).
+		const total = c.snow(steps.reduce((a, s) => a + s.snow, 0)) ?? 0;
 		const byDay = new Map<string, number>();
 		for (const s of steps) byDay.set(dateOf(s.t), (byDay.get(dateOf(s.t)) ?? 0) + s.snow);
 		let bestDay = '';
@@ -169,7 +198,7 @@ function stats(d: ForecastShare, steps: Step[], p: Palette): Stat[] {
 			{
 				label: 'Total snow',
 				value: `${total.toFixed(c.snowDigits)} ${c.snowUnit}`,
-				sub: rangeWords(d.range),
+				sub: spanWords(d, steps),
 				color: p.snow
 			},
 			{
@@ -232,7 +261,7 @@ function stats(d: ForecastShare, steps: Step[], p: Palette): Stat[] {
 			{
 				label: 'Average cover',
 				value: `${Math.round(vals.reduce((a, b) => a + b, 0) / Math.max(1, vals.length))}%`,
-				sub: rangeWords(d.range),
+				sub: spanWords(d, steps),
 				color: p.cloud
 			},
 			{
@@ -703,6 +732,17 @@ function drawChart(ctx: Ctx, r: Rect, d: ForecastShare, steps: Step[], p: Palett
 	}
 	// The second metric's line on top.
 	if (ov && ov !== 'precip') line(ctx, ovPts, colorOf(ov, p), 4.5);
+
+	// The far days' veils over the marks, from the hour each starts.
+	const SH = stepHours(d.range);
+	for (const h of veils(d, steps)) {
+		const k = steps.findIndex((s) => s.i0 + SH > h);
+		const x = k < 0 ? plot.x + plot.w : plot.x + (k + Math.max(0, (h - steps[k].i0) / SH)) * colW;
+		ctx.globalAlpha = 0.45;
+		ctx.fillStyle = p.surface;
+		ctx.fillRect(x, plot.y, plot.x + plot.w - x, plot.h);
+		ctx.globalAlpha = 1;
+	}
 }
 
 function pt(x: number, v: number | null, yAt: (v: number) => number) {

@@ -274,6 +274,10 @@ Notable changes to Snow Watch. The format follows
   far side, which while the globe flattened showed through as a smeared second globe.
 
 ### Fixed
+- **The forecast chart's share image shows the chart as it is set.** It drew the first
+  days from now whatever the chart showed; it now draws the window picked on the
+  timeline (titled with its dates), with the snow total for that window, and the far
+  days' "Less certain" veil as on the chart.
 - **The timeline's handles stay on its strip.** A window at either end of the timeline
   (the Observed chart's opens over every day) kept a handle off the strip or at the very
   edge of the screen, where a drag became the phone's swipe back. The strip now leaves

@@ -41,7 +41,7 @@
 	} from './forecast';
 	import ShareButton from '../share/ShareButton.svelte';
 	import { paint, slug } from '../share/canvas';
-	import { cardTitle, drawForecastCard } from '../share/forecastCard';
+	import { cardTitle, drawForecastCard, spanWords } from '../share/forecastCard';
 	import { viewport } from '../viewport.svelte';
 	import { prefs } from '../prefs.svelte';
 	import { scrubLock } from './scrub';
@@ -1667,13 +1667,26 @@
 			{#if place && !fullscreen}
 				<ShareButton
 					label="Share this chart"
-					filename={slug(`${place.name} ${cardTitle({ metric, overlay })} ${R} day`)}
+					filename={slug(
+						`${place.name} ${cardTitle({ metric, overlay })} ${spanWords({ range: R, fromNow: !pastDays && off === nowStep }, steps)}`
+					)}
 					render={(shape) =>
 						paint(shape, (ctx, p) =>
 							drawForecastCard(
 								ctx,
 								shape,
-								{ ...place, band, bands, units, metric, overlay, range: R },
+								{
+									...place,
+									band,
+									bands,
+									units,
+									metric,
+									overlay,
+									range: R,
+									steps,
+									fromNow: !pastDays && off === nowStep,
+									now: H0
+								},
 								p
 							)
 						)}
