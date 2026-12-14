@@ -13,6 +13,9 @@ Notable changes to Snow Watch. The format follows
   another metric draws its bars; the temperature brings a faint freezing line. Its card
   is ringed. Tap that card to swap the two, or the ✕ in the key to take it off. The
   choice is kept on this device. Shift+Enter on a focused card does the same as a drop.
+  It brings its own guides: the snow ratio its wet-to-dry zones, the snow level the
+  location's elevations, the temperature its freezing line. One set at a time: the
+  chart's own guides step aside while it shows them.
 - **A summary table under the Compare chart.** One row per location for the days in
   view: snow, rain, high and low, strongest gust, cloud, lowest snow level and snow
   ratio, the best of each in bold. The chart's metric is the shaded column; a column's
