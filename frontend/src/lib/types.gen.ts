@@ -390,6 +390,7 @@ export interface CompareDay {
 	fl_min_m: number | null;
 	gust_kmh: number | null;
 	rain_mm: number;
+	sl_min_m: number | null;
 	slr: number | null;
 	snow_cm: number;
 	tmax_c: number | null;

@@ -397,6 +397,16 @@ def test_compare_days(client: TestClient) -> None:
         if t.startswith(first) and v is not None
     ]
     assert mid["days"][0]["fl_min_m"] == min(fl)
+    sl = [
+        v
+        for t, v in zip(
+            snap["bands"][1]["hourly"]["t"],
+            snap["bands"][1]["hourly"]["snow_level_m"],
+            strict=True,
+        )
+        if t.startswith(first) and v is not None
+    ]
+    assert mid["days"][0]["sl_min_m"] == min(sl)
 
 
 CACHED = ["/api/locations", "/api/overview", "/api/compare", "/api/map/clouds", "/api/map/wind"]
