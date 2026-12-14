@@ -15,7 +15,10 @@ Notable changes to Snow Watch. The format follows
   choice is kept on this device. Shift+Enter on a focused card does the same as a drop.
   It brings its own guides: the snow ratio its wet-to-dry zones, the snow level the
   location's elevations, the temperature its freezing line. One set at a time: the
-  chart's own guides step aside while it shows them.
+  chart's own guides step aside while it shows them. The share image shows it too: its
+  line on the right-hand scale, its guides, a figure for it and both names in the title.
+  The share image's snow level chart now shows the snow level, as the app's does, with
+  the freezing level dashed. Cloud cover as a second metric stays within 0–100%.
 - **A summary table under the Compare chart.** One row per location for the days in
   view: snow, rain, high and low, strongest gust, cloud, lowest snow level and snow
   ratio, the best of each in bold. The chart's metric is the shaded column; a column's

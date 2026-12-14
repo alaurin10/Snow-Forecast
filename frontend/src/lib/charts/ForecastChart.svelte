@@ -26,6 +26,7 @@
 	import {
 		availableRanges,
 		buildSteps,
+		cloudAxis,
 		firstHours,
 		fitAxis,
 		joinHourly,
@@ -40,7 +41,7 @@
 	} from './forecast';
 	import ShareButton from '../share/ShareButton.svelte';
 	import { paint, slug } from '../share/canvas';
-	import { drawForecastCard, METRIC_NAME } from '../share/forecastCard';
+	import { cardTitle, drawForecastCard } from '../share/forecastCard';
 	import { viewport } from '../viewport.svelte';
 	import { prefs } from '../prefs.svelte';
 	import { scrubLock } from './scrub';
@@ -541,7 +542,7 @@
 				[1, 2, 3, 4, 5, 6, 8]
 			);
 		else if (m === 'wind') axis = fitAxis(0, Math.max(10, ...vals), n, true);
-		else if (m === 'cloud') axis = fitAxis(0, 100, n, true);
+		else if (m === 'cloud') axis = cloudAxis(n);
 		// The snow ratio keeps its own view's scale (its zones' edges): ratios read as
 		// themselves, not fitted to the left's gridlines.
 		else if (m === 'slr') axis = { min: 4, max: 20, ticks: [5, 8, 11, 14, 17, 20] };
@@ -1666,10 +1667,15 @@
 			{#if place && !fullscreen}
 				<ShareButton
 					label="Share this chart"
-					filename={slug(`${place.name} ${METRIC_NAME[metric]} ${R} day`)}
+					filename={slug(`${place.name} ${cardTitle({ metric, overlay })} ${R} day`)}
 					render={(shape) =>
 						paint(shape, (ctx, p) =>
-							drawForecastCard(ctx, shape, { ...place, band, bands, units, metric, range: R }, p)
+							drawForecastCard(
+								ctx,
+								shape,
+								{ ...place, band, bands, units, metric, overlay, range: R },
+								p
+							)
 						)}
 				/>
 			{/if}

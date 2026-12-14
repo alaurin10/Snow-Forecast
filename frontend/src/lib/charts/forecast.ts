@@ -310,3 +310,10 @@ export function firstHours(h: HourlyOut, n: number): HourlyOut {
 		out[k] = Array.isArray(v) && v.length === len ? v.slice(0, n) : v;
 	return out as unknown as HourlyOut;
 }
+
+/** Cloud cover on a second scale: on the left's gridlines when they divide 0–100% evenly,
+ *  else its own quarters (never past 100%). */
+export function cloudAxis(n: number): { min: number; max: number; ticks: number[] } {
+	const a = fitAxis(0, 100, n, true);
+	return a.max === 100 ? a : { min: 0, max: 100, ticks: [0, 25, 50, 75, 100] };
+}

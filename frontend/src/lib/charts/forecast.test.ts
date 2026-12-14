@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	availableRanges,
 	buildSteps,
+	cloudAxis,
 	fitAxis,
 	niceAxis,
 	pairedAxes,
@@ -265,5 +266,13 @@ describe('fitAxis', () => {
 		const a = fitAxis(5, 5, 4);
 		expect(a.max).toBeGreaterThan(a.min);
 		expect(a.ticks).toHaveLength(5);
+	});
+});
+
+describe('cloudAxis', () => {
+	it('stays within 0–100%, on the left gridlines when they divide it evenly', () => {
+		expect(cloudAxis(4).ticks).toEqual([0, 25, 50, 75, 100]);
+		expect(cloudAxis(5).ticks).toEqual([0, 20, 40, 60, 80, 100]);
+		for (const n of [3, 4, 5, 6]) expect(cloudAxis(n).max).toBe(100);
 	});
 });
