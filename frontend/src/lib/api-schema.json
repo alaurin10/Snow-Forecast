@@ -1039,6 +1039,16 @@
         "rain_mm": {
           "type": "number"
         },
+        "sl_min_m": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "slr": {
           "anyOf": [
             {
@@ -1081,6 +1091,7 @@
         "tmin_c",
         "gust_kmh",
         "fl_min_m",
+        "sl_min_m",
         "slr",
         "cloud"
       ],

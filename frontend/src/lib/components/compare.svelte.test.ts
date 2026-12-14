@@ -1,10 +1,22 @@
-// Compare's Add list and group menu: the list ticks nothing by itself, searches and stops
-// at four; the groups menu opens, renames and deletes.
+// Compare's Add list, group menu and summary table: the list ticks nothing by itself,
+// searches and stops at four; the groups menu opens, renames and deletes; the table
+// agrees with the chart's lines and drives it.
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import CompareGroups from './CompareGroups.svelte';
 import CompareAdd from './CompareAdd.svelte';
-import { emptyComparison, type Group } from '../compare';
+import CompareSummary from './CompareSummary.svelte';
+import {
+	buildTimeline,
+	emptyComparison,
+	summarizeSteps,
+	windowFor,
+	type Comparison,
+	type Group
+} from '../compare';
+import whistler from '../fixtures/whistler.json';
+import crystal from '../fixtures/crystal.json';
+import type { Snapshot } from '../types.gen';
 
 describe('CompareAdd', () => {
 	afterEach(cleanup);
@@ -81,5 +93,52 @@ describe('CompareGroups', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Edit groups' }));
 		await fireEvent.click(screen.getByRole('button', { name: 'Delete BC' }));
 		expect(ondelete).toHaveBeenCalledWith('BC');
+	});
+});
+
+describe('CompareSummary', () => {
+	afterEach(cleanup);
+	const locs = [
+		{ id: 'whistler', name: 'Whistler', snap: whistler as unknown as Snapshot },
+		{ id: 'crystal', name: 'Crystal Mountain', snap: crystal as unknown as Snapshot }
+	];
+	const timeline = buildTimeline(locs, 'mid', 5);
+	const win = windowFor(timeline.slots, 5, null);
+	const cmp: Comparison = {
+		locs: ['whistler', 'crystal'],
+		on: ['whistler', 'crystal'],
+		band: 'mid',
+		metric: 'snow',
+		range: 5
+	};
+
+	it('has a row per line whose snow is its line’s total, the most in bold', () => {
+		const { container } = render(CompareSummary, { timeline, cmp, win, units: 'metric' });
+		const rows = [...container.querySelectorAll('tbody tr')];
+		expect(rows.map((r) => r.querySelector('.nmtxt')?.textContent)).toEqual([
+			'Whistler',
+			'Crystal Mountain'
+		]);
+		const snow = rows.map((r) => Number(r.querySelectorAll('td')[0].textContent));
+		for (const [i, t] of timeline.tracks.entries()) {
+			const s = summarizeSteps(t.steps.slice(win.off, win.off + win.n));
+			expect(snow[i]).toBeCloseTo(s.snow, 0);
+		}
+		const most = snow[0] > snow[1] ? 0 : 1;
+		expect(rows[most].querySelectorAll('td')[0].classList.contains('best')).toBe(true);
+		expect(rows[1 - most].querySelectorAll('td')[0].classList.contains('best')).toBe(false);
+		// The chart's metric is the shaded column.
+		expect(rows[0].querySelectorAll('td')[0].classList.contains('cur')).toBe(true);
+	});
+
+	it('switches the chart from a column heading and picks a line from a name', async () => {
+		const onmetric = vi.fn();
+		const onselect = vi.fn();
+		render(CompareSummary, { timeline, cmp, win, units: 'imperial', onmetric, onselect });
+		await fireEvent.click(screen.getByRole('button', { name: 'Gust' }));
+		expect(onmetric).toHaveBeenCalledWith('wind');
+		expect(screen.queryByRole('button', { name: 'Rain' })).toBeNull();
+		await fireEvent.click(screen.getByRole('button', { name: /Crystal Mountain/ }));
+		expect(onselect).toHaveBeenCalledWith('crystal');
 	});
 });

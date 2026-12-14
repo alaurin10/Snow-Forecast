@@ -205,6 +205,7 @@ class CompareDay(BaseModel):
     tmin_c: float | None
     gust_kmh: float | None
     fl_min_m: float | None  # the day's lowest freezing level (hourly, calendar day)
+    sl_min_m: float | None  # the day's lowest snow level (hourly, calendar day)
     slr: float | None  # mean ratio over the periods that snow
     cloud: float | None  # mean cloud cover (%)
 

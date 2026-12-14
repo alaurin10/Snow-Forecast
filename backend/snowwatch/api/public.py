@@ -978,6 +978,10 @@ def _compare_band(band: BandOut) -> CompareBand:
     for t, level in zip(band.hourly.t, band.hourly.fl_m, strict=False):
         if level is not None:
             fl_by_date.setdefault(t[:10], []).append(level)
+    sl_by_date: dict[str, list[float]] = {}
+    for t, level in zip(band.hourly.t, band.hourly.snow_level_m, strict=False):
+        if level is not None:
+            sl_by_date.setdefault(t[:10], []).append(level)
     days = []
     for d in dates:
         ps = [p for p in band.periods if p.date == d]
@@ -985,6 +989,7 @@ def _compare_band(band: BandOut) -> CompareBand:
         tmin = [p.tmin_c for p in ps if p.tmin_c is not None]
         gust = [p.gust_max_kmh for p in ps if p.gust_max_kmh is not None]
         fl = fl_by_date.get(d, [])
+        sl = sl_by_date.get(d, [])
         days.append(
             CompareDay(
                 date=d,
@@ -994,6 +999,7 @@ def _compare_band(band: BandOut) -> CompareBand:
                 tmin_c=min(tmin) if tmin else None,
                 gust_kmh=max(gust) if gust else None,
                 fl_min_m=min(fl) if fl else None,
+                sl_min_m=min(sl) if sl else None,
                 slr=_mean([p.slr for p in ps if p.slr is not None]),
                 cloud=_mean([p.cloud_mean for p in ps if p.cloud_mean is not None]),
             )

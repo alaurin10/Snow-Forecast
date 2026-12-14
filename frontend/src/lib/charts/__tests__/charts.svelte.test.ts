@@ -157,6 +157,40 @@ describe('compare chart', () => {
 		}
 	);
 
+	it('names units in the key row and leaves the axis to numbers, as the forecast chart does', () => {
+		const timeline = buildTimeline(locs, 'mid', 5);
+		const base: Comparison = {
+			locs: locs.map((l) => l.id),
+			on: ['whistler', 'crystal', 'rainy'],
+			band: 'mid',
+			metric: 'snow',
+			range: 5
+		};
+		const keys: [Comparison['metric'], string][] = [
+			['snow', 'Total (in)'],
+			['temp', 'Temp (°F)'],
+			['wind', 'Gusts (mph)'],
+			['cloud', 'Cover (%)'],
+			['fl', 'Snow level (ft)'],
+			['slr', 'Snow ratio']
+		];
+		for (const [metric, key] of keys) {
+			const { container } = render(CompareChart, {
+				props: {
+					timeline,
+					cmp: { ...base, metric },
+					units: 'imperial',
+					win: windowFor(timeline.slots, 5, null),
+					onmetric: () => {}
+				}
+			});
+			expect(container.querySelector('.key')?.textContent).toContain(key);
+			for (const tick of container.querySelectorAll('.yaxis.left span'))
+				expect(tick.textContent).toMatch(/^-?[\d.,]+(k|°|:1)?$/);
+			cleanup();
+		}
+	});
+
 	it('holds a card for a location still loading, and offers Add location in a free one', async () => {
 		const timeline = buildTimeline(locs.slice(0, 1), 'mid', 5);
 		const cmp: Comparison = {
