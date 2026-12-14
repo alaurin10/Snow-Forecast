@@ -13,6 +13,10 @@ Notable changes to Snow Watch. The format follows
   another metric draws its bars; the temperature brings a faint freezing line. Its card
   is ringed. Tap that card to swap the two, or the ✕ in the key to take it off. The
   choice is kept on this device. Shift+Enter on a focused card does the same as a drop.
+- **A summary table under the Compare chart.** One row per location for the days in
+  view: snow, rain, high and low, strongest gust, cloud, lowest snow level and snow
+  ratio, the best of each in bold. The chart's metric is the shaded column; a column's
+  heading switches the chart to it, and pointing at a row picks out its line.
 - **Observed: the last 4 days and today, on the forecast chart.** The Observed tab leads
   with the forecast chart itself over the past at the elevation picked at the top of the
   page: the same metric cards, plot, readout, ranges (1, 3 and 5 days, with bars as wide
@@ -60,6 +64,15 @@ Notable changes to Snow Watch. The format follows
     heavy or blowing snow), and a summit above the clouds leads the reasons.
 
 ### Changed
+- **Compare looks and works like the forecast chart.** The chart has the forecast's
+  layout: a card per location over a key row with the units, axes of numbers only, the
+  "Less certain" veils, the same day labels, and the forecast's timeline under it, with
+  a bar in each location's colour per day. Drag its handles for any 1 to 15 days; the
+  link keeps them. The scale fits the days in view, as the forecast's does. The snow
+  total switch moved into the key row, so switching moves nothing.
+- **Compare's freezing level is now the snow level**, as on the forecast chart, and each
+  card says how far it is above or below that location: cold enough to snow, near the
+  snow line, or too warm.
 - **Gusts move like the wind aloft.** The map's Gusts layer has the same moving lines as
   Low, Mid and High, drifting the way the 10 m wind blows (RDPS's direction) and faster
   where the gusts are stronger, and can show the isobars over it too.

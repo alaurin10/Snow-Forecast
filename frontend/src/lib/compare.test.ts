@@ -25,7 +25,7 @@ import {
 	emptyComparison,
 	findGroup,
 	fromQuery,
-	fzSide,
+	levelSide,
 	hoursAhead,
 	MAX_GROUPS,
 	moveGroup,
@@ -36,7 +36,6 @@ import {
 	renameGroup,
 	restoreGroup,
 	stepValue,
-	maxWindowTotal,
 	summarizeSteps,
 	windowTotals,
 	toQuery,
@@ -109,7 +108,10 @@ describe('the URL', () => {
 		expect(got.cmp.on).toEqual(['a', 'c', null, 'b']);
 		expect(got.cmp.band).toBe('mid');
 		expect(got.cmp.metric).toBe('snow');
-		expect(got.cmp.range).toBe(5);
+		// Any whole number of days from 1 to 15 (the timeline's handles stretch the window).
+		expect(got.cmp.range).toBe(7);
+		for (const bad of ['0', '16', '2.5', 'x'])
+			expect(fromQuery(new URLSearchParams(`loc=a&range=${bad}`))!.cmp.range).toBe(5);
 	});
 
 	it('keeps the first four when the link says nothing about colours', () => {
@@ -357,24 +359,21 @@ describe('the window and the days', () => {
 		expect(s.gust).toBe(Math.max(...inView.map((x) => x!.gust!)));
 		expect(windowTotals([null, inView[0]])[0]).toBeNull();
 	});
-
-	it('scales snow to the snowiest window anywhere in the forecast', () => {
-		const wt = buildTimeline([{ id: 'whistler', name: 'Whistler', snap: W }], 'summit', 3);
-		const st = wt.tracks[0].steps;
-		const n = 24;
-		const best = maxWindowTotal(st, n);
-		for (let k = 0; k + n <= st.length; k += 5)
-			expect(summarizeSteps(st.slice(k, k + n)).snow).toBeLessThanOrEqual(best + 1e-9);
-		expect(maxWindowTotal(st.slice(0, 3), n)).toBeCloseTo(summarizeSteps(st.slice(0, 3)).snow, 9);
-	});
 });
 
-describe('the freezing level against a location', () => {
-	it('says snow below, wet near the snow line, too warm above it', () => {
-		expect(fzSide(1500, 2000)).toEqual({ diff: -500, word: 'snow' });
-		expect(fzSide(2200, 2000)?.word).toBe('wet');
-		expect(fzSide(2400, 2000)?.word).toBe('warm');
-		expect(fzSide(null, 2000)).toBeNull();
+describe('the snow level against a location', () => {
+	it('says snow below, near the snow line within 150 m, too warm above it', () => {
+		expect(levelSide(1500, 2000)).toEqual({ diff: -500, word: 'snow' });
+		expect(levelSide(1900, 2000)?.word).toBe('near');
+		expect(levelSide(2150, 2000)?.word).toBe('near');
+		expect(levelSide(2400, 2000)?.word).toBe('warm');
+		expect(levelSide(null, 2000)).toBeNull();
+	});
+
+	it('is what the snow level metric draws, the freezing level where there is none', () => {
+		const st = buildSteps(W.bands[1].hourly, 5)[0];
+		expect(stepValue(st, 'fl')).toBe(st.snowLevel);
+		expect(stepValue({ ...st, snowLevel: null }, 'fl')).toBe(st.fl);
 	});
 });
 
@@ -422,8 +421,11 @@ describe('what the chart draws', () => {
 	});
 
 	it('words ticks and summaries in the viewer’s units', () => {
-		expect(tickText(7500, 'fl', 'imperial')).toBe('7.5k ft');
-		expect(tickText(50, 'cloud', 'metric')).toBe('50%');
+		// Numbers only: the key row above the plot gives the units.
+		expect(tickText(7500, 'fl', 'imperial')).toBe('7.5k');
+		expect(tickText(0, 'fl', 'imperial')).toBe('0');
+		expect(tickText(1500, 'fl', 'metric')).toBe('1,500');
+		expect(tickText(50, 'cloud', 'metric')).toBe('50');
 		const s = summarizeSteps(t.tracks[0].steps.slice(0, 20));
 		expect(summaryText(s, 'snow', 'imperial')).toMatch(/^\d+\.\d in$/);
 		expect(summaryText(s, 'snow', 'imperial', true)).toMatch(/^\d+\.\d$/);
@@ -455,11 +457,16 @@ describe('snow totals: from now or from the first day shown', () => {
 		expect(last(run) - last(win)).toBeCloseTo(inView[0]!.cum - inView[0]!.snow, 6);
 	});
 
-	it('scale to the forecast’s total from now, or to the snowiest window', () => {
+	it('scale to the lines in view: from now runs higher once the window moves', () => {
 		const run = chartAxis([wh], 'snow', later, 'metric', 'run');
 		const win = chartAxis([wh], 'snow', later, 'metric', 'window');
-		expect(run.max).toBeGreaterThanOrEqual(Math.max(...wh.steps.map((s) => s!.cum)));
+		expect(run.max).toBeGreaterThanOrEqual(last(lineValues(wh, 'snow', later, 'metric', 'run')));
+		expect(win.max).toBeGreaterThanOrEqual(last(lineValues(wh, 'snow', later, 'metric', 'window')));
 		expect(win.max).toBeLessThanOrEqual(run.max);
+		// Fit to the window, not the whole run.
+		const all = Math.max(...wh.steps.map((s) => s!.cum));
+		const first = windowFor(t.slots, 1, null);
+		expect(chartAxis([wh], 'snow', first, 'metric', 'run').max).toBeLessThan(all);
 	});
 });
 
@@ -472,13 +479,14 @@ describe('ranking every location for the Add list', () => {
 		tmin_c: -5,
 		gust_kmh: 20,
 		fl_min_m: 1500,
+		sl_min_m: 1200,
 		slr: null,
 		cloud: 50,
 		...o
 	});
 	const days = [
 		day('2026-11-05', { snow_cm: 4, gust_kmh: 30 }),
-		day('2026-11-06', { snow_cm: 6, fl_min_m: 900, slr: 14 }),
+		day('2026-11-06', { snow_cm: 6, fl_min_m: 900, sl_min_m: 600, slr: 14 }),
 		day('2026-11-07', { snow_cm: 10 }),
 		day('2026-11-08'),
 		day('2026-11-09'),
@@ -490,6 +498,10 @@ describe('ranking every location for the Add list', () => {
 		expect(daysSummary(days, null).snow).toBe(20);
 		const s = daysSummary(days, null);
 		expect(s.flMin).toBe(900);
+		// The snow level ranks the snow level metric (the freezing level without one).
+		expect(s.slMin).toBe(600);
+		expect(rankValue(s, 'fl')).toBe(600);
+		expect(daysSummary([day('2026-11-05', { sl_min_m: null })], null).slMin).toBe(1500);
 		expect(s.gust).toBe(30);
 		expect(s.slr).toBe(14);
 	});

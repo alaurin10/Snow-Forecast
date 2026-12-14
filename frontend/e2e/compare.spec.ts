@@ -111,7 +111,7 @@ test('a group is saved in the browser, opens as it was left, and travels by link
 		page.getByRole('group', { name: 'Elevation' }).getByRole('button', { name: 'Summit' })
 	).toHaveAttribute('aria-pressed', 'true');
 	await expect(
-		page.getByRole('group', { name: 'Chart metric' }).getByRole('button', { name: /Freezing/ })
+		page.getByRole('group', { name: 'Chart metric' }).getByRole('button', { name: /^Snow l/ })
 	).toHaveAttribute('aria-pressed', 'true');
 
 	// The group menu opens it again after starting a new comparison.
@@ -170,7 +170,7 @@ test('every metric draws on a phone without sideways scrolling', async ({ page }
 		waitUntil: 'networkidle'
 	});
 	const metrics = page.getByRole('group', { name: 'Chart metric' });
-	for (const m of ['Snow', 'Temp', 'Gusts', 'Cloud', 'Freezing', 'Ratio']) {
+	for (const m of ['Snow', 'Temp', 'Gusts', 'Cloud', 'Snow lvl', 'Ratio']) {
 		await metrics.getByRole('button', { name: m, exact: true }).click();
 		await expect(metrics.getByRole('button', { name: m, exact: true })).toHaveAttribute(
 			'aria-pressed',
@@ -178,11 +178,11 @@ test('every metric draws on a phone without sideways scrolling', async ({ page }
 		);
 		expect(await sideways(page)).toBeLessThanOrEqual(1);
 	}
-	// The readout keeps its height with fewer locations: room for four cards, always.
-	const before = (await page.locator('.readout').boundingBox())!.height;
+	// The cards keep their height with fewer locations: room for four, always.
+	const before = (await page.locator('.reads').boundingBox())!.height;
 	await page.goto('/compare?loc=crystal', { waitUntil: 'networkidle' });
 	await expect(page.locator('.plot path.line')).toHaveCount(1);
-	expect((await page.locator('.readout').boundingBox())!.height).toBe(before);
+	expect((await page.locator('.reads').boundingBox())!.height).toBe(before);
 	expect(problems).toEqual([]);
 });
 
@@ -221,29 +221,101 @@ test('the timeline and the range sit right under the chart, and move it', async 
 	const order = await page
 		.locator('.chartcard')
 		.evaluate((card) =>
-			['.plot', '.ct .track', '[aria-label="Time range"]'].map((sel) =>
+			['.plot', '.lens .strack', '[aria-label="Time range"]'].map((sel) =>
 				Math.round(card.querySelector(sel)!.getBoundingClientRect().top)
 			)
 		);
 	expect([...order].sort((a, b) => a - b)).toEqual(order);
-	const track = page.getByRole('slider', { name: 'Days the chart shows' });
+	const strip = page.getByRole('slider', { name: 'Days the chart shows' });
 	const when = page.locator('.readout .when');
-	const first = await when.textContent();
-	// Tap the sixth day: the window centres on it.
-	const box = (await track.boundingBox())!;
-	const n = await track.locator('.day').count();
-	await page.mouse.click(box.x + (box.width * 5.5) / n, box.y + box.height / 2);
-	await expect(when).not.toHaveText(first ?? '');
-	await expect(page.getByRole('button', { name: 'One day earlier' })).toBeEnabled();
-	// Two drawn lines: two bars a day.
-	await expect(track.locator('.day').nth(2).locator('i')).toHaveCount(2);
-	// Fifteen days show every day (today and the next 15): nothing to move.
+	const caption = page.locator('.scap');
+	const first = await caption.textContent();
+	// A day on: the window, the caption and the time read all move.
+	const read = await when.textContent();
+	await strip.focus();
+	await page.keyboard.press('ArrowRight');
+	await expect(caption).not.toHaveText(first ?? '');
+	await expect(when).not.toHaveText(read ?? '');
+	// Two drawn lines: two bars a day, one in each line's colour.
+	const day = page.locator('.lens .sbars rect.part');
+	expect(await day.count()).toBeGreaterThan(2);
+	expect(
+		new Set(await day.evaluateAll((els) => els.map((e) => (e as SVGElement).style.fill))).size
+	).toBe(2);
+	// Any number of days: a key on the strip shows one more, and the link keeps it.
+	await page.keyboard.press('+');
+	await expect(page).toHaveURL(/range=4/);
+	await expect(
+		page.getByRole('group', { name: 'Time range' }).getByRole('button', { pressed: true })
+	).toHaveCount(0);
+	// Fifteen days show every day, from now to the forecast's last (the fixtures' Nov 19).
 	await page
 		.getByRole('group', { name: 'Time range' })
 		.getByRole('button', { name: '15 days' })
 		.click();
-	await expect(page.getByRole('button', { name: 'One day later' })).toBeDisabled();
-	await expect(page.locator('.ct .note')).toContainText('Showing all');
+	await expect(caption).toHaveText(/^Wed Nov 4 – Thu Nov 19 · /);
+});
+
+test('nothing jumps: every metric, range, total and time read keeps the chart and table in place', async ({
+	page
+}) => {
+	await page.goto(
+		'/compare?loc=crystal,whistler,rainy,snoqualmie&band=summit&metric=snow&range=5',
+		{
+			waitUntil: 'networkidle'
+		}
+	);
+	const parts = [
+		'.metrics',
+		'.readout',
+		'.reads',
+		'.key',
+		'.plot',
+		'.xaxis',
+		'.lens',
+		'.scap',
+		'.controls',
+		'.sumcard',
+		'.cs thead',
+		'.cs tbody tr:first-child',
+		'.cs tbody tr:last-child'
+	];
+	const boxes = async () => {
+		await settle(page);
+		return page.evaluate(
+			(sels) =>
+				sels.map((sel) => {
+					const r = document.querySelector(sel)!.getBoundingClientRect();
+					return `${sel} ${Math.round(r.x)} ${Math.round(r.y + window.scrollY)} ${Math.round(r.width)}x${Math.round(r.height)}`;
+				}),
+			parts
+		);
+	};
+	const first = await boxes();
+	const metrics = page.getByRole('group', { name: 'Chart metric' }).getByRole('button');
+	for (let i = 0; i < 6; i++) {
+		await metrics.nth(i).click();
+		await expect(metrics.nth(i)).toHaveAttribute('aria-pressed', 'true');
+		expect(await boxes()).toEqual(first);
+	}
+	await metrics.first().click();
+	const ranges = page.getByRole('group', { name: 'Time range' }).getByRole('button');
+	for (let i = 0; i < (await ranges.count()); i++) {
+		await ranges.nth(i).click();
+		await expect(ranges.nth(i)).toHaveAttribute('aria-pressed', 'true');
+		expect(await boxes()).toEqual(first);
+	}
+	await page
+		.getByRole('group', { name: 'Snow total' })
+		.getByRole('button', { name: 'In view' })
+		.click();
+	expect(await boxes()).toEqual(first);
+	// Reading along the plot.
+	const plot = (await page.locator('.plot').boundingBox())!;
+	for (const f of [0.05, 0.5, 0.95]) {
+		await page.mouse.move(plot.x + plot.width * f, plot.y + plot.height / 2);
+		expect(await boxes()).toEqual(first);
+	}
 });
 
 test('no list under the chart: the cards above it name every location', async ({ page }) => {
@@ -325,47 +397,53 @@ test('the Timeline button hides the timeline, leaving the chart its height', asy
 	const h = (await plot.boundingBox())!.height;
 	const toggle = page.getByRole('button', { name: 'Hide the timeline' });
 	await toggle.click();
-	await expect(page.locator('.ct')).toHaveCount(0);
+	await expect(page.locator('.lens')).toHaveCount(0);
 	await settle(page);
 	expect((await plot.boundingBox())!.height).toBe(h);
 	// The forecast chart shares the setting.
 	expect(await page.evaluate(() => localStorage.getItem('sw.showTimeline'))).toBe('off');
 	await page.getByRole('button', { name: 'Show the timeline' }).click();
-	await expect(page.locator('.ct')).toHaveCount(1);
+	await expect(page.locator('.lens')).toHaveCount(1);
 });
 
-test('the snow total switch under the chart: from now, or the timeline window', async ({
-	page
-}) => {
+test('the snow total switch in the key row: from now, or the window in view', async ({ page }) => {
 	await page.goto('/compare?loc=whistler&band=summit&metric=snow&range=3', {
 		waitUntil: 'networkidle'
 	});
 	// Move the window three days on, then read Whistler's card at the window's end.
-	for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'One day later' }).click();
+	const strip = page.getByRole('slider', { name: 'Days the chart shows' });
+	const caption = page.locator('.scap');
+	await strip.focus();
+	for (let i = 0; i < 3; i++) {
+		const before = await caption.textContent();
+		await page.keyboard.press('ArrowRight');
+		await expect(caption).not.toHaveText(before ?? '');
+	}
 	const value = page.locator('.read:not(.spare) .rval').first();
+	await expect(value).not.toHaveText('');
 	const fromNow = parseFloat((await value.textContent()) ?? '0');
-	await expect(page.locator('.axes')).toContainText('Snow from now');
 	const total = page.getByRole('group', { name: 'Snow total' });
-	// It sits under the chart's card, beside Locations, not in it.
-	await expect(page.locator('.chartcard .totalbar, .chartcard .lpill')).toHaveCount(0);
-	await expect(page.locator('.below .totalbar')).toBeVisible();
-	await expect(
-		page.locator('.below').getByRole('button', { name: 'Change locations' })
-	).toBeVisible();
+	// It sits in the key row above the plot, as the forecast chart's switches do.
+	await expect(page.locator('.key').getByRole('group', { name: 'Snow total' })).toBeVisible();
 	await expect(total.getByRole('button', { name: 'From now' })).toHaveAttribute(
 		'aria-pressed',
 		'true'
 	);
+	const key = (await page.locator('.key').boundingBox())!;
+	const plot = (await page.locator('.plot').boundingBox())!;
 	await total.getByRole('button', { name: 'In view' }).click();
-	await expect(page.locator('.axes')).not.toContainText('Snow from now');
 	await expect
 		.poll(async () => parseFloat((await value.textContent()) ?? '0'))
 		.toBeLessThan(fromNow);
+	// Switching moves nothing.
+	expect(await page.locator('.key').boundingBox()).toEqual(key);
+	expect(await page.locator('.plot').boundingBox()).toEqual(plot);
 	// It's the Settings switch too, so the forecast chart follows.
 	expect(await page.evaluate(() => localStorage.getItem('sw.snowTotal'))).toBe('window');
 	// Only snow adds up: other metrics don't show it.
 	await page.getByRole('group', { name: 'Chart metric' }).getByRole('button').nth(1).click();
 	await expect(total).toHaveCount(0);
+	expect(await page.locator('.key').boundingBox()).toEqual(key);
 });
 
 test('a location page’s Compare button starts a comparison with it, the Add list open', async ({

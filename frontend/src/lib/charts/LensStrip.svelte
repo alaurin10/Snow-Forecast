@@ -5,7 +5,9 @@
      fewer days, or tap a day. It follows the finger, then settles on midnight. The handles
      sit outside the window and the window always has a 44 px grab area, so even a one-day
      window drags rather than resizes. A funnel joins the window to the plot above.
-     Positions are hours from today's midnight ("strip hours"). -->
+     Positions are hours from today's midnight ("strip hours"). A bin can instead hold a
+     bar for each of several series side by side, each in its own colour (Compare: each
+     location's snow by day). -->
 <script module lang="ts">
 	export interface StripBin {
 		/** Strip hours. */
@@ -14,6 +16,8 @@
 		/** Height, 0–1 of the tallest bin. */
 		h: number;
 		kind: 'snow' | 'mix' | 'rain';
+		/** Bars side by side in place of the one (heights 0–1, each in its colour). */
+		parts?: { key: string; h: number; color: string }[];
 	}
 	export interface StripDay {
 		/** Strip hours: midnight (today: 0) to the next midnight. */
@@ -393,7 +397,28 @@
 					<path d="M{x(d.a)} {BAR_TOP}V{BARS_H - 6}" class="sep" />
 				{/each}
 				{#each bins as b (b.a)}
-					{#if b.h > 0}
+					{#if b.parts}
+						{@const n = b.parts.length}
+						{@const room = x(b.b) - x(b.a)}
+						{@const pw = Math.max(1.5, Math.min(8, (room * 0.72) / Math.max(1, n) - 1))}
+						{@const gap = n > 1 ? Math.min(2, (room * 0.72 - n * pw) / (n - 1)) : 0}
+						{@const x0 = (x(b.a) + x(b.b)) / 2 - (n * pw + (n - 1) * gap) / 2}
+						{#each b.parts as p, j (p.key)}
+							{#if p.h > 0}
+								{@const hh = Math.max(1.5, p.h * (BARS_H - 6 - BAR_TOP - 2))}
+								<rect
+									x={x0 + j * (pw + gap)}
+									y={BARS_H - 6 - hh}
+									width={pw}
+									height={hh}
+									rx="1"
+									class="part"
+									class:in={inWin(b.a, b.b)}
+									style:fill={p.color}
+								/>
+							{/if}
+						{/each}
+					{:else if b.h > 0}
 						{@const hh = Math.max(1.5, b.h * (BARS_H - 6 - BAR_TOP - 2))}
 						<rect
 							x={x(b.a) + binW * 0.18}
@@ -497,6 +522,12 @@
 	}
 	.sbars rect.k-rain.in {
 		fill: var(--rain);
+	}
+	.sbars rect.part {
+		opacity: 0.35;
+	}
+	.sbars rect.part.in {
+		opacity: 1;
 	}
 	.samt {
 		position: absolute;

@@ -17,7 +17,7 @@ import {
 	type Timeline,
 	type Win
 } from '../compare';
-import { STEP, type Step } from '../charts/forecast';
+import type { Step } from '../charts/forecast';
 import { converters, elevation, type UnitSystem } from '../units';
 import { dateOf, hourOf, monthDay, weekday } from '../time';
 import {
@@ -45,6 +45,8 @@ export interface CompareShare {
 	colors: string[];
 	/** Snow as a running total from now, or from the window's first step. */
 	total?: SnowTotal;
+	/** Days shown, when the timeline has stretched the window past the comparison's own. */
+	range?: number;
 }
 
 const BAND_WORD: Record<BandName, string> = { base: 'Base', mid: 'Mid', summit: 'Summit' };
@@ -55,7 +57,7 @@ export const SUMMARY_WORDS: Record<CompareMetric, string> = {
 	temp: 'High and low over these days',
 	wind: 'Top gust over these days',
 	cloud: 'Average cloud cover over these days',
-	fl: 'Lowest freezing level over these days',
+	fl: 'Lowest snow level over these days',
 	slr: 'Average snow ratio while snowing'
 };
 
@@ -79,12 +81,13 @@ export function drawCompareCard(ctx: Ctx, shape: Shape, d: CompareShare, p: Pale
 	const m = d.cmp.metric;
 	const steps = d.timeline.slots.slice(d.win.off, d.win.off + d.win.n);
 	const lines = chartLines(d.timeline, d.cmp);
+	const days = d.range ?? d.cmp.range;
 	const r = frame(
 		ctx,
 		shape,
 		{
 			eyebrow: `${METRIC_NAMES[m].long} · ${BAND_WORD[d.cmp.band]} · ${
-				d.cmp.range === 1 ? '24 hours' : `${d.cmp.range} days`
+				days === 1 ? '24 hours' : `${days} days`
 			}`,
 			title: d.title,
 			subtitle: windowWords(steps),
@@ -154,15 +157,15 @@ function drawChart(ctx: Ctx, r: Rect, d: CompareShare, steps: Step[], p: Palette
 		snow: `Snow from ${d.total !== 'window' || d.win.off === 0 ? 'now' : 'the first day shown'} (${c.snowUnit})`,
 		temp: `Temperature (${c.tempUnit})`,
 		wind: `Wind gusts (${c.speedUnit})`,
-		cloud: 'Cloud cover (% of the sky)',
-		fl: `Freezing level (${c.heightUnit}); a tick marks each location's elevation`,
-		slr: 'Snow ratio (inches of snow from an inch of water)'
+		cloud: 'Cloud cover (%)',
+		fl: `Snow level (${c.heightUnit})`,
+		slr: 'Snow ratio'
 	}[m];
 	text(ctx, title, r.x, r.y + 22, p.text2);
 
 	// Night shading (1 and 3 days, as in the app) and the lines between days.
 	ctx.fillStyle = p.night;
-	if (STEP[d.cmp.range] < 6)
+	if ((steps[0]?.hours ?? 12) < 6)
 		steps.forEach((s, k) => {
 			if (s.night) ctx.fillRect(plot.x + k * colW, plot.y, colW + 0.5, plot.h);
 		});
@@ -218,7 +221,7 @@ function drawChart(ctx: Ctx, r: Rect, d: CompareShare, steps: Step[], p: Palette
 
 	// Day (or hour) labels under the plot.
 	const labelY = plot.y + plot.h + 28;
-	if (d.cmp.range === 1) {
+	if ((steps[0]?.hours ?? 12) === 1) {
 		font(ctx, 20, 500);
 		steps.forEach((s, k) => {
 			const hr = hourOf(s.t);
@@ -256,7 +259,7 @@ function drawChart(ctx: Ctx, r: Rect, d: CompareShare, steps: Step[], p: Palette
 			}
 	}
 
-	// Freezing level: each location's elevation as a tick on the plot's right edge.
+	// Snow level: each location's elevation as a tick on the plot's right edge.
 	if (m === 'fl')
 		for (const { slot, track } of lines) {
 			const y = yAt(c.height(track.band.elev_m) ?? 0);
