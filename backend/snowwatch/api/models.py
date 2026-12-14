@@ -114,6 +114,62 @@ class OverviewRow(BaseModel):
     lon: float | None = None
 
 
+class WidgetBand(BaseModel):
+    """One elevation as it is now (the first forecast hour)."""
+
+    band: str
+    label: str
+    elev_m: float
+    temp_c: float | None
+    wind_kmh: float | None
+    gust_kmh: float | None
+    cloud: float | None
+    next24_cm: float | None
+
+
+class WidgetPeriod(BaseModel):
+    """A day or a night at mid."""
+
+    label: str
+    kind: str
+    date: str
+    snow_cm: float | None
+    rain_mm: float | None
+
+
+class WidgetDay(BaseModel):
+    """A ski day: snow overnight and through the day, and its rating (resorts)."""
+
+    date: str
+    label: str
+    snow_cm: float | None
+    rating: str | None
+    score: int | None
+    tmin_c: float | None
+    tmax_c: float | None
+    gust_max_kmh: float | None
+
+
+class WidgetOut(BaseModel):
+    """One location's headline numbers, small enough for a Home Screen widget."""
+
+    id: str
+    name: str
+    kind: str
+    tz: str
+    generated_at: str
+    now: str
+    last24_cm: float | None
+    next24_cm: float | None
+    next5_cm: float | None
+    d6_10_cm: float | None
+    snow_depth_cm: float | None
+    alerts: list[str]
+    bands: list[WidgetBand]
+    periods: list[WidgetPeriod]
+    days: list[WidgetDay]
+
+
 class MapWindLocation(BaseModel):
     """A location's loading roses, placed at its summit (where the wind is taken)."""
 
