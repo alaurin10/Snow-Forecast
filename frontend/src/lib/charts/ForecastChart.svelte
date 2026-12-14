@@ -26,6 +26,7 @@
 	import {
 		availableRanges,
 		buildSteps,
+		cloudAxis,
 		firstHours,
 		fitAxis,
 		joinHourly,
@@ -40,7 +41,7 @@
 	} from './forecast';
 	import ShareButton from '../share/ShareButton.svelte';
 	import { paint, slug } from '../share/canvas';
-	import { drawForecastCard, METRIC_NAME } from '../share/forecastCard';
+	import { cardTitle, drawForecastCard } from '../share/forecastCard';
 	import { viewport } from '../viewport.svelte';
 	import { prefs } from '../prefs.svelte';
 	import { scrubLock } from './scrub';
@@ -541,18 +542,29 @@
 				[1, 2, 3, 4, 5, 6, 8]
 			);
 		else if (m === 'wind') axis = fitAxis(0, Math.max(10, ...vals), n, true);
-		else if (m === 'cloud') axis = fitAxis(0, 100, n, true);
+		else if (m === 'cloud') axis = cloudAxis(n);
 		// The snow ratio keeps its own view's scale (its zones' edges): ratios read as
 		// themselves, not fitted to the left's gridlines.
 		else if (m === 'slr') axis = { min: 4, max: 20, ticks: [5, 8, 11, 14, 17, 20] };
-		else
-			axis = vals.length
-				? fitAxis(Math.min(...vals) * 0.95, Math.max(...vals) * 1.03, n)
+		else {
+			// The snow level: its elevations in view too (its guides), as on its own chart.
+			const e = [...vals, ...elevs.map((x) => c.height(x.m) ?? 0)];
+			axis = e.length
+				? fitAxis(Math.min(...e) * 0.95, Math.max(...e) * 1.03, n)
 				: fitAxis(0, 1000, n, true);
+		}
 		return { m, val, axis, color: MCOLOR[m] };
 	});
 	const yOv = (v: number) =>
 		ov ? H - ((v - ov.axis.min) / (ov.axis.max - ov.axis.min)) * (H - ovTop) : H;
+	/** Whose guides the plot shows (the ratio's zones, the elevations, the freezing line):
+	 *  one set at a time. A second metric with guides of its own brings them, and the
+	 *  chart's own step aside; without (snow, wind, cloud) the chart keeps its own. */
+	const guideSide = $derived<'left' | 'right'>(
+		ov && (ov.m === 'slr' || ov.m === 'fl' || ov.m === 'temp') ? 'right' : 'left'
+	);
+	const guideMetric = $derived<Metric>(guideSide === 'right' && ov ? ov.m : metric);
+	const yGuide = (v: number) => (guideSide === 'right' ? yOv(v) : y(v));
 	/** The right scale's numbers: bare (the key row names the unit), heights in thousands. */
 	const ovTick = (v: number) => {
 		if (!ov) return '';
@@ -697,7 +709,6 @@
 		const zones: { y: number; h: number; cls: string }[] = [];
 		// The second metric's mark, on the right-hand scale.
 		let ovLine = '';
-		let ovRef = '';
 		/** Snow per step as bars (by kind) on a scale; mixed steps show their snow part. */
 		const snowBars = (yf: (v: number) => number) => {
 			const bw = W * 0.72;
@@ -729,9 +740,15 @@
 			// One line, the ratio as it would fall (a gap where it is too warm): the snow bars
 			// and the main metric say where it snows.
 			else ovLine = linePath(ov.val, yOv);
-			if (ov.m === 'temp' && c.freezing > ov.axis.min && c.freezing < ov.axis.max)
-				ovRef = `M0 ${yOv(c.freezing).toFixed(1)}H1000`;
 		}
+		// The ratio's zones, on whichever scale has the guides (fainter as a second metric's).
+		if (guideMetric === 'slr')
+			for (const z of ZONES)
+				zones.push({
+					y: yGuide(z.hi),
+					h: yGuide(z.lo) - yGuide(z.hi),
+					cls: guideSide === 'right' ? `${z.cls} ov` : z.cls
+				});
 		if (showRain) {
 			// Rain: short solid marks on their own small scale, never on the snow axis.
 			steps.forEach((st, k) => {
@@ -747,7 +764,6 @@
 			// The running total, unless a second metric has the right-hand scale.
 			if (!ov) line = linePath((st) => c.snow(st.cum), yCum);
 		} else if (metric === 'slr') {
-			for (const z of ZONES) zones.push({ y: y(z.hi), h: y(z.lo) - y(z.hi), cls: z.cls });
 			// Solid where snow is falling, faint where it is dry (the ratio if it snowed).
 			[line, faint] = slrLines(y);
 		} else if (metric === 'cloud') {
@@ -801,7 +817,7 @@
 						.join('') +
 					'Z';
 		}
-		return { bars, line, line2, band, clouds, faint, zones, ovLine, ovRef };
+		return { bars, line, line2, band, clouds, faint, zones, ovLine };
 	});
 
 	// Night shading helps on the 1 and 3 day views, where bars are hours. On 5 and 10 days
@@ -890,14 +906,26 @@
 		});
 	const refs = $derived.by(() => {
 		void fontsIn;
-		// The cross-section names the location's bands at their own heights.
+		// The cross-section names the location's bands at their own heights (its dotted
+		// lines, part of the cloud's picture: they stay, and no other lines join them).
 		const onSection = metric === 'cloud' && mountain;
 		const named = onSection ? sBands.map((b) => ({ label: b.label, m: b.elev_m })) : elevs;
 		const shorts = shortNames(named.map((e) => e.label));
+		// Else the guides' owner's lines: the freezing line, or the elevations, on its scale.
+		const gm = onSection ? 'cloud' : guideMetric;
+		const scale = guideSide === 'right' && ov ? ov.axis : view.axis;
 		const raw =
-			metric === 'temp'
-				? [{ key: 'freezing', options: [[`${c.freezing}${c.tempUnit}`, '']], y: y(c.freezing) }]
-				: metric === 'fl' || onSection
+			gm === 'temp'
+				? c.freezing > scale.min && c.freezing < scale.max
+					? [
+							{
+								key: 'freezing',
+								options: [[`${c.freezing}${c.tempUnit}`, '']],
+								y: yGuide(c.freezing)
+							}
+						]
+					: []
+				: gm === 'fl' || onSection
 					? named.map((e, i) => {
 							// Longest first: "Roundhouse 6,050 ft", then without the unit (the axis
 							// gives it), then a short name.
@@ -916,7 +944,7 @@
 							return {
 								key: e.label,
 								options,
-								y: onSection ? ySec(e.m) : y(c.height(e.m) ?? 0)
+								y: onSection ? ySec(e.m) : yGuide(c.height(e.m) ?? 0)
 							};
 						})
 					: [];
@@ -1639,10 +1667,15 @@
 			{#if place && !fullscreen}
 				<ShareButton
 					label="Share this chart"
-					filename={slug(`${place.name} ${METRIC_NAME[metric]} ${R} day`)}
+					filename={slug(`${place.name} ${cardTitle({ metric, overlay })} ${R} day`)}
 					render={(shape) =>
 						paint(shape, (ctx, p) =>
-							drawForecastCard(ctx, shape, { ...place, band, bands, units, metric, range: R }, p)
+							drawForecastCard(
+								ctx,
+								shape,
+								{ ...place, band, bands, units, metric, overlay, range: R },
+								p
+							)
 						)}
 				/>
 			{/if}
@@ -1813,7 +1846,6 @@
 				<path d={paths.bars.mix} class="b-mix" />
 				<path d={paths.bars.rain} class="b-rain" />
 				{#if ov}
-					<path d={paths.ovRef} class="ovref" style:stroke={ov.color} />
 					<path d={paths.ovLine} class="ovline" style:stroke={ov.color} />
 				{/if}
 				<path d={paths.faint} class="line faint m-{metric}" />
@@ -1827,7 +1859,7 @@
 			{#if noSnow}<p class="nosnow">
 					No snow in these days{noSnowRain ? ': rain only' : ''}
 				</p>{/if}
-			{#if metric === 'slr'}
+			{#if metric === 'slr' && guideSide === 'left'}
 				{#each ZONES as z (z.cls)}<span
 						class="zonename {z.cls}"
 						style:top={toPct((y(z.hi) + y(z.lo)) / 2)}>{z.name}</span
@@ -1947,21 +1979,30 @@
 			<span><i class="sw" style:background="var(--mix)"></i>Mixed</span>
 			<span><i class="sw" style:background="var(--rain)"></i>Rain</span>
 		{:else if metric === 'slr'}
-			<span><i class="sw z-dry-sw"></i>Dry</span>
-			<span><i class="sw z-light-sw"></i>Light</span>
-			<span><i class="sw z-avg-sw"></i>Average</span>
-			<span><i class="sw z-wet-sw"></i>Wet</span>
+			{#if guideSide === 'left'}
+				<span><i class="sw z-dry-sw"></i>Dry</span>
+				<span><i class="sw z-light-sw"></i>Light</span>
+				<span><i class="sw z-avg-sw"></i>Average</span>
+				<span><i class="sw z-wet-sw"></i>Wet</span>
+			{/if}
 			<span><i class="sw" style:background="var(--rain)"></i>Rain</span>
 		{:else if metric === 'temp'}
 			{#if hasWetbulb && !ov}<span title="Snow at or below about 0.5°C / 33°F"
 					><i class="sw dot-sw"></i>Wet-bulb</span
 				>{/if}
-		{:else if metric === 'fl'}
+		{:else if metric === 'fl' && guideSide === 'left'}
 			<span><i class="sw ref-sw"></i>Elevations</span>
 		{/if}
 		{#if metric === 'temp' || metric === 'fl'}<span
 				><i class="sw band-sw b-{metric}"></i>Model range</span
 			>{/if}
+		<!-- A second metric's guides: the ratio's zones (one swatch, wet to dry), or the
+		     elevations (not over the cloud's cross-section, which shows its own). -->
+		{#if guideSide === 'right' && overlay === 'slr'}
+			<span><i class="sw zones-sw"></i>Wet–dry</span>
+		{:else if guideSide === 'right' && overlay === 'fl' && !mountain}
+			<span><i class="sw ref-sw"></i>Elevations</span>
+		{/if}
 		<!-- Snow over another metric: its kinds of bar. -->
 		{#if overlay === 'precip'}
 			<span><i class="sw" style:background="var(--snow-heavy)"></i>Heavy</span>
@@ -2592,12 +2633,6 @@
 		stroke-width: 2.25;
 		stroke-linejoin: round;
 	}
-	.ovref {
-		fill: none;
-		stroke-width: 1;
-		stroke-dasharray: 4 4;
-		opacity: 0.55;
-	}
 	/* Its key, with the button that takes it off. */
 	.key .kov {
 		gap: 5px;
@@ -2775,6 +2810,21 @@
 	}
 	.z-dry {
 		fill: color-mix(in srgb, var(--snow) 26%, transparent);
+	}
+	/* A second metric's zones: quieter, behind the chart's own marks. */
+	.zone.ov {
+		opacity: 0.55;
+	}
+	/* The ratio's zones as one swatch, wet to dry. */
+	.sw.zones-sw {
+		width: 22px;
+		background: linear-gradient(
+			90deg,
+			color-mix(in srgb, var(--mix) 30%, var(--surface)) 0 25%,
+			color-mix(in srgb, var(--snow) 22%, var(--surface)) 25% 50%,
+			color-mix(in srgb, var(--snow) 40%, var(--surface)) 50% 75%,
+			color-mix(in srgb, var(--snow) 62%, var(--surface)) 75%
+		);
 	}
 	.z-wet-sw {
 		background: color-mix(in srgb, var(--mix) 30%, var(--surface));

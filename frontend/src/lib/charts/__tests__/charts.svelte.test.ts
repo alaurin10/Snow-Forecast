@@ -153,6 +153,65 @@ describe.each([
 		}
 	);
 
+	describe("a second metric brings its guides, and the chart's own step aside", () => {
+		const draw = (metric: Metric, second: Metric | 'none') => {
+			prefs.setChartOverlay(second);
+			return render(ForecastChart, {
+				props: { band, bands: snap.bands, units: 'imperial', metric, range: 5 }
+			}).container;
+		};
+		const refs = (el: HTMLElement) =>
+			[...el.querySelectorAll('.reflbl')].map((e) => e.textContent!);
+		const legend = (el: HTMLElement) => el.querySelector('.legend')!.textContent!;
+
+		it('the snow ratio: its zones, faint, named in one swatch', () => {
+			const el = draw('precip', 'slr');
+			expectInViewBox(el);
+			const zones = el.querySelectorAll('rect.zone');
+			expect(zones).toHaveLength(4);
+			for (const z of zones) expect(z.classList.contains('ov')).toBe(true);
+			expect(el.querySelector('.zonename')).toBeNull();
+			expect(legend(el)).toContain('Wet–dry');
+		});
+		it('the snow level: the elevations, on its scale', () => {
+			const el = draw('precip', 'fl');
+			expect(el.querySelectorAll('.ref')).toHaveLength(snap.bands.length);
+			// Each named, or at least its height (a name is dropped where it can't keep clear).
+			expect(refs(el)).toHaveLength(snap.bands.length);
+			for (const r of refs(el)) expect(r).toMatch(/\d,?\d{3}/);
+			expect(legend(el)).toContain('Elevations');
+		});
+		it('the temperature: the labelled freezing line', () => {
+			const el = draw('precip', 'temp');
+			expect(refs(el)).toEqual(['32°F']);
+			expect(el.querySelectorAll('.ref')).toHaveLength(1);
+		});
+		it("over the temperature, the snow level's elevations replace the freezing line", () => {
+			const el = draw('temp', 'fl');
+			expect(refs(el)).not.toContain('32°F');
+			expect(el.querySelectorAll('.ref')).toHaveLength(snap.bands.length);
+		});
+		it("over the snow level, the temperature's freezing line replaces the elevations", () => {
+			const el = draw('fl', 'temp');
+			expect(refs(el)).toEqual(['32°F']);
+			expect(legend(el)).not.toContain('Elevations');
+		});
+		it("over the snow ratio, the temperature's freezing line replaces the zones", () => {
+			const el = draw('slr', 'temp');
+			expect(el.querySelectorAll('rect.zone')).toHaveLength(0);
+			expect(el.querySelector('.zonename')).toBeNull();
+			expect(legend(el)).not.toContain('Dry');
+		});
+		it('without guides of its own, a second metric leaves the chart its own', () => {
+			const el = draw('fl', 'wind');
+			expect(el.querySelectorAll('.ref')).toHaveLength(snap.bands.length);
+			expect(legend(el)).toContain('Elevations');
+			const ratio = draw('slr', 'none');
+			expect(ratio.querySelectorAll('rect.zone:not(.ov)').length).toBeGreaterThanOrEqual(4);
+			expect(ratio.querySelectorAll('.zonename').length).toBeGreaterThanOrEqual(4);
+		});
+	});
+
 	it('the second metric comes off with its button, and its card swaps the two', async () => {
 		prefs.setChartOverlay('temp');
 		const { container } = render(ForecastChart, {

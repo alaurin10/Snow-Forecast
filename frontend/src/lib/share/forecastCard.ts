@@ -6,6 +6,8 @@ import { compass } from '../conditions';
 import { dateOf, hourLabel, monthDay, weekday } from '../time';
 import {
 	buildSteps,
+	cloudAxis,
+	fitAxis,
 	niceAxis,
 	stepHours,
 	type Metric,
@@ -36,6 +38,8 @@ export interface ForecastShare {
 	bands: BandOut[];
 	units: UnitSystem;
 	metric: Metric;
+	/** A second metric on the right axis, as set up on the chart. */
+	overlay?: Metric | null;
 	range: Range;
 	generatedAt: string;
 }
@@ -45,7 +49,7 @@ export const METRIC_NAME: Record<Metric, string> = {
 	temp: 'Temperature',
 	wind: 'Wind',
 	cloud: 'Cloud cover',
-	fl: 'Freezing level',
+	fl: 'Snow level',
 	slr: 'Snow ratio'
 };
 
@@ -62,13 +66,50 @@ export function rangeWords(range: number): string {
 	return range === 1 ? 'next 24 hours' : `next ${range} days`;
 }
 
+/** The second metric, if one is on the chart (never the main one again). */
+const second = (d: ForecastShare): Metric | null =>
+	d.overlay && d.overlay !== d.metric ? d.overlay : null;
+
+/** "Snow and rain · next 7 days", or with a second metric "Snow and rain + Temperature · …". */
+export function cardTitle(d: Pick<ForecastShare, 'metric' | 'overlay'>): string {
+	const ov = d.overlay && d.overlay !== d.metric ? d.overlay : null;
+	return ov ? `${METRIC_NAME[d.metric]} + ${METRIC_NAME[ov]}` : METRIC_NAME[d.metric];
+}
+
+const colorOf = (m: Metric, p: Palette): string =>
+	({
+		precip: p.snow,
+		temp: p.temp,
+		wind: p.wind,
+		cloud: p.cloud,
+		fl: p.level,
+		slr: p.ratio
+	})[m];
+
+/** A metric's value at a step, in display units, as the chart plots it. */
+function valueOf(m: Metric, units: UnitSystem): (s: Step) => number | null {
+	const c = converters(units);
+	return (s) =>
+		m === 'precip'
+			? (c.snow(s.snow) ?? 0)
+			: m === 'temp'
+				? c.temp(s.temp)
+				: m === 'wind'
+					? c.speed(s.wind)
+					: m === 'cloud'
+						? s.cloud
+						: m === 'fl'
+							? c.height(s.snowLevel ?? s.fl)
+							: s.slr;
+}
+
 export function drawForecastCard(ctx: Ctx, shape: Shape, d: ForecastShare, p: Palette): void {
 	const steps = buildSteps(d.band.hourly, d.range);
 	const r = frame(
 		ctx,
 		shape,
 		{
-			eyebrow: `${METRIC_NAME[d.metric]} · ${rangeWords(d.range)}`,
+			eyebrow: `${cardTitle(d)} · ${rangeWords(d.range)}`,
 			title: d.name,
 			subtitle: `${d.region} · ${d.band.label} ${elevation(d.band.elev_m, d.units)}`,
 			note: `Forecast from ${madeAt(d.generatedAt)}`
@@ -80,7 +121,12 @@ export function drawForecastCard(ctx: Ctx, shape: Shape, d: ForecastShare, p: Pa
 		text(ctx, 'No forecast for this range yet.', r.x, r.y + 40, p.text2);
 		return;
 	}
-	const used = statRow(ctx, r, stats(d, steps, p), p);
+	const ov = second(d);
+	// With a second metric: the chart's two lead figures and the second's first.
+	const row = ov
+		? [...stats(d, steps, p).slice(0, 2), stats({ ...d, metric: ov }, steps, p)[0]]
+		: stats(d, steps, p);
+	const used = statRow(ctx, r, row, p);
 	const legendH = legend(
 		ctx,
 		r,
@@ -197,8 +243,8 @@ function stats(d: ForecastShare, steps: Step[], p: Palette): Stat[] {
 		];
 	}
 	if (d.metric === 'fl') {
-		const lo = pick((s) => s.fl, 'min');
-		const hi = pick((s) => s.fl, 'max');
+		const lo = pick((s) => s.snowLevel ?? s.fl, 'min');
+		const hi = pick((s) => s.snowLevel ?? s.fl, 'max');
 		return [
 			{ label: 'Lowest', value: fmtH(lo.v), sub: lo.s ? when(lo.s) : '', color: p.level },
 			{ label: 'Highest', value: fmtH(hi.v), sub: hi.s ? when(hi.s) : '' }
@@ -232,13 +278,43 @@ const slrWord = (v: number) =>
 	v < 9.5 ? 'heavy & wet' : v < 12.5 ? 'average' : v < 15.5 ? 'light' : 'dry powder';
 
 function legendItems(d: ForecastShare, p: Palette): LegendItem[] {
-	const c = converters(d.units);
+	const ov = second(d);
+	const guidesRight = ov === 'slr' || ov === 'fl' || ov === 'temp';
 	const night: LegendItem = {
 		label: 'Night',
 		color: p.dark ? '#000000' : p.text,
 		alpha: p.dark ? 0.5 : 0.12
 	};
-	switch (d.metric) {
+	if (!ov) return [...ownItems(d, d.metric, p, true), night];
+	// The chart's marks without their second lines (the app hides them too) and, when the
+	// second metric brings guides, without the chart's own.
+	const main = ownItems(d, d.metric, p, !guidesRight).filter(
+		(i) => !['Running total', 'Gusts', 'Freezing level'].includes(i.label)
+	);
+	const extra: LegendItem[] =
+		ov === 'precip'
+			? [
+					{ label: 'Snow', color: p.snow },
+					{ label: 'Mixed', color: p.mix },
+					{ label: 'Rain', color: p.rain }
+				].filter((i) => !main.some((m) => m.label.startsWith(i.label)))
+			: [{ label: METRIC_NAME[ov], color: colorOf(ov, p), line: 'solid' }];
+	return [...main, ...extra, ...guideItems(ov, p), night];
+}
+
+/** The guides a metric brings: the freezing line, the elevations, the ratio's zones. */
+function guideItems(m: Metric, p: Palette): LegendItem[] {
+	if (m === 'temp') return [{ label: 'Freezing', color: p.text2, line: 'dashed' }];
+	if (m === 'fl') return [{ label: 'This location’s elevations', color: p.text2, line: 'dashed' }];
+	if (m === 'slr') return [{ label: 'Wet to dry snow', color: p.snow, alpha: 0.2 }];
+	return [];
+}
+
+/** A metric's own key: its marks and, with `guides`, its reference lines. */
+function ownItems(d: ForecastShare, m: Metric, p: Palette, guides: boolean): LegendItem[] {
+	const c = converters(d.units);
+	const g = guides && m !== 'slr' ? guideItems(m, p) : [];
+	switch (m) {
 		case 'precip':
 			return [
 				{ label: 'Snow', color: p.snow },
@@ -248,8 +324,7 @@ function legendItems(d: ForecastShare, p: Palette): LegendItem[] {
 				},
 				{ label: 'Mixed', color: p.mix },
 				{ label: `Rain (${c.waterUnit} of water)`, color: p.rain },
-				{ label: 'Running total', color: p.text, line: 'solid' },
-				night
+				{ label: 'Running total', color: p.text, line: 'solid' }
 			];
 		case 'temp':
 			return [
@@ -259,41 +334,53 @@ function legendItems(d: ForecastShare, p: Palette): LegendItem[] {
 					line: 'solid'
 				},
 				{ label: 'Range across models', color: p.temp, alpha: 0.2 },
-				{ label: 'Freezing', color: p.text2, line: 'dashed' },
-				night
+				...g
 			];
 		case 'wind':
 			return [
 				{ label: 'Sustained wind', color: p.wind, line: 'solid' },
-				{ label: 'Gusts', color: p.wind, line: 'dashed' },
-				night
+				{ label: 'Gusts', color: p.wind, line: 'dashed' }
 			];
 		case 'cloud':
-			return [{ label: 'Cloud cover', color: p.cloud, alpha: 0.6 }, night];
+			return [{ label: 'Cloud cover', color: p.cloud, alpha: 0.6 }];
 		case 'fl':
 			return [
-				{ label: 'Freezing level', color: p.level, line: 'solid' },
+				{ label: 'Snow level', color: p.level, line: 'solid' },
+				{ label: 'Freezing level', color: p.level, line: 'dashed' },
 				{ label: 'Range across models', color: p.level, alpha: 0.2 },
-				{ label: 'This location’s elevations', color: p.text2, line: 'dashed' },
-				night
+				...g
 			];
 		default:
 			return [
 				{ label: 'Snow ratio while snowing', color: p.ratio, line: 'solid' },
-				{ label: 'If it snowed', color: p.ratio, line: 'dashed', alpha: 0.5 },
-				night
+				{ label: 'If it snowed', color: p.ratio, line: 'dashed', alpha: 0.5 }
 			];
 	}
 }
 
-/** The chart itself: axes, night shading, day labels and the metric's marks. */
+/** A metric's axis title. */
+function unitWord(m: Metric, d: ForecastShare): string {
+	const c = converters(d.units);
+	return {
+		precip: `Snow ${PER[stepHours(d.range)]} (${c.snowUnit})`,
+		temp: `Temperature (${c.tempUnit})`,
+		wind: `Wind (${c.speedUnit})`,
+		cloud: 'Cloud cover (%)',
+		fl: `Snow level (${c.heightUnit})`,
+		slr: 'Snow-to-liquid ratio'
+	}[m];
+}
+
+/** The chart itself: axes, night shading, day labels and the metric's marks; a second
+ *  metric on its own right-hand scale, as on the app's chart. */
 function drawChart(ctx: Ctx, r: Rect, d: ForecastShare, steps: Step[], p: Palette): void {
 	const c = converters(d.units);
 	const N = steps.length;
+	const ov = second(d);
 	const precip = d.metric === 'precip';
 	const titleH = 34;
 	const left = 88;
-	const right = precip ? 64 : 12;
+	const right = ov ? 76 : precip ? 64 : 12;
 	const bottom = 62;
 	const plot = {
 		x: r.x + left,
@@ -306,32 +393,14 @@ function drawChart(ctx: Ctx, r: Rect, d: ForecastShare, steps: Step[], p: Palett
 
 	// Axis titles.
 	font(ctx, 21, 600);
-	const unitWord = {
-		precip: `Snow ${PER[stepHours(d.range)]} (${c.snowUnit})`,
-		temp: `Temperature (${c.tempUnit})`,
-		wind: `Wind (${c.speedUnit})`,
-		cloud: 'Cloud cover (%)',
-		fl: `Freezing level (${c.heightUnit})`,
-		slr: 'Snow-to-liquid ratio'
-	}[d.metric];
-	text(ctx, unitWord, r.x, r.y + 22, p.text2);
-	if (precip) text(ctx, `Total (${c.snowUnit})`, r.x + r.w, r.y + 22, p.text2, 'right');
+	text(ctx, unitWord(d.metric, d), r.x, r.y + 22, p.text2);
+	if (ov) text(ctx, unitWord(ov, d), r.x + r.w, r.y + 22, colorOf(ov, p), 'right');
+	else if (precip) text(ctx, `Total (${c.snowUnit})`, r.x + r.w, r.y + 22, p.text2, 'right');
 
 	// Scale.
-	const val = (s: Step): number | null =>
-		d.metric === 'precip'
-			? (c.snow(s.snow) ?? 0)
-			: d.metric === 'temp'
-				? c.temp(s.temp)
-				: d.metric === 'wind'
-					? c.speed(s.wind)
-					: d.metric === 'cloud'
-						? s.cloud
-						: d.metric === 'fl'
-							? c.height(s.fl)
-							: s.slr;
+	const val = valueOf(d.metric, d.units);
 	const vals = steps.map(val).filter((v): v is number => v !== null);
-	const elevs = d.bands.map((b) => ({ label: b.label, v: c.height(b.elev_m) ?? 0 }));
+	const elevs = d.bands.map((b) => c.height(b.elev_m) ?? 0);
 	let axis: { min: number; max: number; ticks: number[] };
 	if (precip) axis = niceAxis(0, Math.max(d.units === 'imperial' ? 0.2 : 0.5, ...vals), 4);
 	else if (d.metric === 'temp') {
@@ -347,13 +416,51 @@ function drawChart(ctx: Ctx, r: Rect, d: ForecastShare, steps: Step[], p: Palett
 		const g = steps.map((s) => c.speed(s.gust)).filter((v): v is number => v !== null);
 		axis = niceAxis(0, Math.max(10, ...vals, ...g), 4);
 	} else if (d.metric === 'fl') {
-		const e = elevs.map((x) => x.v);
+		const e = [...elevs];
 		for (const s of steps)
-			for (const v of [c.height(s.flLo), c.height(s.flHi)]) if (v !== null) e.push(v);
+			for (const v of [c.height(s.flLo), c.height(s.flHi), c.height(s.fl)])
+				if (v !== null) e.push(v);
 		axis = niceAxis(Math.min(...vals, ...e) * 0.9, Math.max(...vals, ...e) * 1.05, 4);
 	} else if (d.metric === 'slr') axis = { min: 4, max: 20, ticks: [5, 8, 11, 14, 17, 20] };
 	else axis = { min: 0, max: 100, ticks: [0, 25, 50, 75, 100] };
 	const yAt = (v: number) => plot.y + plot.h - ((v - axis.min) / (axis.max - axis.min)) * plot.h;
+
+	// The second metric's scale: its ticks on the left's gridlines (the ratio keeps its own).
+	const ovVal = ov ? valueOf(ov, d.units) : () => null;
+	let ovAxis = axis;
+	if (ov) {
+		const v = steps.map(ovVal).filter((x): x is number => x !== null);
+		const n = d.metric === 'cloud' || d.metric === 'slr' ? 4 : axis.ticks.length - 1;
+		if (ov === 'precip')
+			ovAxis = fitAxis(0, Math.max(d.units === 'imperial' ? 0.2 : 0.5, ...v), n, true);
+		else if (ov === 'temp')
+			ovAxis = fitAxis(
+				Math.min(c.freezing, ...v) - 2,
+				Math.max(c.freezing, ...v) + 2,
+				n,
+				false,
+				[1, 2, 3, 4, 5, 6, 8]
+			);
+		else if (ov === 'wind') ovAxis = fitAxis(0, Math.max(10, ...v), n, true);
+		else if (ov === 'cloud') ovAxis = cloudAxis(n);
+		else if (ov === 'slr') ovAxis = { min: 4, max: 20, ticks: [5, 8, 11, 14, 17, 20] };
+		else {
+			const e = [...v, ...elevs];
+			ovAxis = e.length
+				? fitAxis(Math.min(...e) * 0.95, Math.max(...e) * 1.03, n)
+				: fitAxis(0, 1000, n, true);
+		}
+	}
+	// Snow's scale stops just short of the plot's top, as in the app.
+	const ovTop = precip ? 6 : 0;
+	const yOv = (v: number) =>
+		plot.y + plot.h - ((v - ovAxis.min) / (ovAxis.max - ovAxis.min)) * (plot.h - ovTop);
+
+	// Whose guides show: a second metric with guides brings them, the chart's step aside.
+	const guidesRight = ov === 'slr' || ov === 'fl' || ov === 'temp';
+	const gm: Metric = guidesRight && ov ? ov : d.metric;
+	const yG = guidesRight ? yOv : yAt;
+	const gAxis = guidesRight ? ovAxis : axis;
 
 	// Night shading (1 and 3 day views only, as in the app) and midnight lines.
 	ctx.fillStyle = p.night;
@@ -366,8 +473,8 @@ function drawChart(ctx: Ctx, r: Rect, d: ForecastShare, steps: Step[], p: Palett
 		if (dateOf(steps[k].t) !== dateOf(steps[k - 1].t))
 			ctx.fillRect(Math.round(plot.x + k * colW), plot.y, 1.5, plot.h);
 
-	// Snow-ratio zones behind everything else.
-	if (d.metric === 'slr') {
+	// Snow-ratio zones behind everything else (fainter as a second metric's).
+	if (gm === 'slr') {
 		const zones = [
 			{ lo: 4, hi: 9.5, color: p.mix, a: 0.1 },
 			{ lo: 9.5, hi: 12.5, color: p.snow, a: 0.07 },
@@ -375,14 +482,14 @@ function drawChart(ctx: Ctx, r: Rect, d: ForecastShare, steps: Step[], p: Palett
 			{ lo: 15.5, hi: 20, color: p.snow, a: 0.2 }
 		];
 		for (const z of zones) {
-			ctx.globalAlpha = z.a;
+			ctx.globalAlpha = z.a * (guidesRight ? 0.6 : 1);
 			ctx.fillStyle = z.color;
-			ctx.fillRect(plot.x, yAt(z.hi), plot.w, yAt(z.lo) - yAt(z.hi));
+			ctx.fillRect(plot.x, yG(z.hi), plot.w, yG(z.lo) - yG(z.hi));
 		}
 		ctx.globalAlpha = 1;
 	}
 
-	// Grid and left ticks.
+	// Grid and left ticks; the second metric's ticks on the right, in its colour.
 	font(ctx, 21, 400);
 	for (const t of axis.ticks) {
 		const y = yAt(t);
@@ -390,6 +497,17 @@ function drawChart(ctx: Ctx, r: Rect, d: ForecastShare, steps: Step[], p: Palett
 		ctx.fillRect(plot.x, Math.round(y), plot.w, 1.5);
 		text(ctx, tickLabel(t, d.metric, d.units), plot.x - 12, y, p.text3, 'right', 'middle');
 	}
+	if (ov)
+		for (const t of ovAxis.ticks)
+			text(
+				ctx,
+				tickLabel(t, ov, d.units, true),
+				plot.x + plot.w + 12,
+				yOv(t),
+				colorOf(ov, p),
+				'left',
+				'middle'
+			);
 
 	// Day (or hour) labels under the plot.
 	const labelY = plot.y + plot.h + 28;
@@ -433,7 +551,9 @@ function drawChart(ctx: Ctx, r: Rect, d: ForecastShare, steps: Step[], p: Palett
 
 	ctx.lineJoin = 'round';
 	ctx.lineCap = 'round';
-	if (precip) {
+
+	// Areas first: the snow bars (on whichever scale snow is), the model range, cloud.
+	const bars = (yF: (v: number) => number) => {
 		const barW = Math.max(3, colW * 0.68);
 		const color = { snow: p.snow, heavy: p.heavy, mix: p.mix, rain: p.rain, none: p.snow };
 		const rainIn = (s: Step) => c.water(s.rain * 10) ?? 0;
@@ -442,7 +562,7 @@ function drawChart(ctx: Ctx, r: Rect, d: ForecastShare, steps: Step[], p: Palett
 			const v = c.snow(s.snow) ?? 0;
 			const x = xAt(k) - barW / 2;
 			if (v > 0.005 && s.kind !== 'rain') {
-				const top = yAt(v);
+				const top = yF(v);
 				fillRound(ctx, x, top, barW, plot.y + plot.h - top, Math.min(6, barW / 3), color[s.kind]);
 			}
 			if (s.kind === 'rain' && rainIn(s) >= (d.units === 'imperial' ? 0.01 : 0.2)) {
@@ -461,61 +581,35 @@ function drawChart(ctx: Ctx, r: Rect, d: ForecastShare, steps: Step[], p: Palett
 				}
 			}
 		});
-		// Running total on the right axis.
-		const cum = niceAxis(0, Math.max(1, c.snow(steps[N - 1].cum) ?? 1), 4);
-		const yC = (v: number) => plot.y + plot.h - (v / cum.max) * (plot.h - 6);
-		font(ctx, 21, 400);
-		for (const t of cum.ticks)
-			text(ctx, String(t), plot.x + plot.w + 12, yC(t), p.text3, 'left', 'middle');
-		line(
-			ctx,
-			steps.map((s, k) => ({ x: xAt(k), y: yC(c.snow(s.cum) ?? 0) })),
-			p.text,
-			4
-		);
-	} else if (d.metric === 'temp' || d.metric === 'fl') {
-		const color = d.metric === 'temp' ? p.temp : p.level;
-		const lo = (s: Step) => (d.metric === 'temp' ? c.temp(s.tempLo) : c.height(s.flLo));
-		const hi = (s: Step) => (d.metric === 'temp' ? c.temp(s.tempHi) : c.height(s.flHi));
+	};
+	if (ov === 'precip') {
+		// Behind the chart's own marks, as in the app.
+		ctx.globalAlpha = 0.85;
+		bars(yOv);
+		ctx.globalAlpha = 1;
+	}
+	if (precip) bars(yAt);
+	else if (d.metric === 'temp')
 		band(
 			ctx,
 			steps,
 			xAt,
-			(s) => lo(s),
-			(s) => hi(s),
+			(s) => c.temp(s.tempLo),
+			(s) => c.temp(s.tempHi),
 			yAt,
-			color
+			p.temp
 		);
-		const refs =
-			d.metric === 'temp'
-				? [{ label: `${c.freezing}${c.tempUnit}`, v: c.freezing }]
-				: elevs.map((e) => ({
-						label: `${e.label} ${elevation(d.bands.find((b) => b.label === e.label)?.elev_m, d.units)}`,
-						v: e.v
-					}));
-		refLines(ctx, plot, refs, yAt, steps, val, xAt, p);
-		line(
+	else if (d.metric === 'fl')
+		band(
 			ctx,
-			steps.map((s, k) => pt(xAt(k), val(s), yAt)),
-			color,
-			5
+			steps,
+			xAt,
+			(s) => c.height(s.flLo),
+			(s) => c.height(s.flHi),
+			yAt,
+			p.level
 		);
-	} else if (d.metric === 'wind') {
-		line(
-			ctx,
-			steps.map((s, k) => pt(xAt(k), c.speed(s.gust), yAt)),
-			p.wind,
-			3.5,
-			[10, 8],
-			0.8
-		);
-		line(
-			ctx,
-			steps.map((s, k) => pt(xAt(k), val(s), yAt)),
-			p.wind,
-			5
-		);
-	} else if (d.metric === 'cloud') {
+	else if (d.metric === 'cloud') {
 		const pts = steps.map((s, k) => pt(xAt(k), val(s), yAt));
 		ctx.beginPath();
 		let open = false;
@@ -538,18 +632,77 @@ function drawChart(ctx: Ctx, r: Rect, d: ForecastShare, steps: Step[], p: Palett
 			ctx.fill();
 			ctx.globalAlpha = 1;
 		}
-		line(ctx, pts, p.cloud, 4);
-	} else {
+	}
+
+	// The guides' reference lines, labels clear of both data lines.
+	const mainPts = steps.map((s, k) => pt(xAt(k), val(s), yAt));
+	const ovPts = ov && ov !== 'precip' ? steps.map((s, k) => pt(xAt(k), ovVal(s), yOv)) : [];
+	const inG = (v: number) => v >= gAxis.min && v <= gAxis.max;
+	const refs =
+		gm === 'temp'
+			? inG(c.freezing)
+				? [{ label: `${c.freezing}${c.tempUnit}`, y: yG(c.freezing) }]
+				: []
+			: gm === 'fl'
+				? d.bands.map((b) => ({
+						label: `${b.label} ${elevation(b.elev_m, d.units)}`,
+						y: yG(c.height(b.elev_m) ?? 0)
+					}))
+				: [];
+	refLines(ctx, plot, refs, [mainPts, ovPts], p);
+
+	// Lines.
+	if (precip) {
+		if (!ov) {
+			// Running total on the right axis.
+			const cum = niceAxis(0, Math.max(1, c.snow(steps[N - 1].cum) ?? 1), 4);
+			const yC = (v: number) => plot.y + plot.h - (v / cum.max) * (plot.h - 6);
+			font(ctx, 21, 400);
+			for (const t of cum.ticks)
+				text(ctx, String(t), plot.x + plot.w + 12, yC(t), p.text3, 'left', 'middle');
+			line(
+				ctx,
+				steps.map((s, k) => ({ x: xAt(k), y: yC(c.snow(s.cum) ?? 0) })),
+				p.text,
+				4
+			);
+		}
+	} else if (d.metric === 'temp') line(ctx, mainPts, p.temp, 5);
+	else if (d.metric === 'fl') {
+		if (!ov)
+			line(
+				ctx,
+				steps.map((s, k) => pt(xAt(k), c.height(s.fl), yAt)),
+				p.level,
+				3.5,
+				[10, 8],
+				0.8
+			);
+		line(ctx, mainPts, p.level, 5);
+	} else if (d.metric === 'wind') {
+		if (!ov)
+			line(
+				ctx,
+				steps.map((s, k) => pt(xAt(k), c.speed(s.gust), yAt)),
+				p.wind,
+				3.5,
+				[10, 8],
+				0.8
+			);
+		line(ctx, mainPts, p.wind, 5);
+	} else if (d.metric === 'cloud') line(ctx, mainPts, p.cloud, 4);
+	else {
 		// Snow ratio: solid while snow falls, faint and dashed when it is only "if it snowed".
-		const all = steps.map((s, k) => pt(xAt(k), s.slr, yAt));
-		line(ctx, all, p.ratio, 3, [8, 7], 0.45);
+		line(ctx, mainPts, p.ratio, 3, [8, 7], 0.45);
 		line(
 			ctx,
-			steps.map((s, k) => (s.snow > 0.05 ? all[k] : null)),
+			steps.map((s, k) => (s.snow > 0.05 ? mainPts[k] : null)),
 			p.ratio,
 			5
 		);
 	}
+	// The second metric's line on top.
+	if (ov && ov !== 'precip') line(ctx, ovPts, colorOf(ov, p), 4.5);
 }
 
 function pt(x: number, v: number | null, yAt: (v: number) => number) {
@@ -619,17 +772,14 @@ function band(
 }
 
 /**
- * Dashed reference lines with labels. Each label sits just above or below its line at
- * the end of the plot where the data line is farther away, nudged apart from the others.
+ * Dashed reference lines with labels. Each label sits just above or below its line where
+ * the data lines come least close (the right-hand end wins ties), nudged apart from the others.
  */
 function refLines(
 	ctx: Ctx,
 	plot: Rect,
-	refs: { label: string; v: number }[],
-	yAt: (v: number) => number,
-	steps: Step[],
-	val: (s: Step) => number | null,
-	xAt: (k: number) => number,
+	refs: { label: string; y: number }[],
+	lines: ({ x: number; y: number } | null)[][],
 	p: Palette
 ): void {
 	ctx.strokeStyle = p.text2;
@@ -637,7 +787,7 @@ function refLines(
 	ctx.lineWidth = 2;
 	ctx.setLineDash([9, 7]);
 	for (const r of refs) {
-		const y = Math.round(yAt(r.v));
+		const y = Math.round(r.y);
 		ctx.beginPath();
 		ctx.moveTo(plot.x, y);
 		ctx.lineTo(plot.x + plot.w, y);
@@ -648,16 +798,12 @@ function refLines(
 
 	font(ctx, 20, 600);
 	const H = 30;
-	// The data line's height at x, joining the step points.
-	const pts = steps
-		.map((s, k) => {
-			const v = val(s);
-			return v === null ? null : { x: xAt(k), y: yAt(v) };
-		})
-		.filter((q): q is { x: number; y: number } => q !== null);
-	const lineAt = (x: number) => {
-		if (!pts.length) return null;
-		if (x <= pts[0].x) return pts[0].y;
+	// Each data line's height at x, joining its points.
+	const polys = lines
+		.map((l) => l.filter((q): q is { x: number; y: number } => q !== null))
+		.filter((l) => l.length);
+	const lineAt = (pts: { x: number; y: number }[], x: number) => {
+		if (x < pts[0].x || x > pts[pts.length - 1].x) return null;
 		for (let k = 1; k < pts.length; k++)
 			if (x <= pts[k].x) {
 				const a = pts[k - 1];
@@ -666,21 +812,20 @@ function refLines(
 			}
 		return pts[pts.length - 1].y;
 	};
-	// Each label takes the spot along its line, just above or below, where the data line
-	// comes least close; the right-hand end wins ties.
 	const placed = refs.map((r) => {
 		const w = ctx.measureText(r.label).width + 18;
-		const line = yAt(r.v);
+		const line = r.y;
 		let best = { x: plot.x + plot.w - w - 8, top: line - H - 4, gap: -1 };
 		for (const top of [line - H - 4, line + 4]) {
 			if (top < plot.y || top + H > plot.y + plot.h) continue;
 			for (let x = plot.x + plot.w - w - 8; x >= plot.x + 8; x -= 12) {
 				let gap = Infinity;
-				for (let xx = x - 6; xx <= x + w + 6; xx += 6) {
-					const ly = lineAt(xx);
-					if (ly !== null)
-						gap = Math.min(gap, ly < top ? top - ly : ly > top + H ? ly - top - H : 0);
-				}
+				for (let xx = x - 6; xx <= x + w + 6; xx += 6)
+					for (const pts of polys) {
+						const ly = lineAt(pts, xx);
+						if (ly !== null)
+							gap = Math.min(gap, ly < top ? top - ly : ly > top + H ? ly - top - H : 0);
+					}
 				if (gap > best.gap + 3) best = { x, top, gap };
 			}
 		}
@@ -710,10 +855,13 @@ function refLines(
 	}
 }
 
-function tickLabel(v: number, metric: Metric, units: UnitSystem): string {
+/** A tick's label; `short` for the right scale, where heights read "12.5k" in both units. */
+function tickLabel(v: number, metric: Metric, units: UnitSystem, short = false): string {
 	if (metric === 'temp') return `${v}°`;
 	if (metric === 'slr') return `${v}:1`;
 	if (metric === 'cloud') return `${v}%`;
+	if (metric === 'fl' && short)
+		return v >= 1000 ? `${(v / 1000).toLocaleString('en-US')}k` : String(v);
 	if (metric === 'fl')
 		return units === 'imperial'
 			? `${(v / 1000).toLocaleString('en-US')}k`
