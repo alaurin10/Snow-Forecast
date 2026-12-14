@@ -3,8 +3,8 @@
 import { describe, expect, it } from 'vitest';
 import whistler from '../fixtures/whistler.json';
 import type { BandOut, Snapshot } from '../types.gen';
-import type { Metric } from '../charts/forecast';
-import { cardTitle, drawForecastCard, type ForecastShare } from './forecastCard';
+import { buildSteps, type Metric } from '../charts/forecast';
+import { cardTitle, drawForecastCard, spanWords, type ForecastShare } from './forecastCard';
 import type { Ctx, Palette } from './canvas';
 
 const snap = whistler as unknown as Snapshot;
@@ -138,5 +138,58 @@ describe('the forecast share image', () => {
 		expect(all).toContain('SNOW LEVEL · NEXT 7 DAYS');
 		expect(all).toContain('Freezing level');
 		expect(strokes.some((s) => s.color === 'level' && s.dashed)).toBe(true);
+	});
+});
+
+describe('the forecast share image, as the chart is set', () => {
+	// The chart moved to a day a week out on its timeline: one day of hourly steps.
+	const all = buildSteps(bands[2].hourly, 1, true);
+	// The snowiest whole day from 5 days out (so in the "Less certain" veil).
+	const days = all
+		.map((s, i) => i)
+		.filter((i) => all[i].i0 >= 5 * 24 && all[i].t.slice(11, 13) === '00' && i + 24 <= all.length);
+	const sum = (i: number) => all.slice(i, i + 24).reduce((a, s) => a + s.snow, 0);
+	const k = days.reduce((b, i) => (sum(i) > sum(b) ? i : b), days[0]);
+	const win = all.slice(k, k + 24);
+	const at = (o: Partial<ForecastShare> = {}) => {
+		const f = fakeCtx();
+		drawForecastCard(f.ctx, 'portrait', { ...share('precip'), range: 1, ...o }, P);
+		return { ...f, all: f.texts.map((t) => t.s) };
+	};
+
+	it('draws the window in view, named by its day', () => {
+		const day = spanWords({ range: 1, fromNow: false }, win);
+		expect(day).toMatch(/^[A-Z][a-z]{2} [A-Z][a-z]{2} \d+$/);
+		const { all: texts } = at({ steps: win, fromNow: false });
+		expect(texts).toContain(`SNOW AND RAIN · ${day}`.toUpperCase());
+		expect(texts).toContain(day);
+		// Not the first day's.
+		const first = at();
+		expect(first.all).toContain('SNOW AND RAIN · NEXT 24 HOURS');
+		expect(first.all).not.toContain(day);
+	});
+
+	it('totals the snow in the window, not since now', () => {
+		const inWin = win.reduce((a, s) => a + s.snow, 0);
+		const { all: texts } = at({
+			steps: win.map((s) => ({ ...s, cum: s.cum + 50 })),
+			fromNow: false
+		});
+		expect(inWin).toBeGreaterThan(2);
+		expect(texts).toContain(`${Math.round(inWin)} cm`);
+	});
+
+	it('veils the far days, as the chart does', () => {
+		expect(at({ steps: win, fromNow: false }).all).toContain('Less certain');
+		expect(at().all).not.toContain('Less certain');
+		const cloud = fakeCtx();
+		drawForecastCard(cloud.ctx, 'portrait', { ...share('cloud'), range: 1, steps: win }, P);
+		expect(cloud.texts.map((t) => t.s)).not.toContain('Less certain');
+	});
+
+	it('names a window of several days by its first and last', () => {
+		const three = all.slice(k, k + 72);
+		expect(spanWords({ range: 3, fromNow: false }, three)).toMatch(/^\w+ \w+ \d+ – \w+ \w+ \d+$/);
+		expect(spanWords({ range: 3, fromNow: true }, three)).toBe('next 3 days');
 	});
 });
