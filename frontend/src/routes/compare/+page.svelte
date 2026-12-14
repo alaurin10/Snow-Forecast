@@ -14,8 +14,8 @@
 	import { prefs } from '../../lib/prefs.svelte';
 	import { viewport } from '../../lib/viewport.svelte';
 	import { friendlyError } from '../../lib/errors';
-	import { ago, weekday } from '../../lib/time';
 	import { snow } from '../../lib/units';
+	import { stepHours } from '../../lib/charts/forecast';
 	import type { CompareOut, OverviewRow, Snapshot } from '../../lib/types.gen';
 	import {
 		addGroup,
@@ -24,13 +24,9 @@
 		buildTimeline,
 		clean,
 		cleanName,
-		COMPARE_RANGES,
-		dayCells,
-		dayStart,
 		emptyComparison,
 		findGroup,
 		fromQuery,
-		hoursAhead,
 		MAX_GROUPS,
 		MAX_LOCS,
 		RANK,
@@ -47,8 +43,6 @@
 		toQuery,
 		updateGroup,
 		windowDays,
-		windowSpan,
-		dayStarts,
 		windowFor,
 		viewerOffset,
 		type BandName,
@@ -58,16 +52,14 @@
 	import ErrorNote from '../../lib/components/ErrorNote.svelte';
 	import Sheet from '../../lib/components/Sheet.svelte';
 	import CompareChart from '../../lib/charts/CompareChart.svelte';
-	import CompareTimeline, { type TimelineDay } from '../../lib/components/CompareTimeline.svelte';
+	import CompareSummary from '../../lib/components/CompareSummary.svelte';
 	import CompareAdd, { type AddItem } from '../../lib/components/CompareAdd.svelte';
 	import CompareGroups from '../../lib/components/CompareGroups.svelte';
 	import ShareButton from '../../lib/share/ShareButton.svelte';
 	import { paint, slug } from '../../lib/share/canvas';
-	import { compareColors, drawCompareCard } from '../../lib/share/compareCard';
+	import { compareColors, drawCompareCard, windowWords } from '../../lib/share/compareCard';
 
 	const BAND_NAMES: Record<BandName, string> = { base: 'Base', mid: 'Mid', summit: 'Summit' };
-	/** A forecast older than this gets a note under the chart (runs are every 3 hours). */
-	const STALE_H = 9;
 
 	let rows = $state<OverviewRow[] | null>(null);
 	let error = $state<string | null>(null);
@@ -142,8 +134,19 @@
 			return s && s !== 'error' ? [{ id, name: nameOf(id), snap: s }] : [];
 		})
 	);
+	// Days shown: the comparison's, or the strip's while it stretches the window (the
+	// address changes once it settles, not on every frame of a drag).
+	let liveRange = $state<number | null>(null);
+	const range = $derived(liveRange ?? cmp.range);
+	$effect(() => {
+		if (liveRange !== null && cmp.range === liveRange) untrack(() => (liveRange = null));
+	});
+	/** A range with the same step size: the timeline is built again only when that changes. */
+	const stepRange = $derived(
+		({ 1: 1, 3: 3, 6: 5, 12: 10 } as Record<number, number>)[stepHours(range)]
+	);
 	// Times read on the viewer's own clock: the location there (or nearest it) sets them.
-	const timeline = $derived(buildTimeline(loaded, cmp.band, cmp.range, viewerOffset()));
+	const timeline = $derived(buildTimeline(loaded, cmp.band, stepRange, viewerOffset()));
 
 	// --- The window the chart shows, moved with the timeline under it ------------------
 	let startMs = $state<number | null>(null);
@@ -160,23 +163,26 @@
 	$effect(() => {
 		if (selected && !cmp.on.includes(selected)) untrack(() => (selected = null));
 	});
-	const win = $derived(windowFor(timeline.slots, cmp.range, startMs));
+	const win = $derived(windowFor(timeline.slots, range, startMs));
 	const inView = $derived(windowDays(timeline.slots, win, timeline.dates));
-	function showDay(k: number) {
-		const last = Math.max(0, timeline.dates.length - 1);
-		startMs = dayStart(timeline.slots, timeline.dates, Math.max(0, Math.min(last, k)));
-		hoverT = null;
-	}
 	$effect(() => {
 		if (prefs.showTimeline !== 'on') untrack(() => (startMs = null));
 	});
-	const centreOn = (k: number) => showDay(k - Math.floor((cmp.range - 1) / 2));
-	const stepDay = (by: -1 | 1) => showDay(inView.from + by);
-	const span = $derived(
-		windowSpan(timeline.slots, win, dayStarts(timeline.ref?.band.hourly.t ?? [], timeline.dates))
-	);
+	/** The strip moved or stretched the window: the address changes once it settles. */
+	function onwindow(start: number | null, days: number, done: boolean) {
+		startMs = start;
+		liveRange = days;
+		if (done && days !== cmp.range) commit({ ...cmp, range: days });
+	}
+	/** A range button: with the timeline the window keeps its start; without it, now. */
+	function onrange(days: number) {
+		liveRange = null;
+		hoverT = null;
+		if (prefs.showTimeline !== 'on') startMs = null;
+		commit({ ...cmp, range: days });
+	}
 
-	// --- Locations without a line, the timeline's bars, and old forecasts ----------------
+	// --- Locations without a line ---------------------------------------------------------
 	/** A card for each location whose forecast hasn't come (or won't). */
 	const others = $derived(
 		cmp.locs.flatMap((id, i) => {
@@ -188,36 +194,8 @@
 			return [{ id, name: nameOf(id), slot: slot < 0 ? 10 + i : slot, note }];
 		})
 	);
-	const timelineDays = $derived.by<TimelineDay[]>(() => {
-		const lines = timeline.tracks.flatMap((t) => {
-			const slot = cmp.on.indexOf(t.id);
-			return slot < 0
-				? []
-				: [{ id: t.id, name: t.name, slot, cells: dayCells(t.band, timeline.dates) }];
-		});
-		lines.sort((a, b) => a.slot - b.slot);
-		return timeline.dates.map((date, k) => {
-			const wd = weekday(date);
-			return {
-				date,
-				label: k === 0 ? 'Today' : wd,
-				short: wd.slice(0, 1),
-				num: String(Number(date.slice(8, 10))),
-				bars: lines.map((l) => ({
-					id: l.id,
-					name: l.name,
-					slot: l.slot,
-					cm: l.cells[k]?.snow ?? 0
-				}))
-			};
-		});
-	});
-	const staleNote = $derived.by(() => {
-		const old = loaded.filter(
-			(l) => (Date.now() - Date.parse(l.snap.generated_at)) / 3600e3 > STALE_H
-		);
-		return old.map((l) => `${l.name}: updated ${ago(l.snap.generated_at)}`).join(' · ');
-	});
+	/** The days in view, for the summary's heading. */
+	const inViewWords = $derived(windowWords(timeline.slots.slice(win.off, win.off + win.n)));
 
 	function pick(id: string) {
 		if (cmp.locs.includes(id)) commit(removeLocation(cmp, id), true);
@@ -380,19 +358,6 @@
 		noteTimer = setTimeout(() => (note = null), action ? 7000 : 4000);
 	}
 	$effect(() => () => clearTimeout(noteTimer));
-
-	// Places whose clocks differ from the chart's.
-	const zoneNote = $derived.by(() => {
-		const ref = timeline.ref;
-		if (!ref) return '';
-		const parts = timeline.tracks
-			.filter((t) => t.offset !== ref.offset)
-			.map((t) => {
-				const h = hoursAhead(t.offset, ref.offset);
-				return `${t.name} ${h > 0 ? '+' : '−'}${Math.abs(h)} h`;
-			});
-		return parts.length ? `${ref.name} time · ${parts.join(' · ')}` : '';
-	});
 </script>
 
 <svelte:head><title>Compare · Snow Watch</title></svelte:head>
@@ -425,7 +390,8 @@
 								units: prefs.units,
 								selected: drawn(selected) ? selected : null,
 								colors: compareColors(),
-								total: prefs.snowTotal
+								total: prefs.snowTotal,
+								range
 							},
 							p
 						)
@@ -487,60 +453,40 @@
 		<CompareChart
 			{timeline}
 			{cmp}
+			{range}
 			units={prefs.units}
 			{win}
 			bind:hoverT
 			{hl}
 			{selected}
-			total={prefs.snowTotal}
 			onhover={(id) => (hover = id)}
 			onselect={select}
 			onmetric={(m) => commit({ ...cmp, metric: m })}
+			{onrange}
+			{onwindow}
 			{others}
 			onadd={cmp.locs.length < MAX_LOCS ? () => (adding = true) : undefined}
 		/>
-		{#if prefs.showTimeline === 'on'}
-			<CompareTimeline
-				days={timelineDays}
-				{span}
-				{inView}
-				whole={win.maxOff === 0}
-				canPrev={win.off > 0}
-				canNext={win.off < win.maxOff}
-				units={prefs.units}
-				onday={centreOn}
-				onstep={stepDay}
-				onhome={() => showDay(0)}
-			/>
-		{/if}
-		<div class="rangebar">
-			<div class="seg" role="group" use:glide aria-label="Time range">
-				{#each COMPARE_RANGES as r (r)}
-					<button
-						aria-pressed={cmp.range === r}
-						aria-label="{r} {r === 1 ? 'day' : 'days'}"
-						onclick={() => commit({ ...cmp, range: r })}
-						>{viewport.phone ? `${r}d` : `${r} ${r === 1 ? 'day' : 'days'}`}</button
-					>
-				{/each}
-			</div>
-			<button
-				class="tltoggle"
-				aria-pressed={prefs.showTimeline === 'on'}
-				aria-label={prefs.showTimeline === 'on' ? 'Hide the timeline' : 'Show the timeline'}
-				title={prefs.showTimeline === 'on' ? 'Hide the timeline' : 'Show the timeline'}
-				onclick={() => prefs.setShowTimeline(prefs.showTimeline !== 'on')}
-			>
-				<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"
-					><path d="M3 18h18M6 18v-4M10 18V9M14 18v-6M18 18V7" /></svg
-				>
-				<span>Timeline</span>
-			</button>
-		</div>
-		{#if zoneNote || staleNote}
-			<p class="zone faint">{zoneNote}{zoneNote && staleNote ? ' · ' : ''}{staleNote}</p>
-		{/if}
 	</section>
+	{#if loaded.length}
+		<section class="card sumcard" aria-labelledby="summary-head">
+			<div class="sumhead">
+				<h2 id="summary-head">Summary</h2>
+				<span class="faint num">{inViewWords}</span>
+			</div>
+			<CompareSummary
+				{timeline}
+				{cmp}
+				{win}
+				units={prefs.units}
+				{hl}
+				{selected}
+				onhover={(id) => (hover = id)}
+				onselect={select}
+				onmetric={(m) => commit({ ...cmp, metric: m })}
+			/>
+		</section>
+	{/if}
 	<div class="below">
 		<button
 			class="lpill glass"
@@ -553,20 +499,6 @@
 			>
 			<span>Locations</span>
 		</button>
-		{#if cmp.metric === 'snow' && prefs.showTimeline === 'on'}
-			<div class="totalbar glass">
-				<span class="faint" id="snow-total">Snow total</span>
-				<div class="seg" role="group" use:glide aria-labelledby="snow-total">
-					<button aria-pressed={prefs.snowTotal === 'run'} onclick={() => prefs.setSnowTotal('run')}
-						>From now</button
-					>
-					<button
-						aria-pressed={prefs.snowTotal === 'window'}
-						onclick={() => prefs.setSnowTotal('window')}>In view</button
-					>
-				</div>
-			</div>
-		{/if}
 	</div>
 	<p class="callink">
 		<a href={resolve('/calendar')}>Every location, snow only: Calendar</a>
@@ -737,61 +669,30 @@
 		min-height: 44px;
 		padding: 0 22px;
 	}
+	/* The chart's card, padded as the forecast chart's on a location page. */
 	.chartcard {
-		display: grid;
-		gap: 18px;
+		padding: 18px 20px 16px;
 	}
-	/* The range sits with the timeline, right under the chart. */
-	.rangebar {
-		margin-top: -8px;
-		gap: 8px;
-		align-items: center;
+	.sumcard {
+		margin-top: 16px;
+	}
+	.sumhead {
 		display: flex;
-		justify-content: center;
+		align-items: baseline;
+		gap: 10px;
+		margin-bottom: 6px;
+		white-space: nowrap;
+		overflow: hidden;
 	}
-	.tltoggle {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		min-height: 42px;
-		padding: 0 14px;
-		border: 0;
-		border-radius: 999px;
-		background: var(--surface-2);
-		color: var(--text-2);
+	.sumhead h2 {
+		margin: 0;
+	}
+	.sumhead span {
 		font-size: var(--fs-sm);
-		font-weight: 600;
-		cursor: pointer;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
-	/* A switch, not a choice: on is tinted with the accent, so it doesn't look like a second
-	   chosen range beside the range control's raised one. */
-	.tltoggle[aria-pressed='true'] {
-		background: var(--accent-soft);
-		color: var(--accent-ink);
-	}
-	.tltoggle svg {
-		fill: none;
-		stroke: currentColor;
-		stroke-width: 2.1;
-		stroke-linecap: round;
-		stroke-linejoin: round;
-	}
-	@media (max-width: 640px) {
-		.tltoggle {
-			width: 42px;
-			padding: 0;
-			justify-content: center;
-		}
-		.tltoggle span {
-			display: none;
-		}
-	}
-	.rangebar .seg button {
-		min-height: 36px;
-		padding: 0 16px;
-	}
-	/* Under the chart's card: change locations, and (snow, with the timeline) whether snow
-	   counts from now or from the window's start. */
+	/* Under the cards: change locations. */
 	.below {
 		display: flex;
 		align-items: center;
@@ -817,25 +718,6 @@
 		stroke-width: 2;
 		stroke-linecap: round;
 		stroke-linejoin: round;
-	}
-	.totalbar {
-		margin-left: auto;
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		padding: 3px 3px 3px 12px;
-		border-radius: 999px;
-		font-size: var(--fs-xs);
-	}
-	.totalbar .seg button {
-		min-height: 32px;
-		padding: 0 14px;
-		font-size: var(--fs-xs);
-	}
-	.zone {
-		margin: -8px 0 0;
-		text-align: center;
-		font-size: var(--fs-xs);
 	}
 	.callink {
 		margin: 12px 4px 0;
@@ -919,14 +801,10 @@
 			flex: 1 1 0;
 		}
 		.chartcard {
-			padding: 14px 12px;
-			gap: 14px;
+			padding: 12px 10px;
 		}
-		.totalbar {
-			margin-left: 0;
-			width: 100%;
-			box-sizing: border-box;
-			justify-content: space-between;
+		.sumcard {
+			margin-top: 12px;
 		}
 	}
 </style>

@@ -607,3 +607,37 @@ Where the build differs from the plan above, and why:
   viewer's clock, or nearest it (`buildTimeline`'s `viewerMin`), the freshest forecast
   among equals, rather than the freshest forecast. The Locations button and the snow
   total switch moved out of the chart's card, just under it.
+
+## Built: the chart rework (Dec)
+
+The owner found Compare the weakest tab and its chart out of step with the rest of the
+app. What changed, and why:
+
+- **The forecast chart's design**: the metric switch, then the time read (step size on
+  the left, time on the right, a "Less certain" or "Rough trend" chip), the location
+  cards, a fixed key row naming what's drawn and its units, numbers-only axes, the 5 and
+  10 day veils, the forecast's day labels, and the same phone order (the reading on top,
+  the controls under the thumb). The cards stay the locations (their colours are the
+  lines); the metric is a segmented control above them.
+- **The forecast's timeline (`LensStrip`)** replaces Compare's own. A strip bin can hold
+  `parts`, side-by-side bars, so each day shows each location's snow in its colour.
+  Dragging its handles picks any 1 to 15 days (`range` takes any whole number); the URL
+  takes the new range when the drag settles. The range buttons stay 1, 3, 5, 10, 15.
+- **The scale fits the window**, as the forecast chart's does, rather than the whole run:
+  a 5 day view with 20 in on a 0 to 80 in axis read flat.
+- **Snow level, not freezing level**: the forecast chart moved to the snow level, so
+  Compare did too (`levelOf`: the snow level, else the freezing level). The cards say how
+  far it is above or below the location, within 150 m counting as the snow line. The
+  backend's compare days gain `sl_min_m`, the day's lowest snow level, for the Add list's
+  ranking.
+- **A summary table** (`CompareSummary.svelte`) under the chart: each location's snow,
+  rain, high and low, gust, cloud, lowest snow level and snow ratio over the window, from
+  the same steps the chart draws. It's what makes a comparison read at a glance, without
+  switching the chart six times. Headings switch the chart's metric; rows pick out lines.
+  An old forecast's row has an "… ago" chip; the note under the chart is gone.
+- **The snow total switch** sits in the key row, which keeps its height, as the forecast
+  chart's per-metric switches do; under the chart it moved the page below.
+- **No legend row**: Night joined the key row (when shaded), and the snow ratio zones are
+  named on the plot, so the row under the controls was empty on most views.
+- **Ahead of the timeline**: a card whose location's clock is an hour or more off the
+  timeline's says so with a small chip ("+1 h"), not a note.

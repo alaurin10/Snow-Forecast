@@ -3,7 +3,7 @@
 // itself (which locations and their colours, band, metric, range), how it travels in a
 // URL and how it's kept as a named group. Values stay metric; the page converts them.
 import type { BandOut, CompareDay, Snapshot } from './types.gen';
-import { buildSteps, niceAxis, STEP, type Range, type Step } from './charts/forecast';
+import { buildSteps, niceAxis, stepHours, type Range, type Step } from './charts/forecast';
 import { converters, elevation, snowNum, speed, type UnitSystem } from './units';
 import { dateOf } from './time';
 
@@ -14,21 +14,23 @@ export const METRIC_NAMES: Record<CompareMetric, { long: string; short: string }
 	temp: { long: 'Temperature', short: 'Temp' },
 	wind: { long: 'Wind gusts', short: 'Gusts' },
 	cloud: { long: 'Cloud cover', short: 'Cloud' },
-	fl: { long: 'Freezing level', short: 'Freezing' },
+	fl: { long: 'Snow level', short: 'Snow lvl' },
 	slr: { long: 'Snow ratio', short: 'Ratio' }
 };
 export type BandName = 'base' | 'mid' | 'summit';
 export const BANDS: readonly BandName[] = ['base', 'mid', 'summit'];
+/** The range buttons. The timeline under the chart can also show any whole number of
+ *  days between (its handles stretch the window), up to the longest, 15. */
 export const COMPARE_RANGES = [1, 3, 5, 10, 15] as const satisfies readonly Range[];
-export type CompareRange = (typeof COMPARE_RANGES)[number];
+export const MAX_RANGE = 15;
+/** Days shown: any whole number from 1 to 15 (15 runs to the end of the data). */
+export type CompareRange = number;
 
 /** Locations in one comparison or group, every one a line on the chart: four is the most
  *  colours that stay distinct on one chart (docs/COMPARE-PLAN.md). */
 export const MAX_LOCS = 4;
 export const MAX_GROUPS = 20;
 export const MAX_NAME = 40;
-/** The snow level sits this far below the freezing level (config: snow_level_offset_m). */
-export const SNOW_LEVEL_OFFSET_M = 305;
 /** The ski-day rating's lift-hold gust (config: skiday.gust_hold_kmh). */
 export const LIFT_HOLD_KMH = 70;
 
@@ -119,9 +121,8 @@ export function clean(
 	const metric = METRICS.includes(raw.metric as CompareMetric)
 		? (raw.metric as CompareMetric)
 		: 'snow';
-	const range = (COMPARE_RANGES as readonly number[]).includes(Number(raw.range))
-		? (Number(raw.range) as CompareRange)
-		: 5;
+	const r = Number(raw.range);
+	const range = Number.isInteger(r) && r >= 1 && r <= MAX_RANGE ? r : 5;
 	return { locs, on, band, metric, range };
 }
 
@@ -373,14 +374,19 @@ export function buildTimeline(
 	return { ref: tracks[r], slots, tracks, dates };
 }
 
-/** The value a metric draws for one step (metric units); snow is the running total. */
+/** A step's snow level (m), as the forecast chart reads it: the snapshot's own (wet-bulb
+ *  based, or the freezing level less 305 m), else the freezing level. */
+export const levelOf = (st: Step): number | null => st.snowLevel ?? st.fl;
+
+/** The value a metric draws for one step (metric units); snow is the running total, and
+ *  the `fl` metric is the snow level. */
 export function stepValue(st: Step | null | undefined, metric: CompareMetric): number | null {
 	if (!st) return null;
 	if (metric === 'snow') return st.cum;
 	if (metric === 'temp') return st.temp;
 	if (metric === 'wind') return st.gust;
 	if (metric === 'cloud') return st.cloud;
-	if (metric === 'fl') return st.fl;
+	if (metric === 'fl') return levelOf(st);
 	return st.slr;
 }
 
@@ -424,8 +430,9 @@ export function lineValues(
 	return inView.map((st) => (st ? shown(st.cum, metric, units) : null));
 }
 
-/** The chart's scale for the whole forecast (not just the window), so lines keep their
- *  heights as the window moves (freezing level also takes in each location's elevation). */
+/** The chart's scale for the window in view, as on the forecast chart: as the window
+ *  moves, the axis re-fits to what it shows (snow level also takes in each location's
+ *  elevation). */
 export function chartAxis(
 	tracks: Track[],
 	metric: CompareMetric,
@@ -434,22 +441,10 @@ export function chartAxis(
 	total: SnowTotal = 'run'
 ): { min: number; max: number; ticks: number[] } {
 	const c = converters(units);
-	if (metric === 'snow') {
-		// From now: the most any location has by the forecast's end. From the window's
-		// start: the snowiest window anywhere.
-		const most = tracks.map(
-			(t) =>
-				c.snow(
-					total === 'run'
-						? Math.max(0, ...t.steps.map((st) => st?.cum ?? 0))
-						: maxWindowTotal(t.steps, w.n)
-				) ?? 0
-		);
-		return niceAxis(0, Math.max(units === 'imperial' ? 1 : 2, ...most), 4);
-	}
 	const vals = tracks
-		.flatMap((t) => t.steps.map((st) => shown(stepValue(st, metric), metric, units)))
+		.flatMap((t) => lineValues(t, metric, w, units, total))
 		.filter((v): v is number => v !== null);
+	if (metric === 'snow') return niceAxis(0, Math.max(units === 'imperial' ? 1 : 2, ...vals), 4);
 	if (metric === 'temp')
 		return niceAxis(Math.min(c.freezing, ...vals) - 2, Math.max(c.freezing, ...vals) + 2, 4);
 	if (metric === 'wind') return niceAxis(0, Math.max(10, ...vals), 4);
@@ -462,15 +457,17 @@ export function chartAxis(
 	return { min: 0, max: 100, ticks: [0, 25, 50, 75, 100] };
 }
 
-/** The axis' tick labels. */
+/** The axis' tick labels: numbers only, as on the forecast chart (the key row above the
+ *  plot gives the units). */
 export function tickText(v: number, metric: CompareMetric, units: UnitSystem): string {
 	if (metric === 'temp') return `${v}°`;
 	if (metric === 'slr') return `${v}:1`;
-	if (metric === 'cloud') return `${v}%`;
 	if (metric === 'fl')
 		return units === 'imperial'
-			? `${(v / 1000).toLocaleString('en-US')}k ft`
-			: `${v.toLocaleString('en-US')} m`;
+			? v === 0
+				? '0'
+				: `${(v / 1000).toLocaleString('en-US')}k`
+			: v.toLocaleString('en-US');
 	return `${v}`;
 }
 
@@ -496,9 +493,9 @@ export function summaryText(
 	if (metric === 'wind')
 		return s.gust === null ? '–' : bare ? `${round(c.speed(s.gust))}` : speed(s.gust, units);
 	if (metric === 'fl') {
-		if (s.flMin === null) return '–';
-		if (!bare) return elevation(s.flMin, units);
-		const v = c.height(s.flMin) ?? 0;
+		if (s.slMin === null) return '–';
+		if (!bare) return elevation(s.slMin, units);
+		const v = c.height(s.slMin) ?? 0;
 		return (Math.round(v / 10) * 10).toLocaleString('en-US');
 	}
 	if (metric === 'slr') return s.slr === null ? '–' : `${Math.round(s.slr)}:1`;
@@ -524,7 +521,7 @@ export interface Win {
 
 /** The slots in view: `range` days from `startMs` (now when null), kept inside the data. */
 export function windowFor(slots: Step[], range: Range, startMs: number | null): Win {
-	const n = Math.min((range * 24) / STEP[range], slots.length);
+	const n = Math.min((range * 24) / stepHours(range), slots.length);
 	const maxOff = Math.max(0, slots.length - n);
 	if (startMs === null) return { off: 0, n, maxOff };
 	const k = slots.findIndex((s) => Date.parse(s.t) >= startMs);
@@ -630,6 +627,8 @@ export interface Summary {
 	tmin: number | null;
 	gust: number | null;
 	flMin: number | null;
+	/** The lowest snow level (m). */
+	slMin: number | null;
 	/** Mean ratio over the steps that snow. */
 	slr: number | null;
 	cloud: number | null;
@@ -642,6 +641,7 @@ export function summarizeSteps(steps: (Step | null | undefined)[]): Summary {
 	const temps = nums(ok.map((s) => s.temp));
 	const gust = nums(ok.map((s) => s.gust));
 	const fl = nums(ok.map((s) => s.fl));
+	const sl = nums(ok.map(levelOf));
 	return {
 		snow: ok.reduce((a, s) => a + s.snow, 0),
 		rain: ok.reduce((a, s) => a + s.rain * 10, 0),
@@ -649,6 +649,7 @@ export function summarizeSteps(steps: (Step | null | undefined)[]): Summary {
 		tmin: temps.length ? Math.min(...temps) : null,
 		gust: gust.length ? Math.max(...gust) : null,
 		flMin: fl.length ? Math.min(...fl) : null,
+		slMin: sl.length ? Math.min(...sl) : null,
 		slr: meanOf(nums(ok.filter((s) => s.snow > 0.05).map((s) => s.slr))),
 		cloud: meanOf(nums(ok.map((s) => s.cloud)))
 	};
@@ -664,28 +665,24 @@ export function windowTotals(steps: (Step | null | undefined)[]): (number | null
 	});
 }
 
-/** The most snow any `n` steps in a row add up to: the snow scale, so lines keep their
- *  heights as the window moves. */
-export function maxWindowTotal(steps: (Step | null)[], n: number): number {
-	const pre = [0];
-	for (const s of steps) pre.push(pre[pre.length - 1] + (s?.snow ?? 0));
-	let best = 0;
-	for (let k = 0; k + n <= steps.length; k++) best = Math.max(best, pre[k + n] - pre[k]);
-	if (steps.length < n) best = pre[pre.length - 1];
-	return best;
-}
+/** How close to a location's elevation the snow level counts as "near" it (m). */
+export const NEAR_LEVEL_M = 150;
 
 /**
- * The freezing level against a location's elevation: how far above or below it is, and
- * what that means for snow there (the snow level is 305 m below the freezing level).
+ * The snow level against a location's elevation: how far above or below it is, and what
+ * that means for snow there: below it by more than 150 m, snow; within 150 m, the snow
+ * line; above it by more, too warm.
  */
-export function fzSide(
-	fl: number | null | undefined,
+export function levelSide(
+	level: number | null | undefined,
 	elev: number
-): { diff: number; word: 'snow' | 'wet' | 'warm' } | null {
-	if (fl === null || fl === undefined) return null;
-	const diff = fl - elev;
-	return { diff, word: diff <= 0 ? 'snow' : diff <= SNOW_LEVEL_OFFSET_M ? 'wet' : 'warm' };
+): { diff: number; word: 'snow' | 'near' | 'warm' } | null {
+	if (level === null || level === undefined) return null;
+	const diff = level - elev;
+	return {
+		diff,
+		word: diff < -NEAR_LEVEL_M ? 'snow' : diff <= NEAR_LEVEL_M ? 'near' : 'warm'
+	};
 }
 
 // --- Ranking every location (the Add list) -------------------------------------------
@@ -696,7 +693,7 @@ export const RANK: Record<CompareMetric, { label: string; better: 'high' | 'low'
 	temp: { label: 'Coldest', better: 'low' },
 	wind: { label: 'Lightest wind', better: 'low' },
 	cloud: { label: 'Clearest', better: 'low' },
-	fl: { label: 'Lowest freezing level', better: 'low' },
+	fl: { label: 'Lowest snow level', better: 'low' },
 	slr: { label: 'Driest snow', better: 'high' }
 };
 
@@ -709,6 +706,7 @@ export function daysSummary(days: CompareDay[], dates: string[] | null): Summary
 	const tmin = pick((d) => d.tmin_c);
 	const gust = pick((d) => d.gust_kmh);
 	const fl = pick((d) => d.fl_min_m);
+	const sl = pick((d) => d.sl_min_m ?? d.fl_min_m);
 	return {
 		snow: inRange.reduce((a, d) => a + d.snow_cm, 0),
 		rain: inRange.reduce((a, d) => a + d.rain_mm, 0),
@@ -716,6 +714,7 @@ export function daysSummary(days: CompareDay[], dates: string[] | null): Summary
 		tmin: tmin.length ? Math.min(...tmin) : null,
 		gust: gust.length ? Math.max(...gust) : null,
 		flMin: fl.length ? Math.min(...fl) : null,
+		slMin: sl.length ? Math.min(...sl) : null,
 		slr: meanOf(pick((d) => d.slr)),
 		cloud: meanOf(pick((d) => d.cloud))
 	};
@@ -728,7 +727,7 @@ export function rankValue(s: Summary | null, metric: CompareMetric): number | nu
 	if (metric === 'temp') return s.tmax;
 	if (metric === 'wind') return s.gust;
 	if (metric === 'cloud') return s.cloud;
-	if (metric === 'fl') return s.flMin;
+	if (metric === 'fl') return s.slMin;
 	return s.slr;
 }
 

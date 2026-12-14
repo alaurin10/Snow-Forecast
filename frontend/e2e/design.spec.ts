@@ -60,15 +60,37 @@ test('phones: location names on the overview are never cut short', async ({ page
 	expect(clipped).toEqual([]);
 });
 
-test('phones: the Compare timeline’s day labels fit their columns', async ({ page }, info) => {
+test('phones: Compare’s key row fits every metric, and the summary’s names their cells', async ({
+	page
+}, info) => {
 	test.skip(info.project.name !== 'phone', 'the phone layout');
-	await page.goto('/compare?loc=crystal,whistler,rainy&band=summit&range=3', {
+	// One day: night shading, so the key names Night too.
+	await page.goto('/compare?loc=crystal,whistler,rainy,snoqualmie&band=summit&range=1', {
 		waitUntil: 'networkidle'
 	});
-	const labels = page.locator('.ct .day small, .ct .day b');
-	await expect(labels.first()).toBeVisible();
-	const cut = await labels.evaluateAll((els) =>
-		els.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent)
+	const key = page.locator('.key');
+	const metrics = page.getByRole('group', { name: 'Chart metric' }).getByRole('button');
+	for (let i = 0; i < (await metrics.count()); i++) {
+		await metrics.nth(i).click();
+		await expect(metrics.nth(i)).toHaveAttribute('aria-pressed', 'true');
+		expect(await key.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
+	}
+	const names = page.locator('.cs .nmtxt');
+	await expect(names).toHaveCount(4);
+	const cut = await names.evaluateAll((els) =>
+		els.filter((e) => e.scrollHeight > e.clientHeight + 1).map((e) => e.textContent)
 	);
 	expect(cut).toEqual([]);
+	// An old forecast's chip stays whole: the elevation gives way to it.
+	const chips = page.locator('.cs .old');
+	await expect(chips).toHaveCount(4);
+	const outside = await chips.evaluateAll(
+		(els) =>
+			els.filter((e) => {
+				const r = e.getBoundingClientRect();
+				const line = e.parentElement!.getBoundingClientRect();
+				return r.right > line.right + 1;
+			}).length
+	);
+	expect(outside).toBe(0);
 });
