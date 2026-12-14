@@ -124,7 +124,7 @@ describe.each([
 			expect(right.classList.contains('ovaxis')).toBe(true);
 			const ticks = [...right.querySelectorAll('span')].map((e) => e.textContent!);
 			expect(ticks.length).toBeGreaterThanOrEqual(4);
-			for (const t of ticks) expect(t).toMatch(/^-?[\d.]+[°k]?$/);
+			for (const t of ticks) expect(t).toMatch(/^-?[\d.]+(°|k|:1)?$/);
 			// The key names it, with a button to take it off; the snow total is gone.
 			const key = container.querySelector('.key')!.textContent!;
 			expect(key).toContain(KEY[second]);
@@ -135,6 +135,21 @@ describe.each([
 			expect(container.querySelector('.line2')!.getAttribute('d')).toBe('');
 			// Its card is ringed.
 			expect(container.querySelector('.mcard.ov')).not.toBeNull();
+		}
+	);
+
+	it.each(ALL.filter((m) => m !== 'slr'))(
+		'the snow ratio on the right keeps its own scale, as one line: over %s',
+		(metric) => {
+			prefs.setChartOverlay('slr');
+			const { container } = render(ForecastChart, {
+				props: { band, bands: snap.bands, units: 'imperial', metric, range: 5 }
+			});
+			const ticks = [...container.querySelectorAll('.yaxis.right span')].map((e) => e.textContent);
+			expect(ticks).toEqual(['5:1', '8:1', '11:1', '14:1', '17:1', '20:1']);
+			const lines = container.querySelectorAll('.ovline');
+			expect(lines).toHaveLength(1);
+			expect(lines[0].getAttribute('d')).toMatch(/^M/);
 		}
 	);
 

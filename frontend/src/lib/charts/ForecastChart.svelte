@@ -542,7 +542,9 @@
 			);
 		else if (m === 'wind') axis = fitAxis(0, Math.max(10, ...vals), n, true);
 		else if (m === 'cloud') axis = fitAxis(0, 100, n, true);
-		else if (m === 'slr') axis = fitAxis(4, 20, n);
+		// The snow ratio keeps its own view's scale (its zones' edges): ratios read as
+		// themselves, not fitted to the left's gridlines.
+		else if (m === 'slr') axis = { min: 4, max: 20, ticks: [5, 8, 11, 14, 17, 20] };
 		else
 			axis = vals.length
 				? fitAxis(Math.min(...vals) * 0.95, Math.max(...vals) * 1.03, n)
@@ -555,6 +557,7 @@
 	const ovTick = (v: number) => {
 		if (!ov) return '';
 		if (ov.m === 'temp') return `${v}°`;
+		if (ov.m === 'slr') return `${v}:1`;
 		if (ov.m === 'fl' && Math.abs(v) >= 1000) return `${Math.round(v / 100) / 10}k`;
 		return `${v}`;
 	};
@@ -694,7 +697,6 @@
 		const zones: { y: number; h: number; cls: string }[] = [];
 		// The second metric's mark, on the right-hand scale.
 		let ovLine = '';
-		let ovFaint = '';
 		let ovRef = '';
 		/** Snow per step as bars (by kind) on a scale; mixed steps show their snow part. */
 		const snowBars = (yf: (v: number) => number) => {
@@ -724,7 +726,8 @@
 		};
 		if (ov) {
 			if (ov.m === 'precip') snowBars(yOv);
-			else if (ov.m === 'slr') [ovLine, ovFaint] = slrLines(yOv);
+			// One line, the ratio as it would fall (a gap where it is too warm): the snow bars
+			// and the main metric say where it snows.
 			else ovLine = linePath(ov.val, yOv);
 			if (ov.m === 'temp' && c.freezing > ov.axis.min && c.freezing < ov.axis.max)
 				ovRef = `M0 ${yOv(c.freezing).toFixed(1)}H1000`;
@@ -798,7 +801,7 @@
 						.join('') +
 					'Z';
 		}
-		return { bars, line, line2, band, clouds, faint, zones, ovLine, ovFaint, ovRef };
+		return { bars, line, line2, band, clouds, faint, zones, ovLine, ovRef };
 	});
 
 	// Night shading helps on the 1 and 3 day views, where bars are hours. On 5 and 10 days
@@ -1811,7 +1814,6 @@
 				<path d={paths.bars.rain} class="b-rain" />
 				{#if ov}
 					<path d={paths.ovRef} class="ovref" style:stroke={ov.color} />
-					<path d={paths.ovFaint} class="ovline faint" style:stroke={ov.color} />
 					<path d={paths.ovLine} class="ovline" style:stroke={ov.color} />
 				{/if}
 				<path d={paths.faint} class="line faint m-{metric}" />
@@ -2589,11 +2591,6 @@
 		fill: none;
 		stroke-width: 2.25;
 		stroke-linejoin: round;
-	}
-	.ovline.faint {
-		stroke-width: 1.5;
-		stroke-dasharray: 3 4;
-		opacity: 0.6;
 	}
 	.ovref {
 		fill: none;
