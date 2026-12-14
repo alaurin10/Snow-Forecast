@@ -52,6 +52,10 @@ from snowwatch.api.models import (
     StatusOut,
     TrendOut,
     TrendRun,
+    WidgetBand,
+    WidgetDay,
+    WidgetOut,
+    WidgetPeriod,
 )
 from snowwatch.api.ratelimit import client_key
 from snowwatch.api.respcache import ResponseCache, forecast_version
@@ -249,6 +253,68 @@ def danger_for(v: AvalancheView | None, day: str | None) -> DangerChip:
     if not levels:
         return DangerChip(level=None, status="not_issued")
     return DangerChip(level=max(levels), status="current")
+
+
+# The widget's days: a week of day and night periods, and of ski days.
+WIDGET_DAYS = 7
+
+
+def _first(values: list[float | None]) -> float | None:
+    return values[0] if values else None
+
+
+def widget_view(snap: Snapshot) -> WidgetOut:
+    """The snapshot cut down to what a Home Screen widget shows."""
+    mid = snap.bands[1]
+    bands = [
+        WidgetBand(
+            band=b.band,
+            label=b.label,
+            elev_m=b.elev_m,
+            temp_c=b.stats.temp_now_c,
+            wind_kmh=_first(b.hourly.wind_kmh),
+            gust_kmh=_first(b.hourly.gust_kmh),
+            cloud=_first(b.hourly.cloud),
+            next24_cm=b.stats.next24_cm,
+        )
+        for b in snap.bands
+    ]
+    periods = [
+        WidgetPeriod(label=p.label, kind=p.kind, date=p.date, snow_cm=p.snow_cm, rain_mm=p.rain_mm)
+        for p in mid.periods[: WIDGET_DAYS * 2]
+    ]
+    days = [
+        WidgetDay(
+            date=d.date,
+            label=d.label,
+            snow_cm=None
+            if d.overnight_cm is None and d.day_cm is None
+            else round((d.overnight_cm or 0) + (d.day_cm or 0), 1),
+            rating=d.rating,
+            score=d.score,
+            tmin_c=d.tmin_c,
+            tmax_c=d.tmax_c,
+            gust_max_kmh=d.gust_max_kmh,
+        )
+        for d in snap.days[:WIDGET_DAYS]
+    ]
+    return WidgetOut(
+        id=snap.location.id,
+        name=snap.location.name,
+        kind=snap.location.kind,
+        tz=snap.location.tz,
+        generated_at=snap.generated_at,
+        now=snap.now,
+        last24_cm=mid.stats.last24_cm,
+        next24_cm=mid.stats.next24_cm,
+        next5_cm=mid.windows["next5"].snow_cm,
+        d6_10_cm=mid.windows["d6_10"].snow_cm,
+        snow_depth_cm=snap.snotel.depth_cm if snap.snotel else None,
+        alerts=[a.event or "Alert" for a in snap.alerts],
+        bands=bands,
+        periods=periods,
+        days=days,
+    )
 
 
 def best_day(snap: Snapshot) -> BestDay | None:
@@ -702,6 +768,20 @@ def make_router() -> APIRouter:
         else:
             body = gzip.decompress(body)
         return Response(body, media_type="application/json", headers=headers)
+
+    @router.get("/widget/{location_id}", response_model=WidgetOut)
+    def widget(location_id: str, conn: Conn, request: Request) -> Response:
+        """A few KB for a Home Screen widget: now at each band, 7 days at mid."""
+        if service.get_location(conn, location_id) is None:
+            raise HTTPException(404, f"unknown location {location_id!r}")
+
+        def build() -> WidgetOut:
+            snap = latest_snapshots(conn).get(location_id)
+            if snap is None:
+                raise HTTPException(404, f"no forecast for {location_id!r}")
+            return widget_view(snap)
+
+        return cache.respond(request, f"widget:{location_id}", forecast_version(conn), build)
 
     @router.get("/locations/{location_id}/trend", response_model=TrendOut)
     def trend(

@@ -7,6 +7,9 @@ Notable changes to Snow Watch. The format follows
 ## [Unreleased]
 
 ### Added
+- **A widget endpoint.** `GET /api/widget/{id}`: one location's headline snow, each
+  band as it is now (temperature, wind, gusts, cloud) and a week of day and night snow
+  and ski days, in a few KB, for a Home Screen widget.
 - **A second metric on the forecast chart.** Drag any metric card onto the plot (with a
   finger, hold the card first) to draw it over the chart's own metric, in its colour, on
   the right-hand scale. On the snow chart it takes the running total's place. Snow over

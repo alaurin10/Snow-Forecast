@@ -512,3 +512,27 @@ def test_cache_builds_once_and_drops_stale_dates() -> None:
     cache.get("plan:b", 1, build)
     cache.get("plan:c", 2, build)  # a new key: a and b are out of date
     assert set(cache._entries) == {"x", "plan:c"}
+
+
+def test_widget_is_small_and_matches_the_snapshot(client: TestClient) -> None:
+    r = client.get("/api/widget/crystal")
+    assert r.status_code == 200 and r.headers["etag"]
+    assert len(r.content) < 8_000
+    w = r.json()
+    snap = json.loads(client.get("/api/locations/crystal").content)
+    mid = snap["bands"][1]
+    assert w["name"] == snap["location"]["name"]
+    assert w["next5_cm"] == mid["windows"]["next5"]["snow_cm"]
+    assert w["next24_cm"] == mid["stats"]["next24_cm"]
+    assert [b["band"] for b in w["bands"]] == ["base", "mid", "summit"]
+    assert w["bands"][2]["temp_c"] == snap["bands"][2]["stats"]["temp_now_c"]
+    assert w["bands"][2]["gust_kmh"] == snap["bands"][2]["hourly"]["gust_kmh"][0]
+    assert [p["key"] for p in mid["periods"][:14]] == [
+        f"{p['date']}-{p['kind']}" for p in w["periods"]
+    ]
+    assert 0 < len(w["days"]) <= 7
+
+
+def test_widget_unknown_or_never_pulled(client: TestClient) -> None:
+    assert client.get("/api/widget/nowhere").status_code == 404
+    assert client.get("/api/widget/sunshine").status_code == 404
