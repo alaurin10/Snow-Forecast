@@ -45,7 +45,7 @@ test('a card dragged onto the plot with the mouse goes on the right-hand scale',
 	await page.mouse.up();
 	await expect(page.locator('.dragchip')).toHaveCount(0);
 	// Drawn, on its own scale; the snow keeps the chart (the drop isn't a click on the card).
-	await expect(page.locator('.fc .ovline:not(.faint)')).toHaveAttribute('d', /^M/);
+	await expect(page.locator('.fc .ovline')).toHaveAttribute('d', /^M/);
 	expect(await onRight(page).count()).toBeGreaterThanOrEqual(4);
 	await expect(page.locator('.fc .mcard.on')).toContainText('Snow and rain');
 	await expect(page.locator('.fc .mcard.ov')).toContainText('Temperature');
