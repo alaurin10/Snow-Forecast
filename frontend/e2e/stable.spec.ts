@@ -31,12 +31,15 @@ const boxes = (page: Page, sels: string[]) =>
 test('the forecast chart holds still across its metrics, ranges and cloud views', async ({
 	page
 }, info) => {
-	test.slow();
+	// Every metric, range and view, and with a second metric: on a phone, at two widths.
+	test.setTimeout(300_000);
 	await page.goto('/location/crystal', { waitUntil: 'networkidle' });
 	await expect(page.locator('.fc .plotrow')).toBeVisible({ timeout: 15_000 });
 	const SELS = [
 		'.fc .key',
 		'.fc .plotrow',
+		'.fc .plot',
+		'.fc .yaxis.right',
 		'.fc .xaxis',
 		'.fc .legend',
 		'.fc .tl',
@@ -70,6 +73,24 @@ test('the forecast chart holds still across its metrics, ranges and cloud views'
 				await views.nth(v).click();
 				await check(`${name} · ${await views.nth(v).textContent()}`);
 			}
+		}
+		// A second metric on the right-hand scale (Shift+Enter on its card, as a drop onto
+		// the plot does) moves nothing either: every metric with a few, on the shortest and
+		// longest ranges.
+		const n = await metrics.count();
+		for (let m = 0; m < n; m++) {
+			await metrics.nth(m).click();
+			const name = (await metrics.nth(m).locator('.mtxt.long').textContent())?.trim();
+			for (const o of [0, 1, 4, 5].filter((o) => o !== m)) {
+				await metrics.nth(o).press('Shift+Enter');
+				const on = (await metrics.nth(o).locator('.mtxt.long').textContent())?.trim();
+				await expect(page.locator('.fc .yaxis.right.ovaxis span').first()).toBeVisible();
+				for (const r of [0, (await ranges.count()) - 1]) {
+					await ranges.nth(r).click();
+					await check(`${name} + ${on} · ${await ranges.nth(r).getAttribute('aria-label')}`);
+				}
+			}
+			await page.locator('.fc .key .kx').click();
 		}
 		// Back to the first metric and range for the next width.
 		await metrics.first().click();

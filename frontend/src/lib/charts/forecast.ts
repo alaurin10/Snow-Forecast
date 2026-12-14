@@ -226,6 +226,38 @@ export function pairedAxes(
 }
 
 /**
+ * A second axis on another's gridlines: exactly `n` round steps (as pairedAxes') that
+ * cover [lo, hi], as tight as they can be. With `zero` it starts at 0; else it starts at
+ * the round step at or below `lo`. `M` lists the round steps (times a power of ten).
+ */
+export function fitAxis(
+	lo: number,
+	hi: number,
+	n: number,
+	zero = false,
+	M = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8]
+): { min: number; max: number; ticks: number[] } {
+	const r6 = (v: number) => Math.round(v * 1e6) / 1e6;
+	n = Math.max(1, Math.round(n));
+	if (zero) lo = Math.min(0, lo);
+	if (!(hi > lo)) hi = lo + 1;
+	let mag = 10 ** Math.floor(Math.log10((hi - lo) / n));
+	// The smallest round step whose n intervals, from the round start below lo, reach hi.
+	for (let guard = 0; guard < 4; guard++, mag *= 10)
+		for (const m of M) {
+			const step = r6(m * mag);
+			const min = zero ? 0 : r6(Math.floor(lo / step + 1e-9) * step);
+			if (min + step * n >= hi - 1e-9)
+				return {
+					min,
+					max: r6(min + step * n),
+					ticks: Array.from({ length: n + 1 }, (_, k) => r6(min + step * k))
+				};
+		}
+	return niceAxis(lo, hi, n);
+}
+
+/**
  * The past days (docs/PAST-DAY-PLAN.md) and the forecast as one hourly series, past
  * first, so the chart reads both alike. A field one side lacks (an empty list, as the
  * past's wet-bulb can be) is filled with nulls to keep every list aligned.
