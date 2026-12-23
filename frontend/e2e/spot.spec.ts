@@ -73,9 +73,10 @@ for (const theme of ['light', 'dark'] as const) {
 		await expect(page.getByText('How the forecast has moved')).toHaveCount(0);
 		await expect(page.getByText('Track record here')).toHaveCount(0);
 		await tabs.getByRole('tab', { name: 'Observed' }).click();
-		// The past at the spot on the forecast chart, and its one elevation by day.
-		await expect(page.locator('section.chartcard')).toBeVisible();
-		await expect(page.locator('section.be .row')).toHaveCount(1);
+		// The stations near it, as themselves: none is the spot's own.
+		const board = page.locator('section.board');
+		await expect(board.getByRole('heading', { name: 'Nearby' })).toBeVisible();
+		await expect(board.locator('.who').last()).toContainText(/ft · [\d.]+ mi$/);
 		await noSideways(page);
 
 		// On a phone, the header's back arrow goes to the map.

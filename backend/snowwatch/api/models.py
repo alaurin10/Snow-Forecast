@@ -27,7 +27,8 @@ from snowwatch.observations import ObsOut, ObsProps
 from snowwatch.overlays import AtesOut, OverlayFile
 from snowwatch.stations import MapStation, StationsOut
 from snowwatch.verify import VerificationOut
-from snowwatch.wx.model import StationDaysOut, StationsNowOut, WeatherStation
+from snowwatch.wx.board import BoardOut
+from snowwatch.wx.model import StationDaysOut, StationsNowOut
 
 
 class BandSummary(BaseModel):
@@ -311,11 +312,6 @@ class NearbyStation(BaseModel):
     distance_km: float  # from the location's mid band
 
 
-class NearbyResort(BaseModel):
-    station: WeatherStation
-    distance_km: float
-
-
 class NearbyReport(BaseModel):
     report: ObsProps
     distance_km: float
@@ -334,10 +330,9 @@ class NearbyOut(BaseModel):
     radius_km: float
     stations_at: str | None  # when the stations were last read; None before the first time
     stations: list[NearbyStation]  # nearest first
-    # Weather stations on the mountain (its own first, else the closest to it), highest
-    # first, each value one an hour from `resort_from` (UTC, ISO) on: the last five days.
-    resort: list[NearbyResort] = []
-    resort_from: str | None = None
+    # The Observed tab's board: the last five days at the stations on the mountain and near
+    # it. None when none of them measures snow or wind.
+    board: BoardOut | None = None
     reports_at: str | None
     reports_days: int | None  # how far back the reports go
     reports: list[NearbyReport]  # newest first

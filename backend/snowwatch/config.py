@@ -16,6 +16,7 @@ from snowwatch.analysis.skiday import SkiDayConfig
 from snowwatch.analysis.snowlevel import PhysicsConfig
 from snowwatch.analysis.visibility import VisibilityConfig
 from snowwatch.settings import get_settings
+from snowwatch.wx.board import BoardRefs
 
 
 class ModelSets(BaseModel):
@@ -310,6 +311,9 @@ class ForecastConfig(BaseModel):
     # Weather stations on the mountain itself, by location id: from resort-stations.yaml
     # beside forecast.yaml (docs/OBSERVED-PLAN.md).
     mountain_stations: dict[str, list[MountainRef]] = {}
+    # The stations on the Observed tab, by location id: from observed-stations.yaml beside
+    # forecast.yaml. A location that isn't there gets its own by rule (wx/board.py).
+    observed_stations: dict[str, BoardRefs] = {}
 
     @field_validator("slr_bands")
     @classmethod
@@ -341,6 +345,9 @@ def load_forecast_config(path: Path | None = None) -> ForecastConfig:
     stations = path.parent / "resort-stations.yaml"
     if stations.exists() and "mountain_stations" not in raw:
         raw["mountain_stations"] = yaml.safe_load(stations.read_text()) or {}
+    observed = path.parent / "observed-stations.yaml"
+    if observed.exists() and "observed_stations" not in raw:
+        raw["observed_stations"] = yaml.safe_load(observed.read_text()) or {}
     return ForecastConfig.model_validate(raw)
 
 

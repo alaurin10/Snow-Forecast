@@ -12,8 +12,6 @@ from typing import Literal
 
 from pydantic import BaseModel, ValidationError
 
-from snowwatch.geo import haversine_km
-
 Box = tuple[float, float, float, float]  # south, west, north, east
 
 HOURS = 120  # hourly readings kept, before the hour now: the Observed tab's five days
@@ -38,19 +36,10 @@ FIELDS = tuple(LIMITS)
 SNOW = ("depth_cm", "swe_mm")
 _DIGITS = {"temp_c": 1, "depth_cm": 1, "precip_mm": 1}
 
-# Whose it is, in the order the map's labels and the Observed tab prefer them: a ski
+# Whose it is, in the order the map's labels prefer them: a ski
 # area's or avalanche center's, a snow station, any other weather station, a highway's
 # or a utility's, someone's own at home.
 Kind = Literal["mountain", "snow", "weather", "road", "home"]
-RANK: dict[str, int] = {"mountain": 0, "snow": 1, "weather": 2, "road": 3, "home": 4}
-
-# The Observed tab's: this close to a location first, then this far, then this far where
-# there's next to nothing; and no more than its chart has colours for.
-NEAR_KM = 5.0
-FAR_KM = 10.0
-WIDE_KM = 25.0
-NEAR_MAX = 4
-APART_M = 60.0  # another at the same height says much the same
 
 Reading = tuple[datetime, dict[str, float]]
 
@@ -329,45 +318,6 @@ def as_now(s: WeatherStation) -> StationNow:
     vals["new24_cm"] = _change24(s.hourly.depth_cm) if s.depth_cm is not None else None
     vals["precip24_mm"] = _sum24(s.hourly.precip_mm)
     return StationNow(**vals)
-
-
-def near(stations: Iterable[StationNow], lat: float, lon: float) -> list[tuple[StationNow, float]]:
-    """The stations on the mountain around a point, highest first, each with its distance
-    in km. A ski area's own come first, then the other kinds (`RANK`) where there's room.
-    Of more of a kind than fit, two at about the same height say much the same: of the two
-    closest in height the farther goes, so the ones kept cover the mountain from bottom to
-    top. Where the mountain has next to nothing, the nearest farther off."""
-    found = [
-        (s, d)
-        for s in stations
-        if s.elev_m is not None and (d := haversine_km(lat, lon, s.lat, s.lon)) <= WIDE_KM
-    ]
-    found.sort(key=lambda x: x[1])
-
-    def elev(x: tuple[StationNow, float]) -> float:
-        return x[0].elev_m or 0.0
-
-    def thin(xs: list[tuple[StationNow, float]]) -> list[tuple[StationNow, float]]:
-        xs = sorted(xs, key=lambda x: -elev(x))
-        while len(xs) > NEAR_MAX:
-            i = min(range(len(xs) - 1), key=lambda i: elev(xs[i]) - elev(xs[i + 1]))
-            xs.pop(i if xs[i][1] > xs[i + 1][1] else i + 1)
-        return xs
-
-    own = [x for x in found if x[0].kind == "mountain"]
-    close = [x for x in own if x[1] <= NEAR_KM]
-    keep = thin(close if len(close) >= NEAR_MAX else [x for x in own if x[1] <= FAR_KM][:NEAR_MAX])
-    for within in (FAR_KM, WIDE_KM):
-        if within == WIDE_KM and len(keep) > 1:
-            break
-        rest = [x for x in found if x[1] <= within and x not in keep]
-        for x in sorted(rest, key=lambda x: (RANK[x[0].kind], x[1])):
-            if len(keep) >= NEAR_MAX:
-                break
-            if all(abs(elev(x) - elev(k)) >= APART_M for k in keep):
-                keep.append(x)
-    keep.sort(key=lambda x: -elev(x))
-    return [(s, round(d, 1)) for s, d in keep]
 
 
 # --- the files ---------------------------------------------------------------------------

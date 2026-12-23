@@ -1,5 +1,9 @@
 # Snow Watch: an Observed tab about the resort
 
+**The tab as it is now: `docs/OBSERVED-BOARD.md` (23 Dec 2026).** The principles and the
+station research below still stand, but for two answers found since: NOAA's MADIS snow files
+have the depth at the ski areas' own stations, and Sunshine Village's pillow is readable.
+
 **Superseded in part (10 Dec 2026):** `docs/OBSERVED-REDESIGN-PLAN.md` plans the tab
 around the last few days at the location's own elevations, from one estimate made the
 same way everywhere, with stations shown only as themselves. The station research below
@@ -168,7 +172,7 @@ whether they need a key or a site's permission:
 | Field reports: NWAC observations, Avalanche Canada's MIN (in use) | what people saw, with photos | wherever someone posted | MIN open; NWAC needs its agreement for the observations page | in use; keep |
 | CoCoRaHS and NWS storm reports (IEM) | volunteers' daily snowfall; spotters' storm totals | scattered, mostly valleys | none | CoCoRaHS already comes through ACIS; storm reports add little |
 | **Resort snow reports** | the resort's own overnight / 24 h / 7-day snow and base | every resort | the site's terms of use (usually forbid automated reading) | milestone 2, blocked on terms |
-| **NWAC's weather stations** | hourly base / mid / summit at Crystal and Alpental | Washington | NWAC's agreement (its key is its own) | milestone 3, blocked on permission |
+| **NWAC's weather stations** | hourly base / mid / summit at Crystal and Alpental | Washington | none through NOAA, with which NWAC shares them (NWAC's own service needs its agreement) | **built** (`wx/noaa.py`, `wx/madis.py`); rain and NWAC's own service not |
 | Synoptic / MesoWest | resort and avalanche-program stations | many | API key | ruled out (rule 5) |
 | Parks Canada SWOB stations | stations in the national parks (nearest to Sunshine: 10 km) | Rockies | none: ECCC's Data Server End-use Licence v2.1.1 (Aug 2026) covers its partners' data, with attribution | built (`wx/canada.py`) |
 
@@ -227,6 +231,7 @@ Area* (NWAC dataloggers 28, 29) and *Crystal Mt. – Green Valley & Campbell Bas
 | NWAC: `api.snowobs.com/wx/v1/station/data/{current,timeseries}/` (avalanche.org's station widget, `stations.js`; its sources are `nwac`, `snotel` and `mesowest`) | everything NWAC records, at 33 NWAC areas: Crystal, Alpental, Snoqualmie Pass, Stevens (3 areas), Baker, Mission Ridge, White Pass, Hood Meadows, Timberline, Skibowl, the passes | 401 without the token nwac.us embeds; NWAC's data-portal page says to email forecasters@nwac.us for API access, and that its CSV portal is not for real-time use or scraping | **ask NWAC** for Snow Watch's own access |
 | NOAA `api.weather.gov/stations/{id}/observations` (NWAC's stations reach it through MADIS) | hourly, the last 7 days: temperature everywhere; humidity at the base and Green Valley; wind and gusts at the summit. **No snow depth** (the API has no such field) and no precipitation from these stations | none | **built 22 Dec 2026** for the map (`backend/snowwatch/wx/noaa.py`), but no snow. Same fields at Alpental (ALP31/44/55), Stevens (STS40–54, STB48), Mission Ridge (MSR46/52/67), Baker (MTB42), Sunrise, Chinook Pass, Hood Meadows (MHM54/66/73), Timberline (TIM59/70, TPI59), Skibowl (GVT36/50), and outside NWAC at Jackson Hole, Alta, Snowbird, Snowbasin, Deer Valley, Park City, Mammoth, Palisades Tahoe, Taos, Sun Valley and the Yellowstone Club |
 | MADIS public surface dump (`madisXmlPublicDir`) | might add snow and precipitation | none for public data; full access by application | inconclusive: answered for KSEA, timed out or 500 for CMT46, CMT69, ALP31, ALP55 |
+| **MADIS public snow files** (`madisPublic1/data/LDAD/snow/netCDF`) | hourly snow depth at every one of these stations that measures it | none: Snow is "available without restriction" | **built 23 Dec 2026** (`backend/snowwatch/wx/madis.py`) |
 | Synoptic / MesoWest | the same NWAC stations | token; Open Access is for `.edu` accounts only, and showing its data on a map needs Synoptic's written consent | ruled out (rule 5) |
 | NWS text products (IEM AFOS: RTPSEW, RR5SEW, SFTSEW, RTPPQR) | — | none | no NWAC stations in them |
 | Avalanche Canada: `weather.prod.avalanche.ca/stations` (list) and `avalanche.ca/api/wx-measurements` (the site's own route: 72 h of hourly data for every station, ~5.6 MB; the site also embeds a key for its other API) | 159 stations: BC Ministry of Transportation 107, Parks Canada 30, Avalanche Canada 8, Kananaskis 5, Avalanche Québec 5, Alberta 3, Yukon 1. Hourly snow height, new snow, precipitation, temperature, wind | both answer without a key; Parks Canada's data is "All rights reserved" (see above) | **ask Avalanche Canada** (and Parks Canada) |
@@ -240,18 +245,19 @@ What Avalanche Canada's list has near the Canadian locations:
 | Revelstoke | Klotz (Parks Canada) | 1,975 m | 14.7 km | temperature only |
 | Whistler | Brandywine (BC MoTI) | 496 m | 12 km | snow height, precipitation, temperature (valley) |
 
-So no keyless route gives the snow at Crystal's own stations: NOAA's copy stops at
-temperature and wind. Permission is the route: NWAC for Washington and Oregon, Avalanche
-Canada for Sunshine (where Snow Watch has no station today).
+NOAA's API stops at temperature and wind for these stations; their snow depth is in the
+MADIS snow files above (found 23 Dec 2026).
 
 **Built 22 Dec 2026:** NOAA's copy, on the map's Stations layer, with the other stations
 near ski areas and saved locations, SNOTEL's and BC's pillows' own weather, and Environment
 Canada's observations with its partners' (`GET /api/map/weather-stations`;
 `docs/SOURCES.md`). And in the Observed tab as **Mountain weather**: up to four stations
 on one five-day chart, a row each under it, as themselves; the location's own numbers
-aren't made from them. Still without a station on the mountain: Sunshine. Parks Canada's
-two there aren't in Environment Canada's feed, and Alberta's snow pillow at Sunshine
-Village (`rivers.alberta.ca`) answered nothing from the cloud on 22 Dec, so it's untried.
+aren't made from them. Parks Canada's two stations at Sunshine aren't in Environment
+Canada's feed.
+
+**Built 23 Dec 2026:** the snow depth, and Alberta's snow pillow at Sunshine Village through
+Iowa State's archive; both lead the Observed tab now (`docs/OBSERVED-BOARD.md`).
 
 ### 4. Per-elevation rain or snow everywhere (built as milestone 1c)
 

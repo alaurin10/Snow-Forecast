@@ -1,0 +1,71 @@
+# Snow Watch: the Observed tab, a board of what was measured
+
+Built 23 Dec 2026. The owner's use for the tab: *"see what happened in the past few days, so
+I can get an idea of what conditions will be like at a resort or backcountry site."*
+
+## Rules
+
+1. **Measured only.** Every number is a station's own reading, at its own height. Nothing
+   is adjusted to another place or height, and nothing is a model's estimate.
+2. **On the mountain means on the mountain.** The stations of the seeded locations are
+   listed by hand in `config/observed-stations.yaml`. For any other location a station is
+   on the mountain within 3 km of it and between 100 m below its base and 100 m above its
+   summit, if it's a ski area's, an avalanche center's or a snow station. The rest are
+   under **Nearby**, with their distance. A map spot has only nearby ones.
+3. **Missing is missing.** A dash, never a zero. A sum over hours nobody measured has a
+   "+": it's at least that.
+
+## What's on it
+
+- **The board** (`Board.svelte`): five days across, a row a station. New snow in 3-hour
+  bars and by day; a strip in the temperature's colours, with the day's low and high;
+  rain where the station has a gauge. At the right the last 24 hours, the total, the depth
+  and the temperature, now or at the hour pointed at. The wind is the highest listed
+  station's that has it. **Forecast** is each finished day's snow at mid-mountain by the
+  last run before the day began.
+- **Layers** (`Layers.svelte`): what's left of each day's snow, in the colour of the air it
+  fell in, on the older snow, all on one scale. A crust is where the surface thawed and
+  froze again.
+- **Snowpack** (`SeasonChart.svelte`): the snow station's snow water against its median.
+
+## Stations
+
+| Location | On the mountain | Nearby | Wind |
+|---|---|---|---|
+| Crystal | Green Valley 1,899 m, Campbell Basin 1,811 m, base 1,384 m | Morse Lake (3.3 km), Chinook Pass (7.6 km) | the summit, 2,082 m |
+| Snoqualmie | Alpental's middle 1,326 m and base 945 m, the pass 917 m | Olallie Meadows (5.8 km), East Shed (8.6 km) | Alpental's summit, else Dodge Ridge |
+| Rainy Pass | Rainy Pass 1,487 m | Washington Pass (5.9 km), Swamp Creek (6.9 km) | above Washington Pass (6.5 km) |
+| Sunshine | the village, 2,213 m | none | none |
+| Revelstoke | none | Mount Revelstoke 1,850 m, across the valley; the airport | none |
+| Whistler | none: Roundhouse's daily record had 1 of the last 10 days | Callaghan Creek (13.9 km) and Valley | none |
+
+Revelstoke's distances are from the location's own point (51.0, −118.16), which is about
+5 km north-west of the resort.
+
+## How a reading becomes a number (`backend/snowwatch/wx/newsnow.py`)
+
+Tried on ten days of readings from 24 stations, 13–23 Dec 2026.
+
+- **Faults** (`clean`). A sensor that loses the snow reads one number, its farthest or 0,
+  in among sound readings or for days. What's kept is the heaviest run of readings that
+  each follow from the one before, where a number that keeps coming back weighs less. The
+  last sound reading is remembered, so a fault that fills all five days is still known for
+  one. Over some 1,100 five-day windows of those readings it never kept a stuck value.
+- **New snow** (`gains`): the depth's climbs of 2.5 cm or more (two of a SNOTEL's inches),
+  each from its low to its high. Settling doesn't take away from it: Campbell Basin got 32
+  in over 19–21 Dec and was 20 in deeper on the 23rd. A climb over up to 12 missing hours is shared among
+  them; over more there's no telling when it fell.
+- **Rain** (`rain`): what the station's gauge caught while its own thermometer read above
+  1 °C and the snow got no deeper.
+- **Layers** (`layers`): a gain goes on top of its day's layer; a loss settles the new
+  layers by their thickness and the old snow a little. They add up to the depth. Two hours
+  or more at 0.5 °C, then −1 °C, make a crust. From air temperature alone: it knows nothing
+  of sun crusts or wind.
+
+## Not used
+
+- **Rain at Crystal's, Alpental's and Snoqualmie Pass's bases.** NOAA's hydrology files
+  have it; NOAA asks to be told before it's put on a web page (MADIS support). With that
+  done, `wx/madis.py` can read them the same way.
+- **The model's past** (`BandOut.past`, SNODAS and CaLDAS depth by band, `ForecastChart`'s
+  `pastDays`): still made by the worker, shown nowhere.

@@ -104,7 +104,7 @@ def _site(sid: str, name: str, network: tuple[str, Kind], at: Iterable[Any]) -> 
     return Site(
         id=sid,
         # "WHISTLER A CS (AUT)": how it's run, not where it is.
-        name=nice_name(re.sub(r"(\s*\((AUT|MAN)\)|\s+R?CS)+\s*$", "", name.strip())) or sid,
+        name=nice_name(re.sub(r"(\s*\((AUT|MAN)\)|\s+(R?CS|AUTO))+\s*$", "", name.strip())) or sid,
         network=network[0],
         kind=network[1],
         lat=round(lat, 5),

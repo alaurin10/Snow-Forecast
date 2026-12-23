@@ -37,6 +37,18 @@
 			terms: 'Free API, with credit'
 		},
 		{
+			name: 'NOAA MADIS',
+			href: 'https://madis.ncep.noaa.gov/',
+			what: 'Snow depth at ski areas’ and avalanche centers’ own stations, the Northwest Avalanche Center’s among them, on the Observed tab and the map',
+			terms: 'NOAA public distribution'
+		},
+		{
+			name: 'Iowa Environmental Mesonet (Iowa State University)',
+			href: 'https://mesonet.agron.iastate.edu/',
+			what: 'Alberta’s snow pillow at Sunshine Village, on the Observed tab and the map',
+			terms: 'Public domain'
+		},
+		{
 			name: 'NRCS SNOTEL (USDA)',
 			href: 'https://www.nrcs.usda.gov/wps/portal/wcc/home/',
 			what: 'Snow depth and snow water at US stations, and the map’s snow stations',

@@ -397,67 +397,22 @@ def test_a_five_minute_station_is_read_page_by_page(tmp_path: Path) -> None:
     assert hours("half") == 43
 
 
-def place(sid: str, m: float, north_km: float, kind: model.Kind = "mountain") -> WeatherStation:
-    return WeatherStation(
-        id=sid,
-        name=sid,
-        network="n",
-        kind=kind,
-        lat=47 + north_km / 111.2,
-        lon=-121,
-        elev_m=m,
-        tz="America/Los_Angeles",
-        obs_time="2026-12-20T22:00+00:00",
-        temp_c=0,
-        hourly=model.StationSeries(temp_c=[None]),
-    )
-
-
-def test_a_mountains_stations_cover_it_from_bottom_to_top() -> None:
-    # Snoqualmie's: two pairs at about the same height.
-    pass_ = [
-        place("SNO30", 917, 0.6),
-        place("SNO38", 1146, 1.3),
-        place("ALP44", 1326, 2.4),
-        place("ALP31", 945, 2.9),
-        place("ALP55", 1667, 3.2),
-        place("ESS38", 1149, 7.9),
-    ]
-    got = model.near(pass_, 47, -121)
-    assert [s.id for s, _ in got] == ["ALP55", "ALP44", "SNO38", "SNO30"]
-    assert [d for _, d in got] == [3.2, 2.4, 1.3, 0.6]
-    # Crystal's four are enough; a pass farther off doesn't join them.
-    crystal = [place(f"C{i}", 1400 + 200 * i, 1 + i / 10) for i in range(4)]
-    assert len(model.near([*crystal, place("CHINOOK", 1676, 7)], 47, -121)) == 4
-    assert "CHINOOK" not in {
-        s.id for s, _ in model.near([*crystal, place("CHINOOK", 1, 7)], 47, -121)
-    }
-    # With none close, those within 10 km, then 25; none beyond.
-    far = [place("A", 1, 6), place("B", 200, 11), place("C", 400, 26)]
-    assert [s.id for s, _ in model.near(far, 47, -121)] == ["B", "A"]
-
-
-def test_other_stations_fill_in_where_a_mountain_has_few_of_its_own() -> None:
-    around = [
-        place("PILLOW", 1850, 4, "snow"),
-        place("PARK", 1561, 3, "weather"),
-        place("AIRPORT", 444, 5, "weather"),
-        place("TOWN", 450, 4.5, "home"),
-        place("ROAD", 700, 2, "road"),
-        place("FAR", 1200, 20, "mountain"),
-    ]
-    got = [s.id for s, _ in model.near(around, 47, -121)]
-    assert got == ["PILLOW", "PARK", "ROAD", "AIRPORT"]
-    own = [place(f"C{i}", 1400 + 150 * i, 1) for i in range(3)]
-    got = [s.id for s, _ in model.near([*around, *own], 47, -121)]
-    assert got == ["PILLOW", "C2", "C1", "C0"]
-
-
 def test_an_iced_up_anemometer_is_no_reading() -> None:
     def wind(v: list[float | None], now: float | None) -> WeatherStation:
-        s = place("ALP55", 1667, 1)
-        h = s.hourly.model_copy(update={"wind_kmh": v, "gust_kmh": v})
-        return s.model_copy(update={"hourly": h, "wind_kmh": now, "gust_kmh": now})
+        return WeatherStation(
+            id="ALP55",
+            name="Alpental Summit",
+            network="n",
+            kind="mountain",
+            lat=47,
+            lon=-121,
+            elev_m=1667,
+            tz="America/Los_Angeles",
+            obs_time="2026-12-20T22:00+00:00",
+            wind_kmh=now,
+            gust_kmh=now,
+            hourly=model.StationSeries(wind_kmh=v, gust_kmh=v),
+        )
 
     # Blowing, then nothing but zeros (and gaps) for over a day, up to now.
     stuck = model.without_stuck_wind(wind([30, 27, 0, None, *[0.0] * 24, None], 0))
@@ -487,9 +442,3 @@ def test_the_api_serves_them(settings: Settings, conn: sqlite3.Connection) -> No
     assert one["hours_from"] == "2026-12-15T22:00+00:00"
     assert one["station"]["hourly"]["temp_c"][-2:] == [-3, -3]
     assert client.get("/api/map/weather-stations/NOPE").status_code == 404
-    # And the Observed tab, around a location, with five days.
-    body = client.get("/api/spot/nearby", params={"lat": 46.93, "lon": -121.47}).json()
-    (n,) = body["resort"]
-    assert n["station"]["id"] == "CMT46" and n["distance_km"] == 0
-    assert body["resort_from"] == "2026-12-15T22:00+00:00"
-    assert len(n["station"]["hourly"]["temp_c"]) == model.HOURS + 1

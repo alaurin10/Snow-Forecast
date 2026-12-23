@@ -47,10 +47,10 @@ for (const path of PAGES) {
 const SECTIONS: [string, string, string][] = [
 	['whistler', 'Confidence', 'How sure is this forecast?'],
 	['whistler', 'Backcountry', 'Avalanche weather, day by day'],
-	['whistler', 'Observed', 'By elevation'],
+	['whistler', 'Observed', 'Last 5 days'],
 	['rainy', 'Backcountry', 'Touring weather'],
 	['rainy', 'Confidence', 'Day by day'],
-	['crystal', 'Observed', 'Snow stations']
+	['crystal', 'Observed', 'Layers']
 ];
 for (const [loc, tab, heading] of SECTIONS) {
 	test(`${loc} → ${tab} draws without errors or sideways scrolling`, async ({ page }) => {

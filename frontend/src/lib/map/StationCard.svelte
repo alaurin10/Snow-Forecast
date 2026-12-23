@@ -25,7 +25,7 @@
 	import { safeHref } from '../links';
 	import { prefs } from '../prefs.svelte';
 	import { ago } from '../time';
-	import { niceScale } from '../observed/stations';
+	import { niceScale } from '../charts/geom';
 	import {
 		dayBefore,
 		extremes,

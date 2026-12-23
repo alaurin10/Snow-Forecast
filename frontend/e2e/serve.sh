@@ -11,8 +11,7 @@ export DATA_DIR="$data" STATIC_DIR="$here/../build" OWNER_PASSWORD="e2e-owner-pa
 uv run --frozen snowwatch init >/dev/null
 # The saved answers with a made-up cloud answer added, so locations have a cloud profile.
 uv run --frozen python "$here/clouds_fixture.py" tests/fixtures/live-20261104 "$data/fixtures"
-# Made-up snow on the ground at Crystal's elevations (the worker reads SNODAS; ground.py),
-# so the Observed tab's Depth column has numbers.
+# Made-up snow on the ground at Crystal's elevations (the worker reads SNODAS; ground.py).
 mkdir -p "$data/ground"
 cat >"$data/ground/loc-crystal.json" <<'JSON'
 {"base":[{"date":"2026-10-28","depth_cm":0,"src":"snodas"},{"date":"2026-11-04","depth_cm":8,"src":"snodas"}],"mid":[{"date":"2026-10-28","depth_cm":10,"src":"snodas"},{"date":"2026-11-04","depth_cm":35,"src":"snodas"}],"summit":[{"date":"2026-10-28","depth_cm":30,"src":"snodas"},{"date":"2026-11-04","depth_cm":71,"src":"snodas"}]}
@@ -49,8 +48,23 @@ JSON
 # The weather stations, as the worker writes them (two files a source). Round Rainy Pass: the
 # snow station east of it, and two north of it (clear of the glacier), one with no
 # anemometer. And Crystal's, over the Observed tab's five days (its past is 31 Oct to 4 Nov,
-# over the end of daylight time): the summit measures everything, the base no wind.
+# over the end of daylight time): the summit has the wind, the others the snow.
 uv run --frozen python "$here/stations_fixture.py" "$data/stations/weather"
+# What the app forecast for Crystal the evening before each day that's over (the worker
+# keeps it; verify.py), for the Observed tab's Forecast row.
+uv run --frozen python -c '
+import sqlite3, sys
+db = sqlite3.connect(sys.argv[1])
+for day, cm in ((1, 9.0), (2, 31.0), (3, 0.6)):
+    issued = "2026-10-31" if day == 1 else f"2026-11-{day - 1:02}"
+    for source in ("cons", "cons_slr", "cons_col"):
+        db.execute(
+            "INSERT INTO forecast_daily (location_id, run_id, issued_at, target_date, source, "
+            "snow_cm, water_mm) VALUES (?, 1, ?, ?, ?, ?, ?)",
+            ("crystal", f"{issued}T20:00:00+00:00", f"2026-11-{day:02}", source, cm, cm),
+        )
+db.commit()
+' "$data/snowwatch.db"
 cat >"$data/avalanche/observations.geojson" <<'JSON'
 {"type":"FeatureCollection","generated_at":"2026-11-04T18:00:00+00:00","days":14,"errors":[],"features":[{"type":"Feature","geometry":{"type":"Point","coordinates":[-117.1,51.3]},"properties":{"id":"c8bc99e4-1b77-11f1-9993-0a58a9feac02","title":"Whumpfing at treeline","time":"2026-11-03T19:00+00:00","region":"Purcells","kinds":["snowpack","quick"],"images":1,"url":"https://avalanche.ca/mountain-information-network/submissions/c8bc99e4-1b77-11f1-9993-0a58a9feac02"}}]}
 JSON

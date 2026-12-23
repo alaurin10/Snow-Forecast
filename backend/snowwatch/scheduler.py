@@ -548,10 +548,20 @@ class Worker:
 
     def noaa_stations(self) -> None:
         """Weather stations in the western US: the ski areas' and avalanche centers' own,
-        and every other near a ski area or a saved location. Failures are only logged."""
+        and every other near a ski area or a saved location; first the snow depth of all of
+        them, which comes in files of its own. Failures are only logged."""
         from snowwatch.lookups import ski_area_points
-        from snowwatch.wx import noaa
+        from snowwatch.wx import madis, noaa
 
+        if self.cfg.map.weather_stations:
+            try:
+                with self._fetcher() as fetcher:
+                    got = madis.refresh(
+                        self.settings.weather_stations_dir, fetcher, self._map_box()
+                    )
+                log.info("snow depth: %d stations", len(got.stations))
+            except Exception:
+                log.exception("snow depth failed")
         conn = connect(self.settings.database)
         spots = [(b.lat, b.lon) for loc in list_locations(conn) for b in loc.bands]
         around = noaa.Around(ski_area_points(conn), spots)

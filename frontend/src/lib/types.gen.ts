@@ -969,6 +969,7 @@ export interface MetaOut {
 export interface NearbyOut {
 	area_reports?: NearbyReport[];
 	avalanche?: AvalancheView | null;
+	board?: BoardOut | null;
 	location_id: string;
 	near_km?: number;
 	photo_reports?: NearbyReport[];
@@ -976,8 +977,6 @@ export interface NearbyOut {
 	reports: NearbyReport[];
 	reports_at: string | null;
 	reports_days: number | null;
-	resort?: NearbyResort[];
-	resort_from?: string | null;
 	stations: NearbyStation[];
 	stations_at: string | null;
 	zone_id?: string | null;
@@ -1043,11 +1042,75 @@ export interface ObsSign {
 }
 /**
  * This interface was referenced by `ApiTypes`'s JSON-Schema
- * via the `definition` "NearbyResort".
+ * via the `definition` "BoardOut".
  */
-export interface NearbyResort {
-	distance_km: number;
-	station: WeatherStation;
+export interface BoardOut {
+	dates: string[];
+	forecast?: BoardForecast | null;
+	now: number;
+	rows?: BoardRow[];
+	wind?: BoardWind | null;
+}
+/**
+ * The snow forecast for each day by the last run before it began. None for today,
+ * which isn't over, and days without one.
+ *
+ * This interface was referenced by `ApiTypes`'s JSON-Schema
+ * via the `definition` "BoardForecast".
+ */
+export interface BoardForecast {
+	elev_m: number;
+	snow_cm: (number | null)[];
+}
+/**
+ * A station's snow. One value an hour from the first day's midnight, to the last
+ * day's end: depth and temperature on the hour, new snow and rain in the hour after it.
+ *
+ * This interface was referenced by `ApiTypes`'s JSON-Schema
+ * via the `definition` "BoardRow".
+ */
+export interface BoardRow {
+	depth_cm: (number | null)[];
+	elev_m: number | null;
+	group: 'on' | 'near';
+	id: string;
+	km: number;
+	layers?: SnowLayer[];
+	name: string;
+	network: string;
+	new_cm: (number | null)[];
+	old_cm?: number | null;
+	rain_mm?: (number | null)[] | null;
+	temp_c?: (number | null)[] | null;
+	url?: string | null;
+}
+/**
+ * Some of what lies on top of the older snow: a day's snow, or a crust.
+ *
+ * This interface was referenced by `ApiTypes`'s JSON-Schema
+ * via the `definition` "SnowLayer".
+ */
+export interface SnowLayer {
+	cm?: number;
+	crust?: boolean;
+	day: number;
+	temp_c?: number | null;
+}
+/**
+ * This interface was referenced by `ApiTypes`'s JSON-Schema
+ * via the `definition` "BoardWind".
+ */
+export interface BoardWind {
+	elev_m: number | null;
+	group: 'on' | 'near';
+	gust_kmh: (number | null)[];
+	id: string;
+	km: number;
+	name: string;
+	network: string;
+	url?: string | null;
+	wind_dir: (number | null)[];
+	wind_kmh: (number | null)[];
 }
 /**
  * This interface was referenced by `ApiTypes`'s JSON-Schema

@@ -668,6 +668,322 @@
       "title": "BestDay",
       "type": "object"
     },
+    "BoardForecast": {
+      "description": "The snow forecast for each day by the last run before it began. None for today,\nwhich isn't over, and days without one.",
+      "properties": {
+        "elev_m": {
+          "type": "number"
+        },
+        "snow_cm": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "elev_m",
+        "snow_cm"
+      ],
+      "title": "BoardForecast",
+      "type": "object"
+    },
+    "BoardOut": {
+      "properties": {
+        "dates": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "forecast": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BoardForecast"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "now": {
+          "exclusiveMaximum": 120,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "rows": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/BoardRow"
+          },
+          "type": "array"
+        },
+        "wind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BoardWind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "dates",
+        "now"
+      ],
+      "title": "BoardOut",
+      "type": "object"
+    },
+    "BoardRow": {
+      "description": "A station's snow. One value an hour from the first day's midnight, to the last\nday's end: depth and temperature on the hour, new snow and rain in the hour after it.",
+      "properties": {
+        "depth_cm": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        "elev_m": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "group": {
+          "enum": [
+            "on",
+            "near"
+          ],
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "km": {
+          "type": "number"
+        },
+        "layers": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/SnowLayer"
+          },
+          "type": "array"
+        },
+        "name": {
+          "type": "string"
+        },
+        "network": {
+          "type": "string"
+        },
+        "new_cm": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        "old_cm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "rain_mm": {
+          "anyOf": [
+            {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "temp_c": {
+          "anyOf": [
+            {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "network",
+        "elev_m",
+        "km",
+        "group",
+        "depth_cm",
+        "new_cm"
+      ],
+      "title": "BoardRow",
+      "type": "object"
+    },
+    "BoardWind": {
+      "properties": {
+        "elev_m": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "group": {
+          "enum": [
+            "on",
+            "near"
+          ],
+          "type": "string"
+        },
+        "gust_kmh": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        "id": {
+          "type": "string"
+        },
+        "km": {
+          "type": "number"
+        },
+        "name": {
+          "type": "string"
+        },
+        "network": {
+          "type": "string"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "wind_dir": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        "wind_kmh": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "network",
+        "elev_m",
+        "km",
+        "group",
+        "wind_kmh",
+        "gust_kmh",
+        "wind_dir"
+      ],
+      "title": "BoardWind",
+      "type": "object"
+    },
     "BudgetOut": {
       "description": "Estimated daily Open-Meteo use. `per_location` and `total` count against the public\ndaily limit (`budget`): everything without a self-hosted server, only ensembles with\none (`local_forecasts`).",
       "properties": {
@@ -3915,6 +4231,17 @@
           ],
           "default": null
         },
+        "board": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BoardOut"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "location_id": {
           "type": "string"
         },
@@ -3957,24 +4284,6 @@
               "type": "null"
             }
           ]
-        },
-        "resort": {
-          "default": [],
-          "items": {
-            "$ref": "#/$defs/NearbyResort"
-          },
-          "type": "array"
-        },
-        "resort_from": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
         },
         "stations": {
           "items": {
@@ -4056,22 +4365,6 @@
         "distance_km"
       ],
       "title": "NearbyReport",
-      "type": "object"
-    },
-    "NearbyResort": {
-      "properties": {
-        "distance_km": {
-          "type": "number"
-        },
-        "station": {
-          "$ref": "#/$defs/WeatherStation"
-        }
-      },
-      "required": [
-        "station",
-        "distance_km"
-      ],
-      "title": "NearbyResort",
       "type": "object"
     },
     "NearbyStation": {
@@ -7630,6 +7923,38 @@
         "precip_mm"
       ],
       "title": "SnotelDay",
+      "type": "object"
+    },
+    "SnowLayer": {
+      "description": "Some of what lies on top of the older snow: a day's snow, or a crust.",
+      "properties": {
+        "cm": {
+          "default": 0.0,
+          "type": "number"
+        },
+        "crust": {
+          "default": false,
+          "type": "boolean"
+        },
+        "day": {
+          "type": "integer"
+        },
+        "temp_c": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "day"
+      ],
+      "title": "SnowLayer",
       "type": "object"
     },
     "SnowSeason": {

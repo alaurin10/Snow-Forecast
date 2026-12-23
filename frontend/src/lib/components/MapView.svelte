@@ -4353,13 +4353,13 @@
 				<p class="faint">
 					Huts, trailheads, passes, glaciers, cliffs and ski routes from OpenStreetMap, as mapped by
 					volunteers. Weather and snow stations: ski areas, avalanche centers and others near them
-					through NOAA; NRCS SNOTEL; BC River Forecast Centre snow pillows; and in Canada,
-					Environment and Climate Change Canada with BC's highways, BC Wildfire Service, BC
-					Agriculture, NAV CANADA and Parks Canada (contains information licenced under the Data
-					Server End-use Licence of Environment and Climate Change Canada). Field reports: Avalanche
-					Canada's Mountain Information Network and NWAC's observations (read from its observations
-					page), the last two weeks, as people sent them (other US centers' observations need a key:
-					see each center's site).
+					through NOAA; NRCS SNOTEL; BC River Forecast Centre snow pillows; Alberta's at Sunshine
+					through Iowa State University; and in Canada, Environment and Climate Change Canada with
+					BC's highways, BC Wildfire Service, BC Agriculture, NAV CANADA and Parks Canada (contains
+					information licenced under the Data Server End-use Licence of Environment and Climate
+					Change Canada). Field reports: Avalanche Canada's Mountain Information Network and NWAC's
+					observations (read from its observations page), the last two weeks, as people sent them
+					(other US centers' observations need a key: see each center's site).
 					{#if atesData}ATES ratings: from files this site's owner downloaded from Avalanche
 						Canada's trip planner, as published there.{/if}
 					Measure: tap out a line, tap a run or route and choose Profile, or open a GPX track (it stays

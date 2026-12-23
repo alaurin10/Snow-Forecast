@@ -76,3 +76,23 @@ export function bandIndex(x: { step(): number; bandwidth(): number }, n: number,
 	const i = Math.floor((px + (step - x.bandwidth()) / 2) / step);
 	return clamp(i, 0, n - 1);
 }
+
+/** A scale over [lo, hi] on round steps: its ends and about `n` ticks between. */
+export function niceScale(
+	lo: number,
+	hi: number,
+	n = 3
+): { lo: number; hi: number; ticks: number[] } {
+	if (!(hi > lo)) {
+		lo -= 1;
+		hi += 1;
+	}
+	const raw = (hi - lo) / Math.max(1, n - 1);
+	const mag = 10 ** Math.floor(Math.log10(raw));
+	const step = [1, 2, 5, 10].map((m) => m * mag).find((s) => s >= raw) ?? 10 * mag;
+	const a = Math.floor(lo / step) * step;
+	const b = Math.ceil(hi / step) * step;
+	const ticks: number[] = [];
+	for (let v = a; v <= b + step / 1e6; v += step) ticks.push(Math.round(v * 1e6) / 1e6);
+	return { lo: a, hi: b, ticks };
+}

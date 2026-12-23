@@ -30,7 +30,8 @@ export default defineConfig({
 	webServer: {
 		command: 'bash e2e/serve.sh',
 		url: 'http://localhost:8019/api/health',
-		timeout: 120_000,
+		// It draws the map's made-up frames first: 70 to 121 s on CI's runners.
+		timeout: 300_000,
 		reuseExistingServer: !process.env.CI
 	}
 });

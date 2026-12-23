@@ -33,7 +33,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Literal
@@ -198,14 +198,15 @@ Forecast = tuple[float | None, float | None]  # snow cm, water mm
 
 
 def _forecasts(
-    conn: sqlite3.Connection, loc_id: str, tz: ZoneInfo
+    conn: sqlite3.Connection, loc_id: str, tz: ZoneInfo, since: date | None = None
 ) -> dict[str, dict[str, Forecast]]:
     """{date: {source: (snow_cm, water_mm)}} from the last run issued before that date began."""
+    since = since or date.today() - timedelta(days=SCORE_DAYS)
     rows = conn.execute(
         "SELECT run_id, issued_at, target_date, source, snow_cm, water_mm FROM forecast_daily "
         "WHERE location_id = ? AND (snow_cm IS NOT NULL OR water_mm IS NOT NULL) "
         "AND target_date >= ? AND target_date <= date(issued_at, '+2 days')",
-        (loc_id, (date.today() - timedelta(days=SCORE_DAYS)).isoformat()),
+        (loc_id, since.isoformat()),
     ).fetchall()
     best: dict[str, int] = {}
     for r in rows:
@@ -220,6 +221,22 @@ def _forecasts(
     for r in rows:
         if best.get(r["target_date"]) == r["run_id"]:
             out[r["target_date"]][r["source"]] = (r["snow_cm"], r["water_mm"])
+    return out
+
+
+def day_ahead(
+    conn: sqlite3.Connection, loc: Location, days: Sequence[date], headline: str
+) -> list[float | None]:
+    """The snow (cm) the app forecast at mid-mountain for each of some days, by the last run
+    issued before the day began: the total it showed (`headline`), or the plain consensus
+    where a run has no other."""
+    if not days:
+        return []
+    got = _forecasts(conn, loc.id, ZoneInfo(loc.tz or "UTC"), min(days))
+    out: list[float | None] = []
+    for d in days:
+        of = got.get(d.isoformat(), {})
+        out.append(next((of[k][0] for k in (headline, "cons") if k in of), None))
     return out
 
 

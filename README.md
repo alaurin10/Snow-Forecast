@@ -52,15 +52,12 @@ snow stations measured, and the official avalanche rating.
   models' pressure-level cloud, and NBM's cloud base in the US. An estimate: a cloud base
   can be off by 1,000 ft (300 m) or more.
 - **Resort days**: a Powder / Great / Good / Fair / Poor rating with its reasons.
-- **Observed**: what happened over the last 4 days and today, to judge conditions now.
-  The forecast chart itself over those days at the elevation you pick, with its ranges
-  and timeline (snow and rain, temperature, wind, cloud, snow level, snow ratio); every
-  elevation by day, with its rain, total and snow on the ground (NOAA's SNODAS in the US,
-  Environment Canada's CaLDAS in Canada, read at each elevation's height). The past is
-  the weather models' estimate for each elevation, made the same way everywhere. Nearby
-  stations (SNOTEL, BC's snow pillows, Environment Canada's and NOAA's observers) are
-  shown only as themselves: a chart of what each measured (the snow station's hour by
-  hour) and the numbers by day, beside the estimate at its height, and its depth. The snow station's snowpack this season is
+- **Observed**: what the mountain measured over the last five days, to judge conditions
+  now. A row for each of its own weather stations, the highest first: new snow by the
+  hour and by day, temperature, depth, the summit's wind, and what was forecast the
+  evening before. Then the layers those days left at each station, with any crust. Nearby
+  stations are apart, with their distance. Every number is a station's own reading at its
+  own height; none is an estimate or adjusted. The snow station's snowpack this season is
   charted against its 1991-2020 median (NRCS's).
 - **Works like an app**: installs to the home screen, works offline with the last
   forecast and saved map areas, an optional daily alert briefing for powder days
@@ -72,7 +69,7 @@ snow stations measured, and the official avalanche rating.
 
 <img src="docs/images/calendar-desktop.png" alt="The calendar: storm cycles across every location" width="800">
 
-<img src="docs/images/observed-desktop.png" alt="The Observed tab: the last days at one elevation, every elevation by day, and nearby stations" width="800">
+<img src="docs/images/observed-desktop.png" alt="The Observed tab: five days of snow, temperature and wind at each of the mountain's stations, and the layers they left" width="800">
 
 ## Quick start (Docker)
 

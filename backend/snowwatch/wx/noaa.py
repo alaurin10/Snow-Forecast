@@ -9,8 +9,9 @@ own. Each names the network it came from, so the resorts' are found by network, 
 rest by where they are: within `SKI_KM` of a ski area or `SPOT_KM` of a saved location. A
 station one of them adds turns up by itself.
 
-NOAA's copy has temperature, humidity and wind. It has no snow depth, and these stations'
-precipitation doesn't come through. SNOTEL's are left out here: `snow` reads them whole.
+The API has temperature, humidity and wind. It has no snow depth (`madis` reads that from
+NOAA's files, and it's added here), and these stations' precipitation doesn't come through.
+SNOTEL's are left out here: `snow` reads them whole.
 
 The worker reads the station lists once a week, state by state (`sites.json`), and every
 station's readings every hour. After the first time it asks only for the last few hours and
@@ -40,7 +41,7 @@ from snowwatch.http import Fetcher, FetchError
 from snowwatch.sources.base import Request, fetch
 from snowwatch.sources.eccc import nice_name
 from snowwatch.sources.nws import BASE
-from snowwatch.wx import model
+from snowwatch.wx import madis, model
 from snowwatch.wx.model import Box, Kind, Reading, Site, StationsNowOut, WeatherStation
 
 log = logging.getLogger("snowwatch.wx.noaa")
@@ -452,6 +453,7 @@ def refresh(
             elif site.id in quiet:
                 silent[site.id] = quiet[site.id]
         told = [*errors, f"{failed} stations not read"] if failed else errors
+        out = madis.with_depth(folder, out, now)
         model.write_text(folder / "quiet.json", json.dumps(silent))
         return model.write(folder, "noaa", out, now, told)
 
