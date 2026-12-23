@@ -131,7 +131,7 @@ _zones_cache: dict[str, tuple[tuple[float, float], datetime, bytes, bytes]] = {}
 WET_FLAGS = {"rapid_warming", "rain_on_snow"}
 CONCERN_CAPTION = (
     "Experimental estimate from the bulletin and terrain shape. Not a forecast. "
-    "Doesn't show runouts or slopes above you."
+    "Ground it leaves clear isn't safe ground."
 )
 
 # Around a location (the Observed tab): how far to look, and how many to list.
@@ -683,7 +683,7 @@ def make_router() -> APIRouter:
 
     @router.get("/map/concern", response_model=ConcernOut)
     def map_concern(request: Request, response: Response) -> ConcernOut:
-        """The concern index's settings (see MAP-PLAN B7.3); 404 when HAZARD_INDEX is off."""
+        """The Avalanche layer's settings (see MAP-PLAN B7.3); 404 when HAZARD_INDEX is off."""
         settings: Settings = request.app.state.settings
         if settings.hazard_index == "off":
             raise HTTPException(404, "the concern index is off on this server")
@@ -692,7 +692,8 @@ def make_router() -> APIRouter:
         return ConcernOut(
             caption=CONCERN_CAPTION,
             slope=[list(x) for x in t.concern_slope],
-            match_listed=t.concern_match_listed,
+            likelihood=t.concern_likelihood,
+            size=[list(x) for x in t.concern_size],
             match_other=t.concern_match_other,
             match_none=t.concern_match_none,
             wind_loaded=t.concern_wind_loaded,
@@ -702,6 +703,11 @@ def make_router() -> APIRouter:
             sun=t.concern_sun,
             sun_hours=t.concern_sun_hours,
             classes=list(t.concern_classes),
+            runout_min_class=t.runout_min_class,
+            runout_slope=list(t.runout_slope),
+            runout_min_area_m2=t.runout_min_area_m2,
+            runout_angle=[list(x) for x in t.runout_angle],
+            runout_max_head_m=t.runout_max_head_m,
         )
 
     @router.get("/avalanche/zones.geojson", response_model=ZonesOut)

@@ -17,6 +17,7 @@ from pydantic import ValidationError
 from snowwatch import avalanche_zones as zones
 from snowwatch.api.app import create_app
 from snowwatch.avalanche import AvalancheDoc, AvyDay, parse_us
+from snowwatch.config import TerrainConfig
 from snowwatch.http import Fetcher
 from snowwatch.locations import service
 from snowwatch.settings import REPO_ROOT, Settings
@@ -336,12 +337,30 @@ def test_concern_settings_are_for_everyone_unless_off(
     r = c.get("/api/map/concern")  # not signed in: there are no visitor accounts
     assert r.status_code == 200 and "max-age=300" in r.headers["cache-control"]
     body = r.json()
-    assert body["classes"] == [1.5, 2.5, 3.5] and body["slope"][0] == [25, 0.5]
+    assert body["classes"] == [1.5, 2.5, 3.5] and body["slope"][0] == [25, 0.3]
     assert (
         body["caption"].startswith("Experimental estimate") and "Not a forecast" in body["caption"]
     )
+    assert body["likelihood"]["very likely"] == 1.1 and body["size"][0] == [1, 0.85]
+    degrees = [d for _, d in body["runout_angle"]]
+    assert degrees == sorted(degrees, reverse=True) and body["runout_slope"] == [30, 55]
     c.app.state.settings = c.app.state.settings.model_copy(update={"hazard_index": "off"})
     assert c.get("/api/map/concern").status_code == 404
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"runout_angle": [(1, 30), (2, 35)]},  # a larger slide stopping sooner
+        {"runout_angle": [(2, 30), (1, 35)]},
+        {"runout_angle": [(1, 5)]},
+        {"concern_size": []},
+        {"concern_slope": [(30, 1.5)]},
+    ],
+)
+def test_terrain_settings_reject_nonsense(bad: dict[str, object]) -> None:
+    with pytest.raises(ValidationError):
+        TerrainConfig.model_validate(bad)
 
 
 @pytest.mark.parametrize(

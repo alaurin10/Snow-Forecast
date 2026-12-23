@@ -261,23 +261,35 @@ map:
 # The map's avalanche terrain layers (see docs/MAP-PLAN.md, B7). Treeline bands are in
 # config/treeline.yaml.
 terrain:
-  # "Avalanche problems": terrain matching today's listed problems from this slope up
-  # (25, 30 or 35; the map lets the viewer change it).
+  # Where the app's own estimate is off (HAZARD_INDEX=off): terrain matching today's
+  # listed problems from this slope up (25, 30 or 35).
   problem_slope_deg: 30
-  # "Concern index": the app's own experimental estimate, never a forecast. Who sees it
-  # is the HAZARD_INDEX setting (off, owner or public; owner by default).
+  # Start zones: the app's own experimental estimate, never a forecast.
   #   score = (published danger for the band + wind + sun) × slope × match
-  concern_slope: [[25, 0.5], [30, 1.0], [46, 0.7], [56, 0.3]]  # [from degrees, factor]
-  concern_match_listed: 1.0    # the spot's aspect and band are in a listed problem
+  # Slope: [degrees, factor], in between by straight lines; 0 below the first.
+  concern_slope: [[25, 0.3], [30, 0.75], [35, 1.0], [42, 1.0], [48, 0.7], [55, 0.35], [65, 0.15]]
+  # Match, where the spot's aspect and band are in a listed problem: the factor of its
+  # published likelihood × that of its largest published size (1 when not published).
+  concern_likelihood: {unlikely: 0.7, possible: 0.85, likely: 1.0, very likely: 1.1, almost certain: 1.2}
+  concern_size: [[1, 0.85], [2, 1.0], [3, 1.1], [4, 1.2]]  # [size, factor]
   concern_match_other: 0.6     # they aren't
   concern_match_none: 0.8      # the bulletin lists no problems
-  concern_wind_loaded: 0.5     # wind-loaded (with a wind or storm slab problem, or lots of new snow)
+  concern_wind_loaded: 0.5     # wind-loaded, in a wind or storm slab problem (or lots of new snow)
   concern_wind_scoured: -0.25  # scoured
   concern_wind_effect: 0.2     # wind effect beyond this counts as loaded or scoured
   concern_wind_snow_cm: 20     # new snow in the last 48 h that brings in loading on its own
-  concern_sun: 0.5             # E to W slopes in the sun, on a day with a wet-snow problem or warming
+  concern_sun: 0.5             # E to W slopes in the sun, in a wet-snow problem (or on a warming day)
   concern_sun_hours: 3         # hours of direct sun that counts
   concern_classes: [1.5, 2.5, 3.5]  # elevated, high, very high
+  # Runouts: from listed-problem terrain of at least this class (1 elevated, 2 high), this
+  # steep, in patches of at least this area, down to where the line back up to the start
+  # falls to the angle for the slide's size. The bulletin's smallest and largest sizes give
+  # the inner and outer reach.
+  runout_min_class: 1
+  runout_slope: [30, 55]
+  runout_min_area_m2: 1000
+  runout_angle: [[1, 38], [2, 32], [3, 27], [4, 24], [5, 21]]  # [size, degrees]
+  runout_max_head_m: 270       # the most height a slide's speed can be worth (about 73 m/s)
 
 # Forecasts for any point on the map (spots), offered only with a self-hosted Open-Meteo
 # server (OPEN_METEO_URL; docs/OPEN-METEO-PLAN.md, milestone 2). Forecasts come from the

@@ -238,6 +238,23 @@ def find_ca_area(areas: Mapping[str, Any], lat: float, lon: float) -> str | None
     return None
 
 
+_LIKELY = ("unlikely", "possible", "likely", "very likely", "almost certain")
+
+
+def _ca_likelihood(display: Any) -> str | None:
+    """Avalanche Canada's likelihood in words: "veryLikely_likely" is "likely–very likely".
+    Anything that isn't one of its codes stays as published."""
+    if not isinstance(display, str) or not display.strip():
+        return None
+    words = [
+        re.sub(r"(?<=[a-z])(?=[A-Z])", " ", w).lower().strip()
+        for w in re.split(r"_|\s+-\s+|–", display)
+    ]
+    if len(words) > 2 or any(w not in _LIKELY for w in words):
+        return display
+    return "–".join(sorted(words, key=_LIKELY.index))
+
+
 def parse_ca(product: Mapping[str, Any]) -> AvalancheDoc:
     report = product.get("report") or {}
     days = []
@@ -266,7 +283,7 @@ def parse_ca(product: Mapping[str, Any]) -> AvalancheDoc:
         problems.append(
             AvyProblem(
                 name=str((p.get("type") or {}).get("display") or "Avalanche problem"),
-                likelihood=(data.get("likelihood") or {}).get("display"),
+                likelihood=_ca_likelihood((data.get("likelihood") or {}).get("display")),
                 size=f"{size.get('min')}–{size.get('max')}" if size.get("min") else None,
                 aspects=[str(a.get("value")).upper() for a in data.get("aspects") or []],
                 elevations=[
