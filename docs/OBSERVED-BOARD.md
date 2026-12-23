@@ -65,16 +65,38 @@ Tried on ten days of readings from 24 stations, 13–23 Dec 2026.
   in over 19–21 Dec and was 20 in deeper on the 23rd. A climb over up to 12 missing hours is shared among
   them; over more there's no telling when it fell.
 - **Rain** (`rain`): what the station's gauge caught while its own thermometer read above
-  1 °C and the snow got no deeper.
+  1 °C and the snow got no deeper. An hour without a temperature takes the last one, up to
+  three hours old.
 - **Layers** (`layers`): a gain goes on top of its day's layer; a loss settles the new
   layers by their thickness and the old snow a little. They add up to the depth. Two hours
   or more at 0.5 °C, then −1 °C, make a crust. From air temperature alone: it knows nothing
   of sun crusts or wind.
 
+## Rain at the bases: off until NOAA is told
+
+Crystal Base, Alpental Base and Snoqualmie Pass have gauges, in NOAA's MADIS hydrology files
+(`wx/madis.py`, `refresh_gauges`). MADIS lets anyone use them (its "full distribution"), and
+[asks](https://madis.ncep.noaa.gov/madis_restrictions.shtml) to be told before they go on a
+web page. To switch them on:
+
+1. Send this to `NCEP.List.MADIS_Support@noaa.gov` (check "non-commercial" is right):
+
+   > Subject: Notice of web display of MADIS hydrological surface data
+   >
+   > Hello, I run Snow Watch, a small non-commercial ski weather site. I'd like to show
+   > hourly precipitation from the public MADIS LDAD hydro files (madisPublic1) for a few
+   > ski-area and avalanche-center stations, such as CMT46, ALP31 and SNO30, on a station
+   > chart and a map. The site names NOAA MADIS and each station's network, and carries your
+   > disclaimer. Your terms ask that you be notified before mesonet data goes on a web page.
+   > Please let me know if you have any concerns.
+
+2. Set `map.base_gauges: true` in `config/forecast.yaml` and restart the worker.
+
+The last day's rain comes with the worker's first hourly round of stations (on a new
+server, its second), the five days over the next few. The map's Precip tile gets these
+stations' water as well. Turned off again, it goes at the next round.
+
 ## Not used
 
-- **Rain at Crystal's, Alpental's and Snoqualmie Pass's bases.** NOAA's hydrology files
-  have it; NOAA asks to be told before it's put on a web page (MADIS support). With that
-  done, `wx/madis.py` can read them the same way.
 - **The model's past** (`BandOut.past`, SNODAS and CaLDAS depth by band, `ForecastChart`'s
   `pastDays`): still made by the worker, shown nowhere.

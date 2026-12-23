@@ -7,6 +7,9 @@ Notable changes to Snow Watch. The format follows
 ## [Unreleased]
 
 ### Added
+- **Rain at the resorts' bases, switched off for now.** Crystal's, Alpental's and Snoqualmie
+  Pass's own gauges can show on the Observed tab and the map. NOAA asks to be told first:
+  docs/OBSERVED-BOARD.md has the note to send and the setting (`map.base_gauges`).
 - **Avalanche runouts on the map.** The Avalanche layer now shows where slides could run
   below today's start zones, at two strengths: the smallest and the largest size the
   bulletin lists. Tap a spot to see whether a start zone could reach it, with the problem,

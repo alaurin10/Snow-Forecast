@@ -241,6 +241,10 @@ map:
   # (Environment Canada, about 200) and the snow stations' temperature, precipitation and
   # wind. false: off.
   weather_stations: true
+  # Rain at the ski areas' and avalanche centers' own stations, from NOAA's MADIS gauge
+  # files (about 95 MB a day). NOAA asks to be told before these readings go on a web page:
+  # send it the note in docs/OBSERVED-BOARD.md first, then true.
+  base_gauges: false
   obs_minutes: 60        # Mountain Information Network reports
   obs_days: 14           # how far back reports go (at most 30)
   # NWAC's observations page (photos for the Webcams tab, reports on the map), read in a
