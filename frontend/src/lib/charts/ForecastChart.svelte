@@ -26,15 +26,20 @@
 	import {
 		availableRanges,
 		buildSteps,
+		clampWindow,
 		cloudAxis,
 		firstHours,
 		fitAxis,
 		joinHourly,
 		lowestSource,
+		nearest,
 		niceAxis,
 		pairedAxes,
+		pinchWindow,
 		SOURCE_WORDS,
 		stepHours,
+		stretch,
+		windowStarts,
 		type Metric,
 		type Range,
 		type Step
@@ -44,7 +49,7 @@
 	import { cardTitle, drawForecastCard, spanWords } from '../share/forecastCard';
 	import { viewport } from '../viewport.svelte';
 	import { prefs } from '../prefs.svelte';
-	import { scrubLock } from './scrub';
+	import { plotGestures } from './plotgestures';
 	import LensStrip, { type StripBin, type StripDay } from './LensStrip.svelte';
 	import { metricDrag } from './metricdrag';
 
@@ -121,6 +126,8 @@
 	// colour on the right-hand scale, in the snow total's place. Not in a popup or the "All"
 	// view's lanes, which show one metric each.
 	const canOverlay = $derived(!embedded && !lane && !tlonly);
+	/** Phones: the scales' numbers stand inside the plot, which takes the full width. */
+	const inside = $derived(phone && !lane && !tlonly);
 	const overlay = $derived<Metric | null>(
 		canOverlay && prefs.chartOverlay !== 'none' && prefs.chartOverlay !== metric
 			? prefs.chartOverlay
@@ -665,23 +672,36 @@
 	};
 
 	// Left-axis labels; each also draws a grid line.
-	const yticks = $derived.by(() => {
-		if (metric === 'cloud') {
-			const per = c.height(1) ?? 1;
-			return [
-				...LANES.map((l) => ({ label: l.name, sub: l.sub, y: l.y0 + l.h / 2, cls: 'lane' })),
-				...secTicks.map((v, i) => ({
-					label: heightTick(v, i === secTicks.length - 1),
-					sub: '',
-					y: ySec(v / per),
-					cls: ''
-				}))
-			];
+	const yticks = $derived.by<{ label: string; sub: string; y: number; ly?: number; cls: string }[]>(
+		() => {
+			if (metric === 'cloud') {
+				const per = c.height(1) ?? 1;
+				return [
+					...LANES.map((l) => ({
+						label: l.name,
+						sub: l.sub,
+						y: l.y0 + l.h / 2,
+						// Inside the plot (phones), at the lane's top, off its cloud.
+						ly: inside ? l.y0 : undefined,
+						cls: 'lane'
+					})),
+					...secTicks.map((v, i) => ({
+						label: heightTick(v, i === secTicks.length - 1),
+						sub: '',
+						y: ySec(v / per),
+						cls: ''
+					}))
+				];
+			}
+			if (metric === 'precip')
+				return pAx.ticks.map((v) => ({ label: `${v}`, sub: '', y: yP(v), cls: '' }));
+			return view.axis.ticks.map((v) => ({ label: tickLabel(v), sub: '', y: y(v), cls: '' }));
 		}
-		if (metric === 'precip')
-			return pAx.ticks.map((v) => ({ label: `${v}`, sub: '', y: yP(v), cls: '' }));
-		return view.axis.ticks.map((v) => ({ label: tickLabel(v), sub: '', y: y(v), cls: '' }));
-	});
+	);
+	/** Inside the plot a number stands on its line; on the top line, just under it. */
+	const TOP_IN = 24;
+	/** The scale's zero on the floor of the plot, which says as much itself. */
+	const isZero = (label: string, yy: number) => yy > H - 2 && /^0(%| ?ft)?$/.test(label);
 	const grid = $derived(yticks.map((t) => `M0 ${t.y.toFixed(1)}H1000`).join(''));
 
 	const linePath = (f: (st: Step) => number | null, yf: (v: number) => number) => {
@@ -904,6 +924,10 @@
 			}
 			return n;
 		});
+	/** Room a label leaves at the plot's ends: for the scales' numbers when they're inside. */
+	const EDGE_IN = 38;
+	const edgeL = $derived(inside ? EDGE_IN : 4);
+	const edgeR = $derived(inside && (ov || metric === 'precip') ? EDGE_IN : 4);
 	const refs = $derived.by(() => {
 		void fontsIn;
 		// The cross-section names the location's bands at their own heights (its dotted
@@ -998,9 +1022,9 @@
 		const clampTop = (t: number) => Math.min(Math.max(t, 1), plotH - LABEL_H - 1);
 		// The best spot for a label of width w: above first, right-hand end first on ties.
 		const spot = (line: number, w: number) => {
-			let best = { x: plotW - w - 4, top: clampTop(line - LABEL_H - 2 - pad), gap: -1 };
+			let best = { x: plotW - w - edgeR, top: clampTop(line - LABEL_H - 2 - pad), gap: -1 };
 			for (const top of [clampTop(line - LABEL_H - 2 - pad), clampTop(line + 3 + pad)])
-				for (let x = plotW - w - 4; x >= 4; x -= 6) {
+				for (let x = plotW - w - edgeR; x >= edgeL; x -= 6) {
 					const gap = gapTo(x, w, top);
 					if (gap > best.gap + 2) best = { x, top, gap };
 				}
@@ -1021,7 +1045,7 @@
 				];
 				for (const [top, skip] of tries)
 					for (const [name, elev] of r.options) {
-						const w = Math.min(labelW(name, elev), plotW - 8);
+						const w = Math.min(labelW(name, elev), plotW - edgeL - edgeR);
 						if (ribbonGap(top, skip) >= CLEAR)
 							return {
 								key: r.key,
@@ -1029,7 +1053,7 @@
 								name,
 								elev,
 								w,
-								x: plotW - w - 4,
+								x: plotW - w - edgeR,
 								top,
 								gap: 0,
 								tag: skip >= 0
@@ -1045,7 +1069,7 @@
 				gap: number;
 			} | null = null;
 			for (const [name, elev] of r.options) {
-				const w = Math.min(labelW(name, elev), plotW - 8);
+				const w = Math.min(labelW(name, elev), plotW - edgeL - edgeR);
 				const at = spot(line, w);
 				const option = { name, elev, w, ...at };
 				if (at.gap >= CLEAR) {
@@ -1266,7 +1290,8 @@
 				label: 'Wind',
 				short: 'Wind',
 				tiny: 'Wind',
-				chip: `${compass(s.dir)} ${Math.round(c.speed(s.wind) ?? 0)}`,
+				chip: `${Math.round(c.speed(s.wind) ?? 0)}`,
+				from: s.dir,
 				color: 'var(--wind)',
 				value: `${compass(s.dir)} ${speed(s.wind, units)}`,
 				sub: `gusts ${speed(s.gust, units)}`
@@ -1276,7 +1301,7 @@
 				id: 'fl' as Metric,
 				label: 'Snow level',
 				short: 'Snow level',
-				tiny: 'Snow lvl',
+				tiny: 'Level',
 				chip: elevation(s.snowLevel ?? s.fl, units).replace(/\s*(ft|m)$/, ''),
 				color: 'var(--level)',
 				value: elevation(s.snowLevel ?? s.fl, units),
@@ -1334,9 +1359,10 @@
 		return v === null ? null : toPct(yOv(v));
 	});
 
-	function stepAt(e: PointerEvent): number {
-		const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-		return Math.max(0, Math.min(N - 1, Math.floor(((e.clientX - r.left) / r.width) * N)));
+	function stepAt(x: number): number {
+		const r = plotEl?.getBoundingClientRect();
+		if (!r) return hv;
+		return Math.max(0, Math.min(N - 1, Math.floor(((x - r.left) / r.width) * N)));
 	}
 	const setHover = (k: number) => {
 		const st = steps[k];
@@ -1350,6 +1376,8 @@
 	// With the timeline showing, a new range keeps the window where it is; without it,
 	// there is no way to move the window, so it always starts today.
 	function pickRange(r: Range) {
+		back = null;
+		held = null;
 		range = r;
 		if (!showTimeline && !fullscreen) startMs = null;
 		hoverT = null;
@@ -1454,6 +1482,98 @@
 		const n = steps.length;
 		if (n) hoverT = steps[Math.min(n - 1, Math.max(0, Math.floor(f * n)))].t;
 	}
+	// ---- Touch: pinch, tap a day, hold and drag ------------------------------------------
+	/** The window as the pinch began, and as pinched so far (strip hours). */
+	let pinchFrom: { a: number; s: number } | null = null;
+	let pinched: { a: number; s: number } | null = null;
+	const canZoom = $derived(!embedded && !lane && !tlonly);
+	function pinchStart() {
+		back = null;
+		pinched = null;
+		pinchFrom = { a: stripView.a, s: stripView.b - stripView.a };
+	}
+	function pinchMove(scale: number, f0: number, f1: number) {
+		if (!pinchFrom) return;
+		const w = pinchWindow(pinchFrom, scale, f0, f1, maxR * 24);
+		pinched = { a: clampWindow(w.a, w.s, stripBounds(w.s)), s: w.s };
+		fromStrip(pinched.a, pinched.s);
+	}
+	/** Fingers up: whole days, from a midnight, as the strip settles. */
+	function pinchEnd() {
+		if (pinched) {
+			const hrs = daysFor(pinched.s) * 24;
+			const lim = stripBounds(hrs);
+			const mids = stripDays.map((d) => d.a);
+			fromStrip(nearest(clampWindow(pinched.a, hrs, lim), windowStarts(lim, mids, hrs)), hrs);
+		}
+		pinchFrom = pinched = null;
+	}
+
+	/** The days shown before one was tapped, for the tap back. */
+	let back = $state<{ range: Range; startMs: number | null; hoverT: string | null } | null>(null);
+	/** Each day's column under the plot. */
+	const dayCols = $derived.by(() => {
+		const out: { d: string; i: number; a: number; b: number }[] = [];
+		for (let i = i0; i < i0 + span && i < hourly.t.length; i++) {
+			const d = dateOf(hourly.t[i]);
+			const at = out[out.length - 1];
+			if (at?.d === d) at.b = pos(i + 1);
+			else out.push({ d, i, a: pos(i), b: pos(i + 1) });
+		}
+		return out;
+	});
+	/** One day is showing, and it's this one. */
+	const dayShown = $derived(R === 1 && steps.length ? dateOf(steps[0].t) : null);
+	function tapDay(d: string) {
+		held = null;
+		if (d === dayShown) {
+			// Again: the days there were (five from this one, if it was picked another way).
+			if (back) ({ range, startMs, hoverT } = back);
+			else range = Math.min(5, maxR);
+			back = null;
+			return;
+		}
+		back ??= { range: R, startMs, hoverT };
+		const from = hourly.t.findIndex((t) => dateOf(t) === d);
+		const end = hourly.t.findLastIndex((t) => dateOf(t) === d);
+		const read = hoverT && dateOf(hoverT) === d ? hoverT : hourly.t[Math.min(from + 12, end)];
+		range = 1;
+		// Today starts now, as the chart does.
+		startMs = !past && from === 0 ? null : Date.parse(hourly.t[from]);
+		hoverT = read;
+	}
+
+	/** The stretch held and dragged out: its first and last steps' first hours. It keeps its
+	 *  hours across metrics and elevations, and goes with the days it was drawn on. */
+	let held = $state<{ a: number; b: number } | null>(null);
+	const sum = $derived.by(() => {
+		if (!held) return null;
+		const a = steps.findIndex((st) => st.i0 === held?.a);
+		const b = steps.findIndex((st) => st.i0 === held?.b);
+		return a < 0 || b < 0 ? null : stretch(steps, a, b);
+	});
+	function hold(from: number, to: number) {
+		const a = steps[from];
+		const b = steps[to];
+		if (!a || !b) return;
+		held = { a: a.i0, b: b.i0 };
+		setHover(to);
+	}
+	/** Its readout: the times, the snow in it (and any rain). */
+	const sumRead = $derived.by(() => {
+		if (!sum) return null;
+		const first = steps[sum.a];
+		const last = steps[sum.b];
+		const endT = hourly.t[last.i0 + last.hours];
+		const at = (t: string) => `${weekday(dateOf(t))} ${hourLabel(t)}`;
+		const rain = (c.water(sum.rain * 10) ?? 0).toFixed(c.waterDigits);
+		return {
+			when: `${at(first.t)} – ${endT ? at(endT) : weekday(dateOf(last.t))}`,
+			value: `${(c.snow(sum.snow) ?? 0).toFixed(c.snowDigits)} ${c.snowUnit}`,
+			note: `snow in ${sum.hours} h${Number(rain) > 0 ? ` · ${rain} ${c.waterUnit} rain` : ''}`
+		};
+	});
+
 	/** Under the strip: the days shown, their snow and the size of each bar. */
 	const caption = $derived.by(() => {
 		const first = steps[0];
@@ -1607,17 +1727,38 @@
 	const cumTxt = $derived(s ? (c.snow(s.cum) ?? 0).toFixed(c.snowDigits) : '0');
 
 	function onkey(e: KeyboardEvent) {
-		if (e.key === 'ArrowRight') setHover(Math.min(N - 1, hv + 1));
-		else if (e.key === 'ArrowLeft') setHover(Math.max(0, hv - 1));
+		if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+			const to = Math.max(0, Math.min(N - 1, hv + (e.key === 'ArrowRight' ? 1 : -1)));
+			// With Shift, out from where it stands, as holding and dragging does.
+			if (e.shiftKey && !lane) {
+				const from = sum && s ? (steps[sum.a].i0 === s.i0 ? sum.b : sum.a) : hv;
+				hold(from, to);
+			} else {
+				held = null;
+				setHover(to);
+			}
+		} else if (e.key === 'Escape' && held) held = null;
 		else if (e.key === 'Enter' && s && s.i0 >= H0) onpick?.(s.t);
 		else return;
 		e.preventDefault();
 	}
 </script>
 
+{#snippet readoutRow()}
+	<div class="readout">
+		<span class="faint">{resolution[SH]}</span>
+		{#if s}<strong
+				>{sumRead
+					? `${sumRead.when} · ${sumRead.value} ${sumRead.note}`
+					: when(s)}{#if certainty}<span class="zchip">{certainty}</span>{/if}</strong
+			>{/if}
+	</div>
+{/snippet}
+
 <div
 	class="fc"
 	class:phone
+	class:inside
 	class:embedded
 	class:fullscreen
 	class:lane
@@ -1628,11 +1769,11 @@
 	{#if phone && s && reading}
 		<div class="mread">
 			<div class="mwhen">
-				{when(s)}{#if certainty}<span class="zchip">{certainty}</span>{/if}
+				{sumRead?.when ?? when(s)}{#if certainty}<span class="zchip">{certainty}</span>{/if}
 			</div>
 			<div class="mmain">
-				<span class="mbig num">{reading.value}</span>
-				<span class="mnote">{reading.sub.split(' · ')[0]}</span>
+				<span class="mbig num">{sumRead?.value ?? reading.value}</span>
+				<span class="mnote">{sumRead?.note ?? reading.sub.split(' · ')[0]}</span>
 			</div>
 			{#if !embedded}
 				<div class="mcum">
@@ -1652,6 +1793,7 @@
 	<div class="top">
 		<div class="titlerow">
 			<h2>{pastDays ? 'Past days' : 'Forecast'}</h2>
+			{#if !embedded && !fullscreen}{@render readoutRow()}{/if}
 			{#if canExpand}
 				<button
 					class="expand"
@@ -1720,12 +1862,7 @@
 			</button>
 		</div>
 	</div>
-	<div class="readout">
-		<span class="faint">{resolution[SH]}</span>
-		{#if s}<strong
-				>{when(s)}{#if certainty}<span class="zchip">{certainty}</span>{/if}</strong
-			>{/if}
-	</div>
+	{#if embedded || fullscreen}{@render readoutRow()}{/if}
 
 	<div class="cards" role="group" aria-label="Chart metric">
 		{#each cards as k (k.id)}
@@ -1761,7 +1898,18 @@
 						class="mtxt short">{phone ? k.tiny : k.short}</span
 					></span
 				>
-				<span class="mval num">{phone ? k.chip : k.value}</span>
+				<span class="mval num"
+					>{#if phone && 'from' in k}<svg
+							class="marr"
+							viewBox="0 0 12 12"
+							width="10"
+							height="10"
+							aria-hidden="true"
+							style:transform="rotate({(k.from ?? 0) + 180}deg)"
+							style:visibility={k.from === null ? 'hidden' : null}
+							><path d="M6 11V1.5M2.5 5L6 1.5 9.5 5" /></svg
+						><span class="sr-only">{compass(k.from)} </span>{/if}{phone ? k.chip : k.value}</span
+				>
 				<span class="msub">{k.sub}</span>
 				{#if fullscreen}<span class="mone">{k.sub.split(' · ')[0]}</span>{/if}
 			</button>
@@ -1800,7 +1948,11 @@
 	</div>
 	<div class="plotrow">
 		<div class="yaxis left" class:tint={metric === 'precip'}>
-			{#each yticks as t (t.label + t.y)}<span class={t.cls} style:top={toPct(t.y)}
+			{#each yticks as t (t.label + t.y)}<span
+					class={t.cls}
+					class:under={t.ly !== undefined || t.y < TOP_IN}
+					class:zero={isZero(t.label, t.y)}
+					style:top={toPct(t.ly ?? t.y)}
 					>{t.label}{#if t.sub}<small>{t.sub}</small>{/if}</span
 				>{/each}
 			<!-- Where the scale closes up above the mountain's own heights. -->
@@ -1820,17 +1972,29 @@
 			aria-valuemax={N - 1}
 			aria-valuenow={hv}
 			aria-valuetext={s ? `${when(s)}: ${cards.find((k) => k.id === metric)?.value ?? ''}` : ''}
-			onpointermove={(e) => setHover(stepAt(e))}
-			onpointerdown={(e) => setHover(stepAt(e))}
 			onpointerleave={() => onhoverdate?.(null)}
 			onclick={() => !phone && s && s.i0 >= H0 && onpick?.(s.t)}
 			onkeydown={onkey}
-			use:scrubLock
+			use:plotGestures={{
+				enabled: !lane,
+				zoom: canZoom,
+				onread: (x) => setHover(stepAt(x)),
+				onstretch: (from, to) => hold(stepAt(from), stepAt(to)),
+				onclear: () => (held = null),
+				onpinchstart: pinchStart,
+				onpinch: pinchMove,
+				onpinchend: pinchEnd
+			}}
 		>
 			{#if shadeRect}<div
 					class="dayshade"
 					style:left={shadeRect.left}
 					style:width={shadeRect.width}
+				></div>{/if}
+			{#if sum}<div
+					class="held"
+					style:left="{(sum.a / N) * 100}%"
+					style:width="{((sum.b - sum.a + 1) / N) * 100}%"
 				></div>{/if}
 			<svg viewBox="0 0 1000 300" preserveAspectRatio="none" aria-hidden="true">
 				<path d={shade} class="night" />
@@ -1875,6 +2039,7 @@
 			{#if metric === 'slr' && guideSide === 'left'}
 				{#each ZONES as z (z.cls)}<span
 						class="zonename {z.cls}"
+						class:off={!!ov}
 						style:top={toPct((y(z.hi) + y(z.lo)) / 2)}>{z.name}</span
 					>{/each}
 			{/if}
@@ -1941,9 +2106,17 @@
 			style:--drop={drag ? MCOLOR[drag.id] : null}
 		>
 			{#if ov}
-				{#each ov.axis.ticks as v (v)}<span style:top={toPct(yOv(v))}>{ovTick(v)}</span>{/each}
+				{#each ov.axis.ticks as v (v)}<span
+						class:under={yOv(v) < TOP_IN}
+						class:zero={isZero(ovTick(v), yOv(v))}
+						style:top={toPct(yOv(v))}>{ovTick(v)}</span
+					>{/each}
 			{:else if metric === 'precip'}
-				{#each cumAxis.ticks as v (v)}<span style:top={toPct(yCum(v))}>{v}</span>{/each}
+				{#each cumAxis.ticks as v (v)}<span
+						class:under={yCum(v) < TOP_IN}
+						class:zero={isZero(`${v}`, yCum(v))}
+						style:top={toPct(yCum(v))}>{v}</span
+					>{/each}
 			{/if}
 		</div>
 	</div>
@@ -1951,7 +2124,21 @@
 	     side), so every date lines up with the bars above it. -->
 	<div class="xaxis">
 		<div class="yaxis left xspace"></div>
-		<div class="xticks">
+		<div
+			class="xticks"
+			role={canZoom ? 'group' : undefined}
+			aria-label={canZoom ? 'Days' : undefined}
+		>
+			{#if canZoom}
+				{#each dayCols as d (d.d)}<button
+						class="daybtn"
+						aria-label="{weekday(d.d)} {monthDay(d.d)}"
+						aria-pressed={d.d === dayShown}
+						style:left="{(d.a * 100).toFixed(2)}%"
+						style:width="{((d.b - d.a) * 100).toFixed(2)}%"
+						onclick={() => tapDay(d.d)}
+					></button>{/each}
+			{/if}
 			{#each dayEdges as f (f)}<i class="xtick" style:left="{(f * 100).toFixed(2)}%"></i>{/each}
 			{#each xlabels as x (x.key)}
 				<span style:left="{x.x.toFixed(1)}px" class:cur={x.cur}
@@ -1974,7 +2161,11 @@
 				plot={tlonly ? null : plotEl}
 				showAmounts={!phone || fullscreen}
 				valuetext={stripText}
-				onchange={fromStrip}
+				onchange={(a, hrs) => {
+					back = null;
+					held = null;
+					fromStrip(a, hrs);
+				}}
 			/>
 			{#if caption}<p class="scap"><strong>{caption.label}</strong> · {caption.rest}</p>{/if}
 		</div>
@@ -2129,19 +2320,35 @@
 		display: grid;
 		gap: 14px;
 		min-width: 0;
-		--plot-h: 280px;
+		/* From the window's height, so the chart and its timeline fit without a scroll, and
+		   the same whatever is shown. --chrome: everything else from the top of the page to
+		   the strip's foot; --alert-h: the page's alert row, when it has one. */
+		--chrome: 558px;
+		--plot-h: clamp(300px, calc(100svh - var(--chrome) - var(--alert-h, 0px)), 460px);
 		/* The scale columns either side of the plot: numbers only, so narrow. */
 		--gut-l: 40px;
 		/* Wide enough for any second metric's numbers ("12.5k", "-10°"), so the plot keeps
 		   its width whatever is on the right. */
 		--gut-r: 34px;
 	}
+	.fc:not(.phone):not(.fullscreen):not(.embedded) {
+		gap: 10px;
+	}
+	/* Tablets: a second row of metric cards, and the tab bar over the page's foot. */
+	@media (min-width: 641px) and (max-width: 1099px) {
+		.fc {
+			--chrome: 720px;
+		}
+	}
+	/* In a popup, a fixed height. */
+	.fc.embedded {
+		--plot-h: 280px;
+	}
 	.expand {
 		display: grid;
 		place-items: center;
 		width: 34px;
 		height: 34px;
-		margin-left: auto;
 		border: 0;
 		border-radius: 999px;
 		background: var(--surface-2);
@@ -2442,6 +2649,12 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
+	/* Beside the title. */
+	.titlerow .readout {
+		flex: 1 1 auto;
+		min-width: 0;
+		padding: 0 6px 0 4px;
+	}
 	.readout strong {
 		font-weight: 600;
 		font-variant-numeric: tabular-nums;
@@ -2453,6 +2666,15 @@
 		grid-template-columns: repeat(3, minmax(0, 1fr));
 		gap: 8px;
 	}
+	.marr {
+		margin-right: 1px;
+		vertical-align: 0;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.8;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
 	@media (min-width: 1100px) {
 		.cards {
 			grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -2460,16 +2682,16 @@
 	}
 	.mcard {
 		min-width: 0;
-		height: 100px;
+		height: 84px;
 		box-sizing: border-box;
 		overflow: hidden;
 		text-align: left;
 		display: flex;
 		flex-direction: column;
 		justify-content: flex-start;
-		gap: 4px;
-		padding: 10px 12px;
-		border-radius: 18px;
+		gap: 2px;
+		padding: 8px 12px;
+		border-radius: 16px;
 		border: 0;
 		background: var(--surface-2);
 		cursor: pointer;
@@ -2742,6 +2964,10 @@
 		border-bottom: 1px solid var(--border);
 		cursor: crosshair;
 		touch-action: pan-y;
+		/* Held and dragged across: no text selection or long-press menu. */
+		user-select: none;
+		-webkit-user-select: none;
+		-webkit-touch-callout: none;
 		/* Keep labels and the hover dot inside the plot so the page never scrolls sideways. */
 		overflow: clip;
 		overflow-clip-margin: 8px;
@@ -3128,6 +3354,37 @@
 		flex: 1;
 		min-width: 0;
 	}
+	/* Each day's column under the plot shows that day alone; again, the days before. It
+	   reaches down over the funnel, for a finger. */
+	.daybtn {
+		position: absolute;
+		z-index: 1;
+		top: 0;
+		height: 38px;
+		padding: 0;
+		border: 0;
+		border-radius: 8px;
+		background: none;
+		cursor: pointer;
+		-webkit-tap-highlight-color: transparent;
+	}
+	.daybtn::before {
+		content: '';
+		position: absolute;
+		inset: 2px 1px auto;
+		height: 18px;
+		border-radius: 6px;
+		transition: background-color var(--ease);
+	}
+	.daybtn:active::before,
+	.daybtn[aria-pressed='true']::before {
+		background: color-mix(in srgb, var(--accent) 13%, transparent);
+	}
+	@media (hover: hover) {
+		.daybtn:hover::before {
+			background: color-mix(in srgb, var(--accent) 18%, transparent);
+		}
+	}
 	/* A short tick under each day boundary, continuing the plot's midnight lines. */
 	.xtick {
 		position: absolute;
@@ -3144,6 +3401,7 @@
 		line-height: 14px;
 		color: var(--text-3);
 		white-space: nowrap;
+		pointer-events: none;
 	}
 	.xaxis b {
 		font-weight: 600;
@@ -3203,12 +3461,21 @@
 	.fc.phone .mread {
 		order: 1;
 	}
-	.fc.phone .key {
+	.fc.phone .cards {
 		order: 2;
+		grid-template-columns: repeat(6, minmax(0, 1fr));
+		gap: 4px;
+	}
+	/* Full screen, at the foot, under the thumb. */
+	.fc.phone.fullscreen .cards {
+		order: 9;
+	}
+	.fc.phone .key {
+		order: 3;
 		font-size: var(--fs-2xs);
 	}
 	.fc.phone .plotrow {
-		order: 3;
+		order: 4;
 	}
 	.fc.phone .xaxis {
 		order: 5;
@@ -3216,19 +3483,75 @@
 	.fc.phone .tl {
 		order: 6;
 	}
-	.fc.phone .legend {
-		order: 7;
-		padding-left: calc(var(--gut-l) + 8px);
-	}
-	.fc.phone .cards {
-		order: 8;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: 6px;
-	}
 	.fc.phone .top {
-		order: 9;
+		order: 7;
 		flex-wrap: nowrap;
 		flex-direction: row-reverse;
+	}
+	.fc.phone .legend {
+		order: 8;
+		padding-left: calc(var(--gut-l) + 8px);
+	}
+	/* The scales' numbers inside the plot, each standing on its line, so the plot has the
+	   card's full width. */
+	.fc.phone.inside {
+		--gut-l: 0px;
+		--gut-r: 0px;
+	}
+	.fc.phone.inside .plotrow,
+	.fc.phone.inside .xaxis {
+		position: relative;
+		gap: 0;
+	}
+	.fc.phone.inside .key,
+	.fc.phone.inside .legend {
+		padding-left: 4px;
+	}
+	.fc.phone.inside .plotrow .yaxis {
+		position: absolute;
+		z-index: 2;
+		top: 0;
+		bottom: 0;
+		left: 0;
+		width: 0;
+		height: auto;
+		pointer-events: none;
+		text-shadow:
+			0 0 2px var(--surface),
+			0 0 3px var(--surface),
+			0 0 5px var(--surface);
+	}
+	.fc.phone.inside .plotrow .yaxis.right {
+		left: auto;
+		right: 0;
+	}
+	.fc.phone.inside .plotrow .yaxis span {
+		left: 4px;
+		right: auto;
+		font-weight: 600;
+		line-height: 14px;
+		transform: translateY(-100%);
+	}
+	/* Over the bars as well as beside them: nearer the text's own colour. */
+	.fc.phone.inside .plotrow .yaxis.left.tint span {
+		color: color-mix(in srgb, var(--snow) 35%, var(--text));
+	}
+	.fc.phone.inside .plotrow .yaxis.right span {
+		left: auto;
+		right: 4px;
+	}
+	.fc.phone.inside .plotrow .yaxis span.under {
+		transform: translateY(1px);
+	}
+	.fc.phone.inside .plotrow .yaxis span.zero {
+		display: none;
+	}
+	.fc.phone.inside .plotrow .yaxis .brk {
+		left: -5px;
+		right: auto;
+	}
+	.fc.phone.inside .zonename.off {
+		right: 40px;
 	}
 	.fc.phone .controls {
 		flex: 1 1 auto;
@@ -3261,23 +3584,31 @@
 		min-width: 0;
 		padding: 9px 4px;
 	}
-	.fc.phone .mcard {
-		height: 50px;
-		padding: 7px 10px;
-		gap: 1px;
-		border-radius: 14px;
+	/* Six across: a bar in the metric's colour, a word and its number. */
+	.fc.phone:not(.fullscreen) .mcard {
+		position: relative;
+		height: 46px;
+		padding: 10px 2px 0 6px;
+		gap: 0;
+		border-radius: 11px;
 	}
-	.fc.phone .mlabel {
-		gap: 4px;
-		font-size: var(--fs-2xs);
+	.fc.phone:not(.fullscreen) .mlabel {
+		font-size: 0.68rem;
 		font-weight: 500;
+		line-height: 14px;
 	}
-	.fc.phone .mlabel i {
-		width: 6px;
-		height: 6px;
+	.fc.phone:not(.fullscreen) .mlabel i {
+		position: absolute;
+		top: 5px;
+		left: 6px;
+		width: 16px;
+		height: 3px;
+		border-radius: 2px;
 	}
-	.fc.phone .mval {
+	.fc.phone:not(.fullscreen) .mval {
 		font-size: var(--fs-sm);
+		line-height: 17px;
+		letter-spacing: -0.01em;
 	}
 	.mread {
 		display: grid;
@@ -3359,6 +3690,16 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
+	/* Phones: the strip and the reading show the days and their snow; this is read aloud. */
+	.fc.phone:not(.fullscreen) .scap {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		clip-path: inset(50%);
+	}
+	.fc.phone .tl {
+		position: relative;
+	}
 	.scap strong {
 		font-weight: 600;
 		color: var(--text-2);
@@ -3408,6 +3749,16 @@
 		background: var(--accent-soft);
 		color: var(--accent-ink);
 	}
+	/* The stretch held and dragged out, edge to edge. */
+	.held {
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		box-sizing: border-box;
+		border-inline: 1.5px solid var(--accent);
+		background: color-mix(in srgb, var(--accent) 20%, transparent);
+		pointer-events: none;
+	}
 	.dayshade {
 		position: absolute;
 		top: 0;
@@ -3416,27 +3767,6 @@
 		pointer-events: none;
 	}
 	@media (max-width: 640px) {
-		.cards {
-			gap: 6px;
-		}
-		.mcard {
-			height: 58px;
-			padding: 8px 9px;
-			gap: 3px;
-			border-radius: 12px;
-		}
-		.mlabel {
-			gap: 5px;
-			font-size: var(--fs-2xs);
-		}
-		.mlabel i {
-			width: 8px;
-			height: 8px;
-			border-radius: 2px;
-		}
-		.mval {
-			font-size: var(--fs-md);
-		}
 		.mtxt.long {
 			display: none;
 		}
@@ -3447,22 +3777,24 @@
 		.msub {
 			display: none;
 		}
-		.yaxis,
-		.plot {
-			height: 220px;
-		}
 		.fc {
+			--chrome: 521px;
 			--gut-l: 30px;
 			--gut-r: 30px;
+			--plot-h: clamp(
+				260px,
+				calc(
+					100svh - var(--chrome) - var(--alert-h, 0px) - env(safe-area-inset-top) -
+						env(safe-area-inset-bottom)
+				),
+				420px
+			);
 		}
-		.yaxis {
-			font-size: var(--fs-2xs);
+		.fc.embedded {
+			--plot-h: 240px;
 		}
 		/* Cloud's lanes keep just their names here. */
 		.yaxis span small {
-			display: none;
-		}
-		.readout span {
 			display: none;
 		}
 	}
