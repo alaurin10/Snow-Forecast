@@ -101,6 +101,25 @@ describe('the Compare share image', () => {
 		expect(strokes.some((s) => COLORS.includes(s.color))).toBe(false);
 	});
 
+	it('names what each scale measures, and the plot’s other marks', () => {
+		const words = (o: Partial<Comparison>, selected: string | null = null) => {
+			const { ctx, texts } = fakeCtx();
+			drawCompareCard(ctx, 'portrait', { ...base, cmp: { ...cmp, ...o }, selected }, P);
+			return texts;
+		};
+		const snow = words({});
+		for (const w of ['Snow', 'Total', 'in']) expect(snow).toContain(w);
+		// The kinds of bar only where they are drawn by kind.
+		expect(snow).not.toContain('Heavy');
+		expect(words({}, 'whistler')).toContain('Heavy');
+		expect(words({ view: 'stacked' })).toContain('Heavy');
+		expect(words({ metric: 'temp' })).toContain('Freezing');
+		expect(words({ metric: 'wind' })).not.toContain('Wind');
+		expect(words({ metric: 'wind', view: 'stacked' })).toContain('Wind');
+		expect(words({ metric: 'fl' })).toContain('Elevations');
+		expect(words({ metric: 'slr' })).toContain('Wet–dry');
+	});
+
 	it('says so when no line is drawn', () => {
 		const { ctx, texts } = fakeCtx();
 		drawCompareCard(ctx, 'portrait', { ...base, cmp: { ...cmp, on: [] }, selected: null }, P);

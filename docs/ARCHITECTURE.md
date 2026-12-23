@@ -99,7 +99,8 @@ frontend/src/
               look and parts, for every .fchart
               charts/ChartKey (the legend over a .fchart's plot: a name per scale, then a
               line of marks), MarkRow (that line, for the smaller charts too), Swatch (the
-              marks) and key.ts (their types)
+              marks) and key.ts (their types); share/canvas.ts draws the same legend on
+              the share images (chartLegend)
               map/ (the Map page's pieces: style.ts, layers/, Timeline, LayersSheet,
               TerrainControls, AvalancheControls, SatControls, sat.ts, Legend,
               Measure and Profile (measure.ts: lines, GPX, stats); DockItem and DockTabs (the

@@ -2,6 +2,8 @@
 // colours read from the live theme, and the frame every card shares (header, a content
 // card, the Snow Watch footer). Cards draw their own content inside the frame.
 
+import { barKinds, type KeyMark, type KeyName, type MarkKind } from '../charts/key';
+
 export type Shape = 'portrait' | 'landscape';
 
 /** Phone-photo sizes: 3:4 portrait (the default) and 4:3 landscape. */
@@ -304,8 +306,6 @@ export function statRow(ctx: Ctx, r: Rect, stats: Stat[], p: Palette): number {
 export interface LegendItem {
 	label: string;
 	color?: string;
-	/** Draw the swatch as a line (solid or dashed) instead of a block. */
-	line?: 'solid' | 'dashed';
 	alpha?: number;
 }
 
@@ -331,16 +331,7 @@ export function legend(ctx: Ctx, r: Rect, items: LegendItem[], p: Palette): numb
 		for (const { item, w } of row) {
 			if (item.color) {
 				ctx.globalAlpha = item.alpha ?? 1;
-				if (item.line) {
-					ctx.strokeStyle = item.color;
-					ctx.lineWidth = 4;
-					ctx.setLineDash(item.line === 'dashed' ? [7, 5] : []);
-					ctx.beginPath();
-					ctx.moveTo(x, cy);
-					ctx.lineTo(x + 22, cy);
-					ctx.stroke();
-					ctx.setLineDash([]);
-				} else fillRound(ctx, x, cy - 8, 18, 16, 4, item.color);
+				fillRound(ctx, x, cy - 8, 18, 16, 4, item.color);
 				ctx.globalAlpha = 1;
 				x += 30;
 			}
@@ -349,6 +340,142 @@ export function legend(ctx: Ctx, r: Rect, items: LegendItem[], p: Palette): numb
 		}
 	});
 	return rows.length * rowH;
+}
+
+/** A chart's legend, as the app's (charts/ChartKey.svelte), in the image's own colours. */
+export interface ChartLegend {
+	left: KeyName;
+	right?: KeyName | null;
+	marks: KeyMark[];
+	/** From the right edge inward. */
+	shades?: KeyMark[];
+}
+
+/** The bars that aren't plain snow. */
+export const barMarks = (p: Palette): KeyMark[] =>
+	barKinds().map((m, i) => ({ ...m, color: [p.heavy, p.mix, p.rain][i] }));
+
+const SWATCH_W: Record<MarkKind, number> = {
+	bar: 15,
+	line: 24,
+	dash: 24,
+	dots: 24,
+	ref: 24,
+	tick: 22,
+	dot: 15,
+	band: 24,
+	night: 24,
+	fade: 30,
+	dense: 36,
+	zones: 32
+};
+
+/** A mark as the plot draws it (charts/Swatch.svelte), from `x`, centred on `cy`. */
+function swatch(
+	ctx: Ctx,
+	mark: { kind: MarkKind; color?: string },
+	x: number,
+	cy: number,
+	p: Palette
+): void {
+	const { kind } = mark;
+	const color = mark.color ?? (kind === 'ref' ? p.text2 : p.text3);
+	const w = SWATCH_W[kind];
+	const stroke = (width: number, dash: number[], cap: CanvasLineCap = 'butt') => {
+		ctx.strokeStyle = color;
+		ctx.lineWidth = width;
+		ctx.lineCap = cap;
+		ctx.setLineDash(dash);
+		ctx.beginPath();
+		const e = cap === 'round' ? width / 2 : 0;
+		ctx.moveTo(x + e, cy);
+		ctx.lineTo(x + w - e, cy);
+		ctx.stroke();
+		ctx.setLineDash([]);
+		ctx.lineCap = 'butt';
+	};
+	/** A block in slices across, each its own colour and strength. */
+	const slices = (n: number, at: (t: number, i: number) => [string, number]) => {
+		ctx.save();
+		roundRect(ctx, x, cy - 8, w, 16, 4);
+		ctx.clip();
+		for (let i = 0; i < n; i++) {
+			const [c, a] = at(i / (n - 1), i);
+			ctx.globalAlpha = a;
+			ctx.fillStyle = c;
+			ctx.fillRect(x + (i * w) / n, cy - 8, w / n, 16);
+		}
+		ctx.restore();
+		ctx.globalAlpha = 1;
+	};
+	if (kind === 'line') stroke(4.5, [], 'round');
+	else if (kind === 'dash') stroke(4, [9, 6]);
+	else if (kind === 'dots') stroke(4, [0.1, 6.6], 'round');
+	else if (kind === 'ref') stroke(2, [6, 3]);
+	else if (kind === 'tick') fillRound(ctx, x, cy - 3, w, 6, 0, color);
+	else if (kind === 'dot') fillRound(ctx, x, cy - w / 2, w, w, w / 2, color);
+	else if (kind === 'fade') slices(w, (t) => [color, 1 - 0.86 * t]);
+	else if (kind === 'dense') slices(w, (t) => [p.cloud, 0.12 + 0.58 * t]);
+	else if (kind === 'zones') slices(4, (_, i) => [i ? p.snow : p.mix, [0.3, 0.22, 0.4, 0.62][i]]);
+	else if (kind === 'night') {
+		fillRound(ctx, x, cy - 8, w, 16, 4, p.night);
+		roundRect(ctx, x + 0.75, cy - 7.25, w - 1.5, 14.5, 4);
+		ctx.strokeStyle = p.border;
+		ctx.lineWidth = 1.5;
+		ctx.stroke();
+	} else {
+		ctx.globalAlpha = kind === 'band' ? 0.26 : 1;
+		fillRound(ctx, x, cy - 8, w, 16, 4, color);
+		ctx.globalAlpha = 1;
+	}
+}
+
+/**
+ * A chart's legend across the top of `r`, as in the app: each scale's metric named over
+ * that scale, then a line of the plot's other marks, the shades from the right. Returns
+ * the height used, down to where the plot starts.
+ */
+export function chartLegend(ctx: Ctx, r: Rect, key: ChartLegend, p: Palette): number {
+	const NAME_H = 32;
+	const MARK_H = 32;
+	const GAP = 9;
+	const name = (k: KeyName, right: boolean) => {
+		const cy = r.y + NAME_H / 2;
+		font(ctx, 24, 600);
+		const nw = ctx.measureText(k.name).width;
+		font(ctx, 21, 500);
+		const uw = k.unit ? ctx.measureText(k.unit).width + 7 : 0;
+		const sw = SWATCH_W[k.kind] + GAP;
+		const x = right ? r.x + r.w - sw - nw - uw : r.x + sw;
+		swatch(ctx, k, right ? r.x + r.w - SWATCH_W[k.kind] : r.x, cy, p);
+		if (k.unit) text(ctx, k.unit, x + nw + 7, cy + 1, p.text3, 'left', 'middle');
+		font(ctx, 24, 600);
+		text(ctx, k.name, x, cy, p.text, 'left', 'middle');
+	};
+	name(key.left, false);
+	if (key.right) name(key.right, true);
+	const shades = key.shades ?? [];
+	if (!key.marks.length && !shades.length) return NAME_H + 24;
+
+	const cy = r.y + NAME_H + MARK_H / 2;
+	font(ctx, 21, 500);
+	const mark = (m: KeyMark, x: number) => {
+		swatch(ctx, m, x, cy, p);
+		text(ctx, m.label, x + SWATCH_W[m.kind] + GAP, cy, p.text2, 'left', 'middle');
+	};
+	const width = (m: KeyMark) => SWATCH_W[m.kind] + GAP + ctx.measureText(m.label).width;
+	let x = r.x;
+	for (const m of key.marks) {
+		mark(m, x);
+		x += width(m) + 24;
+	}
+	x = r.x + r.w;
+	for (const m of shades) {
+		x -= width(m);
+		mark(m, x);
+		x -= 24;
+	}
+	return NAME_H + MARK_H + 24;
 }
 
 /** Draw a card onto a fresh canvas of the chosen shape. */
