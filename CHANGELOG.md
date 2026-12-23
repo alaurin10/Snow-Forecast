@@ -7,6 +7,14 @@ Notable changes to Snow Watch. The format follows
 ## [Unreleased]
 
 ### Added
+- **Ski areas' own weather stations on the map.** The Stations layer now also has some
+  220 stations run by resorts and avalanche centers across the western US: Crystal's
+  base, Green Valley, Campbell Basin and summit, Alpental, Stevens, Baker, Alta,
+  Snowbird, Jackson Hole, Mammoth, Palisades and more. Each is a dot in its
+  temperature's colour with a dark ring, with the temperature beside it zoomed in. Tap
+  one for its temperature, humidity, wind and gusts now, and the last 48 hours as plots:
+  point anywhere on them to read that hour. The readings come through NOAA's public API,
+  which has no snow depth from these stations.
 - **A widget endpoint.** `GET /api/widget/{id}`: one location's headline snow, each
   band as it is now (temperature, wind, gusts, cloud) and a week of day and night snow
   and ski days, in a few KB, for a Home Screen widget.

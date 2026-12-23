@@ -3,7 +3,7 @@
 // line the Measure panel can profile), a glacier, an ATES rating, the avalanche zone, and
 // last the spot itself (its terrain and weather). The panel opens on the first; the rest
 // are chips that switch its content in place.
-import type { MapStation, ObsProps, ZoneFeature } from '../types.gen';
+import type { MapStation, ObsProps, ResortStation, ZoneFeature } from '../types.gen';
 import type { UnitSystem } from '../units';
 import { elevation as fmtElevation } from '../units';
 import { ATES } from './features';
@@ -195,6 +195,7 @@ export const HERE_LAYERS = ['places', 'runs', 'routes', 'glaciers', 'ates-fill',
 /** One thing the map panel can show for a tap. */
 export type Target =
 	| { kind: 'station'; chip: string; station: MapStation }
+	| { kind: 'resort'; chip: string; station: ResortStation }
 	| { kind: 'report'; chip: string; report: ObsProps }
 	| { kind: 'feature'; chip: string; item: HereItem }
 	| { kind: 'zone'; chip: string; zone: ZoneFeature }
@@ -205,6 +206,8 @@ export const SPOT: Target = { kind: 'spot', chip: 'This spot' };
 /** Everything under a tap, before it's ranked. */
 export interface TapInput {
 	station?: MapStation | null;
+	/** A ski area's or avalanche center's weather station. */
+	resort?: ResortStation | null;
 	report?: ObsProps | null;
 	here?: HereItem[];
 	zone?: ZoneFeature | null;
@@ -217,6 +220,8 @@ export function targetKey(t: Target): string {
 	switch (t.kind) {
 		case 'station':
 			return `s:${t.station.id}`;
+		case 'resort':
+			return `w:${t.station.id}`;
 		case 'report':
 			return `r:${t.report.id}`;
 		case 'feature':
@@ -252,6 +257,7 @@ export function tapTargets(
 	const areas = feature(['glacier', 'ates']);
 	return [
 		...(o.station ? [{ kind: 'station', chip: 'Station', station: o.station } as Target] : []),
+		...(o.resort ? [{ kind: 'resort', chip: 'Weather', station: o.resort } as Target] : []),
 		...(o.report ? [{ kind: 'report', chip: 'Report', report: o.report } as Target] : []),
 		...feature(['place', 'route']),
 		...(o.close ? [...spot, ...areas, ...zone] : [...zone, ...spot, ...areas])

@@ -105,6 +105,9 @@ class MapConfig(BaseModel):
     # Snow stations (SNOTEL and BC snow pillows) and Avalanche Canada's field reports
     # (Mountain Information Network): how often to fetch, and how far back reports go.
     stations_minutes: int = Field(60, ge=15)
+    # Ski areas' and avalanche centers' own weather stations, from NOAA's public API
+    # (snowwatch/resort_stations.py), hourly: about 230 requests.
+    resort_stations: bool = True
     obs_minutes: int = Field(60, ge=15)
     obs_days: int = Field(14, ge=1, le=30)
     # Observations and their photos from NWAC's observations page (snowwatch/nwac_obs.py),

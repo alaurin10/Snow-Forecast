@@ -6313,6 +6313,225 @@
       "title": "ResolveOut",
       "type": "object"
     },
+    "ResortHours": {
+      "description": "One of each an hour from the file's `hours_from` on; null where it sent nothing.",
+      "properties": {
+        "gust_kmh": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        "humidity": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        "temp_c": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        "wind_dir": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        "wind_kmh": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "temp_c",
+        "humidity",
+        "wind_kmh",
+        "gust_kmh",
+        "wind_dir"
+      ],
+      "title": "ResortHours",
+      "type": "object"
+    },
+    "ResortStation": {
+      "properties": {
+        "elev_m": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "gust_kmh": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "hourly": {
+          "$ref": "#/$defs/ResortHours"
+        },
+        "humidity": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "lat": {
+          "type": "number"
+        },
+        "lon": {
+          "type": "number"
+        },
+        "name": {
+          "type": "string"
+        },
+        "network": {
+          "type": "string"
+        },
+        "obs_time": {
+          "type": "string"
+        },
+        "temp_c": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tz": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "wind_dir": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "wind_kmh": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "network",
+        "lat",
+        "lon",
+        "elev_m",
+        "tz",
+        "obs_time",
+        "temp_c",
+        "humidity",
+        "wind_kmh",
+        "gust_kmh",
+        "wind_dir",
+        "hourly",
+        "url"
+      ],
+      "title": "ResortStation",
+      "type": "object"
+    },
+    "ResortStationsOut": {
+      "properties": {
+        "errors": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "generated_at": {
+          "type": "string"
+        },
+        "hours_from": {
+          "type": "string"
+        },
+        "stations": {
+          "items": {
+            "$ref": "#/$defs/ResortStation"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "generated_at",
+        "hours_from",
+        "stations"
+      ],
+      "title": "ResortStationsOut",
+      "type": "object"
+    },
     "RidgeOut": {
       "description": "Free-air wind at summit height, aligned with each band's `hourly.t`.",
       "properties": {
@@ -9107,6 +9326,9 @@
     "map_point": {
       "$ref": "#/$defs/PointOut"
     },
+    "map_resort_stations": {
+      "$ref": "#/$defs/ResortStationsOut"
+    },
     "map_stations": {
       "$ref": "#/$defs/StationsOut"
     },
@@ -9182,6 +9404,7 @@
     "sat",
     "map_point",
     "map_stations",
+    "map_resort_stations",
     "observations",
     "ates",
     "overlay_files",

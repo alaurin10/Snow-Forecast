@@ -25,6 +25,7 @@ from snowwatch.maps.sat import SatOut
 from snowwatch.models import Location
 from snowwatch.observations import ObsOut, ObsProps
 from snowwatch.overlays import AtesOut, OverlayFile
+from snowwatch.resort_stations import ResortStationsOut
 from snowwatch.stations import MapStation, StationsOut
 from snowwatch.verify import VerificationOut
 
@@ -486,6 +487,7 @@ class ApiTypes(BaseModel):
     sat: SatOut
     map_point: PointOut
     map_stations: StationsOut
+    map_resort_stations: ResortStationsOut
     observations: ObsOut
     ates: AtesOut
     overlay_files: list[OverlayFile]

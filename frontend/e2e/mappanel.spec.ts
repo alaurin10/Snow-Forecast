@@ -10,6 +10,7 @@ import { settle } from './settle';
 const PX_LON = (512 * 2 ** 11.5) / 360;
 /** Pixels per degree of latitude there (Mercator, at 48.51° N). */
 const PX_LAT = PX_LON / Math.cos((48.511 * Math.PI) / 180);
+const RAINY_LAT = 48.518;
 
 /** Rainy Pass's pin on screen, once the map has stopped moving. */
 async function pin(page: Page) {
@@ -320,4 +321,58 @@ test('phones: the tab bar is icons only on the map, at the same height', async (
 	await expect(bar.getByText('Overview')).toBeHidden();
 	await expect.poll(async () => (await bar.boundingBox())!.width).toBeLessThan(wide.width - 100);
 	expect(Math.round((await bar.boundingBox())!.height)).toBe(Math.round(wide.height));
+});
+
+test('a resort’s weather station opens the panel, and nothing moves whatever it shows', async ({
+	page
+}) => {
+	test.slow();
+	await page.addInitScript(() => localStorage.setItem('sw.mapFeatures', 'stations'));
+	await page.goto('/map?loc=rainy', { waitUntil: 'networkidle' });
+	await closePopup(page);
+	const panel = page.locator('[data-map-panel]');
+	/** The station `dLat` north of Rainy Pass and a little west of it. */
+	const open = async (name: string, dLat: number) => {
+		const p = await pin(page);
+		await expect(async () => {
+			await page.mouse.click(p.x - 0.015 * PX_LON, p.y - dLat * PX_LAT);
+			await expect(page.getByRole('dialog', { name })).toBeVisible({ timeout: 1000 });
+		}).toPass({ timeout: 15_000 });
+		await expect(panel).toContainText('Weather station');
+		await panelBox(page); // settled
+	};
+	/** Where everything on the card is, from the card's own top. */
+	const places = () =>
+		panel.locator('.content').evaluate((el) => {
+			const top = el.getBoundingClientRect();
+			return [...el.querySelectorAll('.mp-stat, .head, .plots svg, .page, .when')].map((e) => {
+				const b = e.getBoundingClientRect();
+				const right = Math.round(b.right - top.left);
+				return [right, Math.round(b.top - top.top), Math.round(b.height)].join();
+			});
+		});
+
+	await open('Test ridge', 48.53 - RAINY_LAT);
+	const values = panel.locator('dd.v');
+	await expect(values).toHaveText([/^24°F$/, /^91%$/, /^19 mph\s+SW$/, /^34 mph$/]);
+	const now = await places();
+	const hours = page.getByRole('slider', { name: 'Last 48 hours' });
+	await hours.focus();
+	await page.keyboard.press('Home');
+	await expect(values).toHaveText([/^14°F$/, /^90%$/, /^12 mph\s+W$/, /^25 mph$/]);
+	expect(await places()).toEqual(now);
+	for (let i = 0; i < 6; i++) {
+		await page.keyboard.press('ArrowRight');
+		expect(await places()).toEqual(now);
+	}
+	// Escape puts the reading back to now; the panel stays.
+	await page.keyboard.press('Escape');
+	await expect(values.first()).toHaveText('24°F');
+	await page.keyboard.press('Escape');
+	await expect(panel).toHaveCount(0);
+
+	// One with no anemometer: the same card, with dashes.
+	await open('Test base', 48.542 - RAINY_LAT);
+	await expect(values).toHaveText(['24°F', '91%', '–', '–']);
+	expect(await places()).toEqual(now);
 });

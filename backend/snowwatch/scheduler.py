@@ -532,6 +532,25 @@ class Worker:
         except Exception:
             log.exception("snow stations failed")
 
+    def resort_stations(self) -> None:
+        """Ski areas' and avalanche centers' weather stations in the map's box, for the
+        same layer. Failures are only logged."""
+        from snowwatch import resort_stations
+
+        if not self.cfg.map.resort_stations:
+            return
+        try:
+            with self._fetcher() as fetcher:
+                out = resort_stations.refresh(
+                    self.settings.resort_stations_path,
+                    self.settings.resort_sites_path,
+                    fetcher,
+                    self._map_box(),
+                )
+            log.info("resort stations: %d, errors %s", len(out.stations), out.errors)
+        except Exception:
+            log.exception("resort stations failed")
+
     def past_grids(self) -> None:
         """MRMS's hourly precipitation for the past days behind the chart (pastgrids.py):
         the last 72 hours over the map's box, only while a station corrects the past
@@ -1053,6 +1072,7 @@ def build_scheduler(worker: Worker, times: HeavyTimes | None = None) -> Blocking
     # NWAC's page starts a few minutes in, after the map's first (heaviest) builds.
     for job, minutes, name, delay in (
         (worker.snow_stations, mc.stations_minutes, "snow_stations", 0),
+        (worker.resort_stations, 60, "resort_stations", 1),
         (worker.past_grids, 60, "past_grids", 3),
         (worker.ground, 60, "ground", 5),
         (worker.swe_median, 24 * 60, "swe_median", 7),

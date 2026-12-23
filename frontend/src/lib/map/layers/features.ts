@@ -10,10 +10,11 @@ import { ATES } from '../features';
 import { GEOJSON_ZOOM } from '../style';
 
 export const STATION_LAYERS = ['stations', 'station-labels'];
+export const RESORT_LAYERS = ['resort-stations', 'resort-station-labels'];
 export const REPORT_LAYERS = ['reports'];
 export const ATES_LAYERS = ['ates-fill', 'ates-line'];
 /** Layers a tap opens something for: a station's or a report's sheet. */
-export const TAP_LAYERS = ['stations', 'reports'];
+export const TAP_LAYERS = ['stations', 'resort-stations', 'reports'];
 
 const vis = (on: boolean) => (on ? 'visible' : 'none') as 'visible' | 'none';
 
@@ -78,6 +79,51 @@ export function setStations(
 	if (map.getLayer('station-labels'))
 		map.setPaintProperty('station-labels', 'text-halo-color', halo);
 	show(map, STATION_LAYERS, on);
+}
+
+/** Ski areas' and avalanche centers' weather stations: dots in their temperature's colour
+ *  with a dark ring (a snow station's is white), and the temperature beside them. */
+export function setResortStations(
+	map: MlMap,
+	data: GeoJSON.FeatureCollection | null,
+	on: boolean,
+	dark: boolean,
+	halo: string
+) {
+	if (data && source(map, 'resort-stations', data)) {
+		map.addLayer({
+			id: 'resort-stations',
+			type: 'circle',
+			source: 'resort-stations',
+			minzoom: 5,
+			paint: {
+				'circle-radius': ['interpolate', ['linear'], ['zoom'], 5, 3, 10, 6],
+				'circle-color': ['get', 'color'],
+				'circle-stroke-color': '#1b2433',
+				'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 5, 1.2, 10, 1.8]
+			}
+		});
+		map.addLayer({
+			id: 'resort-station-labels',
+			type: 'symbol',
+			source: 'resort-stations',
+			minzoom: 8.5,
+			filter: ['!=', ['get', 'label'], ''],
+			layout: {
+				'text-field': ['get', 'label'],
+				'text-font': ['Open Sans Semibold'],
+				'text-size': 12.5,
+				'text-variable-anchor': ['left', 'right', 'bottom', 'top'],
+				'text-radial-offset': 0.75
+			},
+			paint: { 'text-halo-width': 1.6 }
+		});
+	}
+	if (map.getLayer('resort-station-labels')) {
+		map.setPaintProperty('resort-station-labels', 'text-color', dark ? '#f2f5fa' : '#1b2433');
+		map.setPaintProperty('resort-station-labels', 'text-halo-color', halo);
+	}
+	show(map, RESORT_LAYERS, on);
 }
 
 /** Field reports as rings in the colour of their most telling kind. */

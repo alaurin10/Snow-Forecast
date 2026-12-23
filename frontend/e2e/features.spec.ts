@@ -13,7 +13,7 @@ test('stations, field reports and ATES are offered and remembered', async ({ pag
 	await page.goto('/map', { waitUntil: 'networkidle' });
 	await page.getByRole('button', { name: 'Layers' }).click();
 	const sheet = page.getByRole('dialog', { name: 'Map layers' });
-	for (const name of ['Snow stations', 'Field reports', 'ATES terrain ratings']) {
+	for (const name of ['Snow and weather stations', 'Field reports', 'ATES terrain ratings']) {
 		const tile = sheet.getByRole('button', { name });
 		await expect(tile).toHaveAttribute('aria-pressed', 'false');
 		await tile.click();
