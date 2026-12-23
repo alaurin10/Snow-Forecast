@@ -3910,6 +3910,24 @@
             }
           ]
         },
+        "resort": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/NearbyResort"
+          },
+          "type": "array"
+        },
+        "resort_from": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "stations": {
           "items": {
             "$ref": "#/$defs/NearbyStation"
@@ -3990,6 +4008,22 @@
         "distance_km"
       ],
       "title": "NearbyReport",
+      "type": "object"
+    },
+    "NearbyResort": {
+      "properties": {
+        "distance_km": {
+          "type": "number"
+        },
+        "station": {
+          "$ref": "#/$defs/ResortStation"
+        }
+      },
+      "required": [
+        "station",
+        "distance_km"
+      ],
+      "title": "NearbyResort",
       "type": "object"
     },
     "NearbyStation": {

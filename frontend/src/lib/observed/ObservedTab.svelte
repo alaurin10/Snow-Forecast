@@ -2,8 +2,8 @@
   The Observed tab: what happened over the last few days, as one page to scroll
   (docs/OBSERVED-REDESIGN-PLAN.md). The forecast chart's own view of the past at the band
   picked at the top of the page (its ranges and timeline included), every elevation by
-  day with the snow on the ground, what nearby stations measured, each as itself, and the
-  snow station's snowpack this season against its median. A section with nothing to show
+  day with the snow on the ground, the weather at the mountain's own stations, what nearby
+  snow stations measured, each as itself, and the snow station's snowpack this season against its median. A section with nothing to show
   isn't shown.
 -->
 <script lang="ts">
@@ -15,6 +15,7 @@
 	import { stationRead } from './read';
 	import { stationCards } from './stations';
 	import ByElevation from './ByElevation.svelte';
+	import MountainWeather from './MountainWeather.svelte';
 	import Stations from './Stations.svelte';
 	import SnowpackDetail from './SnowpackDetail.svelte';
 	import SeasonChart from './SeasonChart.svelte';
@@ -25,13 +26,25 @@
 		band?: BandOut;
 		onband?: (band: string) => void;
 		nearby: NearbyOut | null;
+		/** What's nearby is still on its way: the sections it fills wait for it, and go on
+		 *  the end of the page together, so none pushes another down. */
+		waiting?: boolean;
 		units: UnitSystem;
 		/** A spot (a point tapped on the map): it shows only its own elevation. */
 		spot?: boolean;
 		width?: number;
 	}
 
-	let { snap, band = undefined, onband, nearby, units, spot = false, width }: Props = $props();
+	let {
+		snap,
+		band = undefined,
+		onband,
+		nearby,
+		waiting = false,
+		units,
+		spot = false,
+		width
+	}: Props = $props();
 	const shown = $derived(band ?? snap.bands[1] ?? snap.bands[0]);
 	const hasPast = $derived(!!shown?.past?.t.length);
 	const hasTable = $derived(snap.bands.some((b) => !!b.past?.t.length || !!b.past_depth?.length));
@@ -88,13 +101,24 @@
 			onpick={readDay}
 		/>
 	{/if}
-	<Stations {cards} now={snap.now} {units}>
-		{#snippet detail()}
-			{#if read}<SnowpackDetail {read} {units} {width} />{/if}
-		{/snippet}
-	</Stations>
-	{#if station?.season}
-		<SeasonChart season={station.season} name={station.name ?? station.triplet} {units} />
+	{#if !waiting}
+		{#if nearby?.resort?.length && nearby.resort_from}
+			<MountainWeather
+				stations={nearby.resort}
+				from={nearby.resort_from}
+				now={snap.now}
+				place={spot ? '' : snap.location.name}
+				{units}
+			/>
+		{/if}
+		<Stations {cards} now={snap.now} {units}>
+			{#snippet detail()}
+				{#if read}<SnowpackDetail {read} {units} {width} />{/if}
+			{/snippet}
+		</Stations>
+		{#if station?.season}
+			<SeasonChart season={station.season} name={station.name ?? station.triplet} {units} />
+		{/if}
 	{/if}
 </div>
 

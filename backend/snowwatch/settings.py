@@ -191,6 +191,11 @@ class Settings(BaseSettings):
         return self.data_dir / "stations" / "resort.json"
 
     @property
+    def resort_days_path(self) -> Path:
+        """The same stations' last five days, for the Observed tab."""
+        return self.data_dir / "stations" / "resort-days.json"
+
+    @property
     def resort_sites_path(self) -> Path:
         """Which stations those are: NOAA's station lists, read weekly."""
         return self.data_dir / "stations" / "sites.json"

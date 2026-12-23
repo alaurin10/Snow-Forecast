@@ -926,9 +926,11 @@ textarea {
 	display: flex;
 	align-items: center;
 	gap: 6px;
-	min-height: 1.75rem;
 	font-family: var(--font-num);
 	font-size: var(--fs-xl);
+	/* A line of the number, so its loading bar takes the same room. */
+	line-height: 1.4;
+	min-height: 1.4em;
 	font-weight: 650;
 	letter-spacing: -0.02em;
 	font-variant-numeric: tabular-nums;

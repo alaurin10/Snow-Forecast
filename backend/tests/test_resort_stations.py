@@ -99,7 +99,9 @@ def run(noaa: Noaa, tmp: Path, now: datetime = NOW) -> rs.ResortStationsOut:
     with Fetcher(
         user_agent="t", transport=httpx.MockTransport(noaa), tries=1, host_spacing={}
     ) as f:
-        return rs.refresh(tmp / "resort.json", tmp / "sites.json", f, BOX, now)
+        return rs.refresh(
+            tmp / "resort.json", tmp / "resort-days.json", tmp / "sites.json", f, BOX, now
+        )
 
 
 # --- the list -------------------------------------------------------------------------
@@ -165,7 +167,7 @@ def test_now_is_each_values_newest_reading(tmp_path: Path) -> None:
     s = by["CMT69"]
     assert s.obs_time == "2026-12-20T22:00+00:00"
     assert (s.temp_c, s.humidity, s.wind_kmh, s.gust_kmh, s.wind_dir) == (-5.6, 100, 40, 73, 230)
-    assert out.hours_from == "2026-12-18T22:00+00:00"
+    assert out.hours_from == "2026-12-15T22:00+00:00"
     assert all(len(v) == rs.HOURS + 1 for v in s.hourly.model_dump().values())
     assert s.hourly.temp_c[-4:] == [-6, -5.6, None, None]
     assert s.hourly.gust_kmh[-3:] == [60, None, 73]
@@ -173,7 +175,12 @@ def test_now_is_each_values_newest_reading(tmp_path: Path) -> None:
     # Six hours old: on the map, with nothing said about now.
     assert by["CMT46"].temp_c is None and by["CMT46"].hourly.temp_c[-7] == 1.0
     # States without a station here gave none, and no errors.
-    assert out.errors == [] and rs.read(tmp_path / "resort.json") == out
+    assert out.errors == [] and rs.read(tmp_path / "resort-days.json") == out
+    # The map's file: the same, with the last 48 hours.
+    small = rs.read(tmp_path / "resort.json")
+    assert small is not None and small.hours_from == "2026-12-18T22:00+00:00"
+    m = next(x for x in small.stations if x.id == "CMT69")
+    assert m.temp_c == s.temp_c and m.hourly.temp_c == s.hourly.temp_c[-49:]
 
 
 def test_faults_are_not_readings() -> None:
@@ -214,7 +221,7 @@ def test_the_next_hour_asks_for_the_last_few_and_keeps_the_rest(tmp_path: Path) 
     noaa = Noaa()
     noaa.obs["CMT46"] = hours_back(40, temperature=-3)
     run(noaa, tmp_path)
-    assert noaa.starts("CMT46") == ["2026-12-18T22:00:00Z"]
+    assert noaa.starts("CMT46") == ["2026-12-15T22:00:00Z"]
     lists = sum(u.path == "/stations" for u in noaa.asked)
     later = NOW + timedelta(hours=1)
     # A late reading comes in for an hour that had one, and a new hour.
@@ -290,6 +297,102 @@ def test_only_one_of_two_at_the_same_spot_and_none_outside_the_box(tmp_path: Pat
     assert [s.id for s in run(noaa, tmp_path).stations] == ["SVB"]
 
 
+def test_a_five_minute_station_is_read_page_by_page(tmp_path: Path) -> None:
+    """NOAA answers with 500 readings at most: under two days of them."""
+    noaa = Noaa()
+    top = NOW.replace(minute=0)
+    every5 = [obs(top - timedelta(minutes=5 * i), temperature=-i / 100) for i in range(1500)]
+    noaa.sites["WA"] = [BASE_SITE]
+
+    def serve(req: httpx.Request) -> httpx.Response:
+        if req.url.path != "/stations/CMT46/observations":
+            return noaa(req)
+        noaa.asked.append(req.url)
+        i = int(req.url.params.get("cursor", 0))
+        if i == broken:
+            return httpx.Response(500)
+        nxt = f"https://api.weather.gov/stations/CMT46/observations?cursor={i + 500}"
+        return httpx.Response(
+            200, json={"features": every5[i : i + 500], "pagination": {"next": nxt}}
+        )
+
+    def hours(folder: str) -> int:
+        with Fetcher(
+            user_agent="t", transport=httpx.MockTransport(serve), tries=1, host_spacing={}
+        ) as f:
+            d = tmp_path / folder
+            out = rs.refresh(d / "r.json", d / "d.json", d / "s.json", f, BOX, NOW)
+        return sum(v is not None for v in out.stations[0].hourly.temp_c)
+
+    broken = -1
+    assert hours("whole") == rs.HOURS + 1
+    # The pages after the first are a bonus: without them, the newest readings stand.
+    broken = 500
+    assert hours("half") == 43
+
+
+def place(sid: str, m: float, north_km: float) -> rs.ResortStation:
+    none: list[float | None] = [None]
+    return rs.ResortStation(
+        id=sid,
+        name=sid,
+        network="n",
+        lat=47 + north_km / 111.2,
+        lon=-121,
+        elev_m=m,
+        tz="America/Los_Angeles",
+        obs_time="2026-12-20T22:00+00:00",
+        temp_c=0,
+        humidity=None,
+        wind_kmh=None,
+        gust_kmh=None,
+        wind_dir=None,
+        hourly=rs.ResortHours(
+            temp_c=none, humidity=none, wind_kmh=none, gust_kmh=none, wind_dir=none
+        ),
+        url="https://x.test",
+    )
+
+
+def test_a_mountains_stations_cover_it_from_bottom_to_top() -> None:
+    # Snoqualmie's: two pairs at about the same height.
+    pass_ = [
+        place("SNO30", 917, 0.6),
+        place("SNO38", 1146, 1.3),
+        place("ALP44", 1326, 2.4),
+        place("ALP31", 945, 2.9),
+        place("ALP55", 1667, 3.2),
+        place("ESS38", 1149, 7.9),
+    ]
+    got = rs.near(pass_, 47, -121)
+    assert [s.id for s, _ in got] == ["ALP55", "ALP44", "SNO38", "SNO30"]
+    assert [d for _, d in got] == [3.2, 2.4, 1.3, 0.6]
+    # Crystal's four are enough; a pass farther off doesn't join them.
+    crystal = [place(f"C{i}", 1400 + 200 * i, 1 + i / 10) for i in range(4)]
+    assert len(rs.near([*crystal, place("CHINOOK", 1676, 7)], 47, -121)) == 4
+    assert "CHINOOK" not in {s.id for s, _ in rs.near([*crystal, place("CHINOOK", 1, 7)], 47, -121)}
+    # With none close, those within 10 km; none beyond.
+    assert [s.id for s, _ in rs.near([place("A", 1, 6), place("B", 2, 11)], 47, -121)] == ["A"]
+
+
+def test_an_iced_up_anemometer_is_no_reading() -> None:
+    def wind(v: list[float | None], now: float | None) -> rs.ResortStation:
+        s = place("ALP55", 1667, 1)
+        h = s.hourly.model_copy(update={"wind_kmh": v, "gust_kmh": v})
+        return s.model_copy(update={"hourly": h, "wind_kmh": now, "gust_kmh": now})
+
+    # Blowing, then nothing but zeros (and gaps) for over a day, up to now.
+    stuck = rs.without_stuck_wind(wind([30, 27, 0, None, *[0.0] * 24, None], 0))
+    assert stuck.hourly.wind_kmh == [30, 27, *[None] * 27] == stuck.hourly.gust_kmh
+    assert stuck.wind_kmh is None and stuck.gust_kmh is None
+    # Freed again: the zeros still go; what it reads now stands.
+    freed = rs.without_stuck_wind(wind([*[0.0] * 30, 12], 12))
+    assert freed.hourly.wind_kmh == [*[None] * 30, 12] and freed.wind_kmh == 12
+    # A calm night is a calm night.
+    calm = wind([8, *[0.0] * 14, 3], 3)
+    assert rs.without_stuck_wind(calm) == calm
+
+
 def test_the_api_serves_them(settings: Settings, conn: sqlite3.Connection) -> None:
     s = settings.model_copy(update={"static_dir": settings.data_dir / "none"})
     client = TestClient(create_app(s))
@@ -300,3 +403,9 @@ def test_the_api_serves_them(settings: Settings, conn: sqlite3.Connection) -> No
     r = client.get("/api/map/resort-stations", headers={"Accept-Encoding": "gzip"})
     assert r.status_code == 200 and r.headers["content-encoding"] == "gzip"
     assert [x["id"] for x in r.json()["stations"]] == ["CMT46"]
+    # And the Observed tab, around a location, with five days.
+    body = client.get("/api/spot/nearby", params={"lat": 46.93, "lon": -121.47}).json()
+    (n,) = body["resort"]
+    assert n["station"]["id"] == "CMT46" and n["distance_km"] == 0
+    assert body["resort_from"] == "2026-12-15T22:00+00:00"
+    assert len(n["station"]["hourly"]["temp_c"]) == rs.HOURS + 1
