@@ -16,19 +16,26 @@ async function dayAt(fc: Locator, date: number) {
 	const box = (await fc.locator('.sday', { hasText: new RegExp(`^.${date}$`) }).boundingBox())!;
 	return box.x + box.width / 2;
 }
-/** The window once it has stopped gliding. */
+/** The window once it has stopped gliding. A glide moves it on every frame drawn, so count
+ *  frames, not time: a busy machine can go 100 ms without drawing one. */
 async function settled(fc: Locator) {
 	const w = fc.locator('.swin');
-	let last = '';
-	await expect
-		.poll(async () => {
-			const b = await w.boundingBox();
-			const now = b ? `${b.x.toFixed(1)} ${b.width.toFixed(1)}` : '';
-			const same = now === last;
-			last = now;
-			return same;
-		})
-		.toBe(true);
+	await w.evaluate(
+		(el) =>
+			new Promise<void>((done) => {
+				let last = '';
+				let still = 0;
+				const look = () => {
+					const r = el.getBoundingClientRect();
+					const now = `${r.x.toFixed(2)} ${r.width.toFixed(2)}`;
+					still = now === last ? still + 1 : 0;
+					last = now;
+					if (still >= 10) done();
+					else requestAnimationFrame(look);
+				};
+				look();
+			})
+	);
 	return (await w.boundingBox())!;
 }
 /** Drag from x to x2 at the strip's bar height, then hold still before letting go (no flick). */
