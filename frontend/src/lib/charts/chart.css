@@ -84,12 +84,15 @@
 	height: 28px;
 	margin-bottom: -11px;
 }
-/* Beside the plot's scales, not over them: closer, so a short window fits the timeline. */
-.fchart:not(.phone):not(.embedded):not(.fullscreen) .key {
+/* Closer to the cards and the plot on a page, so a short window fits the timeline. */
+.fchart:not(.embedded):not(.fullscreen) .key {
 	margin-top: -6px;
 }
-.fchart:not(.phone):not(.embedded):not(.fullscreen) .legend {
+.fchart:not(.embedded):not(.fullscreen) .legend {
 	margin-bottom: -6px;
+}
+.fchart.phone:not(.embedded):not(.fullscreen) .legend {
+	margin-bottom: -4px;
 }
 .fchart .key,
 .fchart .legend {
@@ -597,19 +600,22 @@
 }
 @media (max-width: 640px) {
 	.fchart {
-		--chrome: 535px;
 		--gut-l: 30px;
 		--gut-r: 30px;
-		--plot-h: clamp(
-			260px,
-			calc(
-				100svh - var(--chrome) - var(--alert-h, 0px) - env(safe-area-inset-top) -
-					env(safe-area-inset-bottom)
-			),
-			420px
+		/* On a small phone the timeline gives up some height first (up to 20px), then the
+		   plot, down to what fits a window 740px tall. */
+		--room: calc(
+			100svh - var(--alert-h, 0px) - env(safe-area-inset-top) - env(safe-area-inset-bottom)
 		);
+		--short: clamp(0px, 782px - var(--room), 20px);
+		--chrome: calc(522px - var(--short));
+		--plot-h: clamp(238px, calc(var(--room) - var(--chrome)), 420px);
 	}
 	.fchart.embedded {
 		--plot-h: 240px;
+	}
+	.fchart.embedded,
+	.fchart.fullscreen {
+		--short: 0px;
 	}
 }

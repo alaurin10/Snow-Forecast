@@ -217,17 +217,25 @@ test('every metric draws on a phone without sideways scrolling, no value cut', a
 
 test('the board, the plot and the timeline fit one screen', async ({ page }, info) => {
 	const phone = info.project.name === 'phone';
-	await page.setViewportSize(phone ? { width: 412, height: 839 } : { width: 1280, height: 860 });
-	await page.goto('/compare?loc=crystal,snoqualmie,rainy,whistler&band=summit', {
-		waitUntil: 'networkidle'
-	});
-	await settle(page);
-	const strip = (await page.locator('.lens').boundingBox())!;
-	const foot = phone ? (await page.locator('nav.tabbar').boundingBox())!.y : 860;
-	expect(strip.y + strip.height).toBeLessThanOrEqual(foot);
-	expect((await page.locator('.plot').boundingBox())!.height).toBeGreaterThanOrEqual(
-		phone ? 250 : 300
-	);
+	const sizes = phone
+		? [
+				{ width: 412, height: 839, plot: 250 },
+				{ width: 393, height: 793, plot: 219 },
+				{ width: 360, height: 740, plot: 185 }
+			]
+		: [{ width: 1280, height: 860, plot: 300 }];
+	for (const { width, height, plot } of sizes) {
+		await page.setViewportSize({ width, height });
+		await page.goto('/compare?loc=crystal,snoqualmie,rainy,whistler&band=summit', {
+			waitUntil: 'networkidle'
+		});
+		await settle(page);
+		const at = `${width}×${height}`;
+		const strip = (await page.locator('.lens').boundingBox())!;
+		const foot = phone ? (await page.locator('nav.tabbar').boundingBox())!.y : height;
+		expect(strip.y + strip.height, at).toBeLessThanOrEqual(foot);
+		expect((await page.locator('.plot').boundingBox())!.height, at).toBeGreaterThanOrEqual(plot);
+	}
 });
 
 test('pointing at a location picks out its line', async ({ page }, info) => {
