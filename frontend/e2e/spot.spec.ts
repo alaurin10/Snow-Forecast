@@ -75,8 +75,8 @@ for (const theme of ['light', 'dark'] as const) {
 		await tabs.getByRole('tab', { name: 'Observed' }).click();
 		// The stations near it, as themselves: none is the spot's own.
 		const board = page.locator('section.board');
-		await expect(board.getByRole('heading', { name: 'Nearby' })).toBeVisible();
-		await expect(board.locator('.who').last()).toContainText(/ft · [\d.]+ mi$/);
+		await expect(board.locator('.group')).toHaveText('Nearby');
+		await expect(board.locator('tbody button').last()).toContainText(/ft · [\d.]+ mi$/);
 		await noSideways(page);
 
 		// On a phone, the header's back arrow goes to the map.

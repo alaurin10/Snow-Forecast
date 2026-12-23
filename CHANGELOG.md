@@ -28,15 +28,14 @@ Notable changes to Snow Watch. The format follows
   Tap a day's name under the plot for that day hour by hour, and again for the days there
   were. Hold and drag across the plot (with a mouse, press and drag) to total the snow in
   that stretch; a tap or Escape puts it away. Shift with the arrow keys does the same.
-- **Observed is one board of what the mountain measured.** A row for each weather station
-  on the mountain, the highest first, under the same five days: the snow that fell, in
-  bars and by day, over a strip in its temperature's colours with each day's low and high.
-  Beside it, the last 24 hours, the total, the depth and the temperature. Point at an hour
-  and every row reads then. The wind is the summit's, and under the rows is what the app
-  forecast the evening before each day. Stations off the mountain are apart, with their
-  distance. Every number is a station's own, at its own height; nothing on the tab is an
-  estimate any more. It replaces the past days' chart, By elevation, Mountain weather and
-  the station cards.
+- **Observed is what the mountain measured.** A table of the weather stations on the
+  mountain, the highest first: the last 24 hours' snow, the five days', the depth and the
+  temperature. Beside it one large chart of them all: new snow by day with what the app
+  forecast the evening before, or the depth or temperature hour by hour. Tap a station to
+  see it alone. The summit's wind and gusts have a chart of their own. Point at an hour and
+  everything reads then. Stations off the mountain are apart, with their distance. Every
+  number is a station's own, at its own height; nothing on the tab is an estimate any more.
+  It replaces the past days' chart, By elevation, Mountain weather and the station cards.
 - **Snow depth at the ski areas' own stations.** Crystal's Green Valley, Campbell Basin and
   base, Alpental, Snoqualmie Pass, Washington Pass, Mount Revelstoke, Stevens, Alta and
   many more, hourly, from NOAA's public snow files, and Sunshine Village's from Iowa
@@ -327,6 +326,10 @@ Notable changes to Snow Watch. The format follows
   far side, which while the globe flattened showed through as a smeared second globe.
 
 ### Fixed
+- **The map's Avalanche controls name the right zone from the start.** Until the map had
+  drawn they looked it up at a fixed spot, so on a slow phone the zone came late.
+- **A spot's page no longer moves as its forecast arrives.** Its loading shape has the
+  forecast chart's present height, on phones, tablets and desktops.
 - **The charts fit a small phone.** On a window 740 px tall the tab bar covered part of the
   timeline on the Forecast and Compare charts; the timeline and the plot now give up some
   height there.

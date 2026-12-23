@@ -8,7 +8,7 @@
 	import { tempColor } from '../map/precip/totalgl';
 	import { weekday } from '../time';
 	import { converters, distance, elevation, type UnitSystem } from '../units';
-	import { spread, type Pit } from './board';
+	import { amount, spread, type Pit } from './board';
 
 	interface Props {
 		pits: Pit[];
@@ -28,9 +28,9 @@
 	const H = $derived(
 		Math.max(Math.min(168, most * 3.2), ...pits.map((p) => (p.layers.length + 0.5) * LABEL))
 	);
-	const amount = (cm: number) => {
-		const v = c.snow(cm) ?? 0;
-		return `${v < 0.95 && units === 'imperial' ? v.toFixed(1) : Math.round(v)}`;
+	const text = (cm: number) => {
+		const a = amount(cm, units);
+		return a.n + a.u;
 	};
 	const deg = (t: number) => `${Math.round(c.temp(t) ?? 0) || 0}°`;
 
@@ -59,16 +59,11 @@
 		})
 	);
 	const spoken = (x: SnowLayer) =>
-		x.crust
-			? `Crust, ${weekday(dates[x.day])}`
-			: `${amount(x.cm ?? 0)} ${c.snowUnit}, ${weekday(dates[x.day])}`;
+		x.crust ? `Crust, ${weekday(dates[x.day])}` : `${text(x.cm ?? 0)}, ${weekday(dates[x.day])}`;
 </script>
 
 <section class="card lay" aria-labelledby="lay-h">
-	<div class="top">
-		<h2 id="lay-h">Layers</h2>
-		<span>{c.snowUnit}</span>
-	</div>
+	<h2 id="lay-h">Layers</h2>
 	<div class="pits" style:--n={pits.length}>
 		{#each drawn as p (p.id)}
 			<div class="pit">
@@ -96,7 +91,8 @@
 							{#if x.crust}
 								<b>Crust</b> <small>{weekday(dates[x.day])}</small>
 							{:else}
-								<b>{amount(x.cm ?? 0)}</b> <small>{weekday(dates[x.day])}</small>
+								<b>{amount(x.cm ?? 0, units).n}<em>{amount(x.cm ?? 0, units).u}</em></b>
+								<small>{weekday(dates[x.day])}</small>
 								{#if x.temp_c != null}<small class="t">{deg(x.temp_c)}</small>{/if}
 							{/if}
 						</span>
@@ -104,7 +100,10 @@
 				</div>
 				<div class="old num">
 					<i></i>
-					<span><b>{amount(p.old_cm)}</b> <small>Older</small></span>
+					<span
+						><b>{amount(p.old_cm, units).n}<em>{amount(p.old_cm, units).u}</em></b>
+						<small>Older</small></span
+					>
 				</div>
 			</div>
 		{/each}
@@ -116,17 +115,9 @@
 		display: grid;
 		gap: 12px;
 	}
-	.top {
-		display: flex;
-		align-items: baseline;
-		justify-content: space-between;
-		height: 24px;
-		font-size: var(--fs-xs);
-		color: var(--text-3);
-	}
 	h2 {
+		height: 24px;
 		margin: 0;
-		color: var(--text);
 	}
 	.pits {
 		display: grid;
@@ -191,6 +182,11 @@
 		font-size: var(--fs-xs);
 		color: var(--text-2);
 	}
+	em {
+		font-size: 0.85em;
+		font-style: normal;
+		font-weight: 600;
+	}
 	.cr b {
 		color: var(--ice-ink);
 	}
@@ -221,10 +217,10 @@
 	@media (max-width: 760px) {
 		.pits {
 			grid-template-columns: repeat(min(var(--n), 3), minmax(0, 1fr));
-			gap: 14px 8px;
+			gap: 14px 6px;
 		}
 		.pit {
-			--bar: 28px;
+			--bar: 24px;
 		}
 		.name {
 			height: 56px;
@@ -244,6 +240,7 @@
 		.lb,
 		.old span {
 			font-size: var(--fs-xs);
+			letter-spacing: -0.02em;
 		}
 		.old {
 			gap: 6px;
@@ -251,6 +248,13 @@
 		small {
 			margin-left: 1px;
 			font-size: var(--fs-2xs);
+		}
+	}
+	/* The narrowest phones: the colour alone says how cold. */
+	@media (max-width: 350px) {
+		.t,
+		.old em {
+			display: none;
 		}
 	}
 </style>

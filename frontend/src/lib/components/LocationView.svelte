@@ -1526,7 +1526,7 @@
 	.mhead h1.long {
 		white-space: normal;
 		font-size: var(--fs-xl);
-		line-height: 1.1;
+		line-height: 1.08; /* two lines within the buttons' 44px */
 		display: -webkit-box;
 		-webkit-line-clamp: 2;
 		line-clamp: 2;

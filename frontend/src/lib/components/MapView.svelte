@@ -650,6 +650,10 @@
 	};
 	/** The middle of the map, as of the last time it came to rest. */
 	let centre = $state({ lat: 48, lon: -120 });
+	const setCentre = (m: MlMap) => {
+		const c = m.getCenter();
+		centre = { lat: c.lat, lon: c.lng };
+	};
 	/** Counts the map coming to rest, so the picture is redone for the new view. */
 	let viewTick = $state(0);
 	let sunMode = $state<'shade' | 'hours'>('shade');
@@ -3336,6 +3340,9 @@
 					(weather === 'wind' && !!windLevel(prefs.mapWind)),
 				fadeDuration: 150
 			});
+			// Where it opens, before it has drawn: the avalanche zone, the sun and the wind are
+			// looked up there.
+			setCentre(map);
 			// A round globe zoomed out and flat zoomed in, never stuck part way between
 			// (../map/globezoom.ts).
 			if (radar) {
@@ -3562,8 +3569,7 @@
 				if (radar) applyPadding(false);
 				ready = true;
 				draw();
-				const c = map!.getCenter();
-				centre = { lat: c.lat, lon: c.lng };
+				setCentre(map!);
 				if (radar) refresh();
 				// Contours, if maplibre-contour arrived after the map was made.
 				if (radar && !contoursReady)
@@ -3918,7 +3924,13 @@
 	style:--map-drop="{radar && viewport.desktop && railUi.folded ? RAIL_FOLDED_DROP : 0}px"
 	style:--map-panel="{radar && viewport.desktop && target ? 370 : 0}px"
 >
-	<div class="map" bind:this={el} role="region" aria-label="Map of locations"></div>
+	<div
+		class="map"
+		bind:this={el}
+		role="region"
+		aria-label="Map of locations"
+		aria-busy={!ready}
+	></div>
 
 	{#if radar}
 		<div class="tools" id="map-tools">

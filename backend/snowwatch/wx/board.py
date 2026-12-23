@@ -280,7 +280,13 @@ def build(
         datetime.fromisoformat(first).astimezone(UTC),
         ZoneInfo(tz or min(stations, key=place.km).tz),
     )
-    on = [s for i in picks.on if (s := got.get(i)) and _share(s.hourly.depth_cm) > 0]
+    # One of the mountain's own whose snow hasn't come in is still a row: a dash for the
+    # snow, and its temperature.
+    on = [
+        s
+        for i in picks.on
+        if (s := got.get(i)) and _share(s.hourly.depth_cm) + _share(s.hourly.temp_c) > 0
+    ]
     near = [s for i in picks.near if (s := got.get(i)) and _share(s.hourly.depth_cm) > 0]
     if not listed:
         on = [s for s in on if _share(s.hourly.depth_cm) >= ENOUGH][:ON_MAX]

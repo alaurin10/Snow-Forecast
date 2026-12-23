@@ -1,13 +1,15 @@
 <!--
-  The Observed tab: what happened over the last five days, measured (docs/OBSERVED-PLAN.md).
-  The board, a row for each station on the mountain and near it; the layers those days left
-  at each; and the snowpack this season against its median. Nothing here is an estimate.
+  The Observed tab: what happened over the last five days, measured (docs/OBSERVED-BOARD.md).
+  The stations on the mountain and near it, in a table and on one large chart; the wind up
+  high; the layers those days left; and the snowpack this season against its median. Nothing
+  here is an estimate.
 -->
 <script lang="ts">
 	import type { BandOut, NearbyOut, Snapshot } from '../types.gen';
 	import type { UnitSystem } from '../units';
 	import Board from './Board.svelte';
 	import Layers from './Layers.svelte';
+	import WindChart from './WindChart.svelte';
 	import SeasonChart from './SeasonChart.svelte';
 	import { pits } from './board';
 
@@ -29,14 +31,47 @@
 	const place = $derived(spot ? '' : snap.location.name);
 	const holes = $derived(board ? pits(board, place) : []);
 	const station = $derived(snap.snotel ?? null);
+
+	// --- The hour pointed at, on either chart: both read it ---
+	let hour = $state<number | null>(null);
+	/** Read by keyboard: put away when the focus moves on. A finger's stays to be read. */
+	let keyed = false;
+	function onhour(k: number | null, by: 'pointer' | 'key') {
+		if (k === null && by === 'key' && !keyed) return;
+		keyed = by === 'key' && k !== null;
+		hour = k;
+	}
+	function outside(e: PointerEvent) {
+		if (hour !== null && !(e.target as Element).closest?.('[role=slider]')) hour = null;
+	}
 </script>
+
+<svelte:window onpointerdown={outside} />
 
 <div class="stackcol">
 	{#if waiting}
 		<section class="card none" aria-busy="true"><h2>Last 5 days</h2></section>
 	{:else}
 		{#if board}
-			<Board {board} {place} {units} elev_m={spot ? null : (band?.elev_m ?? null)} />
+			<Board
+				{board}
+				{place}
+				{units}
+				elev_m={spot ? null : (band?.elev_m ?? null)}
+				{hour}
+				{onhour}
+			/>
+			{#if board.wind}
+				<WindChart
+					wind={board.wind}
+					{place}
+					dates={board.dates}
+					now={board.now}
+					{units}
+					{hour}
+					{onhour}
+				/>
+			{/if}
 			{#if holes.length}<Layers pits={holes} dates={board.dates} {units} />{/if}
 		{:else}
 			<section class="card none">

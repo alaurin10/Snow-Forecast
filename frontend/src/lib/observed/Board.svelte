@@ -1,699 +1,565 @@
 <!--
-  The last five days on the mountain, on one board: a row per station, the highest first,
-  under the same five days. A row has the snow that fell, in bars and by day, over a strip
-  in its temperature's colours, and beside them what it reads now: the last day's snow,
-  the five days', how deep it is and how cold. Pointing at an hour reads every row then, in
-  the same places. Every number is that station's own, at its own height.
+  The last five days on the mountain: a table of what each station says now, the highest
+  first, each number under its own heading and with its unit, and beside it one large chart
+  of them all (StationChart). Tap a station to see it alone. Every number is that station's
+  own, at its own height.
 -->
 <script lang="ts">
 	import type { BoardOut, BoardRow } from '../types.gen';
-	import { compass } from '../conditions';
-	import { linePath, nearest } from '../map/stations';
-	import { tempColor } from '../map/precip/totalgl';
+	import { glide } from '../glide';
 	import { dayHour, weekday } from '../time';
 	import { converters, distance, elevation, type UnitSystem } from '../units';
 	import {
-		BAR_H,
-		bars,
-		DAYS,
-		daySpan,
+		amount,
+		charted,
 		daySum,
-		dayWind,
 		heard,
+		lastBy,
 		nearestRow,
 		readRow,
-		readWind,
 		shortName,
-		SLOTS,
-		tallest,
-		tempRuns,
+		total,
 		type Sum
 	} from './board';
+	import StationChart, { type Series, type View } from './StationChart.svelte';
 
 	interface Props {
 		board: BoardOut;
 		/** The location's name, left out of its stations' names. */
 		place: string;
 		units: UnitSystem;
-		/** The elevation picked on the page: its nearest row is lit. */
+		/** The elevation picked on the page: picking another shows the station nearest it. */
 		elev_m?: number | null;
+		hour: number | null;
+		onhour: (hour: number | null, by: 'pointer' | 'key') => void;
 	}
 
-	let { board, place, units, elev_m = null }: Props = $props();
+	let { board, place, units, elev_m = null, hour, onhour }: Props = $props();
 	const c = $derived(converters(units));
 	const rows = $derived(board.rows ?? []);
 	const on = $derived(rows.filter((r) => r.group === 'on'));
 	const near = $derived(rows.filter((r) => r.group === 'near'));
-	const wind = $derived(board.wind ?? null);
-	const lit = $derived(nearestRow(rows, elev_m));
-	const days = Array.from({ length: DAYS }, (_, d) => d);
-	const today = $derived(Math.floor(board.now / 24));
 
-	// --- The numbers ---
-	/** Snow in whole units, but a little of it isn't none. */
-	const snowTxt = (cm: number): string => {
-		const v = c.snow(cm) ?? 0;
-		return v >= 0.05 && v < 0.95 ? v.toFixed(1) : String(Math.round(v));
-	};
-	const sumTxt = (s: Sum | null) => (s === null ? '–' : snowTxt(s.v));
-	const none = (s: Sum | null) => s === null || snowTxt(s.v) === '0';
-	const whole = (v: number | null) => (v === null ? '–' : String(Math.round(v) || 0));
-	const deg = (t: number | null) => (t === null ? '–' : `${whole(c.temp(t))}°`);
-	const wet = (mm: number) => (units === 'imperial' ? mm >= 0.25 : mm >= 0.1);
-	const rainTxt = (mm: number) => {
-		const v = c.water(mm) ?? 0;
-		return units === 'imperial' ? v.toFixed(v < 0.095 ? 2 : 1) : v.toFixed(v < 1 ? 1 : 0);
-	};
+	const VIEWS: { id: View; label: string }[] = [
+		{ id: 'snow', label: 'New snow' },
+		{ id: 'depth', label: 'Depth' },
+		{ id: 'temp', label: 'Temp' }
+	];
+	let view = $state<View>('snow');
 
-	// --- The plots ---
-	const BAR = 40; // px, the tallest bar
-	const GUST = 34;
-	let width = $state(500);
-	const x = $derived((k: number) => (k / SLOTS) * width);
-	const barW = $derived(Math.max(1, x(BAR_H) - (width > 420 ? 3 : 1.5)));
-	const top = $derived(tallest(rows));
-	const h = $derived((cm: number) => (cm > 0 ? Math.max(1.5, (cm / top) * BAR) : 0));
-	const drawn = $derived(
-		rows.map((r) => {
-			const rain = r.rain_mm ? bars(r.rain_mm) : [];
-			return {
-				id: r.id,
-				// Rain at the depth it would have had as snow, about ten times the water.
-				bars: bars(r.new_cm).map((v, i) => ({
-					snow: h(v ?? 0),
-					rain: h(rain[i] ?? 0),
-					none: v === null
-				})),
-				runs: tempRuns(r.temp_c, board.now)
-			};
-		})
+	// --- Which stations the chart has ---
+	const COLORS = ['var(--cmp1)', 'var(--cmp2)', 'var(--cmp3)', 'var(--cmp4)'];
+	const all = $derived<Series[]>(
+		charted(board).map((row, i) => ({
+			row,
+			name: shortName(row.name, place),
+			color: COLORS[i % COLORS.length]
+		}))
 	);
-	const plotOf = $derived(new Map(drawn.map((d) => [d.id, d])));
-	const gustTop = $derived(
-		Math.max(40, ...(wind ? [...wind.gust_kmh, ...wind.wind_kmh].map((v) => v ?? 0) : []))
+	let picked = $state<string | null>(null);
+	const one = $derived(rows.find((r) => r.id === picked) ?? null);
+	const colorOf = $derived(
+		new Map([
+			...all.map((s) => [s.row.id, s.color] as const),
+			// One that isn't among them, seen alone.
+			...(one && !all.some((s) => s.row.id === one.id) ? [[one.id, COLORS[3]] as const] : [])
+		])
 	);
-	const gy = $derived((v: number) => GUST - (v / gustTop) * (GUST - 3));
+	const series = $derived<Series[]>(
+		one
+			? [
+					{
+						row: one,
+						name: shortName(one.name, place),
+						color: colorOf.get(one.id) ?? 'var(--snow)'
+					}
+				]
+			: all
+	);
+	/** The stations named over the chart: all of them, the one picked alone among them. */
+	const keys = $derived(one && !all.some((s) => s.row.id === one.id) ? series : all);
+	const pick = (id: string) => (picked = picked === id ? null : id);
+	// Another elevation picked at the top of the page: the station nearest it.
+	let last: number | null | undefined;
+	$effect(() => {
+		if (last !== undefined && elev_m !== last) picked = nearestRow(rows, elev_m);
+		last = elev_m;
+	});
 
-	// --- Reading an hour ---
-	let hour = $state<number | null>(null);
-	/** Read by keyboard: put away when the focus moves on. */
-	let keyed = false;
+	// --- The readouts over the chart: a station each, and the forecast ---
 	const hours = $derived(heard(board));
+	const day = $derived(hour === null ? null : Math.floor(hour / 24));
 	const isoAt = (k: number) =>
 		`${board.dates[Math.floor(k / 24)]}T${String(k % 24).padStart(2, '0')}:00`;
-	const when = $derived(hour === null ? 'Now' : dayHour(isoAt(hour)));
-	function point(e: PointerEvent) {
-		keyed = false;
-		const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
-		hour = nearest(hours, ((e.clientX - box.left) / Math.max(1, box.width)) * SLOTS);
-	}
-	/** A mouse that leaves reads now again; a finger's hour stays to be read. */
-	const leave = (e: PointerEvent) => e.pointerType === 'mouse' && (hour = null);
-	let el = $state<HTMLElement>();
-	function outside(e: PointerEvent) {
-		if (hour !== null && el && !el.contains(e.target as Node)) hour = null;
-	}
-	function key(e: KeyboardEvent) {
-		if (e.key === 'Escape') {
-			hour = null;
-			return;
-		}
-		const step = { ArrowLeft: -1, ArrowRight: 1, Home: -SLOTS, End: SLOTS }[e.key];
-		if (step === undefined || !hours.length) return;
-		e.preventDefault();
-		keyed = true;
-		const at = hour === null ? hours.length : hours.indexOf(nearest(hours, hour)!);
-		hour = hours[Math.min(hours.length - 1, Math.max(0, at + step))];
-	}
-	const spoken = $derived(
-		`${when}: ${rows
-			.map((r) => {
-				const v = readRow(r, board.now, hour);
-				return `${shortName(r.name, place)} ${whole(c.snow(v.depth))} ${c.snowUnit} deep, ${deg(v.temp)}`;
-			})
-			.join('; ')}`
+	const when = $derived(
+		view === 'snow'
+			? day === null
+				? '5 days'
+				: weekday(board.dates[day])
+			: hour === null
+				? 'Now'
+				: dayHour(isoAt(hour))
 	);
-	const w = $derived(wind ? readWind(wind, board.now, hour) : null);
+	const sumTxt = (s: Sum | null) => {
+		const a = amount(s?.v ?? null, units);
+		return `${a.n}${a.u}${s?.atLeast ? '+' : ''}`;
+	};
+	const deg = (t: number | null) => (t === null ? '–' : `${Math.round(c.temp(t) ?? 0) || 0}°`);
+	function value(r: BoardRow): string {
+		if (view === 'snow')
+			return sumTxt(
+				day === null ? total(r.new_cm, board.now, board.now) : daySum(r.new_cm, day, board.now)
+			);
+		const back = hour === null ? (view === 'depth' ? 24 : 5) : 3;
+		const v = lastBy(view === 'depth' ? r.depth_cm : r.temp_c, hour ?? board.now, back);
+		if (view === 'temp') return deg(v);
+		const a = amount(v, units);
+		return a.n + a.u;
+	}
+	const guess = $derived.by(() => {
+		const f = board.forecast;
+		if (!f) return null;
+		if (day !== null) return f.snow_cm[day] ?? null;
+		const got = f.snow_cm.filter((v): v is number => v !== null);
+		return got.length ? got.reduce((a, b) => a + b, 0) : null;
+	});
+	const guessTxt = $derived.by(() => {
+		const a = amount(guess, units);
+		return a.n + a.u;
+	});
+	const spoken = $derived(
+		`${when}: ${series.map((s) => `${s.name} ${value(s.row)}`).join(', ')}${
+			view === 'snow' && board.forecast ? `, forecast ${guessTxt}` : ''
+		}`
+	);
+
+	const wet = (r: BoardRow) => (r.rain_mm ?? []).reduce<number>((a, v) => a + (v ?? 0), 0);
+	const rainTxt = (mm: number) =>
+		units === 'imperial' ? `${((c.water(mm) ?? 0) as number).toFixed(1)}″` : `${Math.round(mm)} mm`;
 </script>
 
-<svelte:window onpointerdown={outside} />
-
-{#snippet who(
-	r: { name: string; url?: string | null; elev_m: number | null; km: number; network: string },
-	away: boolean
-)}
-	<span class="who" role="rowheader" title="{r.name}, {r.network}">
-		<b>{shortName(r.name, place)}</b>
-		<span class="num">{elevation(r.elev_m, units)}{away ? ` · ${distance(r.km, units)}` : ''}</span>
-	</span>
+{#snippet cm()}
+	{#if units === 'metric'}<small>cm</small>{/if}
 {/snippet}
 
-{#snippet days5()}
-	{#each days as d (d)}
-		<i class="day" class:today={d === today} style:left="{(d / DAYS) * 100}%"
-			><small>{d === today ? 'Today' : weekday(board.dates[d])}</small></i
-		>
-	{/each}
-	{#if hour !== null}<i class="cur" style:left="{(hour / SLOTS) * 100}%"></i>{/if}
+{#snippet num(a: { n: string; u: string }, more = false)}
+	<span class:none={a.n === '–' || a.n === '0'}
+		>{a.n}<small>{units === 'metric' ? '' : a.u}{more ? '+' : ''}</small></span
+	>
 {/snippet}
 
 {#snippet line(r: BoardRow)}
-	{@const v = readRow(r, board.now, hour)}
-	{@const p = plotOf.get(r.id)!}
-	<div class="r" class:lit={r.id === lit} role="row">
-		{@render who(r, r.group === 'near')}
-		<span
-			class="plot"
-			role="presentation"
-			onpointermove={point}
-			onpointerdown={point}
-			onpointerleave={leave}
-		>
-			{@render days5()}
-			<svg {width} height={BAR + 1} aria-hidden="true">
-				{#each p.bars as b, i (i)}
-					{#if !b.none}
-						<line
-							class="ground"
-							x1={x(i * BAR_H)}
-							x2={x((i + 1) * BAR_H)}
-							y1={BAR + 0.5}
-							y2={BAR + 0.5}
-						/>
-					{/if}
-					{#if b.snow}
-						<rect
-							class="snow"
-							x={x(i * BAR_H) + (x(BAR_H) - barW) / 2}
-							width={barW}
-							y={BAR - b.snow}
-							height={b.snow}
-							rx="1.5"
-						/>
-					{/if}
-					{#if b.rain}
-						<rect
-							class="rain"
-							x={x(i * BAR_H) + (x(BAR_H) - barW) / 2}
-							width={barW}
-							y={BAR - b.snow - b.rain}
-							height={b.rain}
-							rx="1.5"
-						/>
-					{/if}
-				{/each}
-			</svg>
-			<span class="sums">
-				{#each days as d (d)}
-					{@const s = daySum(r.new_cm, d, board.now)}
-					{@const wetDay = r.rain_mm ? (daySum(r.rain_mm, d, board.now)?.v ?? 0) : 0}
-					<span class="num" role="cell">
-						<b class:zero={none(s)}
-							>{sumTxt(s)}{#if s?.atLeast}<sup>+</sup>{/if}</b
-						>
-						{#if wet(wetDay)}<em>{rainTxt(wetDay)}</em>{/if}
-					</span>
-				{/each}
-			</span>
-			<svg {width} height="7" aria-hidden="true">
-				{#each p.runs as t (t.from)}
-					<rect
-						x={x(t.from)}
-						width={x(t.to - t.from) + 0.4}
-						y="0"
-						height="7"
-						fill="rgb({tempColor(t.t).join(',')})"
-					/>
-				{/each}
-			</svg>
-			<span class="spans">
-				{#each days as d (d)}
-					{@const t = daySpan(r.temp_c, d)}
-					<span class="num" role="cell">
-						{#if t}<i>{deg(t[0])}</i> <b class:thaw={t[1] > 0}>{deg(t[1])}</b>{:else}<i>–</i>{/if}
-					</span>
-				{/each}
-			</span>
-		</span>
-		<span class="say num">
-			<span role="cell" class="big" class:zero={none(v.day)}
-				>{sumTxt(v.day)}{#if v.day?.atLeast}<sup>+</sup>{/if}</span
+	{@const v = readRow(r, board.now, null)}
+	{@const rain = wet(r)}
+	<tr class:picked={picked === r.id}>
+		<th scope="row">
+			<button
+				aria-pressed={picked === r.id}
+				title="{r.name}, {r.network}"
+				onclick={() => pick(r.id)}
 			>
-			<span role="cell" class="big" class:zero={none(v.all)}
-				>{sumTxt(v.all)}{#if v.all?.atLeast}<sup>+</sup>{/if}</span
-			>
-			<span role="cell">{whole(c.snow(v.depth))}</span>
-			<span role="cell">{deg(v.temp)}</span>
-		</span>
-	</div>
+				<i style:background={colorOf.get(r.id) ?? 'transparent'} class:off={!colorOf.has(r.id)}></i>
+				<b>{shortName(r.name, place)}</b>
+				<span class="num"
+					>{elevation(r.elev_m, units)}{r.group === 'near'
+						? ` · ${distance(r.km, units)}`
+						: ''}</span
+				>
+			</button>
+		</th>
+		<td class="num big">{@render num(amount(v.day?.v ?? null, units), v.day?.atLeast)}</td>
+		<td class="num big">
+			{@render num(amount(v.all?.v ?? null, units), v.all?.atLeast)}
+			{#if rain >= 1.2}<em>{rainTxt(rain)} rain</em>{/if}
+		</td>
+		<td class="num">{@render num(amount(v.depth, units))}</td>
+		<td class="num"><span class:none={v.temp === null}>{deg(v.temp)}</span></td>
+	</tr>
 {/snippet}
 
-<section class="card board" aria-labelledby="board-h" bind:this={el}>
-	<div class="r head" role="row">
-		<h2 id="board-h">Last 5 days</h2>
-		<div
-			class="plot dates"
-			bind:clientWidth={width}
-			role="slider"
-			tabindex="0"
-			aria-label="Hour"
-			aria-valuemin="0"
-			aria-valuemax={SLOTS - 1}
-			aria-valuenow={hour ?? board.now}
-			aria-valuetext={spoken}
-			onpointermove={point}
-			onpointerdown={point}
-			onpointerleave={leave}
-			onblur={() => keyed && (hour = null)}
-			onkeydown={key}
-		>
-			{#each days as d (d)}
-				<span class:today={d === today}>{d === today ? 'Today' : weekday(board.dates[d])}</span>
-			{/each}
-		</div>
-		<span class="when num" class:then={hour !== null}>{when}</span>
-		<span class="say">
-			<span>24 h<small>{c.snowUnit}</small></span>
-			<span>Total<small>{c.snowUnit}</small></span>
-			<span>Depth<small>{c.snowUnit}</small></span>
-			<span>Temp<small>{c.tempUnit}</small></span>
-		</span>
-	</div>
-
-	{#if wind && w}
-		<div class="r windy" role="row">
-			{@render who(wind, wind.group === 'near')}
-			<span
-				class="plot"
-				role="presentation"
-				onpointermove={point}
-				onpointerdown={point}
-				onpointerleave={leave}
-			>
-				{@render days5()}
-				<svg {width} height={GUST + 1} aria-hidden="true">
-					<line class="ground" x1="0" x2={x(board.now)} y1={GUST + 0.5} y2={GUST + 0.5} />
-					<path class="blow" d={linePath(wind.wind_kmh, x, gy)} />
-					<path class="gust" d={linePath(wind.gust_kmh, (k) => x(k + 1), gy)} />
-				</svg>
-				<span class="sums">
-					{#each days as d (d)}
-						{@const g = dayWind(wind, d)}
-						<span class="num" role="cell">
-							<b class:zero={!g}>{g ? whole(c.speed(g.v)) : '–'}</b>
-							{#if g?.dir != null}<small>{compass(g.dir)}</small>{/if}
-						</span>
-					{/each}
-				</span>
-			</span>
-			<span class="say num">
-				<span role="cell"><small>Wind</small>{whole(c.speed(w.wind))}</span>
-				<span role="cell"><small>Gust</small>{whole(c.speed(w.gust))}</span>
-				<span role="cell"
-					><small>From</small>{w.dir === null || !w.wind ? '–' : compass(w.dir)}</span
-				>
-				<span role="cell"><small>&nbsp;</small><i>{c.speedUnit}</i></span>
-			</span>
-		</div>
-	{/if}
-	{#each on as r (r.id)}
-		{@render line(r)}
-	{/each}
-	{#if board.forecast}
-		<div class="r fc" role="row">
-			<span class="who" role="rowheader">
-				<b>Forecast</b>
-				<span class="num">{elevation(board.forecast.elev_m, units)}</span>
-			</span>
-			<span class="plot" role="presentation">
-				<span class="sums">
-					{#each days as d (d)}
-						{@const f = board.forecast.snow_cm[d] ?? null}
-						<span class="num" role="cell"
-							><b class:zero={f === null}>{f === null ? '–' : snowTxt(f)}</b></span
+<section class="card board" aria-labelledby="board-h">
+	<h2 id="board-h">Last 5 days</h2>
+	<div class="cols">
+		<table>
+			<thead>
+				<tr>
+					<th scope="col"><span class="sr-only">Station</span></th>
+					<th scope="col">24 h {@render cm()}</th>
+					<th scope="col">5 days {@render cm()}</th>
+					<th scope="col">Depth {@render cm()}</th>
+					<th scope="col">Temp</th>
+				</tr>
+			</thead>
+			<tbody>
+				{#each on as r (r.id)}{@render line(r)}{/each}
+			</tbody>
+			{#if near.length}
+				<tbody>
+					<tr class="group"><th scope="rowgroup" colspan="5">Nearby</th></tr>
+					{#each near as r (r.id)}{@render line(r)}{/each}
+				</tbody>
+			{/if}
+		</table>
+		{#if all.length}
+			<div class="big-chart">
+				<div class="bar">
+					<div class="seg" role="group" aria-label="Chart" use:glide>
+						{#each VIEWS as v (v.id)}
+							<button aria-pressed={view === v.id} onclick={() => (view = v.id)}>{v.label}</button>
+						{/each}
+					</div>
+					<strong class="when num" class:then={hour !== null}>{when}</strong>
+				</div>
+				<div class="reads" role="group" aria-label="Stations">
+					{#each keys as s (s.row.id)}
+						<button
+							class:dim={one && one.id !== s.row.id}
+							aria-pressed={one?.id === s.row.id}
+							onclick={() => pick(s.row.id)}
 						>
+							<span><i style:background={s.color}></i>{s.name}</span>
+							<b class="num">{value(s.row)}</b>
+						</button>
 					{/each}
-				</span>
-			</span>
-			<span class="say"></span>
-		</div>
-	{/if}
-	{#if near.length}
-		<h3>Nearby</h3>
-		{#each near as r (r.id)}
-			{@render line(r)}
-		{/each}
-	{/if}
+					{#if board.forecast}
+						<div class:gone={view !== 'snow'}>
+							<span><i class="dash"></i>Forecast</span>
+							<b class="num">{guessTxt}</b>
+						</div>
+					{/if}
+				</div>
+				<StationChart
+					{view}
+					{series}
+					forecast={board.forecast}
+					dates={board.dates}
+					now={board.now}
+					{units}
+					{hour}
+					{hours}
+					{onhour}
+					{spoken}
+				/>
+			</div>
+		{/if}
+	</div>
 </section>
 
 <style>
 	.board {
-		--who: 178px;
-		--say: 212px;
 		display: grid;
-		padding-bottom: 8px;
-	}
-	.r {
-		display: grid;
-		grid-template-columns: var(--who) minmax(0, 1fr) var(--say);
-		column-gap: 14px;
-		align-items: center;
-		height: 96px;
-		border-top: 1px solid var(--border);
-	}
-	.head {
-		grid-template-rows: 26px 18px;
-		height: 50px;
-		padding-bottom: 6px;
-		border-top: 0;
+		gap: 12px;
 	}
 	h2 {
-		grid-row: 1 / 3;
-		align-self: center;
+		height: 24px;
 		margin: 0;
-		white-space: nowrap;
 	}
-	h3 {
-		height: 34px;
-		margin: 0;
-		padding-top: 14px;
+	.cols {
+		display: grid;
+		grid-template-columns: minmax(0, 436px) minmax(0, 1fr);
+		gap: 28px;
+		align-items: start;
+	}
+
+	/* --- The table --- */
+	table {
+		width: 100%;
+		border-collapse: collapse;
+		table-layout: fixed;
+	}
+	thead th {
+		width: 58px;
+		height: 38px;
+		padding: 0 0 5px;
+		font-size: var(--fs-sm);
+		font-weight: 600;
+		line-height: 1.15;
+		text-align: right;
+		vertical-align: bottom;
+		color: var(--text-2);
+	}
+	thead small {
+		display: block;
+		font-size: var(--fs-2xs);
+		font-weight: 500;
+		color: var(--text-3);
+	}
+	thead th:first-child {
+		width: auto;
+	}
+	tbody tr {
+		height: 54px;
 		border-top: 1px solid var(--border);
+	}
+	tbody tr.group {
+		height: 32px;
+	}
+	.group th {
+		padding-top: 8px;
 		font-size: var(--fs-2xs);
 		font-weight: 600;
 		letter-spacing: 0.05em;
-		line-height: 18px;
+		text-align: left;
 		text-transform: uppercase;
 		color: var(--text-3);
 	}
-	h3 + .r {
+	.group + tr {
 		border-top: 0;
 	}
-	.who {
-		display: grid;
-		min-width: 0;
-		gap: 1px;
+	tr.picked {
+		background: color-mix(in srgb, var(--accent) 12%, transparent);
 	}
-	.who b {
+	tbody th {
+		padding: 0;
+		text-align: left;
+	}
+	td {
+		padding: 0;
+		font-size: var(--fs-md);
+		font-weight: 650;
+		text-align: right;
+		white-space: nowrap;
+	}
+	td.big {
+		font-size: var(--fs-xl);
+		font-weight: 700;
+	}
+	td small {
+		font-size: 0.75em;
+		font-weight: 600;
+		color: var(--text-2);
+	}
+	td em {
+		display: block;
+		margin-top: -3px;
+		font-size: var(--fs-2xs);
+		font-style: normal;
+		font-weight: 600;
+		line-height: 13px;
+		color: var(--rain-ink);
+	}
+	.none {
+		font-weight: 500;
+		color: var(--text-3);
+	}
+	tbody button {
+		display: grid;
+		grid-template-columns: 12px minmax(0, 1fr);
+		column-gap: 8px;
+		align-content: center;
+		align-items: center;
+		width: 100%;
+		height: 53px;
+		padding: 0 6px 0 4px;
+		border: 0;
+		border-radius: 8px;
+		font: inherit;
+		text-align: left;
+		color: var(--text);
+		background: transparent;
+		cursor: pointer;
+	}
+	tbody button:focus-visible {
+		outline: 2px solid var(--focus);
+		outline-offset: -2px;
+	}
+	tbody button b {
 		overflow: hidden;
 		font-size: var(--fs-md);
 		font-weight: 650;
-		line-height: 1.25;
+		line-height: 1.2;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
-	.who span {
+	tbody button span {
+		grid-column: 2;
 		font-size: var(--fs-xs);
+		font-weight: 400;
 		color: var(--text-2);
 		white-space: nowrap;
 	}
-	.lit .who b {
-		color: var(--accent);
+	i {
+		display: inline-block;
+		flex: none;
+		width: 12px;
+		height: 12px;
+		border-radius: 3px;
+	}
+	i.off {
+		border: 1.5px solid var(--text-3);
+	}
+	.reads i.dash {
+		height: 0;
+		border-top: 2px dashed var(--text-2);
+		border-radius: 0;
 	}
 
-	/* The five days: the same width in every row, so they line up. */
-	.plot {
-		position: relative;
-		display: block;
-		height: 100%;
+	/* --- The chart and what it reads --- */
+	.big-chart {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 10px;
 		min-width: 0;
-		padding-top: 7px;
-		cursor: crosshair;
-		touch-action: pan-y;
-		user-select: none;
 	}
-	.plot svg {
-		position: relative;
-		display: block;
-		overflow: visible;
-	}
-	.day,
-	.cur {
-		position: absolute;
-		top: 0;
-		bottom: 0;
-	}
-	.day {
-		width: 20%;
-		border-left: 1px solid var(--grid);
-	}
-	.day.today {
-		background: color-mix(in srgb, var(--accent) 6%, transparent);
-	}
-	.day small {
-		display: none;
-	}
-	.cur {
-		width: 1px;
-		background: var(--text-3);
-		pointer-events: none;
-	}
-	.dates {
-		grid-row: 1 / 3;
-		align-self: end;
-		display: grid;
-		grid-template-columns: repeat(5, minmax(0, 1fr));
-		height: 24px;
-		padding: 0;
-		border-radius: 6px;
-		font-size: var(--fs-sm);
-		line-height: 24px;
-		text-align: center;
-		color: var(--text-2);
-	}
-	.dates:focus-visible {
-		outline: 2px solid var(--focus);
-		outline-offset: 2px;
-	}
-	.dates .today {
-		font-weight: 650;
-		color: var(--accent);
-	}
-	.ground {
-		stroke: var(--text-3);
-		opacity: 0.55;
-	}
-	.snow {
-		fill: var(--snow);
-	}
-	.rain {
-		fill: var(--rain);
-	}
-	.sums,
-	.spans {
-		position: relative;
-		display: grid;
-		grid-template-columns: repeat(5, minmax(0, 1fr));
-		text-align: center;
-		white-space: nowrap;
-	}
-	.sums {
-		height: 23px;
-		line-height: 23px;
-	}
-	.sums b {
-		position: relative;
-		font-size: var(--fs-md);
-		font-weight: 700;
-	}
-	.sums em {
-		margin-left: 5px;
-		font-size: var(--fs-xs);
-		font-style: normal;
-		font-weight: 650;
-		color: var(--rain-ink);
-	}
-	.sums small {
-		margin-left: 4px;
-		font-size: var(--fs-2xs);
-		color: var(--text-2);
-	}
-	.spans {
-		height: 15px;
-		font-size: var(--fs-2xs);
-		line-height: 15px;
-		color: var(--text-2);
-	}
-	.spans i {
-		font-style: normal;
-		color: var(--text-3);
-	}
-	.spans b {
-		margin-left: 5px;
-		font-weight: 600;
-	}
-	.spans .thaw {
-		color: var(--warn);
-	}
-	.zero {
-		font-weight: 500 !important;
-		color: var(--text-3) !important;
-	}
-	/* "At least": beside the number, not moving it. */
-	sup {
-		position: absolute;
-		font-size: 0.7em;
-		line-height: 1;
-	}
-
-	/* What it reads now, or at the hour pointed at. */
-	.say {
-		display: grid;
-		grid-template-columns: repeat(4, minmax(0, 1fr));
+	.bar {
+		display: flex;
 		align-items: center;
-		text-align: center;
-		white-space: nowrap;
-	}
-	.r:not(.head) .say > span {
-		font-size: var(--fs-lg);
-		font-weight: 650;
-	}
-	.r:not(.head) .say .big {
-		font-size: var(--fs-2xl);
-		font-weight: 700;
-		letter-spacing: -0.02em;
-	}
-	.head .say {
-		font-size: var(--fs-xs);
-		line-height: 18px;
-		color: var(--text-2);
-	}
-	.head .say small {
-		margin-left: 3px;
-		font-size: var(--fs-2xs);
-		color: var(--text-3);
+		justify-content: space-between;
+		gap: 10px;
+		height: 38px;
 	}
 	.when {
-		justify-self: end;
-		font-size: var(--fs-sm);
+		font-size: var(--fs-md);
 		font-weight: 650;
-		line-height: 26px;
+		white-space: nowrap;
 		color: var(--text-2);
 	}
 	.when.then {
 		color: var(--accent);
 	}
-
-	.windy {
-		height: 76px;
+	.reads {
+		position: relative;
+		display: flex;
+		gap: 22px;
+		height: 44px;
 	}
-	.windy .say small {
-		display: block;
-		font-family: var(--font-ui);
-		font-size: var(--fs-2xs);
-		font-weight: 500;
-		line-height: 14px;
-		color: var(--text-2);
+	.reads > * {
+		min-width: 46px;
+		transition: opacity var(--ease);
 	}
-	.windy .say i {
-		font-size: var(--fs-xs);
-		font-style: normal;
-		font-weight: 500;
-		color: var(--text-3);
+	.reads button {
+		padding: 0;
+		border: 0;
+		border-radius: 6px;
+		font: inherit;
+		text-align: left;
+		color: var(--text);
+		background: transparent;
+		cursor: pointer;
 	}
-	.blow,
-	.gust {
-		fill: none;
-		stroke: var(--wind);
-		stroke-linecap: round;
-		stroke-linejoin: round;
+	.reads button:focus-visible {
+		outline: 2px solid var(--focus);
+		outline-offset: 3px;
 	}
-	.blow {
-		stroke-width: 1.5;
+	.reads .dim {
 		opacity: 0.45;
 	}
-	.gust {
-		stroke-width: 2;
+	.reads .gone {
+		visibility: hidden;
 	}
-
-	/* What was forecast, beside what fell: hollow. */
-	.fc {
-		height: 50px;
-	}
-	.fc .plot {
-		cursor: default;
-		padding: 0;
-	}
-	.fc .sums {
+	.reads span {
+		display: flex;
 		align-items: center;
-		height: 100%;
+		gap: 5px;
+		overflow: hidden;
+		font-size: var(--fs-xs);
+		line-height: 18px;
+		white-space: nowrap;
+		color: var(--text-2);
 	}
-	.fc .sums b {
-		display: inline-block;
-		min-width: 40px;
-		padding: 0 8px;
-		border: 1.5px dashed var(--snow);
-		border-radius: 8px;
-		line-height: 22px;
+	.reads span i {
+		width: 11px;
+		height: 11px;
 	}
-	.fc .sums b.zero {
-		border-color: transparent;
+	.reads b {
+		display: block;
+		font-size: var(--fs-xl);
+		font-weight: 700;
+		line-height: 26px;
 	}
-
-	/* Narrow: a station's name and what it reads go over its days. */
-	@media (max-width: 760px) {
+	@media (max-width: 1000px) {
+		.cols {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 18px;
+		}
+	}
+	@media (max-width: 640px) {
 		.board {
-			--say: 192px;
-			padding: 14px 12px 6px;
+			padding-inline: 14px;
 		}
-		.r {
-			grid-template: 38px 1fr / minmax(0, 1fr) var(--say);
-			column-gap: 6px;
-			height: 150px;
-			padding-top: 6px;
+		thead th {
+			width: 50px;
+			font-size: var(--fs-xs);
 		}
-		.plot {
-			grid-area: 2 / 1 / 3 / 3;
-			padding-top: 15px;
+		tbody button {
+			column-gap: 7px;
+			padding: 0 4px 0 0;
 		}
-		.say {
-			grid-area: 1 / 2 / 2 / 3;
+		tbody button b {
+			display: -webkit-box;
+			-webkit-box-orient: vertical;
+			-webkit-line-clamp: 2;
+			line-clamp: 2;
+			font-size: var(--fs-sm);
+			line-height: 1.1;
+			white-space: normal;
 		}
-		.head {
-			grid-template: 26px 18px 24px / minmax(0, 1fr) var(--say);
-			height: 74px;
-			padding: 0 0 4px;
-		}
-		.head h2 {
-			grid-area: 1 / 1 / 2 / 2;
-		}
-		.head .when {
-			grid-area: 1 / 2 / 2 / 3;
-		}
-		.head .say {
-			grid-area: 2 / 2 / 3 / 3;
-		}
-		.head .dates {
-			grid-area: 3 / 1 / 4 / 3;
-			padding: 0;
-		}
-		.head .say,
-		.head .say small {
+		tbody button span {
 			font-size: var(--fs-2xs);
-			letter-spacing: -0.02em;
 		}
-		.r:not(.head) .say .big {
-			font-size: var(--fs-xl);
+		tbody button i {
+			grid-row: 1 / 3;
 		}
-		.r:not(.head) .say > span {
+		.seg button {
+			padding-inline: 12px;
+		}
+		.when {
+			font-size: var(--fs-sm);
+		}
+		/* A long name goes on two lines: every one is whole. */
+		.reads {
+			align-items: end;
+			justify-content: space-between;
+			gap: 8px;
+			height: 56px;
+		}
+		.reads > * {
+			flex: 0 1 auto;
+		}
+		.reads span {
+			align-items: baseline;
+			overflow: visible;
+			font-size: var(--fs-2xs);
+			line-height: 14px;
+			letter-spacing: -0.01em;
+			white-space: normal;
+		}
+	}
+	/* The narrowest phones. */
+	@media (max-width: 350px) {
+		thead th {
+			width: 43px;
+			font-size: var(--fs-2xs);
+		}
+		td {
+			font-size: var(--fs-sm);
+		}
+		td.big {
 			font-size: var(--fs-md);
 		}
-		.who b {
-			font-size: 0.93rem;
+		tbody button b {
+			font-size: var(--fs-xs);
 		}
-		.day small {
-			display: block;
-			padding-left: 3px;
+		tbody button span,
+		.reads span {
 			font-size: var(--fs-3xs);
-			font-style: normal;
-			line-height: 11px;
-			color: var(--text-3);
+			letter-spacing: -0.02em;
 		}
-		.windy {
-			height: 126px;
+		.reads {
+			gap: 5px;
 		}
-		.fc {
-			grid-template: 1fr 32px / minmax(0, 1fr) var(--say);
-			height: 74px;
+		.reads > * {
+			min-width: 0;
+		}
+		.seg button {
+			padding-inline: 9px;
+		}
+		.reads b {
+			font-size: var(--fs-lg);
+		}
+		.reads span i {
+			width: 8px;
+			height: 8px;
 		}
 	}
 </style>
