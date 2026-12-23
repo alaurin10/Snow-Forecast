@@ -15,6 +15,9 @@
 
 /** How long a tap waits for a second one before it counts. */
 export const TAP_WAIT_MS = 220;
+/** The longest a tap waits past that for a busy page: a page that never catches up (a slow
+ *  phone playing the radar) still opens the panel. */
+export const TAP_LATEST_MS = 600;
 /** MapLibre zooms on a second tap this soon after the first and this close to it. */
 export const DOUBLE_TAP_MS = 500;
 export const DOUBLE_TAP_PX = 30;
@@ -115,26 +118,34 @@ function inputPending(): boolean {
 /**
  * Like setTimeout, but `fn` only runs once the page has caught up with its input.
  *
- * A long press waits for a finger to stay put, and a move calls it off. On a busy page the
- * timer can fire late, with the first moves of a pan still queued behind it (Chrome can
- * hold a touchmove for hundreds of milliseconds after the page is free again), so a pan
- * opened the full forecast. A timer that fires late keeps looking until the page has kept
- * up for SETTLE_MS in a row, with no input queued; any move that arrives in the meantime
- * cancels it as usual. On a page that keeps up it fires on time. Returns the cancel.
+ * A tap waits for a second one, and a long press for a finger to stay put: a second touch,
+ * or a move, calls it off. On a busy page the timer can fire late, with that touch or move
+ * still queued behind it (Chrome can hold a touchmove for hundreds of milliseconds after
+ * the page is free again), so a double tap opened the map panel and a pan the full
+ * forecast. A timer that fires late keeps looking until the page has kept up for SETTLE_MS
+ * in a row, with no input queued; anything that arrives in the meantime cancels it as
+ * usual. It stops waiting `atMost` ms after it was due, unless input is queued then. On a
+ * page that keeps up it fires on time. Returns the cancel.
  */
 export function whenCaughtUp(
 	fn: () => void,
 	ms: number,
 	now: () => number = () => performance.now(),
-	pending: () => boolean = inputPending
+	pending: () => boolean = inputPending,
+	atMost = Infinity
 ): () => void {
 	let id: ReturnType<typeof setTimeout>;
 	/** Since when the page has kept up, once it has been late; null while it never was. */
 	let steadySince: number | null = null;
+	const latest = now() + ms + atMost;
+	/** It had to look again: whatever was queued when it first came due has had its turn. */
+	let looked = false;
 	const arm = (wait: number) => {
 		const due = now() + wait;
 		id = setTimeout(() => {
 			const t = now();
+			if (looked && t >= latest && !pending()) return fn();
+			looked = true;
 			if (t - due > LATE_MS || pending()) {
 				steadySince = t;
 				return arm(RECHECK_MS);
@@ -145,4 +156,13 @@ export function whenCaughtUp(
 	};
 	arm(ms);
 	return () => clearTimeout(id);
+}
+
+/** Runs `fn` for a tap once no second one can still be on its way. Returns the cancel. */
+export function whenOneTap(
+	fn: () => void,
+	now?: () => number,
+	pending?: () => boolean
+): () => void {
+	return whenCaughtUp(fn, TAP_WAIT_MS, now, pending, TAP_LATEST_MS);
 }

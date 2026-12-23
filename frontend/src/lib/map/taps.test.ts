@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TapGate, whenCaughtUp } from './taps';
+import { TAP_LATEST_MS, TAP_WAIT_MS, TapGate, whenCaughtUp, whenOneTap } from './taps';
 
 /** A gate on a clock the test moves. */
 function gate() {
@@ -193,6 +193,58 @@ describe('whenCaughtUp', () => {
 		vi.advanceTimersByTime(600);
 		cancel();
 		vi.advanceTimersByTime(1000);
+		expect(fn).not.toHaveBeenCalled();
+	});
+});
+
+describe('whenOneTap', () => {
+	beforeEach(() => vi.useFakeTimers());
+	afterEach(() => vi.useRealTimers());
+
+	it('acts 220 ms after a tap on a page that keeps up', () => {
+		const fn = vi.fn();
+		whenOneTap(fn, undefined, () => false);
+		vi.advanceTimersByTime(TAP_WAIT_MS - 1);
+		expect(fn).not.toHaveBeenCalled();
+		vi.advanceTimersByTime(1);
+		expect(fn).toHaveBeenCalledOnce();
+	});
+
+	it('leaves a second touch queued behind the late timer time to call it off', () => {
+		// The page froze after the first tap: the timer, due at 220, ran at 600, just ahead of
+		// a second touch from 350 (as a double tap on a busy map logged).
+		let lag = 0;
+		const fn = vi.fn();
+		const cancel = whenOneTap(
+			fn,
+			() => Date.now() + lag,
+			() => false
+		);
+		lag = 380;
+		vi.advanceTimersByTime(TAP_WAIT_MS);
+		expect(fn).not.toHaveBeenCalled();
+		cancel(); // The second touch, 2 ms later.
+		vi.advanceTimersByTime(2000);
+		expect(fn).not.toHaveBeenCalled();
+	});
+
+	/** A page that never keeps up: every timer runs 100 ms late. */
+	function neverSteady() {
+		let lag = 0;
+		return () => Date.now() + (lag += 100);
+	}
+
+	it('still acts on a page that never keeps up', () => {
+		const fn = vi.fn();
+		whenOneTap(fn, neverSteady(), () => false);
+		vi.advanceTimersByTime(TAP_WAIT_MS + TAP_LATEST_MS);
+		expect(fn).toHaveBeenCalledOnce();
+	});
+
+	it('but not while a touch is queued', () => {
+		const fn = vi.fn();
+		whenOneTap(fn, neverSteady(), () => true);
+		vi.advanceTimersByTime(3000);
 		expect(fn).not.toHaveBeenCalled();
 	});
 });
