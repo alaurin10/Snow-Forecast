@@ -320,6 +320,10 @@ Notable changes to Snow Watch. The format follows
   far side, which while the globe flattened showed through as a smeared second globe.
 
 ### Fixed
+- **The map's Avalanche controls name the right zone from the start.** Until the map had
+  drawn they looked it up at a fixed spot, so on a slow phone the zone came late.
+- **A spot's page no longer moves as its forecast arrives.** Its loading shape has the
+  forecast chart's present height, on phones, tablets and desktops.
 - **The charts fit a small phone.** On a window 740 px tall the tab bar covered part of the
   timeline on the Forecast and Compare charts; the timeline and the plot now give up some
   height there.
