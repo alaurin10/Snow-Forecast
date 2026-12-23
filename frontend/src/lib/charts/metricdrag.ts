@@ -4,6 +4,8 @@
 // scrolls the page (or the full screen view's row of cards). A tap stays a tap: the
 // click after a drag is swallowed, so the card isn't also picked as the chart's metric.
 
+import { heldFirst, TOUCH_SLOP, whenHeld, type Touched } from './hold';
+
 export interface MetricDragOpts {
 	id: string;
 	/** Off: the card is a plain button. */
@@ -18,25 +20,25 @@ export interface MetricDragOpts {
 	onend: () => void;
 }
 
-/** How far a mouse moves before it drags, and how far a held finger may wander (px). */
+/** How far a mouse moves before it drags (px). */
 const MOUSE_SLOP = 5;
-const TOUCH_SLOP = 8;
-/** How long a finger holds a card to pick it up (ms). */
-export const HOLD_MS = 280;
 
 export function metricDrag(node: HTMLElement, initial: MetricDragOpts) {
 	let opts = initial;
-	let press: { pointer: number; touch: boolean; x: number; y: number } | null = null;
+	let press: (Touched & { pointer: number; touch: boolean }) | null = null;
 	let last = { x: 0, y: 0 };
 	let active = false;
 	let swallow = false;
-	let timer: ReturnType<typeof setTimeout> | null = null;
+	/** Calls off the hold being waited for. */
+	let hold: (() => void) | null = null;
 
 	const overTarget = (x: number, y: number) => {
 		const r = opts.target()?.getBoundingClientRect();
 		return !!r && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
 	};
 	const begin = () => {
+		hold?.();
+		hold = null;
 		if (!press || active) return;
 		active = true;
 		node.classList.add('dragging');
@@ -44,8 +46,8 @@ export function metricDrag(node: HTMLElement, initial: MetricDragOpts) {
 		opts.onmove(last.x, last.y, overTarget(last.x, last.y));
 	};
 	const finish = (drop: boolean) => {
-		if (timer) clearTimeout(timer);
-		timer = null;
+		hold?.();
+		hold = null;
 		const was = active;
 		active = false;
 		press = null;
@@ -69,7 +71,7 @@ export function metricDrag(node: HTMLElement, initial: MetricDragOpts) {
 		const d = Math.hypot(last.x - press.x, last.y - press.y);
 		if (press.touch) {
 			// Moved before the hold: a swipe, which the page scrolls with.
-			if (d > TOUCH_SLOP) finish(false);
+			if (d > TOUCH_SLOP) return heldFirst(press, e) ? begin() : finish(false);
 		} else if (d > MOUSE_SLOP) begin();
 	};
 	const up = (e: PointerEvent) => {
@@ -88,9 +90,9 @@ export function metricDrag(node: HTMLElement, initial: MetricDragOpts) {
 	const down = (e: PointerEvent) => {
 		if (!opts.enabled || press || e.button !== 0 || !e.isPrimary) return;
 		const touch = e.pointerType !== 'mouse';
-		press = { pointer: e.pointerId, touch, x: e.clientX, y: e.clientY };
+		press = { pointer: e.pointerId, touch, x: e.clientX, y: e.clientY, t: e.timeStamp };
 		last = { x: e.clientX, y: e.clientY };
-		if (touch) timer = setTimeout(begin, HOLD_MS);
+		if (touch) hold = whenHeld(begin);
 		window.addEventListener('pointermove', move);
 		window.addEventListener('pointerup', up);
 		window.addEventListener('pointercancel', cancel);
