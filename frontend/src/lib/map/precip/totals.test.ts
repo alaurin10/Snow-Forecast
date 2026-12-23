@@ -7,7 +7,14 @@ import { describe, expect, it } from 'vitest';
 import { TOTAL } from '../../radar';
 import { cmCode, codeCm, parseStep } from './steps';
 import { FIRST_CODE, totalLut } from './totalgl';
-import { adjustAt, ADJUST_FROM, bracketHours, elevationFor } from './totallayer';
+import {
+	adjustAt,
+	ADJUST_FROM,
+	bracketHours,
+	elevationFor,
+	seaPlace,
+	worldsIn
+} from './totallayer';
 import { hoursAt, posAt, totalMarks, totalWords } from '../weather';
 
 const dir = new URL('./__fixtures__/', import.meta.url);
@@ -101,5 +108,33 @@ describe('the continuous slider', () => {
 		expect(totalWords(18)).toBe('Next 18 hours');
 		expect(totalWords(60)).toBe('Next 2½ days');
 		expect(totalWords(240)).toBe('Next 10 days');
+	});
+});
+
+describe("the sea's grid round the world", () => {
+	const world: [[number, number], [number, number]] = [
+		[-80, -180],
+		[80, 180]
+	];
+
+	it("is placed in the steps' box", () => {
+		expect(seaPlace(world, world)).toEqual([0, 0, 1, 1]);
+		const [x, y, w, h] = seaPlace(
+			[
+				[0, -90],
+				[80, 0]
+			],
+			world
+		);
+		expect([x, w]).toEqual([0.25, 0.25]);
+		expect(y).toBeCloseTo(0);
+		expect(h).toBeCloseTo(0.5);
+	});
+
+	it('is drawn in every copy of the world in view', () => {
+		expect(worldsIn(-130, -110)).toEqual([0]);
+		expect(worldsIn(170, 200)).toEqual([0, 1]);
+		expect(worldsIn(-200, -170)).toEqual([-1, 0]);
+		expect(worldsIn(-200, 200)).toEqual([-1, 0, 1]);
 	});
 });

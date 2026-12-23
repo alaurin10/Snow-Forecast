@@ -13,6 +13,7 @@ import {
 	tempLabel,
 	tempSlider,
 	layerSource,
+	seaRef,
 	TEMP,
 	tempAt,
 	tempTick,
@@ -39,6 +40,30 @@ describe('temperature layer', () => {
 		expect(layerSource('temp', 'gust', v.frames[0] as Frame)).toMatch(
 			/Canadian HRDPS in Canada, NOAA's National Blend of Models in the US.*6\.5 °C a kilometre/
 		);
+	});
+
+	it('puts the newest sea temperature under it, the region and the world', () => {
+		const sea = (t: number, data: string | null) => ({ t, file: `s${t}.bin`, data });
+		const bounds = [
+			[-80, -180],
+			[85, 180]
+		];
+		const layers = {
+			sst: [sea(1, 'ss1.bin'), sea(2, 'ss2.bin')],
+			widesst: [{ ...sea(2, 'sw2.bin'), bounds }]
+		};
+		expect(seaRef({ layers } as unknown as Timeline)).toEqual({
+			fine: { file: 'ss2.bin', url: '/api/precip/ss2.bin' },
+			wide: { file: 'sw2.bin', url: '/api/precip/sw2.bin', bounds }
+		});
+		expect(seaRef({ layers: {} } as unknown as Timeline)).toEqual({});
+		// Its source is named with the air's, by its day.
+		const noon = Date.UTC(2026, 11, 21, 12) / 1000;
+		const f = { t: 100, src: { north: 'hrdps' }, runs: {} } as unknown as Frame;
+		expect(layerSource('temp', 'gust', f, 'metric', 'snow', null, noon)).toMatch(
+			/GOES, Himawari, Meteosat and polar satellites for .*21/
+		);
+		expect(layerSource('temp', 'gust', f)).not.toContain('Himawari');
 	});
 
 	it('keys every 10 °C, in either unit', () => {

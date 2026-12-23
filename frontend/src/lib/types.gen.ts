@@ -542,6 +542,7 @@ export interface PointOut {
 	rates: PointRate[];
 	ridge: PointWind[];
 	roses: RoseOut[];
+	sea?: PointSea | null;
 	snow_level: PointValue[];
 	temp?: PointTemp[];
 	temp_lapse_c_per_km?: number;
@@ -743,6 +744,17 @@ export interface RoseOut {
 	snow_cm: number;
 	wind_from: string | null;
 	window: string;
+}
+/**
+ * The sea's temperature at or near the point (layers `sst` and `widesst`).
+ *
+ * This interface was referenced by `ApiTypes`'s JSON-Schema
+ * via the `definition` "PointSea".
+ */
+export interface PointSea {
+	c: number;
+	t: number;
+	water: boolean;
 }
 /**
  * This interface was referenced by `ApiTypes`'s JSON-Schema

@@ -12,12 +12,22 @@
 // Flat, MapLibre calls `render`: zoomed out the box is drawn in one go (on the globe
 // through MapLibre's projection: ./globe.ts), zoomed in tile by
 // tile (each with its own elevation). With 3D terrain it calls `renderToTerrainTile` once
-// for each terrain tile. All work in the map's WebGL context happens inside MapLibre's
-// calls to us; what arrives from the workers waits in a queue until the next one.
+// for each terrain tile. With the sea's temperature round the world (setSea) the box is the
+// world's instead, and the map may go round it. All work in the map's WebGL context happens
+// inside MapLibre's calls to us; what arrives from the workers waits in a queue until the
+// next one.
 import type { CustomLayerInterface, CustomRenderMethodInput, Map as MlMap } from 'maplibre-gl';
 import { FrameLoader, frameWorker, type Want, type WorkerLike } from './loader';
 import type { StepPlanes } from './steps';
-import { CM_SCALE, TotalGl, type Draw, type StepScale, type StepTex } from './totalgl';
+import {
+	CM_SCALE,
+	TotalGl,
+	type Draw,
+	type SeaDraw,
+	type SeaTex,
+	type StepScale,
+	type StepTex
+} from './totalgl';
 import { globeFrame } from './globe';
 
 /** One step of the slider, as the layer needs it. */
@@ -27,6 +37,15 @@ export interface TotalStepRef {
 	url: string;
 	/** Hours from the totals' start. */
 	hours: number;
+}
+
+type Bounds = [[number, number], [number, number]];
+
+/** The sea's temperature (backend maps/seatemp.py): its numbers over the steps' box and
+ *  round the world, with the box those cover. */
+export interface SeaRef {
+	fine?: { file: string; url: string };
+	wide?: { file: string; url: string; bounds: Bounds };
 }
 
 /** A tile's elevation (Terrarium RGBA, `size` px), or null if there is none to be had. */
@@ -40,7 +59,7 @@ export type ElevationSource = (
 
 export interface TotalOptions {
 	/** [[south, west], [north, east]] the steps cover, and their box in pixels. */
-	bounds: [[number, number], [number, number]];
+	bounds: Bounds;
 	width: number;
 	height: number;
 	beforeId?: string;
@@ -78,6 +97,42 @@ const mercY = (lat: number) =>
 		Math.log(Math.tan(Math.PI / 4 + (Math.max(-85, Math.min(85, lat)) * Math.PI) / 360)) /
 			Math.PI) /
 	2;
+
+/** A box in Mercator (0..1 across the world). */
+interface Box {
+	x0: number;
+	y0: number;
+	dx: number;
+	dy: number;
+}
+
+function boxOf([[south, west], [north, east]]: Bounds): Box {
+	return {
+		x0: mercX(west),
+		y0: mercY(north),
+		dx: mercX(east) - mercX(west),
+		dy: mercY(south) - mercY(north)
+	};
+}
+
+/** Where the world's grid lies in the steps' box: box uv to its uv (x0, y0, width, height). */
+export function seaPlace(box: Bounds, wide: Bounds): [number, number, number, number] {
+	const b = boxOf(box);
+	const w = boxOf(wide);
+	return [(b.x0 - w.x0) / w.dx, (b.y0 - w.y0) / w.dy, b.dx / w.dx, b.dy / w.dy];
+}
+
+/** The copies of the world in view (0: the first), from its edges in degrees. */
+export function worldsIn(west: number, east: number): number[] {
+	const out = [];
+	for (let k = Math.floor((west + 180) / 360); k <= Math.floor((east + 180) / 360); k++)
+		out.push(k);
+	return out;
+}
+
+/** On the globe a box round the world is drawn in this many tiles a side: one grid over it
+ *  all would be too coarse to follow the sphere. */
+const GLOBE_TILES = 4;
 
 /** How much of the terrain adjustment shows at a zoom: none below ADJUST_FROM − ½, all
  *  from ADJUST_FROM + ½. */
@@ -136,7 +191,11 @@ export class TotalLayer {
 	/** Elevation tiles with none to be had (open sea at zoom 12 and below, offline). */
 	private elevNone = new Set<string>();
 	private drawn = '';
-	private box: { x0: number; y0: number; dx: number; dy: number };
+	private box: Box;
+	/** What's drawn: the steps' box, or the world's with the sea round it. */
+	private extent: Box;
+	private sea: SeaRef = {};
+	private seaTex = new Map<string, SeaTex>();
 	private opts: TotalOptions;
 	private gone = false;
 	private lastTerrain = 0;
@@ -155,17 +214,11 @@ export class TotalLayer {
 	) {
 		this.opts = opts;
 		this.id = opts.id ?? TotalLayer.ID;
-		const [[south, west], [north, east]] = opts.bounds;
-		this.box = {
-			x0: mercX(west),
-			y0: mercY(north),
-			dx: mercX(east) - mercX(west),
-			dy: mercY(south) - mercY(north)
-		};
+		this.box = this.extent = boxOf(opts.bounds);
 		this.loader = new FrameLoader<StepPlanes>(
 			opts.worker ?? frameWorker(),
 			(key, planes) => this.arrived(key, planes),
-			(key) => this.tex.has(key) || this.queue.has(key)
+			(key) => this.tex.has(key) || this.seaTex.has(key) || this.queue.has(key)
 		);
 		this.layer = {
 			id: this.id,
@@ -206,9 +259,37 @@ export class TotalLayer {
 			this.gfx?.free(t);
 			this.tex.delete(key);
 		}
-		for (const key of [...this.queue.keys()]) if (!files.has(key)) this.queue.delete(key);
+		for (const key of [...this.queue.keys()])
+			if (!files.has(key) && !this.isSea(key)) this.queue.delete(key);
 		this.rewant();
 		this.changed();
+	}
+
+	/** The sea's temperature, for a scale that has one (`{}`: none, the air's throughout). */
+	setSea(sea: SeaRef) {
+		this.sea = sea;
+		for (const [key, t] of this.seaTex) {
+			if (this.isSea(key)) continue;
+			this.gfx?.freeTexture(t.tex);
+			this.seaTex.delete(key);
+		}
+		this.extent = sea.wide ? boxOf(sea.wide.bounds) : this.box;
+		this.rewant();
+		this.changed(true);
+	}
+
+	private isSea(key: string): boolean {
+		return key === this.sea.fine?.file || key === this.sea.wide?.file;
+	}
+
+	private seaDraw(): SeaDraw | undefined {
+		const { fine, wide } = this.sea;
+		if (!fine && !wide) return undefined;
+		return {
+			fine: (fine && this.seaTex.get(fine.file)) ?? null,
+			wide: (wide && this.seaTex.get(wide.file)) ?? null,
+			place: wide ? seaPlace(this.opts.bounds, wide.bounds) : [0, 0, 1, 1]
+		};
 	}
 
 	/** The slider: hours from the totals' start. */
@@ -260,6 +341,8 @@ export class TotalLayer {
 			half: false,
 			at: i
 		}));
+		for (const s of [this.sea.fine, this.sea.wide])
+			if (s) wants.push({ key: s.file, url: s.url, half: false, at: 0, first: true });
 		this.loader.want(wants);
 	}
 
@@ -285,6 +368,12 @@ export class TotalLayer {
 		for (const [key, planes] of this.queue) {
 			if (spent > UPLOAD_BUDGET) break;
 			this.queue.delete(key);
+			if (this.isSea(key)) {
+				const t = this.gfx.uploadSea(planes);
+				if (t) this.seaTex.set(key, t);
+				spent += planes.area.length * 2;
+				continue;
+			}
 			if (!this.steps.some((s) => s.file === key)) continue;
 			this.tex.set(key, this.gfx.upload(planes));
 			spent += planes.area.length + planes.bands.length;
@@ -330,7 +419,7 @@ export class TotalLayer {
 		const p = this.bracket();
 		if (!p) return '';
 		const name = (t: StepTex | null) => (t ? String(t.area) : '-');
-		return `${name(p.a)}>${name(p.b)}@${p.f.toFixed(4)}|${this.tex.size}|${this.elev.size}`;
+		return `${name(p.a)}>${name(p.b)}@${p.f.toFixed(4)}|${this.tex.size}|${this.elev.size}|${this.seaTex.size}`;
 	}
 
 	private changed(force = false) {
@@ -411,39 +500,51 @@ export class TotalLayer {
 		};
 		const { x0, y0, dx, dy } = this.box;
 		const opacity = this.opacity();
-		if (adjust <= 0) {
-			this.gfx.draw(p.a, p.b, p.f, {
-				matrix: place(x0, y0, dx, dy),
-				quad: [0, 0, 1, 1],
-				adjust: 0,
-				opacity,
-				globe: globeFrame(args, [x0, y0, dx, dy])
-			});
-			return;
-		}
-		for (const t of this.flatTiles(zoom)) {
-			const size = 1 / 2 ** t.z;
-			const tx = t.x * size;
-			const ty = t.y * size;
-			this.gfx.draw(p.a, p.b, p.f, {
-				matrix: place(tx, ty, size, size),
-				quad: [(tx - x0) / dx, (ty - y0) / dy, size / dx, size / dy],
-				elev: this.elevation(t.z, t.x, t.y),
+		const sea = this.seaDraw();
+		/** One quad, in Mercator, in the world's copy `k`. */
+		const quad = (x: number, y: number, w: number, h: number, k = 0, elev?: Draw['elev']) =>
+			this.gfx!.draw(p.a, p.b, p.f, {
+				matrix: place(x + k, y, w, h),
+				quad: [(x - x0) / dx, (y - y0) / dy, w / dx, h / dy],
+				elev,
 				adjust,
 				opacity,
-				globe: globeFrame(args, [tx, ty, size, size])
+				sea,
+				globe: globeFrame(args, [x, y, w, h])
 			});
+		if (adjust <= 0) {
+			const e = this.extent;
+			if (e === this.box) quad(e.x0, e.y0, e.dx, e.dy);
+			else if (globeFrame(args, [0, 0, 1, 1])) {
+				const s = 1 / GLOBE_TILES;
+				for (let i = 0; i < GLOBE_TILES ** 2; i++)
+					quad((i % GLOBE_TILES) * s, Math.floor(i / GLOBE_TILES) * s, s, s);
+			} else for (const k of this.worlds()) quad(e.x0, e.y0, e.dx, e.dy, k);
+			return;
 		}
+		for (const k of this.worlds())
+			for (const t of this.flatTiles(zoom, k)) {
+				const size = 1 / 2 ** t.z;
+				quad(t.x * size, t.y * size, size, size, k, this.elevation(t.z, t.x, t.y));
+			}
 	}
 
-	/** The map tiles that cover the view and the box, at about the screen's resolution. */
-	private flatTiles(zoom: number): { z: number; x: number; y: number }[] {
+	/** The copies of the world to draw: the first alone unless the map goes round it. */
+	private worlds(): number[] {
+		if (this.extent === this.box || !this.map.getRenderWorldCopies()) return [0];
+		const b = this.map.getBounds();
+		return worldsIn(b.getWest(), b.getEast());
+	}
+
+	/** The map tiles that cover the view and what's drawn, in the world's copy `k`, at about
+	 *  the screen's resolution. */
+	private flatTiles(zoom: number, k = 0): { z: number; x: number; y: number }[] {
 		const z = Math.max(0, Math.min(ELEV_MAX_Z + 3, Math.round(zoom)));
 		const n = 2 ** z;
 		const b = this.map.getBounds();
-		const { x0, y0, dx, dy } = this.box;
-		const west = Math.max(mercX(b.getWest()), x0);
-		const east = Math.min(mercX(b.getEast()), x0 + dx);
+		const { x0, y0, dx, dy } = this.extent;
+		const west = Math.max(mercX(b.getWest()) - k, x0);
+		const east = Math.min(mercX(b.getEast()) - k, x0 + dx);
 		const north = Math.max(mercY(b.getNorth()), y0);
 		const south = Math.min(mercY(b.getSouth()), y0 + dy);
 		if (west >= east || north >= south) return [];
@@ -466,17 +567,20 @@ export class TotalLayer {
 		const p = this.gfx && this.bracket();
 		if (!p || !this.gfx) return;
 		const size = 1 / 2 ** tile.z;
-		const tx = (tile.x + wrap * 2 ** tile.z) * size;
-		const ty = tile.y * size;
 		const { x0, y0, dx, dy } = this.box;
-		if (x0 + dx <= tx || x0 >= tx + size || y0 + dy <= ty || y0 >= ty + size) return;
+		const e = this.extent;
+		// Round the world, every copy of a tile is the same.
+		const tx = (tile.x + (e === this.box ? wrap : 0) * 2 ** tile.z) * size;
+		const ty = tile.y * size;
+		if (e.x0 + e.dx <= tx || e.x0 >= tx + size || e.y0 + e.dy <= ty || e.y0 >= ty + size) return;
 		const adjust = this.opts.elevation ? adjustAt(this.map.getZoom()) : 0;
 		const draw: Draw = {
 			matrix: [2, 0, 0, 0, 0, -2, 0, 0, 0, 0, 1, 0, -1, 1, 0, 1],
 			quad: [(tx - x0) / dx, (ty - y0) / dy, size / dx, size / dy],
 			elev: adjust > 0 ? this.elevation(tile.z, tile.x, tile.y) : undefined,
 			adjust,
-			opacity: this.opacity()
+			opacity: this.opacity(),
+			sea: this.seaDraw()
 		};
 		this.gfx.draw(p.a, p.b, p.f, draw);
 	}
@@ -485,6 +589,7 @@ export class TotalLayer {
 	private forget() {
 		this.gfx = null;
 		this.tex.clear();
+		this.seaTex.clear();
 		this.queue.clear();
 		this.elev.clear();
 		this.elevQueue.clear();
@@ -500,6 +605,7 @@ export class TotalLayer {
 		for (const c of this.elevAsked.values()) c.abort();
 		if (this.gfx && !this.gfx.gl.isContextLost()) {
 			for (const t of this.tex.values()) this.gfx.free(t);
+			for (const t of this.seaTex.values()) this.gfx.freeTexture(t.tex);
 			for (const t of this.elev.values()) this.gfx.freeTexture(t);
 			this.gfx.dispose();
 		}
