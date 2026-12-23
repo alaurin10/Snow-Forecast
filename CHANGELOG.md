@@ -325,6 +325,9 @@ Notable changes to Snow Watch. The format follows
   far side, which while the globe flattened showed through as a smeared second globe.
 
 ### Fixed
+- **The charts fit a small phone.** On a window 740 px tall the tab bar covered part of the
+  timeline on the Forecast and Compare charts; the timeline and the plot now give up some
+  height there.
 - **A quick slide along a chart only reads it.** While the page was busy, it could also mark
   out a stretch to total, on the Forecast and Compare charts.
 - **A double tap on the map only zooms.** While the map was busy (a slow phone, or tiles

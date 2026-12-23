@@ -49,7 +49,8 @@ test('the whole chart and its timeline are on the screen, with no scroll', async
 				{ w: 440, h: 894, plot: 310, alerts: ALERTS },
 				{ w: 440, h: 894, plot: 350, alerts: [] },
 				{ w: 412, h: 839, plot: 300, alerts: [] },
-				{ w: 393, h: 793, plot: 260, alerts: [] }
+				{ w: 393, h: 793, plot: 260, alerts: [] },
+				{ w: 360, h: 740, plot: 238, alerts: [] }
 			]
 		: [
 				{ w: 1280, h: 860, plot: 300, alerts: [] },
