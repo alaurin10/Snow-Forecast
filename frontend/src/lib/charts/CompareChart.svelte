@@ -1081,7 +1081,7 @@
 	}
 	/* Room for the board, whatever it shows. */
 	.fchart.cc {
-		--chrome: 600px;
+		--chrome: 609px;
 	}
 	.fchart.cc.fullscreen:not(.lane) .plotrow {
 		max-height: 640px;
@@ -1284,12 +1284,12 @@
 	/* Tablets: the tab bar over the page's foot. */
 	@media (min-width: 641px) and (max-width: 1099px) {
 		.fchart.cc {
-			--chrome: 680px;
+			--chrome: 689px;
 		}
 	}
 	@media (max-width: 640px) {
 		.fchart.cc {
-			--chrome: 574px;
+			--chrome: 588px;
 			--plot-h: clamp(
 				220px,
 				calc(100svh - var(--chrome) - env(safe-area-inset-top) - env(safe-area-inset-bottom)),

@@ -10,7 +10,7 @@
 	/* From the window's height, so the chart and its timeline fit without a scroll, and
 	   the same whatever is shown. --chrome: everything else from the top of the page to
 	   the strip's foot; --alert-h: the page's alert row, when it has one. */
-	--chrome: 558px;
+	--chrome: 567px;
 	--plot-h: clamp(300px, calc(100svh - var(--chrome) - var(--alert-h, 0px)), 460px);
 	/* The scale columns either side of the plot: numbers only, so narrow. */
 	--gut-l: 40px;
@@ -24,7 +24,7 @@
 /* Tablets: a second row of metric cards, and the tab bar over the page's foot. */
 @media (min-width: 641px) and (max-width: 1099px) {
 	.fchart {
-		--chrome: 720px;
+		--chrome: 729px;
 	}
 }
 /* In a popup, a fixed height. */
@@ -82,10 +82,14 @@
 	gap: 6px;
 	/* The view switch is the tallest item. */
 	height: 28px;
-	margin-bottom: -7px;
+	margin-bottom: -11px;
 }
-.fchart .legend {
-	margin-bottom: 3px;
+/* Beside the plot's scales, not over them: closer, so a short window fits the timeline. */
+.fchart:not(.phone):not(.embedded):not(.fullscreen) .key {
+	margin-top: -6px;
+}
+.fchart:not(.phone):not(.embedded):not(.fullscreen) .legend {
+	margin-bottom: -6px;
 }
 .fchart .key,
 .fchart .legend {
@@ -593,7 +597,7 @@
 }
 @media (max-width: 640px) {
 	.fchart {
-		--chrome: 521px;
+		--chrome: 535px;
 		--gut-l: 30px;
 		--gut-r: 30px;
 		--plot-h: clamp(

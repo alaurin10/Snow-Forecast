@@ -1978,9 +1978,6 @@
 		.fc.fullscreen :global(.legend) {
 			display: none;
 		}
-		.fc.fullscreen :global(.key) {
-			margin-bottom: -11px;
-		}
 	}
 	/* The metric cards as one row of chips. */
 	.fc.fullscreen .cards {
