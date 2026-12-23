@@ -1,11 +1,20 @@
 // Compare: several locations on one chart. The data side: each location's steps at one
 // band, lined up on one timeline; its days for the timeline's bars; and the comparison
-// itself (which locations and their colours, band, metric, range), how it travels in a
-// URL and how it's kept as a named group. Values stay metric; the page converts them.
+// itself (which locations and their colours, band, metric, range, view), how it travels in
+// a URL and how it's kept as a named group. Values stay metric; the page converts them.
 import type { BandOut, CompareDay, Snapshot } from './types.gen';
-import { buildSteps, niceAxis, stepHours, type Range, type Step } from './charts/forecast';
+import {
+	buildSteps,
+	niceAxis,
+	pairedAxes,
+	stepHours,
+	type Range,
+	type Step
+} from './charts/forecast';
+import { COVER_AXIS, RATIO_AXIS, ratioWord } from './charts/marks';
+import { compass } from './conditions';
 import { converters, elevation, snowNum, speed, type UnitSystem } from './units';
-import { dateOf } from './time';
+import { ago, dateOf } from './time';
 
 export type CompareMetric = 'snow' | 'temp' | 'wind' | 'cloud' | 'fl' | 'slr';
 export const METRICS: readonly CompareMetric[] = ['snow', 'temp', 'wind', 'cloud', 'fl', 'slr'];
@@ -14,9 +23,12 @@ export const METRIC_NAMES: Record<CompareMetric, { long: string; short: string }
 	temp: { long: 'Temperature', short: 'Temp' },
 	wind: { long: 'Wind gusts', short: 'Gusts' },
 	cloud: { long: 'Cloud cover', short: 'Cloud' },
-	fl: { long: 'Snow level', short: 'Snow lvl' },
+	fl: { long: 'Snow level', short: 'Level' },
 	slr: { long: 'Snow ratio', short: 'Ratio' }
 };
+/** Every location on one plot, or a plot each, one above another. */
+export type CompareView = 'together' | 'stacked';
+export const VIEWS: readonly CompareView[] = ['together', 'stacked'];
 export type BandName = 'base' | 'mid' | 'summit';
 export const BANDS: readonly BandName[] = ['base', 'mid', 'summit'];
 /** The range buttons. The timeline under the chart can also show any whole number of
@@ -43,6 +55,7 @@ export interface Comparison {
 	band: BandName;
 	metric: CompareMetric;
 	range: CompareRange;
+	view: CompareView;
 }
 
 export interface Group extends Comparison {
@@ -54,7 +67,8 @@ export const emptyComparison = (): Comparison => ({
 	on: [],
 	band: 'mid',
 	metric: 'snow',
-	range: 5
+	range: 5,
+	view: 'together'
 });
 
 // --- Editing a comparison -------------------------------------------------------------
@@ -101,7 +115,14 @@ const ID = /^[A-Za-z0-9_-]{1,64}$/;
  *  dropped, and every location gets a colour. Past four locations (comparisons used to hold
  *  eight, four of them drawn), the ones `on` drew are kept, then the first of the rest. */
 export function clean(
-	raw: { locs?: unknown; on?: unknown; band?: unknown; metric?: unknown; range?: unknown },
+	raw: {
+		locs?: unknown;
+		on?: unknown;
+		band?: unknown;
+		metric?: unknown;
+		range?: unknown;
+		view?: unknown;
+	},
 	known?: Set<string>
 ): Comparison {
 	const all: string[] = [];
@@ -123,7 +144,8 @@ export function clean(
 		: 'snow';
 	const r = Number(raw.range);
 	const range = Number.isInteger(r) && r >= 1 && r <= MAX_RANGE ? r : 5;
-	return { locs, on, band, metric, range };
+	const view = VIEWS.includes(raw.view as CompareView) ? (raw.view as CompareView) : 'together';
+	return { locs, on, band, metric, range, view };
 }
 
 /** A group's name: trimmed, single spaces, at most 40 characters; null when empty. */
@@ -133,7 +155,8 @@ export function cleanName(v: unknown): string | null {
 	return s || null;
 }
 
-/** The comparison as a query string: `name=…&loc=a,b&on=a,,b&band=…&metric=…&range=…`. */
+/** The comparison as a query string: `name=…&loc=a,b&on=a,,b&band=…&metric=…&range=…`, and
+ *  `view=stacked` when it is. */
 export function toQuery(c: Comparison, name?: string | null): string {
 	const p = new URLSearchParams();
 	if (name) p.set('name', name);
@@ -142,6 +165,7 @@ export function toQuery(c: Comparison, name?: string | null): string {
 	p.set('band', c.band);
 	p.set('metric', c.metric);
 	p.set('range', String(c.range));
+	if (c.view !== 'together') p.set('view', c.view);
 	// Commas are safe in a query; keeping them makes a copied link readable.
 	return p.toString().replace(/%2C/gi, ',');
 }
@@ -159,7 +183,8 @@ export function fromQuery(
 			on: p.has('on') ? list('on').map((x) => x || null) : undefined,
 			band: p.get('band'),
 			metric: p.get('metric'),
-			range: p.get('range')
+			range: p.get('range'),
+			view: p.get('view')
 		},
 		known
 	);
@@ -430,31 +455,71 @@ export function lineValues(
 	return inView.map((st) => (st ? shown(st.cum, metric, units) : null));
 }
 
-/** The chart's scale for the window in view, as on the forecast chart: as the window
- *  moves, the axis re-fits to what it shows (snow level also takes in each location's
- *  elevation). */
-export function chartAxis(
+export interface Axis {
+	min: number;
+	max: number;
+	ticks: number[];
+}
+
+/** The chart's scales for the window in view, as on the forecast chart: as the window moves
+ *  they re-fit to what it shows. Snow has two on the same gridlines, each step's on the left
+ *  and the running total's on the right. The rest have one, which also takes in what picking
+ *  a location adds (the models' range, sustained wind, the freezing level, its elevation), so
+ *  picking one never moves the scale. */
+export function chartAxes(
 	tracks: Track[],
 	metric: CompareMetric,
 	w: Win,
 	units: UnitSystem,
 	total: SnowTotal = 'run'
-): { min: number; max: number; ticks: number[] } {
+): { left: Axis; right: Axis | null } {
 	const c = converters(units);
-	const vals = tracks
-		.flatMap((t) => lineValues(t, metric, w, units, total))
-		.filter((v): v is number => v !== null);
-	if (metric === 'snow') return niceAxis(0, Math.max(units === 'imperial' ? 1 : 2, ...vals), 4);
-	if (metric === 'temp')
-		return niceAxis(Math.min(c.freezing, ...vals) - 2, Math.max(c.freezing, ...vals) + 2, 4);
-	if (metric === 'wind') return niceAxis(0, Math.max(10, ...vals), 4);
-	if (metric === 'fl') {
-		const all = [...vals, ...tracks.map((t) => c.height(t.band.elev_m) ?? 0)];
-		if (!all.length) return niceAxis(0, units === 'imperial' ? 10000 : 3000, 4);
-		return niceAxis(Math.min(...all) * 0.9, Math.max(...all) * 1.05, 4);
+	const steps = tracks.flatMap((t) =>
+		t.steps.slice(w.off, w.off + w.n).filter((s): s is Step => !!s)
+	);
+	const all = (...of: ((s: Step) => number | null)[]) =>
+		nums(steps.flatMap((s) => of.map((f) => f(s))));
+	if (metric === 'snow') {
+		const sums = nums(tracks.flatMap((t) => lineValues(t, 'snow', w, units, total)));
+		const [left, right] = pairedAxes(
+			Math.max(units === 'imperial' ? 0.2 : 0.5, ...all((s) => c.snow(s.snow))),
+			Math.max(units === 'imperial' ? 1 : 2, ...sums)
+		);
+		return { left, right };
 	}
-	if (metric === 'slr') return { min: 4, max: 20, ticks: [5, 8, 11, 14, 17, 20] };
-	return { min: 0, max: 100, ticks: [0, 25, 50, 75, 100] };
+	if (metric === 'temp') {
+		const v = all(
+			(s) => c.temp(s.temp),
+			(s) => c.temp(s.tempLo),
+			(s) => c.temp(s.tempHi),
+			(s) => c.temp(s.wetbulb)
+		);
+		const [lo, hi] = [Math.min(c.freezing, ...v), Math.max(c.freezing, ...v)];
+		return { left: niceAxis(lo - 2, hi + 2, 4), right: null };
+	}
+	if (metric === 'wind') {
+		const v = all(
+			(s) => c.speed(s.gust),
+			(s) => c.speed(s.wind)
+		);
+		return { left: niceAxis(0, Math.max(10, ...v), 4), right: null };
+	}
+	if (metric === 'fl') {
+		const v = [
+			...all(
+				(s) => c.height(levelOf(s)),
+				(s) => c.height(s.fl),
+				(s) => c.height(s.flLo),
+				(s) => c.height(s.flHi)
+			),
+			...tracks.map((t) => c.height(t.band.elev_m) ?? 0)
+		];
+		const left = v.length
+			? niceAxis(Math.min(...v) * 0.9, Math.max(...v) * 1.05, 4)
+			: niceAxis(0, units === 'imperial' ? 10000 : 3000, 4);
+		return { left, right: null };
+	}
+	return { left: metric === 'slr' ? RATIO_AXIS : COVER_AXIS, right: null };
 }
 
 /** The axis' tick labels: numbers only, as on the forecast chart (the key row above the
@@ -653,6 +718,216 @@ export function summarizeSteps(steps: (Step | null | undefined)[]): Summary {
 		slr: meanOf(nums(ok.filter((s) => s.snow > 0.05).map((s) => s.slr))),
 		cloud: meanOf(nums(ok.map((s) => s.cloud)))
 	};
+}
+
+// --- The board: every location against every metric ----------------------------------------
+
+/** What the board's figures are for: the days in view, one step of them, or a stretch of
+ *  steps held and dragged out (all indexes into the window). */
+export type Scope =
+	{ kind: 'days' } | { kind: 'time'; k: number } | { kind: 'stretch'; a: number; b: number };
+
+export interface BoardCell {
+	/** The figure, without its unit (the column's heading has it). */
+	v: string;
+	/** A short second figure, for where there's room ("wind W 22"). */
+	sub: string;
+	/** The step is rain: `v` is its rain. */
+	rain?: boolean;
+	/** The best of its column, where "better" is plain and the locations differ. */
+	best?: boolean;
+}
+
+export interface BoardRow {
+	slot: number;
+	id: string;
+	name: string;
+	/** The band's own name and height, and the height alone. */
+	where: string;
+	elev: string;
+	/** "+1 h": its clock against the chart's. */
+	ahead: { text: string; title: string } | null;
+	/** "9 h ago": a forecast that's old (runs are every 3 hours). */
+	stale: string | null;
+	cells: Record<CompareMetric, BoardCell>;
+	/** Rain in the scope (display units), or null when there's next to none. */
+	rain: string | null;
+	/** One step: the snow total by then. */
+	by: string | null;
+}
+
+/** A forecast older than this is marked. */
+const STALE_H = 9;
+
+/** A height for a narrow column: "2.9k", or metres as they are. */
+export const heightShort = (v: string) => {
+	const n = Number(v.replace(/,/g, ''));
+	return Number.isFinite(n) && Math.abs(n) >= 1000 ? `${(n / 1000).toFixed(1)}k` : v;
+};
+
+const NO_CELL: BoardCell = { v: '–', sub: '' };
+
+/** One step's figures. */
+function stepCells(
+	s: Step | null,
+	units: UnitSystem
+): { cells: Record<CompareMetric, BoardCell>; rain: string | null } {
+	if (!s)
+		return {
+			cells: {
+				snow: NO_CELL,
+				temp: NO_CELL,
+				wind: NO_CELL,
+				cloud: NO_CELL,
+				fl: NO_CELL,
+				slr: NO_CELL
+			},
+			rain: null
+		};
+	const c = converters(units);
+	const digits = s.hours <= 3 ? c.snowDigits + 1 : c.snowDigits;
+	const snowV = (c.snow(s.snow) ?? 0).toFixed(digits);
+	const rainV = (c.water(s.rain * 10) ?? 0).toFixed(c.waterDigits);
+	const rain = Number(rainV) > 0 ? rainV : null;
+	const wet = rain !== null && Number(snowV) === 0;
+	const t = c.temp(s.temp);
+	const lv = levelOf(s);
+	return {
+		rain,
+		cells: {
+			snow: { v: wet ? rainV : snowV, sub: '', rain: wet },
+			temp: {
+				v: t === null ? '–' : `${Math.round(t)}°`,
+				sub: s.tempKind === 'high' ? 'high' : s.tempKind === 'low' ? 'low' : ''
+			},
+			wind: {
+				v: s.gust === null ? '–' : `${Math.round(c.speed(s.gust) ?? 0)}`,
+				sub: s.wind === null ? '' : `wind ${compass(s.dir)} ${Math.round(c.speed(s.wind) ?? 0)}`
+			},
+			cloud: {
+				v: s.cloud === null ? '–' : `${Math.round(s.cloud)}`,
+				sub: s.cloudLow === null ? '' : `low ${Math.round(s.cloudLow)}`
+			},
+			fl: {
+				v: lv === null ? '–' : elevation(lv, units).replace(/\s*(ft|m)$/, ''),
+				sub: s.fl === null ? '' : `freezing ${elevation(s.fl, units).replace(/\s*(ft|m)$/, '')}`
+			},
+			slr: {
+				v: s.kind === 'rain' || s.slr === null ? '–' : `${Math.round(s.slr)}:1`,
+				sub: s.kind === 'rain' || s.slr === null ? '' : ratioWord(s.slr)
+			}
+		}
+	};
+}
+
+/** Some steps' figures together: totals, extremes and means. */
+function spanCells(
+	steps: (Step | null)[],
+	units: UnitSystem
+): { cells: Record<CompareMetric, BoardCell>; rain: string | null; s: Summary } {
+	const c = converters(units);
+	const s = summarizeSteps(steps);
+	const ok = steps.filter((x): x is Step => !!x);
+	const wind = nums(ok.map((x) => c.speed(x.wind)));
+	const low = meanOf(nums(ok.map((x) => x.cloudLow)));
+	const rainV = (c.water(s.rain) ?? 0).toFixed(c.waterDigits);
+	const cell = (m: CompareMetric, sub: string): BoardCell => ({
+		v: summaryText(s, m, units, true),
+		sub
+	});
+	return {
+		s,
+		rain: Number(rainV) > 0 ? rainV : null,
+		cells: {
+			snow: { v: (c.snow(s.snow) ?? 0).toFixed(c.snowDigits), sub: '' },
+			temp: cell('temp', 'high/low'),
+			wind: cell('wind', wind.length ? `wind ${Math.round(Math.max(...wind))}` : ''),
+			cloud: {
+				v: s.cloud === null ? '–' : `${Math.round(s.cloud)}`,
+				sub: low === null ? '' : `low ${Math.round(low)}`
+			},
+			fl: cell(
+				'fl',
+				s.flMin === null
+					? ''
+					: `freezing ${(Math.round((c.height(s.flMin) ?? 0) / 10) * 10).toLocaleString('en-US')}`
+			),
+			slr: cell('slr', s.slr === null ? '' : ratioWord(s.slr))
+		}
+	};
+}
+
+/** Which way is better, where it's plain: most snow, lightest gusts, least cloud. */
+const BEST: Partial<Record<CompareMetric, { of: (s: Summary) => number | null; high: boolean }>> = {
+	snow: { of: (s) => s.snow, high: true },
+	wind: { of: (s) => s.gust, high: false },
+	cloud: { of: (s) => s.cloud, high: false }
+};
+
+/** The board's rows, one per charted location, from the very steps the chart draws: so a
+ *  row's snow over the days in view and its line's end always agree. */
+export function boardRows(
+	timeline: Timeline,
+	cmp: Comparison,
+	w: Win,
+	scope: Scope,
+	units: UnitSystem,
+	total: SnowTotal = 'run'
+): BoardRow[] {
+	const c = converters(units);
+	const from = scope.kind === 'stretch' ? Math.min(scope.a, scope.b) : 0;
+	const to = scope.kind === 'stretch' ? Math.max(scope.a, scope.b) : w.n - 1;
+	const spans: Summary[] = [];
+	const rows = chartLines(timeline, cmp).map(({ slot, track }): BoardRow => {
+		const inView = track.steps.slice(w.off, w.off + w.n);
+		let got: { cells: Record<CompareMetric, BoardCell>; rain: string | null };
+		let by: string | null = null;
+		if (scope.kind === 'time') {
+			got = stepCells(inView[scope.k] ?? null, units);
+			const sum = lineValues(track, 'snow', w, units, total)[scope.k] ?? null;
+			by = sum === null ? null : sum.toFixed(c.snowDigits);
+		} else {
+			const span = spanCells(inView.slice(from, to + 1), units);
+			spans.push(span.s);
+			got = span;
+		}
+		const old = (Date.now() - Date.parse(track.generatedAt)) / 3600e3 > STALE_H;
+		const h = timeline.ref ? hoursAhead(track.offset, timeline.ref.offset) : 0;
+		const elev = elevation(track.band.elev_m, units);
+		return {
+			slot,
+			id: track.id,
+			name: track.name,
+			where: `${track.band.label} · ${elev}`,
+			elev,
+			ahead: h
+				? {
+						text: `${h > 0 ? '+' : '−'}${Math.abs(h)} h`,
+						title: `${track.name}: ${Math.abs(h)} h ${h > 0 ? 'ahead of' : 'behind'} ${timeline.ref?.name}`
+					}
+				: null,
+			stale: old ? ago(track.generatedAt) : null,
+			cells: got.cells,
+			rain: got.rain,
+			by
+		};
+	});
+	// The best of each column, judged as shown: values that read the same tie, and when they
+	// all do there's no best.
+	if (spans.length > 1)
+		for (const m of METRICS) {
+			const b = BEST[m];
+			if (!b) continue;
+			const vals = rows.flatMap((r, i) => {
+				const v = b.of(spans[i]);
+				return v === null ? [] : [{ cell: r.cells[m], v }];
+			});
+			if (vals.length < 2 || new Set(vals.map((x) => x.cell.v)).size < 2) continue;
+			const top = b.high ? Math.max(...vals.map((x) => x.v)) : Math.min(...vals.map((x) => x.v));
+			const bestText = vals.find((x) => x.v === top)!.cell.v;
+			for (const x of vals) x.cell.best = x.cell.v === bestText;
+		}
+	return rows;
 }
 
 /** Snow (cm) as a running total from the window's first step (null where a step is missing). */

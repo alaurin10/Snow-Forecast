@@ -197,7 +197,7 @@
 		grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) auto;
 		column-gap: 14px;
 	}
-	.fsbody.all.sideways > :global(.fc.tlonly) {
+	.fsbody.all.sideways > :global(.fchart.tlonly) {
 		grid-column: 1 / -1;
 	}
 </style>

@@ -1,5 +1,5 @@
-<!-- Compare: the locations you choose, on one chart (docs/COMPARE-PLAN.md).
-     Nothing is picked for you. The open comparison lives in the URL (so a link opens it
+<!-- Compare: the locations you choose, on one board and the forecast's own chart
+     (docs/COMPARE-PLAN.md). Nothing is picked for you. The open comparison lives in the URL (so a link opens it
      and Back undoes adding or removing a location); a group is a comparison saved under a
      name in this browser, kept up to date as you change it. One band for every location,
      with each one's real elevation shown; up to four locations, each one a line. -->
@@ -52,12 +52,11 @@
 	import ErrorNote from '../../lib/components/ErrorNote.svelte';
 	import Sheet from '../../lib/components/Sheet.svelte';
 	import CompareChart from '../../lib/charts/CompareChart.svelte';
-	import CompareSummary from '../../lib/components/CompareSummary.svelte';
 	import CompareAdd, { type AddItem } from '../../lib/components/CompareAdd.svelte';
 	import CompareGroups from '../../lib/components/CompareGroups.svelte';
 	import ShareButton from '../../lib/share/ShareButton.svelte';
 	import { paint, slug } from '../../lib/share/canvas';
-	import { compareColors, drawCompareCard, windowWords } from '../../lib/share/compareCard';
+	import { compareColors, drawCompareCard } from '../../lib/share/compareCard';
 
 	const BAND_NAMES: Record<BandName, string> = { base: 'Base', mid: 'Mid', summit: 'Summit' };
 
@@ -152,7 +151,7 @@
 	let startMs = $state<number | null>(null);
 	let hoverT = $state<string | null>(null);
 	// Picking out one location's line: pointing at it (a mouse, for as long as it's there)
-	// or selecting it (a tap or click on its card; again to clear, another to switch).
+	// or selecting it (a tap or click on its name; again to clear, another to switch).
 	// What's pointed at wins; when the pointer leaves, the selection shows again.
 	let hover = $state<string | null>(null);
 	let selected = $state<string | null>(null);
@@ -183,7 +182,7 @@
 	}
 
 	// --- Locations without a line ---------------------------------------------------------
-	/** A card for each location whose forecast hasn't come (or won't). */
+	/** A row for each location whose forecast hasn't come (or won't). */
 	const others = $derived(
 		cmp.locs.flatMap((id, i) => {
 			const s = snaps[id];
@@ -194,9 +193,6 @@
 			return [{ id, name: nameOf(id), slot: slot < 0 ? 10 + i : slot, note }];
 		})
 	);
-	/** The days in view, for the summary's heading. */
-	const inViewWords = $derived(windowWords(timeline.slots.slice(win.off, win.off + win.n)));
-
 	function pick(id: string) {
 		if (cmp.locs.includes(id)) commit(removeLocation(cmp, id), true);
 		else if (cmp.locs.length < MAX_LOCS) commit(addLocation(cmp, id), true);
@@ -363,20 +359,49 @@
 <svelte:head><title>Compare · Snow Watch</title></svelte:head>
 
 <header class="head">
-	<h1>Compare</h1>
+	<h1>
+		<button class="gpill" onclick={() => (groupsOpen = true)} aria-haspopup="dialog" title="Groups">
+			<span class="gname">{shareTitle}</span>
+			<svg class="chev" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"
+				><path d="M6 9l6 6 6-6" /></svg
+			>
+		</button>
+	</h1>
 	{#if cmp.locs.length}
 		<div class="acts">
-			<button class="linkbtn glass" onclick={copyLink} aria-label="Copy a link to this comparison">
-				<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"
-					><path
-						d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"
+			<!-- Saved, it opens the groups, where it can be renamed or deleted. -->
+			<button
+				class="act glass"
+				class:saved={!!group}
+				onclick={() => (group ? (groupsOpen = true) : startSave())}
+				aria-label={group ? 'Saved group' : urlName ? 'Save group' : 'Save as group'}
+				title={group ? 'Saved' : 'Save'}
+			>
+				<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"
+					><path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4.5L6 20V5a1 1 0 0 1 1-1z" /></svg
+				>
+				<span>{group ? 'Saved' : 'Save'}</span>
+			</button>
+			<button
+				class="act glass"
+				onclick={() => (adding = true)}
+				aria-label="Change locations"
+				aria-haspopup="dialog"
+				title="Locations"
+			>
+				<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"
+					><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z" /><circle
+						cx="12"
+						cy="10"
+						r="2.2"
 					/></svg
 				>
-				<span>Copy link</span>
+				<span>Locations</span>
 			</button>
 			<ShareButton
 				label="Share this comparison"
 				filename={slug(`${shareTitle} ${METRIC_NAMES[cmp.metric].long} ${cmp.range} day`)}
+				options={linkOption}
 				render={(shape) =>
 					paint(shape, (ctx, p) =>
 						drawCompareCard(
@@ -399,23 +424,6 @@
 			/>
 		</div>
 	{/if}
-</header>
-
-<div class="bar">
-	<button class="gpill glass" onclick={() => (groupsOpen = true)} aria-haspopup="dialog">
-		<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"
-			><path d="M4 7h16M4 12h16M4 17h10" /></svg
-		>
-		<span class="gname">{group?.name ?? urlName ?? 'New comparison'}</span>
-		<svg class="chev" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"
-			><path d="M6 9l6 6 6-6" /></svg
-		>
-	</button>
-	{#if !group && cmp.locs.length}
-		<button class="save glass" onclick={startSave}
-			>{urlName ? 'Save group' : 'Save as group'}</button
-		>
-	{/if}
 	<div class="seg glass bands" role="group" use:glide aria-label="Elevation">
 		{#each BANDS as b (b)}
 			<button aria-pressed={cmp.band === b} onclick={() => commit({ ...cmp, band: b })}
@@ -423,7 +431,18 @@
 			>
 		{/each}
 	</div>
-</div>
+</header>
+
+{#snippet linkOption()}
+	<button class="btn" onclick={copyLink} aria-label="Copy a link to this comparison">
+		<svg class="lk" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"
+			><path
+				d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"
+			/></svg
+		>
+		Copy link
+	</button>
+{/snippet}
 
 {#if error}
 	<ErrorNote message={error} onretry={() => retry++} />
@@ -462,47 +481,17 @@
 			onhover={(id) => (hover = id)}
 			onselect={select}
 			onmetric={(m) => commit({ ...cmp, metric: m })}
+			onview={(view) => commit({ ...cmp, view })}
 			{onrange}
 			{onwindow}
 			{others}
 			onadd={cmp.locs.length < MAX_LOCS ? () => (adding = true) : undefined}
+			href={(id) => resolve('/location/[id]', { id })}
+			onopen={() => prefs.setBand(cmp.band)}
+			title={shareTitle}
+			sub={BAND_NAMES[cmp.band]}
 		/>
 	</section>
-	{#if loaded.length}
-		<section class="card sumcard" aria-labelledby="summary-head">
-			<div class="sumhead">
-				<h2 id="summary-head">Summary</h2>
-				<span class="faint num">{inViewWords}</span>
-			</div>
-			<CompareSummary
-				{timeline}
-				{cmp}
-				{win}
-				units={prefs.units}
-				{hl}
-				{selected}
-				onhover={(id) => (hover = id)}
-				onselect={select}
-				onmetric={(m) => commit({ ...cmp, metric: m })}
-			/>
-		</section>
-	{/if}
-	<div class="below">
-		<button
-			class="lpill glass"
-			onclick={() => (adding = true)}
-			aria-label="Change locations"
-			aria-haspopup="dialog"
-		>
-			<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"
-				><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" /></svg
-			>
-			<span>Locations</span>
-		</button>
-	</div>
-	<p class="callink">
-		<a href={resolve('/calendar')}>Every location, snow only: Calendar</a>
-	</p>
 {/if}
 
 {#if adding}
@@ -569,50 +558,36 @@
 {/if}
 
 <style>
+	/* The comparison's name (a button to the groups), its buttons, and the elevation, all on
+	   one row; phones put the elevation on a second. */
 	.head {
 		display: flex;
-		justify-content: space-between;
-		align-items: flex-end;
-		gap: 12px;
-		padding: 44px 4px 12px;
+		align-items: center;
+		gap: 10px;
+		padding: 26px 4px 12px;
 	}
 	h1 {
-		font-family: var(--font-num);
-		font-size: var(--fs-4xl);
-		font-weight: 700;
-		letter-spacing: -0.03em;
-		line-height: 1.05;
+		flex: 1 1 0;
+		min-width: 0;
 		margin: 0;
+		font-size: var(--fs-4xl);
+		line-height: 1.15;
 	}
-	.acts {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-	}
-	.bar {
-		display: flex;
-		align-items: center;
-		flex-wrap: wrap;
-		gap: 8px;
-		margin-bottom: 12px;
-	}
-	.gpill,
-	.save,
-	.linkbtn {
+	.gpill {
 		display: inline-flex;
 		align-items: center;
 		gap: 8px;
-		min-height: 40px;
-		padding: 0 14px;
-		border-radius: 999px;
-		font-size: var(--fs-sm);
-		font-weight: 600;
+		max-width: 100%;
+		padding: 0;
+		border: 0;
+		background: none;
+		font-family: var(--font-num);
+		font-size: inherit;
+		font-weight: 700;
+		letter-spacing: -0.03em;
+		line-height: inherit;
 		color: var(--text);
 		cursor: pointer;
-	}
-	.gpill {
-		max-width: min(320px, 100%);
-		min-width: 0;
 	}
 	.gname {
 		min-width: 0;
@@ -620,8 +595,9 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
-	.gpill svg,
-	.linkbtn svg {
+	.chev,
+	.act svg,
+	.lk {
 		flex: 0 0 auto;
 		fill: none;
 		stroke: currentColor;
@@ -629,8 +605,48 @@
 		stroke-linecap: round;
 		stroke-linejoin: round;
 	}
+	.chev {
+		color: var(--text-2);
+	}
+	.acts {
+		order: 2;
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		flex: none;
+	}
+	.act,
+	.acts :global(.share) {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 7px;
+		height: 40px;
+		padding: 0 14px 0 12px;
+		border-radius: 999px;
+		font-size: var(--fs-sm);
+		font-weight: 600;
+		color: var(--text);
+		white-space: nowrap;
+		cursor: pointer;
+	}
+	.acts :global(.share) {
+		border: 1px solid var(--glass-border);
+		background: var(--glass);
+		box-shadow: var(--glass-shadow);
+	}
+	/* "Saved" and "Save" take the same room. */
+	.act:first-child span {
+		min-width: 2.9em;
+		text-align: left;
+	}
+	.act.saved svg {
+		fill: currentColor;
+		color: var(--accent-ink);
+	}
 	.bands {
-		margin-left: auto;
+		order: 1;
+		flex: none;
 	}
 	.bands button {
 		min-height: 34px;
@@ -672,59 +688,6 @@
 	/* The chart's card, padded as the forecast chart's on a location page. */
 	.chartcard {
 		padding: 18px 20px 16px;
-	}
-	.sumcard {
-		margin-top: 16px;
-	}
-	.sumhead {
-		display: flex;
-		align-items: baseline;
-		gap: 10px;
-		margin-bottom: 6px;
-		white-space: nowrap;
-		overflow: hidden;
-	}
-	.sumhead h2 {
-		margin: 0;
-	}
-	.sumhead span {
-		font-size: var(--fs-sm);
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	/* Under the cards: change locations. */
-	.below {
-		display: flex;
-		align-items: center;
-		flex-wrap: wrap;
-		gap: 8px;
-		margin-top: 12px;
-	}
-	.lpill {
-		display: inline-flex;
-		align-items: center;
-		gap: 7px;
-		min-height: 40px;
-		padding: 0 14px;
-		border-radius: 999px;
-		font-size: var(--fs-sm);
-		font-weight: 600;
-		color: var(--text);
-		cursor: pointer;
-	}
-	.lpill svg {
-		fill: none;
-		stroke: currentColor;
-		stroke-width: 2;
-		stroke-linecap: round;
-		stroke-linejoin: round;
-	}
-	.callink {
-		margin: 12px 4px 0;
-		font-size: var(--fs-sm);
-	}
-	.callink a {
-		color: var(--accent-ink);
 	}
 	.done {
 		justify-self: end;
@@ -777,34 +740,40 @@
 			bottom: 24px;
 		}
 	}
-	/* Phones: a smaller heading, and the band switch on its own line under the group. */
-	@media (max-width: 640px) {
-		.head {
-			padding-top: 6px;
-		}
-		h1 {
-			font-size: var(--fs-3xl);
-		}
-		.linkbtn span {
+	/* Phones: a smaller heading and icon buttons, the band switch on its own line. */
+	@media (max-width: 1099px) {
+		.act span,
+		.acts :global(.share span) {
 			display: none;
 		}
-		.linkbtn {
+		.act,
+		.acts :global(.share) {
 			width: 40px;
 			padding: 0;
-			justify-content: center;
+		}
+	}
+	@media (max-width: 640px) {
+		.head {
+			flex-wrap: wrap;
+			gap: 6px 8px;
+			padding: 0 0 8px;
+		}
+		h1 {
+			font-size: var(--fs-2xl);
+		}
+		.acts {
+			order: 0;
+			gap: 6px;
 		}
 		.bands {
-			margin-left: 0;
-			width: 100%;
+			flex: 1 0 100%;
+			box-sizing: border-box;
 		}
 		.bands button {
 			flex: 1 1 0;
 		}
 		.chartcard {
-			padding: 12px 10px;
-		}
-		.sumcard {
-			margin-top: 12px;
+			padding: 6px 8px 10px;
 		}
 	}
 </style>

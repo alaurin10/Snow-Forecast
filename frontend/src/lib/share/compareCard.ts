@@ -1,20 +1,24 @@
 // Share image of the Compare chart as it's set up in the app: the metric, band and days in
-// view, the locations drawn as lines (in their colours) with each one's summary for those
-// days on top, and the selected location picked out as on screen.
+// view, each location's summary for those days on top, and the chart, together (each in its
+// colour, snow as bars with the totals over them) or stacked (a plot each, in the forecast's
+// colours), with the selected location picked out as on screen.
 import {
-	chartAxis,
+	chartAxes,
 	chartLines,
+	levelOf,
 	lineValues,
 	LIFT_HOLD_KMH,
 	METRIC_NAMES,
 	summarizeSteps,
 	summaryText,
 	tickText,
+	type Axis,
 	type BandName,
 	type CompareMetric,
 	type Comparison,
 	type SnowTotal,
 	type Timeline,
+	type Track,
 	type Win
 } from '../compare';
 import type { Step } from '../charts/forecast';
@@ -122,14 +126,24 @@ export function drawCompareCard(ctx: Ctx, shape: Shape, d: CompareShare, p: Pale
 	drawChart(ctx, { x: r.x, y: r.y + top, w: r.w, h: r.h - top }, d, steps, p);
 }
 
+interface Pane {
+	y: number;
+	h: number;
+	lines: { slot: number; track: Track }[];
+}
+
 function drawChart(ctx: Ctx, r: Rect, d: CompareShare, steps: Step[], p: Palette): void {
 	const m = d.cmp.metric;
 	const c = converters(d.units);
 	const lines = chartLines(d.timeline, d.cmp);
+	const stacked = d.cmp.view === 'stacked';
+	/** A plot each shows cloud by height, as the forecast chart does. */
+	const layers = stacked && m === 'cloud';
+	const total = d.total ?? 'run';
 	const N = steps.length;
 	const titleH = 34;
 	const left = 104;
-	const right = 18;
+	const right = m === 'snow' ? 74 : 18;
 	const bottom = 62;
 	const plot = {
 		x: r.x + left,
@@ -139,29 +153,39 @@ function drawChart(ctx: Ctx, r: Rect, d: CompareShare, steps: Step[], p: Palette
 	};
 	const colW = plot.w / N;
 	const xAt = (k: number) => plot.x + (k + 0.5) * colW;
-	const axis = chartAxis(
+	const axes = chartAxes(
 		lines.map((l) => l.track),
 		m,
 		d.win,
 		d.units,
-		d.total ?? 'run'
+		total
 	);
-	const yAt = (v: number) => {
-		const y = plot.y + plot.h - ((v - axis.min) / (axis.max - axis.min)) * plot.h;
-		return Math.min(plot.y + plot.h, Math.max(plot.y, y));
+	// One plot for them all, or one each on the same scale.
+	const GAP = 26;
+	const paneH = stacked ? (plot.h - GAP * (lines.length - 1)) / lines.length : plot.h;
+	const panes: Pane[] = stacked
+		? lines.map((l, k) => ({ y: plot.y + k * (paneH + GAP), h: paneH, lines: [l] }))
+		: [{ y: plot.y, h: plot.h, lines }];
+	const scale = (a: Axis, q: Pane) => (v: number) =>
+		Math.min(q.y + q.h, Math.max(q.y, q.y + q.h - ((v - a.min) / (a.max - a.min)) * q.h));
+	/** The ticks a plot this tall has room for. */
+	const thin = (a: Axis) => {
+		const by = Math.max(1, Math.ceil(30 / (paneH / Math.max(1, a.ticks.length - 1))));
+		return a.ticks.filter((_, k) => k % by === 0);
 	};
 
-	// Axis title, as on screen.
+	// Axis title, as on screen: the right-hand scale's too.
 	font(ctx, 21, 600);
 	const title = {
-		snow: `Snow from ${d.total !== 'window' || d.win.off === 0 ? 'now' : 'the first day shown'} (${c.snowUnit})`,
+		snow: `Snow (${c.snowUnit})`,
 		temp: `Temperature (${c.tempUnit})`,
 		wind: `Wind gusts (${c.speedUnit})`,
-		cloud: 'Cloud cover (%)',
+		cloud: layers ? 'Cloud cover' : 'Cloud cover (%)',
 		fl: `Snow level (${c.heightUnit})`,
 		slr: 'Snow ratio'
 	}[m];
 	text(ctx, title, r.x, r.y + 22, p.text2);
+	if (axes.right) text(ctx, `Total (${c.snowUnit})`, r.x + r.w, r.y + 22, p.text2, 'right');
 
 	// Night shading (1 and 3 days, as in the app) and the lines between days.
 	ctx.fillStyle = p.night;
@@ -174,34 +198,7 @@ function drawChart(ctx: Ctx, r: Rect, d: CompareShare, steps: Step[], p: Palette
 		if (dateOf(steps[k].t) !== dateOf(steps[k - 1].t))
 			ctx.fillRect(Math.round(plot.x + k * colW), plot.y, 1.5, plot.h);
 
-	// Snow-ratio zones behind everything else.
-	if (m === 'slr') {
-		const zones = [
-			{ lo: 4, hi: 9.5, color: p.mix, a: 0.1 },
-			{ lo: 9.5, hi: 12.5, color: p.snow, a: 0.07 },
-			{ lo: 12.5, hi: 15.5, color: p.snow, a: 0.13 },
-			{ lo: 15.5, hi: 20, color: p.snow, a: 0.2 }
-		];
-		for (const z of zones) {
-			ctx.globalAlpha = z.a;
-			ctx.fillStyle = z.color;
-			ctx.fillRect(plot.x, yAt(z.hi), plot.w, yAt(z.lo) - yAt(z.hi));
-		}
-		ctx.globalAlpha = 1;
-	}
-
-	// Grid and ticks.
-	font(ctx, 21, 400);
-	for (const t of axis.ticks) {
-		const y = yAt(t);
-		ctx.fillStyle = p.grid;
-		ctx.fillRect(plot.x, Math.round(y), plot.w, 1.5);
-		text(ctx, tickText(t, m, d.units), plot.x - 12, y, p.text3, 'right', 'middle');
-	}
-
-	// Reference lines: freezing on temperature, the lift-hold gust on wind.
-	const ref = (v: number, label: string) => {
-		const y = yAt(v);
+	const dash = (y: number) => {
 		ctx.strokeStyle = p.text3;
 		ctx.lineWidth = 2;
 		ctx.setLineDash([8, 7]);
@@ -210,13 +207,63 @@ function drawChart(ctx: Ctx, r: Rect, d: CompareShare, steps: Step[], p: Palette
 		ctx.lineTo(plot.x + plot.w, y);
 		ctx.stroke();
 		ctx.setLineDash([]);
-		font(ctx, 19, 500);
-		text(ctx, label, plot.x + 8, y - 10, p.text2);
 	};
-	if (m === 'temp') ref(c.freezing, `${c.freezing}°`);
-	if (m === 'wind') {
-		const hold = c.speed(LIFT_HOLD_KMH) ?? 0;
-		if (hold <= axis.max) ref(hold, 'Lift holds likely');
+	for (const q of panes) {
+		const y = scale(axes.left, q);
+		// Snow-ratio zones behind everything else.
+		if (m === 'slr') {
+			const zones = [
+				{ lo: 4, hi: 9.5, color: p.mix, a: 0.1 },
+				{ lo: 9.5, hi: 12.5, color: p.snow, a: 0.07 },
+				{ lo: 12.5, hi: 15.5, color: p.snow, a: 0.13 },
+				{ lo: 15.5, hi: 20, color: p.snow, a: 0.2 }
+			];
+			for (const z of zones) {
+				ctx.globalAlpha = z.a;
+				ctx.fillStyle = z.color;
+				ctx.fillRect(plot.x, y(z.hi), plot.w, y(z.lo) - y(z.hi));
+			}
+			ctx.globalAlpha = 1;
+		}
+		// Grid and ticks.
+		font(ctx, 21, 400);
+		if (layers)
+			['High', 'Mid', 'Low'].forEach((name, i) =>
+				text(ctx, name, plot.x - 12, q.y + ((i + 0.5) * q.h) / 3, p.text3, 'right', 'middle')
+			);
+		for (const t of layers ? [] : thin(axes.left)) {
+			ctx.fillStyle = p.grid;
+			ctx.fillRect(plot.x, Math.round(y(t)), plot.w, 1.5);
+			text(ctx, tickText(t, m, d.units), plot.x - 12, y(t), p.text3, 'right', 'middle');
+		}
+		if (axes.right) {
+			const yr = scale(axes.right, q);
+			for (const t of thin(axes.right))
+				text(ctx, `${t}`, plot.x + plot.w + 12, yr(t), p.text3, 'left', 'middle');
+		}
+		// Reference lines: freezing, the lift-hold gust, and a plot's own elevation.
+		const ref = (v: number, label: string) => {
+			dash(y(v));
+			if (stacked) return;
+			font(ctx, 19, 500);
+			text(ctx, label, plot.x + 8, y(v) - 10, p.text2);
+		};
+		if (m === 'temp') ref(c.freezing, `${c.freezing}°`);
+		if (m === 'wind') {
+			const hold = c.speed(LIFT_HOLD_KMH) ?? 0;
+			if (hold <= axes.left.max) ref(hold, 'Lift holds likely');
+		}
+		// The snow level: its own elevation across a plot of its own; else each one's, a tick.
+		if (m === 'fl')
+			for (const { slot, track } of q.lines) {
+				const at = y(c.height(track.band.elev_m) ?? 0);
+				if (stacked) {
+					dash(at);
+					continue;
+				}
+				ctx.fillStyle = d.colors[slot];
+				ctx.fillRect(plot.x + plot.w - 22, at - 3, 22, 6);
+			}
 	}
 
 	// Day (or hour) labels under the plot.
@@ -259,24 +306,21 @@ function drawChart(ctx: Ctx, r: Rect, d: CompareShare, steps: Step[], p: Palette
 			}
 	}
 
-	// Snow level: each location's elevation as a tick on the plot's right edge.
-	if (m === 'fl')
-		for (const { slot, track } of lines) {
-			const y = yAt(c.height(track.band.elev_m) ?? 0);
-			ctx.fillStyle = d.colors[slot];
-			ctx.fillRect(plot.x + plot.w - 22, y - 3, 22, 6);
-		}
-
-	// The lines: the selected one on top and bolder, the others stepped back.
+	// --- The marks ---
 	const sel = d.selected && lines.some((l) => l.track.id === d.selected) ? d.selected : null;
-	const order = [...lines].sort((a, b) => Number(a.track.id === sel) - Number(b.track.id === sel));
+	const alphaOf = (id: string) => (sel && id !== sel ? 0.28 : 1);
 	ctx.lineJoin = 'round';
 	ctx.lineCap = 'round';
-	for (const { slot, track } of order) {
-		const vals = lineValues(track, m, d.win, d.units, d.total ?? 'run');
-		ctx.globalAlpha = sel && track.id !== sel ? 0.28 : 1;
-		ctx.strokeStyle = d.colors[slot];
-		ctx.lineWidth = track.id === sel ? 7 : 4.5;
+	const poly = (
+		vals: (number | null)[],
+		y: (v: number) => number,
+		color: string,
+		width: number,
+		dashes: number[] = []
+	) => {
+		ctx.strokeStyle = color;
+		ctx.lineWidth = width;
+		ctx.setLineDash(dashes);
 		ctx.beginPath();
 		let pen = false;
 		vals.forEach((v, k) => {
@@ -284,13 +328,129 @@ function drawChart(ctx: Ctx, r: Rect, d: CompareShare, steps: Step[], p: Palette
 				pen = false;
 				return;
 			}
-			if (pen) ctx.lineTo(xAt(k), yAt(v));
-			else ctx.moveTo(xAt(k), yAt(v));
+			if (pen) ctx.lineTo(xAt(k), y(v));
+			else ctx.moveTo(xAt(k), y(v));
 			pen = true;
 		});
 		ctx.stroke();
+		ctx.setLineDash([]);
+	};
+	const KIND = { snow: p.snow, heavy: p.heavy, mix: p.mix, rain: p.rain, none: p.snow };
+	/** One location's bars by kind, the whole step wide, as the forecast chart's. */
+	const bars = (st: (Step | null)[], q: Pane) => {
+		const y = scale(axes.left, q);
+		const most = Math.max(
+			2.5,
+			...lines.flatMap((l) => inView(l.track).map((s) => (s?.rain ?? 0) * 10))
+		);
+		st.forEach((s, k) => {
+			if (!s || s.kind === 'none') return;
+			const rain = s.kind === 'rain';
+			if (rain && s.rain * 10 < 0.2) return;
+			const h = rain
+				? Math.max(5, ((s.rain * 10) / most) * q.h * 0.12)
+				: q.y + q.h - y(c.snow(s.snow) ?? 0);
+			const w = colW * (rain ? 0.5 : 0.72);
+			ctx.fillStyle = KIND[s.kind];
+			ctx.fillRect(xAt(k) - w / 2, q.y + q.h - h, w, h);
+		});
+	};
+	const inView = (t: Track) => t.steps.slice(d.win.off, d.win.off + d.win.n);
+
+	for (const q of panes) {
+		const y = scale(axes.left, q);
+		// The selected location's line goes on top.
+		const order = [...q.lines].sort(
+			(a, b) => Number(a.track.id === sel) - Number(b.track.id === sel)
+		);
+		if (m === 'snow') {
+			if (stacked) {
+				ctx.globalAlpha = alphaOf(q.lines[0].track.id);
+				bars(inView(q.lines[0].track), q);
+			} else if (sel) bars(inView(order[order.length - 1].track), q);
+			else {
+				const n = q.lines.length;
+				const group = colW * (n > 1 ? 0.84 : 0.72);
+				q.lines.forEach(({ slot, track }, i) => {
+					ctx.fillStyle = d.colors[slot];
+					inView(track).forEach((s, k) => {
+						const top = y((s && c.snow(s.snow)) ?? 0);
+						if (q.y + q.h - top < 0.5) return;
+						ctx.fillRect(
+							xAt(k) - group / 2 + (i * group) / n,
+							top,
+							(group / n) * 0.88,
+							q.y + q.h - top
+						);
+					});
+				});
+			}
+		}
+		for (const { slot, track } of order) {
+			const st = inView(track);
+			ctx.globalAlpha = alphaOf(track.id);
+			if (layers) {
+				// By height: three lanes, each as thick as its cover.
+				ctx.fillStyle = p.cloud;
+				(['cloudHigh', 'cloudMid', 'cloudLow'] as const).forEach((key, i) => {
+					const lane = q.h / 3;
+					const mid = q.y + (i + 0.5) * lane;
+					st.forEach((s, k) => {
+						const h = ((s?.[key] ?? 0) / 100) * (lane - 4);
+						ctx.fillRect(plot.x + k * colW, mid - h / 2, colW + 0.5, h);
+					});
+				});
+				continue;
+			}
+			const full = stacked || track.id === sel;
+			const ink = stacked
+				? {
+						snow: p.text,
+						temp: p.temp,
+						wind: p.wind,
+						cloud: p.cloud,
+						fl: p.level,
+						slr: p.ratio
+					}[m]
+				: d.colors[slot];
+			// Beside its line, sustained wind and the freezing level, dashed.
+			if (full && m === 'wind')
+				poly(
+					st.map((s) => (s ? c.speed(s.wind) : null)),
+					y,
+					ink,
+					3,
+					[10, 8]
+				);
+			if (full && m === 'fl')
+				poly(
+					st.map((s) => (s && levelOf(s) !== null ? c.height(s.fl) : null)),
+					y,
+					ink,
+					3,
+					[10, 8]
+				);
+			poly(
+				lineValues(track, m, d.win, d.units, total),
+				axes.right ? scale(axes.right, q) : y,
+				ink,
+				track.id === sel ? 7 : 4.5
+			);
+		}
+		ctx.globalAlpha = 1;
+		// Whose plot it is.
+		if (stacked) {
+			const { slot, track } = q.lines[0];
+			font(ctx, 20, 600);
+			ctx.globalAlpha = 0.85;
+			ctx.fillStyle = p.surface;
+			ctx.fillRect(plot.x + 2, q.y + 2, 26 + ctx.measureText(track.name).width, 28);
+			ctx.globalAlpha = 1;
+			ctx.fillStyle = d.colors[slot];
+			ctx.fillRect(plot.x + 8, q.y + 6, 6, 20);
+			text(ctx, track.name, plot.x + 22, q.y + 23, p.text);
+		}
 	}
-	ctx.globalAlpha = 1;
 }
 
 function hourShort(hr: number): string {

@@ -9,11 +9,16 @@ type Value = (st: Step) => number | null;
 type Scale = (v: number) => number;
 
 /** A line through the middle of each step, broken where a step has no value. */
-export function linePath(steps: (Step | null)[], f: Value, y: Scale, W: number): string {
+export function linePath(
+	steps: (Step | null)[],
+	f: (st: Step, k: number) => number | null,
+	y: Scale,
+	W: number
+): string {
 	let p = '';
 	let pen = false;
 	steps.forEach((st, k) => {
-		const v = st ? f(st) : null;
+		const v = st ? f(st, k) : null;
 		if (v === null) {
 			pen = false;
 			return;
@@ -49,6 +54,30 @@ export function snowBars(
 		out[st.kind] += `M${x.toFixed(2)} ${top.toFixed(1)}h${bw.toFixed(2)}V${H}h-${bw.toFixed(2)}z`;
 	});
 	return out;
+}
+
+/** Several locations' snow side by side in each step: bar `i` of `n`, the group a little
+ *  wider than one bar would be. */
+export function groupBars(
+	steps: (Step | null)[],
+	snow: (st: Step) => number,
+	y: Scale,
+	W: number,
+	H: number,
+	i: number,
+	n: number
+): string {
+	const group = W * (n > 1 ? 0.84 : BAR);
+	const bw = group / n;
+	let p = '';
+	steps.forEach((st, k) => {
+		const top = st ? y(snow(st)) : H;
+		if (H - top < 0.3) return;
+		const x = k * W + (W - group) / 2 + i * bw;
+		const w = bw * (n > 1 ? 0.88 : 1);
+		p += `M${x.toFixed(2)} ${top.toFixed(1)}h${w.toFixed(2)}V${H.toFixed(1)}h-${w.toFixed(2)}z`;
+	});
+	return p;
 }
 
 /** Where a step's rain mark stands: narrower than a snow bar, in the step's middle. */
