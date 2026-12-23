@@ -299,6 +299,94 @@ test('touch: a double tap opens nothing when the page is busy between its taps',
 	await expect(panel).toHaveCount(0);
 });
 
+/**
+ * Two taps at a point, the second `gap` ms after the first, dragged down if `drag`: on
+ * whatever is under the finger once the first has opened the panel, or added a point to a
+ * measured line. The gap is in the taps' stamps, which run a few seconds ahead, so a slow
+ * machine still handles the second within a double tap's time.
+ */
+async function slowDoubleTap(page: Page, x: number, y: number, gap: number, drag = false) {
+	await page.evaluate(
+		async ({ x, y, gap, drag }) => {
+			const from = performance.now();
+			const t0 = from + 5000;
+			let el = document.elementFromPoint(x, y)!;
+			const send = (type: string, t: number, dy = 0) => {
+				const at = { clientX: x, clientY: y + dy };
+				const init = { bubbles: true, cancelable: true };
+				const touch = [new Touch({ identifier: 1, target: el, ...at })];
+				const on = type === 'touchend' ? [] : touch;
+				const e =
+					type === 'click'
+						? new MouseEvent(type, { ...init, detail: 1, ...at })
+						: new TouchEvent(type, {
+								...init,
+								touches: on,
+								targetTouches: on,
+								changedTouches: touch
+							});
+				Object.defineProperty(e, 'timeStamp', { value: t0 + t });
+				el.dispatchEvent(e);
+			};
+			const done = () =>
+				document.querySelector('[data-map-panel]') ||
+				[...document.querySelectorAll('button')].some(
+					(b) => b.textContent?.trim() === 'Undo' && !b.disabled
+				);
+			for (const type of ['touchstart', 'touchend', 'click']) send(type, 0);
+			while (!done() && performance.now() - from < 4000) await new Promise((r) => setTimeout(r, 5));
+			el = document.elementFromPoint(x, y)!;
+			send('touchstart', gap);
+			if (drag) for (let i = 1; i <= 6; i++) send('touchmove', gap + i * 10, i * 15);
+			send('touchend', gap + 70, drag ? 90 : 0);
+			if (!drag) send('click', gap + 70);
+		},
+		{ x: Math.round(x), y: Math.round(y), gap, drag }
+	);
+	await page.waitForTimeout(1000);
+}
+
+for (const [what, y, gap, drag] of [
+	['', 0.42, 400, false],
+	[', dragged,', 0.42, 300, true],
+	[' where the panel comes up', 0.62, 300, false]
+] as const)
+	test(`touch: a slow double tap${what} only zooms`, async ({ page }, info) => {
+		test.slow();
+		test.skip(info.project.name !== 'phone', 'touch');
+		const zoom = () =>
+			page.evaluate(() => JSON.parse(sessionStorage.getItem('sw.mapView') ?? '{}').zoom ?? 11.5);
+		await page.goto('/map?loc=rainy', { waitUntil: 'networkidle' });
+		await closePopup(page);
+		const p = await pin(page);
+		const was = await zoom();
+		await slowDoubleTap(page, p.x - 70, page.viewportSize()!.height * y, gap, drag);
+		await expect(page.locator('[data-map-panel]')).toHaveCount(0);
+		await expect.poll(zoom).toBeGreaterThan(was + 0.4);
+	});
+
+test('touch: a slow double tap adds no point to a measured line', async ({ page }, info) => {
+	test.skip(info.project.name !== 'phone', 'touch');
+	await page.goto('/map?loc=rainy', { waitUntil: 'networkidle' });
+	await closePopup(page);
+	await page.getByRole('button', { name: 'Map buttons' }).click();
+	await page.getByRole('button', { name: 'More map tools' }).click();
+	await page.getByRole('button', { name: 'Measure' }).click();
+	const undo = page
+		.getByRole('region', { name: 'Measure' })
+		.getByRole('button', { name: 'Undo', exact: true });
+	await expect(undo).toBeDisabled();
+	const p = await pin(page);
+	await slowDoubleTap(page, p.x - 70, p.y - 60, 300);
+	await expect(undo).toBeDisabled();
+	// Further apart, they're two points.
+	await slowDoubleTap(page, p.x - 70, p.y - 60, 700);
+	await undo.click();
+	await expect(undo).toBeEnabled();
+	await undo.click();
+	await expect(undo).toBeDisabled();
+});
+
 test('touch: the first tap after a pan or a pinch opens the panel', async ({ page }, info) => {
 	// Many steps, each waiting for the map to settle: slow on a shared CI machine.
 	test.slow();

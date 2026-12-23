@@ -31,6 +31,22 @@ function gate() {
 }
 
 describe('TapGate', () => {
+	it('tells a touch that makes a double tap, however slow, from one that does not', () => {
+		const second = (gap: number, x = 100, first: 'tap' | 'pan' = 'tap', fingers = 1) => {
+			const s = gate();
+			s[first]();
+			s.at(gap);
+			return s.g.start(x, 100, fingers);
+		};
+		expect(second(100)).toBe(true);
+		expect(second(450)).toBe(true);
+		expect(second(520)).toBe(false);
+		expect(second(300, 140)).toBe(false);
+		expect(second(300, 100, 'pan')).toBe(false);
+		expect(second(300, 100, 'tap', 2)).toBe(false);
+		expect(gate().g.start(100, 100, 1)).toBe(false);
+	});
+
 	it('acts on a mouse click at once', () => {
 		expect(new TapGate().click()).toBe('now');
 	});

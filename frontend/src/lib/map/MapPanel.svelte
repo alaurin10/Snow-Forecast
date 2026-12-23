@@ -21,6 +21,8 @@
 		active?: number;
 		onchip?: (i: number) => void;
 		onclose: () => void;
+		/** Just opened by a tap that may yet be a double tap: touches go through to the map. */
+		through?: boolean;
 		/** A line under the title (the spot's coordinates). */
 		sub?: Snippet;
 		children: Snippet;
@@ -35,6 +37,7 @@
 		active = 0,
 		onchip,
 		onclose,
+		through = false,
 		sub,
 		children,
 		el = $bindable()
@@ -162,6 +165,7 @@
 	class="mappanel"
 	class:full
 	class:dragging={dragH != null}
+	class:through
 	role="dialog"
 	aria-label={title}
 	data-map-panel
@@ -232,6 +236,9 @@
 		font-size: var(--fs-sm);
 		overflow: hidden;
 		pointer-events: auto;
+	}
+	.mappanel.through {
+		pointer-events: none;
 	}
 	.handle {
 		display: none;
