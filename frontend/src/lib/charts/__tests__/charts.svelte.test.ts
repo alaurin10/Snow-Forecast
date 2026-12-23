@@ -74,9 +74,14 @@ describe.each([
 		const { container } = render(ForecastChart, {
 			props: { band, bands: snap.bands, units: 'imperial', range: 15 }
 		});
-		// The key row names what's drawn, with its units; the axes carry numbers only.
-		const key = container.querySelector('.key')!.textContent!;
-		for (const w of ['Snow (in)', 'Total (in)', 'Less certain']) expect(key).toContain(w);
+		// Each scale's metric is named over it, with its unit; the axes carry numbers only.
+		const names = [...container.querySelectorAll('.key .name')].map((e) => e.textContent);
+		expect(names).toEqual(['Snow in', 'Total in']);
+		// The plot's other marks, right over it.
+		const marks = container.querySelector('.legend')!;
+		for (const w of ['Heavy', 'Mixed', 'Rain', 'Less certain'])
+			expect(marks.textContent).toContain(w);
+		expect(marks.nextElementSibling!.classList.contains('plotrow')).toBe(true);
 		const ticks = [...container.querySelectorAll('.plotrow .yaxis span')].map(
 			(e) => e.textContent!
 		);
@@ -96,11 +101,11 @@ describe.each([
 
 	const ALL: Metric[] = ['precip', 'temp', 'wind', 'cloud', 'fl', 'slr'];
 	const KEY: Record<Metric, string> = {
-		precip: 'Snow (in)',
-		temp: 'Temp (°F)',
-		wind: 'Wind (mph)',
-		cloud: 'Cloud (%)',
-		fl: 'Snow level (ft)',
+		precip: 'Snow in',
+		temp: 'Temp °F',
+		wind: 'Wind mph',
+		cloud: 'Cloud %',
+		fl: 'Snow level ft',
 		slr: 'Snow ratio'
 	};
 	it.each(ALL.flatMap((m) => ALL.filter((o) => o !== m).map((o) => [m, o] as const)))(
@@ -125,7 +130,7 @@ describe.each([
 			const ticks = [...right.querySelectorAll('span')].map((e) => e.textContent!);
 			expect(ticks.length).toBeGreaterThanOrEqual(4);
 			for (const t of ticks) expect(t).toMatch(/^-?[\d.]+(°|k|:1)?$/);
-			// The key names it, with a button to take it off; the snow total is gone.
+			// Named over its scale, in the snow total's place.
 			const key = container.querySelector('.key')!.textContent!;
 			expect(key).toContain(KEY[second]);
 			expect(key).not.toContain('Total');
@@ -179,7 +184,7 @@ describe.each([
 			// Each named, or at least its height (a name is dropped where it can't keep clear).
 			expect(refs(el)).toHaveLength(snap.bands.length);
 			for (const r of refs(el)) expect(r).toMatch(/\d,?\d{3}/);
-			expect(legend(el)).toContain('Elevations');
+			expect(legend(el)).not.toContain('Elevations');
 		});
 		it('the temperature: the labelled freezing line', () => {
 			const el = draw('precip', 'temp');
@@ -194,36 +199,39 @@ describe.each([
 		it("over the snow level, the temperature's freezing line replaces the elevations", () => {
 			const el = draw('fl', 'temp');
 			expect(refs(el)).toEqual(['32°F']);
-			expect(legend(el)).not.toContain('Elevations');
 		});
 		it("over the snow ratio, the temperature's freezing line replaces the zones", () => {
 			const el = draw('slr', 'temp');
 			expect(el.querySelectorAll('rect.zone')).toHaveLength(0);
 			expect(el.querySelector('.zonename')).toBeNull();
-			expect(legend(el)).not.toContain('Dry');
 		});
 		it('without guides of its own, a second metric leaves the chart its own', () => {
 			const el = draw('fl', 'wind');
 			expect(el.querySelectorAll('.ref')).toHaveLength(snap.bands.length);
-			expect(legend(el)).toContain('Elevations');
+			expect(refs(el)).toHaveLength(snap.bands.length);
 			const ratio = draw('slr', 'none');
 			expect(ratio.querySelectorAll('rect.zone:not(.ov)').length).toBeGreaterThanOrEqual(4);
 			expect(ratio.querySelectorAll('.zonename').length).toBeGreaterThanOrEqual(4);
 		});
 	});
 
-	it('the second metric comes off with its button, and its card swaps the two', async () => {
+	it('the second metric comes off with its card, and its name swaps the two', async () => {
 		prefs.setChartOverlay('temp');
 		const { container } = render(ForecastChart, {
 			props: { band, bands: snap.bands, units: 'imperial' }
 		});
-		// Its card leads: snow goes to the right-hand scale.
-		await fireEvent.click(container.querySelector('.mcard.ov')!);
+		const names = () => [...container.querySelectorAll('.key .name')].map((e) => e.textContent);
+		expect(names()).toEqual(['Snow in', 'Temp °F']);
+		// Its name leads the other way: snow goes to the right-hand scale.
+		await fireEvent.click(screen.getByRole('button', { name: 'Swap Snow and Temp' }));
 		expect(prefs.chartOverlay).toBe('precip');
 		expect(container.querySelector('.mcard.on')!.textContent).toContain('Temperature');
-		expect(container.querySelector('.key')!.textContent).toContain('Snow (in)');
-		await fireEvent.click(screen.getByRole('button', { name: 'Take Snow (in) off the chart' }));
+		expect(names()).toEqual(['Temp °F', 'Snow in']);
+		// Its own card takes it off; the chart keeps its metric.
+		await fireEvent.click(container.querySelector('.mcard.ov')!);
 		expect(prefs.chartOverlay).toBe('none');
+		expect(container.querySelector('.mcard.on')!.textContent).toContain('Temperature');
+		expect(names()).toEqual(['Temp °F']);
 		expect(container.querySelector('.yaxis.right')!.classList.contains('ovaxis')).toBe(false);
 		expect(container.querySelector('.mcard.ov')).toBeNull();
 		// Shift+Enter on a card puts it on.
@@ -232,6 +240,9 @@ describe.each([
 		)!;
 		await fireEvent.keyDown(wind, { key: 'Enter', shiftKey: true });
 		expect(prefs.chartOverlay).toBe('wind');
+		// And off again.
+		await fireEvent.keyDown(wind, { key: 'Enter', shiftKey: true });
+		expect(prefs.chartOverlay).toBe('none');
 	});
 
 	it('a popup chart keeps to one metric', () => {
@@ -340,14 +351,14 @@ describe('compare chart', () => {
 			}
 		}).container;
 
-	it('names units in the key row and leaves the axis to numbers, as the forecast chart does', () => {
+	it('names units over the plot and leaves the axis to numbers, as the forecast chart does', () => {
 		const keys: [Comparison['metric'], string][] = [
-			['snow', 'Total (in)'],
-			['temp', 'Temp (°F)'],
-			['wind', 'Gusts (mph)'],
-			['cloud', 'Cover (%)'],
-			['fl', 'Snow level (ft)'],
-			['slr', 'Snow ratio']
+			['snow', 'Total in'],
+			['temp', 'Temp °F'],
+			['wind', 'Gusts mph'],
+			['cloud', 'Cloud %'],
+			['fl', 'Level ft'],
+			['slr', 'Ratio']
 		];
 		for (const [metric, key] of keys) {
 			const el = show({ metric });

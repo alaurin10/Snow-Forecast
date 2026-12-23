@@ -200,7 +200,7 @@ test('phones: the forecast chart opens truly full screen, with an "All" view, an
 	await expect(full.locator('.mcard').first().locator('.mone')).toBeVisible();
 	expect(rb.height).toBeGreaterThanOrEqual(40);
 	// The key row over the plot; no cloud and chance panel under it any more.
-	await expect(full.locator('.key').first()).toContainText('Total (in)');
+	await expect(full.locator('.key').first()).toContainText('Total in');
 	await expect(full.locator('.lplot')).toHaveCount(0);
 
 	// All: every measure, six lanes on one time axis; reading one reads them all.

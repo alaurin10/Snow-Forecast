@@ -99,6 +99,10 @@ frontend/src/
               charts/marks.ts (bars, lines, ranges and shading), frame.ts (days, their names
               and the window), chart.css, DayRow, ChartControls and FullChart: a chart's
               look and parts, for every .fchart
+              charts/ChartKey (the legend over a .fchart's plot: a name per scale, then a
+              line of marks), MarkRow (that line, for the smaller charts too), Swatch (the
+              marks) and key.ts (their types); share/canvas.ts draws the same legend on
+              the share images (chartLegend)
               map/ (the Map page's pieces: style.ts, layers/, Timeline, LayersSheet,
               TerrainControls, AvalancheControls, SatControls, sat.ts, Legend,
               Measure and Profile (measure.ts: lines, GPX, stats); DockItem and DockTabs (the
@@ -586,7 +590,7 @@ cloud is darker) from each hour's heights: a run of equal hours (3-hourly upper 
 counts as one reading at its middle, and a gentle smoothing over a few hours and heights
 keeps it from flickering finer than the models can place it. Each band is a dotted line
 at its elevation, drawn in pixels on a layer of their own so the dots stay round.
-"Detailed" and "Layers" in the key row switch to the three lanes and back
+"Detailed" and "Layers" over the plot switch to the three lanes and back
 (`prefs.cloudView`). The cloud keeps one shade across the days: the "less certain" veil
 is left off this metric, only its tick shows.
 

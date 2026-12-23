@@ -283,7 +283,7 @@
 		type Target
 	} from '../map/here';
 	import { glacierGrid, glacierStats, type GlacierInfo } from '../map/glacier';
-	import { TapGate, whenCaughtUp, whenOneTap } from '../map/taps';
+	import { DOUBLE_TAP_MS, TapGate, whenCaughtUp, whenOneTap } from '../map/taps';
 	/** A press this long on a touch screen opens the full forecast there. */
 	const LONG_PRESS_MS = 600;
 	/** The spot panel open this long on a point starts its full forecast. */
@@ -1174,6 +1174,11 @@
 	/** Taps on a touch screen, told from double taps and other gestures (../map/taps.ts). */
 	const taps = new TapGate();
 	let pendingTap: (() => void) | undefined;
+	/** Takes back what the last tap did, should a second make it a double tap. */
+	let undoTap: (() => void) | undefined;
+	/** The panel has just opened under a finger that may tap again: the map gets that tap. */
+	let tapThrough = $state(false);
+	let throughTimer: ReturnType<typeof setTimeout> | undefined;
 	function tapMap(pt: { x: number; y: number }, ll: { lat: number; lng: number }) {
 		if (!map) return;
 		const at = { lat: ll.lat, lon: ll.lng };
@@ -3400,7 +3405,8 @@
 			// A tap on the map itself (not a marker or a popup) opens the map panel on what's
 			// there (what it shows first follows the zoom: ../map/here.ts), or, while the
 			// panel is open, closes it.
-			const onTap = (e: MapMouseEvent) => {
+			/** Acts on a tap. Returns how to take back what it opened or added, if anything. */
+			const onTap = (e: MapMouseEvent): (() => void) | undefined => {
 				if (!radar) return;
 				if (moreOpen) {
 					moreOpen = false;
@@ -3420,15 +3426,21 @@
 					return;
 				}
 				if (measuring && measureEdit) {
-					measurePts = [...measurePts, [e.lngLat.lng, e.lngLat.lat]];
-					return;
+					const before = measurePts;
+					measurePts = [...before, [e.lngLat.lng, e.lngLat.lat]];
+					const after = measurePts;
+					return () => {
+						if (measurePts === after) measurePts = before;
+					};
 				}
 				tapMap(e.point, e.lngLat);
+				const opened = tapInput;
+				if (opened) return () => tapInput === opened && closeTap();
 			};
 			// Touch: a tap waits a moment first, and a second tap in that moment (a double
 			// tap to zoom in, or a double tap held and dragged to zoom with one finger) means
-			// it was never a tap. Pans and pinches never count as taps. A mouse click acts at
-			// once.
+			// it was never a tap. A slower second tap still zooms, so it takes back what the
+			// first did. Pans and pinches never count as taps. A mouse click acts at once.
 			const dropTap = () => {
 				pendingTap?.();
 				pendingTap = undefined;
@@ -3437,8 +3449,10 @@
 			// Judged by when the touches happened, not when a busy page got to them.
 			const when = (e: MapTouchEvent | MapMouseEvent) => e.originalEvent.timeStamp;
 			map.on('touchstart', (e) => {
-				taps.start(e.point.x, e.point.y, fingers(e), when(e));
+				const second = taps.start(e.point.x, e.point.y, fingers(e), when(e));
 				dropTap();
+				if (second) undoTap?.();
+				undoTap = undefined;
 			});
 			map.on('touchmove', (e) => taps.move(e.point.x, e.point.y, fingers(e)));
 			map.on('touchend', (e) => taps.end(fingers(e), when(e)));
@@ -3496,12 +3510,16 @@
 			}
 			map.on('click', (e) => {
 				const verdict = taps.click(when(e));
-				if (verdict === 'now') return onTap(e);
+				if (verdict === 'now') return void onTap(e);
 				dropTap();
 				if (verdict === 'drop') return;
 				pendingTap = whenOneTap(() => {
 					pendingTap = undefined;
-					onTap(e);
+					undoTap = onTap(e);
+					const left = DOUBLE_TAP_MS - (performance.now() - when(e));
+					clearTimeout(throughTimer);
+					tapThrough = left > 0;
+					if (tapThrough) throughTimer = setTimeout(() => (tapThrough = false), left);
 				});
 			});
 			// The peaks' dot, made here (the style has no sprite); asked for again if a
@@ -3553,6 +3571,7 @@
 		return () => {
 			cancelled = true;
 			pendingTap?.();
+			clearTimeout(throughTimer);
 			loc?.stop();
 			loc = null;
 			ready = false;
@@ -4145,6 +4164,7 @@
 				{active}
 				onchip={(i) => (chosen = targetKey(targets[i]))}
 				onclose={closeTap}
+				through={tapThrough}
 				sub={target.kind === 'spot' && tapAt ? coordsLine : undefined}
 			>
 				{#if target.kind === 'station'}

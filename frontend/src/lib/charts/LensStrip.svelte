@@ -373,7 +373,13 @@
 		onkeydown={key}
 	>
 		{#if W}
-			<svg class="sbars" width={W} height={BARS_H} aria-hidden="true">
+			<svg
+				class="sbars"
+				width={W}
+				viewBox="0 0 {W} {BARS_H}"
+				preserveAspectRatio="none"
+				aria-hidden="true"
+			>
 				<defs>
 					<pattern
 						id="gone-{uid}"
@@ -476,9 +482,11 @@
 		stroke: color-mix(in srgb, var(--accent) 45%, transparent);
 		stroke-width: 1.2;
 	}
+	/* --short (chart.css): how much shorter it is on a small phone. */
 	.strack {
+		--bars: calc(46px - var(--short, 0px));
 		position: relative;
-		height: 72px;
+		height: calc(var(--bars) + 26px);
 		border-radius: 14px;
 		background: var(--surface-2);
 		touch-action: none;
@@ -496,6 +504,7 @@
 		position: absolute;
 		left: 0;
 		top: 0;
+		height: var(--bars);
 		pointer-events: none;
 	}
 	.hatch {
@@ -539,7 +548,7 @@
 	.sdim {
 		position: absolute;
 		top: 0;
-		height: 46px;
+		height: var(--bars);
 		background: color-mix(in srgb, var(--surface) 55%, transparent);
 		pointer-events: none;
 	}
@@ -554,7 +563,7 @@
 	.swin {
 		position: absolute;
 		top: 0;
-		height: 46px;
+		height: var(--bars);
 		box-sizing: border-box;
 		border: 2px solid var(--text);
 		border-radius: 12px;

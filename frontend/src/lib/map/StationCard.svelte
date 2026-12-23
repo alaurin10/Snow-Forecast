@@ -21,6 +21,7 @@
 	import { getStationDays } from '../api';
 	import { compass } from '../conditions';
 	import { glide } from '../glide';
+	import Swatch from '../charts/Swatch.svelte';
 	import { safeHref } from '../links';
 	import { prefs } from '../prefs.svelte';
 	import { ago } from '../time';
@@ -323,7 +324,9 @@
 	<div class="head">
 		<strong>{title}</strong>
 		<span class="unit">{cells[tile].unit}</span>
-		<span class="key" class:off={tile !== 'wind'}><i></i>Gusts</span>
+		<span class="key" class:off={tile !== 'wind'}
+			><Swatch kind="line" color="color-mix(in srgb, var(--wind) 45%, transparent)" />Gusts</span
+		>
 		<div class="seg" role="group" aria-label="Days" use:glide>
 			{#each [2, 5] as const as d (d)}
 				<button aria-pressed={span === d} onclick={() => ((span = d), (picked = null))}
@@ -504,18 +507,12 @@
 		align-items: center;
 		gap: 5px;
 		margin-left: 6px;
-		font-size: var(--fs-xs);
+		font-size: var(--fs-2xs);
+		font-weight: 500;
 		color: var(--text-2);
 	}
 	.key.off {
 		visibility: hidden;
-	}
-	.key i {
-		width: 14px;
-		height: 2.5px;
-		border-radius: 2px;
-		background: var(--wind);
-		opacity: 0.45;
 	}
 	.seg {
 		margin-left: auto;

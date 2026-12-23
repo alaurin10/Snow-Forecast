@@ -1,7 +1,7 @@
 <!-- One chart for every metric. Cards above it switch the metric and show each value at
      the hovered step; the range picker sets both the span and the step size. Every
      piece of text has a fixed size so sweeping across the chart never moves the layout,
-     and none sits on the data: a key row above the plot names what's drawn and its units,
+     and none sits on the data: the legend above the plot names what's drawn and its units,
      the axes beside it carry only numbers, and the day names have their own row.
      Precipitation keeps snow (inches of snow) apart from rain (inches of water) because
      the two kinds of inch are not comparable: rain is a small green bar from the
@@ -43,6 +43,8 @@
 		type Range,
 		type Step
 	} from './forecast';
+	import ChartKey from './ChartKey.svelte';
+	import { barKinds, lessCertain, NIGHT, type KeyMark, type KeyName } from './key';
 	import ShareButton from '../share/ShareButton.svelte';
 	import { paint, slug } from '../share/canvas';
 	import { cardTitle, drawForecastCard, spanWords } from '../share/forecastCard';
@@ -585,7 +587,7 @@
 	);
 	const guideMetric = $derived<Metric>(guideSide === 'right' && ov ? ov.m : metric);
 	const yGuide = (v: number) => (guideSide === 'right' ? yOv(v) : y(v));
-	/** The right scale's numbers: bare (the key row names the unit), heights in thousands. */
+	/** The right scale's numbers: bare (the legend names the unit), heights in thousands. */
 	const ovTick = (v: number) => {
 		if (!ov) return '';
 		if (ov.m === 'temp') return `${v}°`;
@@ -596,6 +598,13 @@
 	/** Put a metric on the right-hand scale (dropped onto the plot): not the chart's own. */
 	function addOverlay(m: Metric) {
 		if (canOverlay && m !== metric) prefs.setChartOverlay(m);
+	}
+	/** The two trade places: the second leads, the chart's own goes to the right. */
+	function swap() {
+		if (!overlay) return;
+		const lead = overlay;
+		prefs.setChartOverlay(metric);
+		metric = lead;
 	}
 	/** A card dragged and where it is (the chip under the pointer), while it is. */
 	let drag = $state<{ id: Metric; x: number; y: number; over: boolean } | null>(null);
@@ -1017,7 +1026,7 @@
 	// trend: a light veil from 5 days out and a deeper one from 10 days out, each with a
 	// short tick (the snapshot's `less_certain_from`: 120 and 240 hours from its first
 	// hour). No words on the plot: the readout says it when the period read is in a zone,
-	// and the key row names the shade.
+	// and the legend names the shade.
 	const veil = (h: number) => {
 		const p = pos(H0 + h);
 		return p > 0 && p < 1 ? { left: `${(p * 100).toFixed(2)}%` } : null;
@@ -1382,62 +1391,79 @@
 			width: `${(((ks[ks.length - 1] - ks[0] + 1) / N) * 100).toFixed(2)}%`
 		};
 	});
+	const DENSE: KeyMark = { kind: 'dense', label: 'Thin to thick' };
+	const ZONES_MARK: KeyMark = { kind: 'zones', label: 'Wet–dry' };
 	/** The zone of the period read ("Less certain"), said in the readout, not on the plot. */
 	const certainty = $derived(s ? zoneOf(s) : null);
-	// The key row above the plot names what's drawn and its units, so the axes carry only
-	// numbers (the left ones tinted like the bars, the right ones like the total line).
-	const keyItems = $derived.by(() => {
-		const items: { sw: string; label: string }[] =
-			metric === 'precip'
-				? [
-						{ sw: 'k-bar', label: `Snow (${c.snowUnit})` },
-						{ sw: 'k-line', label: `Total (${c.snowUnit})` }
-					]
-				: metric === 'temp'
-					? [
-							{ sw: 'k-line k-temp', label: `Temp (${c.tempUnit})` },
-							{ sw: 'k-dash', label: 'Freezing' }
-						]
-					: metric === 'wind'
-						? [
-								{ sw: 'k-line k-wind', label: `Wind (${c.speedUnit})` },
-								{ sw: 'k-dash k-wind', label: 'Gusts' }
-							]
-						: metric === 'cloud'
-							? [
-									mountain
-										? { sw: 'k-dense', label: 'Thin to thick' }
-										: { sw: 'k-cloud', label: 'Cover' }
-								]
-							: metric === 'fl'
-								? [
-										{ sw: 'k-line k-fl', label: `Snow level (${c.heightUnit})` },
-										{ sw: 'k-dash k-fl', label: 'Freezing' }
-									]
-								: [{ sw: 'k-line k-slr', label: 'Snow ratio' }];
-		// With a second metric, the chart's own keeps only its main mark (its dashed line and
-		// the snow total give way).
-		if (ov) items.splice(1);
-		// The cloud keeps one shade across the days: no veil to name.
-		if (!pastDays && metric !== 'cloud') items.push({ sw: 'k-veil', label: 'Less certain' });
-		return items;
+	// The legend over the plot (ChartKey.svelte): each scale's metric and unit, so the axes
+	// carry only numbers, and the marks the plot doesn't label itself (it does the freezing
+	// line, the elevations and the ratio's own zones).
+	const nameOf = (m: Metric): KeyName => ({
+		kind: m === 'precip' ? 'bar' : 'line',
+		color: MCOLOR[m],
+		...{
+			precip: { name: 'Snow', unit: c.snowUnit },
+			temp: { name: 'Temp', unit: c.tempUnit },
+			wind: { name: 'Wind', unit: c.speedUnit },
+			cloud: { name: 'Cloud', unit: '%' },
+			// As on a phone's cards.
+			fl: { name: phone ? 'Level' : 'Snow level', unit: c.heightUnit },
+			slr: { name: phone ? 'Ratio' : 'Snow ratio' }
+		}[m]
 	});
-	/** The second metric's key: its mark, name and unit, and a button to take it off. */
-	const ovKey = $derived(
-		ov
-			? {
-					sw: ov.m === 'precip' ? 'k-bar' : 'k-line',
-					label: {
-						precip: `Snow (${c.snowUnit})`,
-						temp: `Temp (${c.tempUnit})`,
-						wind: `Wind (${c.speedUnit})`,
-						cloud: 'Cloud (%)',
-						fl: `Snow level (${c.heightUnit})`,
-						slr: 'Snow ratio'
-					}[ov.m]
-				}
-			: null
+	const keyLeft = $derived<KeyName>(
+		// Its scale says for itself what it is: heights, or three lanes by name.
+		metric === 'cloud' ? { ...nameOf('cloud'), kind: 'bar', unit: undefined } : nameOf(metric)
 	);
+	const keyRight = $derived<KeyName | null>(
+		ov
+			? nameOf(ov.m)
+			: metric === 'precip'
+				? { kind: 'line', color: 'var(--text)', name: 'Total', unit: c.snowUnit }
+				: null
+	);
+	const keyMarks = $derived.by(() => {
+		const kinds = barKinds(
+			`${c.snowUnit === 'in' ? '6 in' : '15 cm'} or more in ${SH} ${SH === 1 ? 'hour' : 'hours'}`
+		);
+		if (metric === 'precip' || overlay === 'precip') {
+			return overlay === 'slr'
+				? [...kinds, ZONES_MARK]
+				: metric === 'cloud' && mountain
+					? [DENSE, ...kinds]
+					: kinds;
+		}
+		const color = MCOLOR[metric];
+		const range: KeyMark = { kind: 'band', color, label: 'Range' };
+		// A dashed line gives way to a second metric.
+		const own: Record<Exclude<Metric, 'precip'>, KeyMark[]> = {
+			temp: ov
+				? []
+				: [
+						range,
+						...(hasWetbulb
+							? [
+									{
+										kind: 'dots',
+										color,
+										label: 'Wet-bulb',
+										title: 'Snow at or below about 0.5°C / 33°F'
+									} as const
+								]
+							: [])
+					],
+			wind: ov ? [] : [{ kind: 'dash', color, label: 'Gusts' }],
+			cloud: mountain ? [DENSE] : [],
+			fl: ov ? [] : [range, { kind: 'dash', color, label: 'Freezing' }],
+			slr: [kinds[2]]
+		};
+		return overlay === 'slr' ? [...own[metric], ZONES_MARK] : own[metric];
+	});
+	// The cloud keeps one shade across the days: no veil to name.
+	const keyShades = $derived([
+		...(!pastDays && metric !== 'cloud' ? [lessCertain(MCOLOR[metric])] : []),
+		...(showNight ? [NIGHT] : [])
+	]);
 	// The big reading above the plot.
 	const reading = $derived(cards.find((k) => k.id === metric));
 	const totalTxt = $derived(
@@ -1576,14 +1602,15 @@
 				aria-pressed={metric === k.id}
 				aria-keyshortcuts={canOverlay ? 'Shift+Enter' : undefined}
 				onclick={() => {
-					// The second metric's card swaps the two: it leads, the other goes right.
-					if (overlay === k.id) prefs.setChartOverlay(metric);
-					metric = k.id;
+					// The second metric's own card takes it off.
+					if (overlay === k.id) prefs.setChartOverlay('none');
+					else metric = k.id;
 				}}
 				onkeydown={(e) => {
 					if (e.key !== 'Enter' || !e.shiftKey || !canOverlay) return;
 					e.preventDefault();
-					addOverlay(k.id);
+					if (overlay === k.id) prefs.setChartOverlay('none');
+					else addOverlay(k.id);
 				}}
 				use:metricDrag={{
 					id: k.id,
@@ -1617,7 +1644,13 @@
 		{/each}
 	</div>
 
-	<div class="key">
+	<ChartKey
+		left={keyLeft}
+		right={keyRight}
+		marks={keyMarks}
+		shades={keyShades}
+		onswap={ov ? swap : undefined}
+	>
 		{#if metric === 'cloud' && sky && !past}
 			<span class="seg viewseg" role="group" aria-label="Cloud view" use:glide>
 				<button
@@ -1630,23 +1663,7 @@
 				>
 			</span>
 		{/if}
-		{#each keyItems.slice(0, ov ? 1 : keyItems.length) as k (k.label)}<span aria-hidden="true"
-				><i class="ksw {k.sw}"></i>{k.label}</span
-			>{/each}
-		{#if ov && ovKey}<span class="kov"
-				><i class="ksw {ovKey.sw}" style:background={ov.color}></i>{ovKey.label}<button
-					class="kx"
-					aria-label="Take {ovKey.label} off the chart"
-					title="Remove"
-					onclick={() => prefs.setChartOverlay('none')}
-					><svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"
-						><path d="M3 3l6 6M9 3l-6 6" /></svg
-					></button
-				></span
-			>{#each keyItems.slice(1) as k (k.label)}<span aria-hidden="true"
-					><i class="ksw {k.sw}"></i>{k.label}</span
-				>{/each}{/if}
-	</div>
+	</ChartKey>
 	<div class="plotrow">
 		<div class="yaxis left" class:tint={metric === 'precip'}>
 			{#each yticks as t (t.label + t.y)}<span
@@ -1856,50 +1873,6 @@
 			{#if caption}<p class="scap"><strong>{caption.label}</strong> · {caption.rest}</p>{/if}
 		</div>
 	{/if}
-	<!-- What the key above the plot doesn't already name: the other kinds of bar, zones and
-	     faint lines. One line of a word or two each, the same height on every metric. -->
-	<div class="legend">
-		{#if showNight}<span><i class="sw night"></i>Night</span>{/if}
-		{#if metric === 'precip'}
-			<span
-				title="{c.snowUnit === 'in' ? '6 in' : '15 cm'} or more in {SH} {SH === 1
-					? 'hour'
-					: 'hours'}"><i class="sw" style:background="var(--snow-heavy)"></i>Heavy</span
-			>
-			<span><i class="sw" style:background="var(--mix)"></i>Mixed</span>
-			<span><i class="sw" style:background="var(--rain)"></i>Rain</span>
-		{:else if metric === 'slr'}
-			{#if guideSide === 'left'}
-				<span><i class="sw z-dry-sw"></i>Dry</span>
-				<span><i class="sw z-light-sw"></i>Light</span>
-				<span><i class="sw z-avg-sw"></i>Average</span>
-				<span><i class="sw z-wet-sw"></i>Wet</span>
-			{/if}
-			<span><i class="sw" style:background="var(--rain)"></i>Rain</span>
-		{:else if metric === 'temp'}
-			{#if hasWetbulb && !ov}<span title="Snow at or below about 0.5°C / 33°F"
-					><i class="sw dot-sw"></i>Wet-bulb</span
-				>{/if}
-		{:else if metric === 'fl' && guideSide === 'left'}
-			<span><i class="sw ref-sw"></i>Elevations</span>
-		{/if}
-		{#if metric === 'temp' || metric === 'fl'}<span
-				><i class="sw band-sw b-{metric}"></i>Model range</span
-			>{/if}
-		<!-- A second metric's guides: the ratio's zones (one swatch, wet to dry), or the
-		     elevations (not over the cloud's cross-section, which shows its own). -->
-		{#if guideSide === 'right' && overlay === 'slr'}
-			<span><i class="sw zones-sw"></i>Wet–dry</span>
-		{:else if guideSide === 'right' && overlay === 'fl' && !mountain}
-			<span><i class="sw ref-sw"></i>Elevations</span>
-		{/if}
-		<!-- Snow over another metric: its kinds of bar. -->
-		{#if overlay === 'precip'}
-			<span><i class="sw" style:background="var(--snow-heavy)"></i>Heavy</span>
-			<span><i class="sw" style:background="var(--mix)"></i>Mixed</span>
-			{#if metric !== 'slr'}<span><i class="sw" style:background="var(--rain)"></i>Rain</span>{/if}
-		{/if}
-	</div>
 </div>
 
 {#if drag}
@@ -1997,9 +1970,14 @@
 		stroke-linecap: round;
 		stroke-linejoin: round;
 	}
-	.fc.fullscreen .top,
-	.fc.fullscreen .legend {
+	.fc.fullscreen .top {
 		display: none;
+	}
+	/* A phone on its side has no height for the second line. */
+	@media (orientation: landscape) and (max-height: 500px) {
+		.fc.fullscreen :global(.legend) {
+			display: none;
+		}
 	}
 	/* The metric cards as one row of chips. */
 	.fc.fullscreen .cards {
@@ -2228,32 +2206,6 @@
 		color: var(--text-3);
 		overflow: hidden;
 	}
-	.k-temp {
-		background: var(--temp);
-	}
-	.k-wind {
-		background: var(--wind);
-		border-color: var(--wind);
-	}
-	.k-fl {
-		background: var(--level);
-		border-color: var(--level);
-	}
-	.k-dash.k-wind,
-	.k-dash.k-fl {
-		background: none;
-	}
-	.k-slr {
-		background: var(--ratio);
-	}
-	.k-cloud {
-		background: rgb(var(--cloud) / 0.6);
-	}
-	/* The detailed cloud's key: thin to thick, as its stacked layers. */
-	.k-dense {
-		width: 22px;
-		background: linear-gradient(90deg, rgb(var(--cloud) / 0.12), rgb(var(--cloud) / 0.7));
-	}
 	/* A card held over the plot: the plot and the right-hand scale, outlined in its colour. */
 	.plot.dropping {
 		outline: 2px dashed var(--drop);
@@ -2273,30 +2225,6 @@
 		fill: none;
 		stroke-width: 2.25;
 		stroke-linejoin: round;
-	}
-	/* Its key, with the button that takes it off. */
-	.key .kov {
-		gap: 5px;
-	}
-	.kx {
-		display: grid;
-		place-items: center;
-		flex: none;
-		width: 18px;
-		height: 18px;
-		margin-left: 1px;
-		padding: 0;
-		border: 0;
-		border-radius: 999px;
-		background: var(--surface-2);
-		color: var(--text-2);
-		cursor: pointer;
-	}
-	.kx svg {
-		fill: none;
-		stroke: currentColor;
-		stroke-width: 1.8;
-		stroke-linecap: round;
 	}
 	/* The card being dragged: a chip under the pointer (above a finger). */
 	.dragchip {
@@ -2368,17 +2296,6 @@
 	/* A second metric's zones: quieter, behind the chart's own marks. */
 	.zone.ov {
 		opacity: 0.55;
-	}
-	/* The ratio's zones as one swatch, wet to dry. */
-	.sw.zones-sw {
-		width: 22px;
-		background: linear-gradient(
-			90deg,
-			color-mix(in srgb, var(--mix) 30%, var(--surface)) 0 25%,
-			color-mix(in srgb, var(--snow) 22%, var(--surface)) 25% 50%,
-			color-mix(in srgb, var(--snow) 40%, var(--surface)) 50% 75%,
-			color-mix(in srgb, var(--snow) 62%, var(--surface)) 75%
-		);
 	}
 	@media (max-width: 899px) {
 		.rainlbl {
@@ -2484,35 +2401,6 @@
 	.reflbl b {
 		font-weight: 600;
 		color: var(--text);
-	}
-	.sw {
-		width: 10px;
-		height: 10px;
-		border-radius: 2px;
-	}
-	.sw.line-sw {
-		width: 14px;
-		height: 2.5px;
-		border-radius: 2px;
-		background: var(--text);
-	}
-	.sw.night {
-		width: 14px;
-		background: var(--night);
-		border: 1px solid var(--border);
-	}
-	/* The wet-bulb's dotted line, and the elevations' faint dashed lines. */
-	.sw.dot-sw {
-		width: 14px;
-		height: 0;
-		border-radius: 0;
-		border-top: 2px dotted var(--temp);
-	}
-	.sw.ref-sw {
-		width: 14px;
-		height: 0;
-		border-radius: 0;
-		border-top: 1px dashed var(--text-2);
 	}
 	.fc.phone .mread {
 		order: 1;

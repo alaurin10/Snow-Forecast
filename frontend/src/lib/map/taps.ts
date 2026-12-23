@@ -6,6 +6,10 @@
 // and pinches are gestures too, never taps: they don't count towards a double tap, so the
 // tap after one acts the first time.
 //
+// MapLibre takes a second tap for longer (DOUBLE_TAP_MS) than a tap waits, so that a tap
+// stays quick. A slower double tap comes after its first tap was acted on, and takes that
+// back (TapGate.start says so).
+//
 // The browser's click for a tap can arrive late (after the next touch has begun, when the
 // page is busy), so a click is judged by the touches around it, not by the order events
 // arrive in. And it's judged by when each touch happened (the events' timeStamp, as
@@ -35,6 +39,14 @@ interface Gesture {
 	y: number;
 }
 
+/** Whether `tap` makes a double tap with the gesture before it, as MapLibre judges it. */
+const doubles = (prev: Gesture | undefined, tap: Gesture) =>
+	!!prev &&
+	!prev.moved &&
+	prev.end != null &&
+	tap.start - prev.end < DOUBLE_TAP_MS &&
+	Math.hypot(tap.x - prev.x, tap.y - prev.y) < DOUBLE_TAP_PX;
+
 export type TapVerdict = 'now' | 'wait' | 'drop';
 
 export class TapGate {
@@ -44,13 +56,18 @@ export class TapGate {
 	/** `now`: the clock the events' times are on, for calls that don't give one. */
 	constructor(private now: () => number = () => performance.now()) {}
 
-	/** A finger touched the map (`fingers` now on it) at time `t` (the event's timeStamp). */
-	start(x: number, y: number, fingers: number, t = this.now()) {
+	/**
+	 * A finger touched the map (`fingers` now on it) at time `t` (the event's timeStamp).
+	 * Returns whether it makes a double tap with the tap before it.
+	 */
+	start(x: number, y: number, fingers: number, t = this.now()): boolean {
+		const first = !this.current;
 		if (!this.current) {
 			this.current = { start: t, end: null, moved: false, x, y };
 			this.gestures = [...this.gestures.slice(-3), this.current];
 		}
 		if (fingers > 1) this.current.moved = true;
+		return first && fingers === 1 && doubles(this.gestures.at(-2), this.current);
 	}
 
 	move(x: number, y: number, fingers: number) {
@@ -81,15 +98,7 @@ export class TapGate {
 		// Another touch began before its click arrived.
 		if (i < this.gestures.length - 1) return 'drop';
 		// The second tap of a double tap (MapLibre zooms for it).
-		const prev = this.gestures[i - 1];
-		if (
-			prev &&
-			!prev.moved &&
-			prev.end != null &&
-			tap.start - prev.end < DOUBLE_TAP_MS &&
-			Math.hypot(tap.x - prev.x, tap.y - prev.y) < DOUBLE_TAP_PX
-		)
-			return 'drop';
+		if (doubles(this.gestures[i - 1], tap)) return 'drop';
 		return 'wait';
 	}
 }

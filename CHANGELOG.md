@@ -58,8 +58,9 @@ Notable changes to Snow Watch. The format follows
   finger, hold the card first) to draw it over the chart's own metric, in its colour, on
   the right-hand scale. On the snow chart it takes the running total's place. Snow over
   another metric draws its bars; the temperature brings a faint freezing line. Its card
-  is ringed. Tap that card to swap the two, or the ✕ in the key to take it off. The
-  choice is kept on this device. Shift+Enter on a focused card does the same as a drop.
+  is ringed. Tap that card to take it off, or its name over the right-hand scale to swap
+  the two. The choice is kept on this device. Shift+Enter on a focused card does the
+  same as a drop.
   It brings its own guides: the snow ratio its wet-to-dry zones, the snow level the
   location's elevations, the temperature its freezing line. One set at a time: the
   chart's own guides step aside while it shows them. The share image shows it too: its
@@ -105,6 +106,13 @@ Notable changes to Snow Watch. The format follows
     heavy or blowing snow), and a summit above the clouds leads the reasons.
 
 ### Changed
+- **One legend, at the plot, on every chart.** On the forecast, Past days and Compare
+  charts, each metric is named over its own scale: the chart's on the left, the snow total
+  or a second metric on the right. Right under them, one line names the other marks
+  (heavy, mixed and rain, gusts, night, less certain), which were at the foot of the
+  chart, under the timeline. What the plot already labels is no longer named twice. The
+  smaller charts on Confidence and Observed have the same marks and type, over their plots.
+  The forecast's and Compare's share images have the same legend.
 - **Avalanche and Concern are one map layer.** Start zones are now coloured with each
   problem's likelihood and size as well, so a day that lists every aspect still shows
   detail. The controls keep one size whatever they show, and the danger zones come on with
@@ -313,10 +321,13 @@ Notable changes to Snow Watch. The format follows
   far side, which while the globe flattened showed through as a smeared second globe.
 
 ### Fixed
+- **The charts fit a small phone.** On a window 740 px tall the tab bar covered part of the
+  timeline on the Forecast and Compare charts; the timeline and the plot now give up some
+  height there.
 - **A quick slide along a chart only reads it.** While the page was busy, it could also mark
   out a stretch to total, on the Forecast and Compare charts.
 - **A double tap on the map only zooms.** While the map was busy (a slow phone, or tiles
-  still loading), it could also open the map panel.
+  still loading), or with the two taps a little apart, it could also open the map panel.
 - Avalanche Canada's likelihoods read as words on the Backcountry tab ("likely–very likely",
   not `veryLikely_likely`).
 - The map panel no longer drops 2 px when its numbers replace their loading bars.

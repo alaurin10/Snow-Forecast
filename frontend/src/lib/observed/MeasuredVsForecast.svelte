@@ -15,6 +15,8 @@
 	import { monthDay } from '../time';
 	import type { LoadState } from '../load';
 	import Frame from '../charts/Frame.svelte';
+	import MarkRow from '../charts/MarkRow.svelte';
+	import type { KeyMark } from '../charts/key';
 	import { maxOf, roundedTopBar } from '../charts/geom';
 	import { forecastSnow, forecastWater, snowAtStation, waterAtStation } from './read';
 
@@ -116,6 +118,18 @@
 			{ label: 'Days scored', value: String(rainRow.n) }
 		];
 	});
+
+	const MEASURED: KeyMark = { kind: 'bar', color: 'var(--snow)', label: 'Measured' };
+	const FORECAST: KeyMark = {
+		kind: 'bar',
+		label: 'Forecast',
+		title: 'Forecast the evening before'
+	};
+	const SKIPPED: KeyMark = {
+		kind: 'bar',
+		color: 'color-mix(in srgb, var(--text-3) 30%, transparent)',
+		label: 'Not measurable'
+	};
 </script>
 
 {#snippet dates()}
@@ -183,6 +197,7 @@
 							? where
 							: 'mid-mountain'}{settled ? `, as settled snow (${ratio}:1)` : ''}.
 					</p>
+					<MarkRow wrap marks={[MEASURED, FORECAST, ...(skipped ? [SKIPPED] : [])]} />
 					<Frame
 						title="Observed vs forecast new snow"
 						readout={`${c.snowUnit} a day`}
@@ -210,11 +225,6 @@
 						{/snippet}
 						{#snippet below()}{@render dates()}{/snippet}
 					</Frame>
-					<div class="legend">
-						<span><i class="sw obs"></i>Measured</span>
-						<span><i class="sw fc"></i>Forecast the evening before</span>
-						{#if skipped}<span><i class="sw skip"></i>Not measurable</span>{/if}
-					</div>
 				{:else}
 					<p class="muted small">
 						The snow depth can’t check the forecast yet: {data.station_name ?? 'the station'} has had
@@ -227,6 +237,7 @@
 						? where
 						: 'mid-mountain'}.
 				</p>
+				<MarkRow wrap marks={[{ ...MEASURED, label: 'Gauge' }, FORECAST]} />
 				<Frame
 					title="Observed vs forecast precipitation"
 					readout={`${c.waterUnit} a day`}
@@ -241,10 +252,6 @@
 					{#snippet children({ ih: plotH })}{@render bars(wObs, wFc, yw, plotH)}{/snippet}
 					{#snippet below()}{@render dates()}{/snippet}
 				</Frame>
-				<div class="legend">
-					<span><i class="sw obs"></i>Gauge</span>
-					<span><i class="sw fc"></i>Forecast the evening before</span>
-				</div>
 			{/if}
 		</div>
 		<details class="how">
@@ -319,30 +326,5 @@
 	.tick {
 		fill: var(--text-3);
 		font-size: 10.5px;
-	}
-	.legend {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 12px;
-		font-size: var(--fs-xs);
-		color: var(--text-2);
-		margin-top: 4px;
-	}
-	.sw {
-		display: inline-block;
-		width: 10px;
-		height: 10px;
-		border-radius: 2px;
-		margin-right: 4px;
-	}
-	.sw.obs {
-		background: var(--snow);
-	}
-	.sw.fc {
-		background: var(--text-3);
-	}
-	.sw.skip {
-		background: var(--text-3);
-		opacity: 0.3;
 	}
 </style>
