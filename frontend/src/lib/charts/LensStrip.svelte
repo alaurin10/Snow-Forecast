@@ -170,11 +170,14 @@
 	}
 	function frame(t: number) {
 		raf = 0;
-		const dt = Math.min(40, t - last);
+		// (A frame's time can be a little before the moment that asked for it.)
+		const dt = Math.max(0, Math.min(40, t - last));
 		last = t;
 		let more = false;
 		if (anim) {
-			const p = Math.min(1, (t - anim.t0) / anim.d);
+			// Never below 0: going backwards from 15 days to 1 would draw the window several times
+			// the strip's width, and a phone zooms the whole page out to fit it.
+			const p = Math.max(0, Math.min(1, (t - anim.t0) / anim.d));
 			const e = 1 - Math.pow(1 - p, 3);
 			va = anim.a0 + (anim.a1 - anim.a0) * e;
 			span = anim.s0 * Math.pow(anim.s1 / anim.s0, e);

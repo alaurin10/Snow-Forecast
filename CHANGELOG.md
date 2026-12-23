@@ -318,6 +318,8 @@ Notable changes to Snow Watch. The format follows
 - Avalanche Canada's likelihoods read as words on the Backcountry tab ("likely–very likely",
   not `veryLikely_likely`).
 - The map panel no longer drops 2 px when its numbers replace their loading bars.
+- Picking another range on the forecast chart could, for one frame, draw the timeline's
+  window far wider than the screen, and leave a phone's page slightly zoomed.
 - **The forecast chart's share image shows the chart as it is set.** It drew the first
   days from now whatever the chart showed; it now draws the window picked on the
   timeline (titled with its dates), with the snow total for that window, and the far

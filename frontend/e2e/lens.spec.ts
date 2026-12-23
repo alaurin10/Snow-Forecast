@@ -65,6 +65,38 @@ test('a one-day window drags, even pressed at its edge, and settles on a whole d
 	expect(Math.abs(after.width - win.width)).toBeLessThan(4);
 });
 
+test('changing the range never draws the window past the strip', async ({ page }) => {
+	// Every frame's time 150 ms late, as on a busy phone: a glide's first frames come "before"
+	// it began. The widest the window and the page get is kept as they are drawn.
+	await page.addInitScript(() => {
+		const raf = window.requestAnimationFrame.bind(window);
+		const widest = { window: 0, page: 0 };
+		Object.assign(window, { widest });
+		window.requestAnimationFrame = (f) =>
+			raf((t) => {
+				f(t - 150);
+				queueMicrotask(() => {
+					const w = document.querySelector('.fc .swin')?.getBoundingClientRect().width ?? 0;
+					widest.window = Math.max(widest.window, w);
+					widest.page = Math.max(widest.page, document.documentElement.scrollWidth - innerWidth);
+				});
+			});
+	});
+	const fc = await chart(page);
+	const ranges = fc.getByRole('group', { name: 'Time range' }).getByRole('button');
+	const whole = (await strip(fc).boundingBox())!.width;
+	for (const r of [4, 0, 4, 0, 2]) {
+		await ranges.nth(r).click();
+		await settled(fc);
+	}
+	const widest = await page.evaluate(
+		() => (window as unknown as { widest: { window: number; page: number } }).widest
+	);
+	expect(widest.window).toBeGreaterThan(0);
+	expect(widest.window).toBeLessThanOrEqual(whole + 1);
+	expect(widest.page).toBeLessThanOrEqual(0);
+});
+
 test('a handle beside the window shows more days', async ({ page }) => {
 	const fc = await chart(page);
 	await fc
