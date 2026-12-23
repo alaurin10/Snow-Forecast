@@ -1,6 +1,9 @@
 # Snow Watch: the Observed tab, a board of what was measured
 
-Built 23 Dec 2026. The owner's use for the tab: *"see what happened in the past few days, so
+Built 23 Dec 2026, and redrawn the same day: the first version packed bars, sums, a
+temperature strip and its highs and lows into a row a station, and the owner found it hard
+to read, above all which number was what. So: one thing at a time, large, on a labelled
+scale, and every number beside its own label. The owner's use for the tab: *"see what happened in the past few days, so
 I can get an idea of what conditions will be like at a resort or backcountry site."*
 
 ## Rules
@@ -17,12 +20,21 @@ I can get an idea of what conditions will be like at a resort or backcountry sit
 
 ## What's on it
 
-- **The board** (`Board.svelte`): five days across, a row a station. New snow in 3-hour
-  bars and by day; a strip in the temperature's colours, with the day's low and high;
-  rain where the station has a gauge. At the right the last 24 hours, the total, the depth
-  and the temperature, now or at the hour pointed at. The wind is the highest listed
-  station's that has it. **Forecast** is each finished day's snow at mid-mountain by the
-  last run before the day began.
+- **Last 5 days** (`Board.svelte`): a table, a row a station, the highest first: the last
+  24 hours' snow, the five days', the depth and the temperature, each number right under
+  its heading and with its unit. Beside it (under it on a phone) one large chart of the
+  mountain's stations, a colour each, or of the nearby ones too where it has only one or two
+  (`StationChart.svelte`):
+  - **New snow**: a bar a station each day, numbered. The forecast is the evening before's,
+    at mid-mountain, written over each day that's over, with a dashed line at its height.
+    It doesn't set the scale: one far off would flatten what fell.
+  - **Depth** and **Temp**: a line a station, hour by hour, with the freezing line.
+  - Tap a station (in the table or over the chart) to see it alone: its snow every three
+    hours with each day's sum over them, or its highs and lows. Picking an elevation at the
+    top of the page shows the station nearest it.
+- **Wind** (`WindChart.svelte`): the highest listed station that has it. The strongest gust
+  of every three hours as a bar, the wind inside it, arrows the way it blew. Bars, not
+  lines: anemometers up there miss hours. Point at either chart and both read that hour.
 - **Layers** (`Layers.svelte`): what's left of each day's snow, in the colour of the air it
   fell in, on the older snow, all on one scale. A crust is where the surface thawed and
   froze again.

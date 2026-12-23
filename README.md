@@ -53,12 +53,13 @@ snow stations measured, and the official avalanche rating.
   can be off by 1,000 ft (300 m) or more.
 - **Resort days**: a Powder / Great / Good / Fair / Poor rating with its reasons.
 - **Observed**: what the mountain measured over the last five days, to judge conditions
-  now. A row for each of its own weather stations, the highest first: new snow by the
-  hour and by day, temperature, depth, the summit's wind, and what was forecast the
-  evening before. Then the layers those days left at each station, with any crust. Nearby
-  stations are apart, with their distance. Every number is a station's own reading at its
-  own height; none is an estimate or adjusted. The snow station's snowpack this season is
-  charted against its 1991-2020 median (NRCS's).
+  now. A table of its own weather stations, the highest first, with their new snow, depth
+  and temperature, and one large chart of them: new snow by day against what was forecast
+  the evening before, or depth or temperature by the hour. Then the summit's wind and gusts,
+  and the layers those days left at each station, with any crust. Nearby stations are
+  apart, with their distance. Every number is a station's own reading at its own height;
+  none is an estimate or adjusted. The snow station's snowpack this season is charted
+  against its 1991-2020 median (NRCS's).
 - **Works like an app**: installs to the home screen, works offline with the last
   forecast and saved map areas, an optional daily alert briefing for powder days
   and storms.
@@ -69,7 +70,7 @@ snow stations measured, and the official avalanche rating.
 
 <img src="docs/images/calendar-desktop.png" alt="The calendar: storm cycles across every location" width="800">
 
-<img src="docs/images/observed-desktop.png" alt="The Observed tab: five days of snow, temperature and wind at each of the mountain's stations, and the layers they left" width="800">
+<img src="docs/images/observed-desktop.png" alt="The Observed tab: the mountain's stations in a table and on a chart of new snow by day, the summit's wind, and the layers those days left" width="800">
 
 ## Quick start (Docker)
 

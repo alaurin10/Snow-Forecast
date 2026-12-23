@@ -389,6 +389,20 @@ def _quiet(path: Path) -> dict[str, str]:
         return {}
 
 
+def put_depth(folder: Path, now: datetime | None = None) -> None:
+    """The stations as last read, with the snow depth as just read: reading them all again
+    takes a quarter of an hour, and the snow needn't wait for it."""
+    now = now or datetime.now(UTC)
+    prev = model.read_days(folder, "noaa")
+    if prev is None:
+        return
+    start = model.first_hour(now)
+    stations = [
+        s for old in prev.stations.values() if (s := model.kept(old, prev.start, start, now))
+    ]
+    model.write(folder, "noaa", madis.with_depth(folder, stations, now), now, prev.errors)
+
+
 def refresh(
     folder: Path,
     fetcher: Fetcher,

@@ -1,7 +1,8 @@
 // The Observed tab's board: the last five days at the stations on the mountain and near it
-// (/nearby's `board`), every number a station's own. What each row reads now, or at the
-// hour pointed at, and what its plots draw. Pure functions, metric.
+// (/nearby's `board`), every number a station's own. What the table and the charts read now,
+// or at the hour pointed at, and what the charts draw. Pure functions, metric.
 import type { BoardOut, BoardRow, BoardWind, SnowLayer } from '../types.gen';
+import { cmToIn, type UnitSystem } from '../units';
 
 export const DAYS = 5;
 export const SLOTS = DAYS * 24;
@@ -115,44 +116,25 @@ export function dayWind(w: BoardWind, day: number): { v: number; dir: number | n
 	return { v: of[at]!, dir: lastBy(w.wind_dir, k, HOLDS_H) };
 }
 
-/** A day's low and high. */
-export function daySpan(v: Values | null | undefined, day: number): [number, number] | null {
-	const got = (v ?? []).slice(day * 24, day * 24 + 24).filter((x): x is number => x !== null);
-	return got.length ? [Math.min(...got), Math.max(...got)] : null;
-}
-
-/** The bars: what fell in each `BAR_H` hours; null where nothing is known. */
-export function bars(v: Values): Values {
-	return Array.from({ length: SLOTS / BAR_H }, (_, i) => {
+const chunks = (v: Values, f: (got: number[]) => number): Values =>
+	Array.from({ length: SLOTS / BAR_H }, (_, i) => {
 		const got = v.slice(i * BAR_H, (i + 1) * BAR_H).filter((x): x is number => x !== null);
-		return got.length ? got.reduce((a, b) => a + b, 0) : null;
+		return got.length ? f(got) : null;
 	});
-}
 
-/** The tallest bar of all the rows (cm), so they compare; never so little that a dusting
- *  fills the plot. */
-export const tallest = (rows: BoardRow[], least = 5): number =>
-	Math.max(least, ...rows.flatMap((r) => bars(r.new_cm).map((b) => b ?? 0)));
+/** What fell in each `BAR_H` hours; null where nothing is known. */
+export const bars = (v: Values): Values => chunks(v, (got) => got.reduce((a, b) => a + b, 0));
 
-/** Runs of hours at one temperature, each reading standing until the next, over gaps of a
- *  few hours. */
-export function tempRuns(v: Values | null | undefined, now: number): TempRun[] {
-	const out: TempRun[] = [];
-	for (let k = 0; v && k <= Math.min(now, SLOTS - 1); k++) {
-		const t = lastBy(v, k, HOLDS_H);
-		if (t === null) continue;
-		const at = Math.round(t);
-		const last = out.at(-1);
-		if (last && last.to === k && last.t === at) last.to = k + 1;
-		else out.push({ from: k, to: k + 1, t: at });
-	}
-	return out;
-}
-export interface TempRun {
-	from: number;
-	to: number;
-	/** °C, whole. */
-	t: number;
+/** The most in each `BAR_H` hours: gusts and wind. */
+export const peaks = (v: Values): Values => chunks(v, (got) => Math.max(...got));
+
+/** Snow as it's written everywhere on the tab: a number and its unit, whole, though a
+ *  little of it isn't none. */
+export function amount(cm: number | null, units: UnitSystem): { n: string; u: string } {
+	if (cm === null) return { n: '–', u: '' };
+	const v = units === 'imperial' ? cmToIn(cm) : cm;
+	const n = v >= 0.05 && v < 0.95 ? v.toFixed(1) : String(Math.round(v) || 0);
+	return { n, u: units === 'imperial' ? '″' : ' cm' };
 }
 
 /** The hours any row has something to say at. */
@@ -174,7 +156,15 @@ export function nearestRow(rows: BoardRow[], elev_m: number | null | undefined):
 	return on.length ? on.reduce((a, b) => (far(b) < far(a) ? b : a)).id : null;
 }
 
-// ---- Layers ---------------------------------------------------------------------------
+// ---- What's drawn ---------------------------------------------------------------------
+
+/** The stations the charts draw, all at once: the mountain's own, and where it has only a
+ *  few the nearby ones. */
+export function charted(b: BoardOut, few = 3): BoardRow[] {
+	const rows = b.rows ?? [];
+	const on = rows.filter((r) => r.group === 'on').length;
+	return rows.slice(0, Math.max(on, few));
+}
 
 export interface Pit {
 	id: string;
@@ -185,27 +175,20 @@ export interface Pit {
 	layers: SnowLayer[];
 	/** The snow these days fell on. */
 	old_cm: number;
-	depth_cm: number;
 }
 
-/** The stations whose layers are drawn: the mountain's, and where it has only a few the
- *  nearby ones. */
-export function pits(b: BoardOut, place: string, few = 3): Pit[] {
-	const rows = (b.rows ?? []).filter((r) => r.old_cm != null);
-	const on = rows.filter((r) => r.group === 'on').length;
-	return rows.slice(0, Math.max(on, few)).map((r) => {
-		const layers = r.layers ?? [];
-		return {
+/** Those stations' layers. */
+export const pits = (b: BoardOut, place: string): Pit[] =>
+	charted(b)
+		.filter((r) => r.old_cm != null)
+		.map((r) => ({
 			id: r.id,
 			name: shortName(r.name, place),
 			elev_m: r.elev_m,
 			km: r.group === 'near' ? r.km : null,
-			layers,
-			old_cm: r.old_cm!,
-			depth_cm: r.old_cm! + layers.reduce((a, x) => a + (x.cm ?? 0), 0)
-		};
-	});
-}
+			layers: r.layers ?? [],
+			old_cm: r.old_cm!
+		}));
 
 /** Labels beside marks: each as near its own height as it can be, none on top of another,
  *  all between `lo` and `hi`. Heights from the top down. */
@@ -222,4 +205,78 @@ export function spread(ys: number[], gap: number, lo: number, hi: number): numbe
 		ceil = out[i] - gap;
 	}
 	return out;
+}
+
+/** Each day's highest and lowest reading, as hours. */
+export function dayEnds(v: Values): { hi: number; lo: number }[] {
+	return Array.from({ length: DAYS }, (_, d) => {
+		let hi = -1;
+		let lo = -1;
+		for (let k = d * 24; k < (d + 1) * 24; k++) {
+			if (v[k] == null) continue;
+			if (hi < 0 || v[k]! > v[hi]!) hi = k;
+			if (lo < 0 || v[k]! < v[lo]!) lo = k;
+		}
+		return { hi, lo };
+	}).filter((x) => x.hi >= 0);
+}
+
+/** A line through hourly readings, over gaps of a few hours: these stations often miss
+ *  some. A longer silence breaks it, and a reading alone is a dot. */
+export function path(
+	v: Values,
+	x: (k: number) => number,
+	y: (v: number) => number,
+	gap = 7
+): string {
+	const at = v.flatMap((q, k) => (q === null ? [] : [k]));
+	return at
+		.map((k, i) => {
+			const joined = i > 0 && k - at[i - 1] <= gap;
+			const alone = !joined && !(at[i + 1] - k <= gap);
+			return `${joined ? 'L' : 'M'}${x(k).toFixed(1)},${y(v[k]!).toFixed(1)}${alone ? 'h0.01' : ''}`;
+		})
+		.join('');
+}
+
+/** Labels along a line, each as near its own place as it can be, `gap` apart or more, all
+ *  between `lo` and `hi`: two too close part evenly. */
+export function apart(xs: number[], gap: number, lo: number, hi: number): number[] {
+	const out = [...xs];
+	for (let i = 1; i < out.length; i++) {
+		const over = gap - (out[i] - out[i - 1]);
+		if (over > 0) {
+			out[i - 1] -= over / 2;
+			out[i] += over / 2;
+		}
+	}
+	return out.map((v) => Math.min(hi, Math.max(lo, v)));
+}
+
+export interface Mark {
+	x: number;
+	y: number;
+	/** Where its number goes: above it, or under. */
+	up: boolean;
+	text: string;
+}
+
+/** The marks whose numbers have room, the ones named first having the first say: none over
+ *  another's, over another's dot or below `foot`, and no spot numbered twice (one day's low
+ *  is often the next one's high). */
+export function roomFor(marks: Mark[], foot: number): Mark[] {
+	const taken: { x: number; y: number; w: number; h: number }[] = [];
+	const free = (b: { x: number; y: number; w: number; h: number }) =>
+		taken.every(
+			(t) => Math.abs(t.x - b.x) >= (t.w + b.w) / 2 || Math.abs(t.y - b.y) >= (t.h + b.h) / 2
+		);
+	const dots: Mark[] = [];
+	return marks.filter((m) => {
+		if (dots.some((d) => Math.hypot(d.x - m.x, d.y - m.y) < 14)) return false;
+		const box = { x: m.x, y: m.y + (m.up ? -14 : 14), w: 9 * m.text.length + 2, h: 16 };
+		if (box.y + 8 > foot || !free(box)) return false;
+		taken.push(box, { x: m.x, y: m.y, w: 10, h: 10 });
+		dots.push(m);
+		return true;
+	});
 }

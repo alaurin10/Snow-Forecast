@@ -139,6 +139,16 @@ def test_the_listed_stations_are_the_ones_shown(tmp_path: Path) -> None:
     assert rows(board.build(folder, PLACE, refs)) == [("on", "A"), ("near", "B")]
 
 
+def test_a_listed_station_without_snow_yet_is_still_a_row(tmp_path: Path) -> None:
+    cold = station("COLD", 1500, temp_c=[-4.0] * N)
+    folder = write(tmp_path, cold, station("NEAR", 1600, 5, temp_c=[-4.0] * N))
+    got = board.build(folder, PLACE, board.BoardRefs(mountain=["COLD"], nearby=["NEAR"]))
+    assert rows(got) == [("on", "COLD")] and got is not None
+    (r,) = got.rows
+    assert set(r.depth_cm) == {None} == set(r.new_cm) and (r.temp_c or [])[90] == -4
+    assert (r.layers, r.old_cm) == ([], None)
+
+
 def test_every_seed_location_lists_its_stations(cfg: ForecastConfig) -> None:
     seeds = yaml.safe_load((REPO_ROOT / "config" / "seed-locations.yaml").read_text())
     assert set(cfg.observed_stations) == {x["id"] for x in seeds}
