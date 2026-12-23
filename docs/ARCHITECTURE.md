@@ -55,13 +55,14 @@ backend/snowwatch/
               layers.py (snow level, temperature, wind gusts and the wind low, mid and
               high aloft over the region and round the world, snow on the ground,
               observed snowfall, clouds, sea-level pressure, and the long range's
-              weeks) isobars.py (the pressure's isobars and highs
+              weeks) seatemp.py (the sea's temperature under the temperature's, over
+              the region and round the world) isobars.py (the pressure's isobars and highs
               and lows, for the map to draw) point.py (tap-for-numbers from the
               pictures' probes)
               sat.py (choosing recent Sentinel-2 views per location, daily VIIRS)
               satrender.py (drawing those views and cutting them into tiles)
               sources/ (radar_eccc, rainviewer, hrrr, nbm, rdps_gdps, gfs (days
-              11–16), snodas, nohrsc, gibs)
+              11–16), snodas, nohrsc, gibs, geopolar (NOAA's sea temperature))
   outlook.py (the pressure past the forecast: GEFS's ensemble average from 15 to 35
   days, then CFS's four newest runs averaged to 60, kept hourly by the worker;
   analysis/pressure.py makes each band's day by day from it and the forecast)

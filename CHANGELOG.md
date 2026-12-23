@@ -7,6 +7,12 @@ Notable changes to Snow Watch. The format follows
 ## [Unreleased]
 
 ### Added
+- **The sea's temperature on the map.** The Temperature layer now shows the water's
+  temperature over the sea and the air's over the land, in the same colours: along the
+  coast, up the inlets and round the world. It is NOAA's daily analysis of the
+  geostationary satellites (GOES-East and West, Himawari and Meteosat) with the polar ones,
+  every 5 km with no gaps under cloud, about two days behind. Tap the water for its
+  temperature and the day it's for.
 - **Avalanche runouts on the map.** The Avalanche layer now shows where slides could run
   below today's start zones, at two strengths: the smallest and the largest size the
   bulletin lists. Tap a spot to see whether a start zone could reach it, with the problem,

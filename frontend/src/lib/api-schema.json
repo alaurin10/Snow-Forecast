@@ -6045,6 +6045,17 @@
           },
           "type": "array"
         },
+        "sea": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PointSea"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "snow_level": {
           "items": {
             "$ref": "#/$defs/PointValue"
@@ -6187,6 +6198,27 @@
         "high"
       ],
       "title": "PointRate",
+      "type": "object"
+    },
+    "PointSea": {
+      "description": "The sea's temperature at or near the point (layers `sst` and `widesst`).",
+      "properties": {
+        "c": {
+          "type": "number"
+        },
+        "t": {
+          "type": "integer"
+        },
+        "water": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "t",
+        "c",
+        "water"
+      ],
+      "title": "PointSea",
       "type": "object"
     },
     "PointTemp": {

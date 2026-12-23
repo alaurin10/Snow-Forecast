@@ -25,7 +25,8 @@ snow stations measured, and the official avalanche rating.
 - **Overview, calendar and map**: where and when the snow is, storm cycles, a
   radar and forecast precipitation map with ski runs, 3D terrain and what some 2,500
   weather and snow stations read now (tap one for its last five days), and forecast
-  snow level, wind, temperature (adjusted to the height of the terrain) and sea-level
+  snow level, wind, temperature (the air's over the land, adjusted to the height of the
+  terrain, and the water's over the sea, round the world, from satellites) and sea-level
   pressure (the whole world, with labelled isobars and highs and lows, to about 2
   months) layers. The wind shows gusts near the ground, or the wind low, mid and high
   aloft (about 1,500 m, 3,000 m and the jet stream) round the world to 16 days, with

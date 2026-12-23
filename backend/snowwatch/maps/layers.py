@@ -21,6 +21,9 @@
              cloud cover to 10 days (HRDPS, RDPS, GDPS in Canada, NBM in the US)
   temp       the 2 m temperature to 10 days, every 3 h then every 6 h (the same models as
              the forecast cloud cover), moved from each model's ground to the real one
+  sst        the sea's temperature for the same layer, daily, from the geostationary and
+  widesst    polar satellites together: fine over the box and coarse over the world
+             (seatemp.py)
   pressure   the sea-level pressure with isobars every 4 hPa: GFS every 3 h to 84 h, then
              every 6 h to 16 days; then GEFS's ensemble average every 12 h to ~35 days
   longsnow   the long range, from the files the worker keeps (longrange.py): a picture a
@@ -49,7 +52,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from snowwatch import longrange, nmme
-from snowwatch.maps import cloudheights, isobars, land, totaldata
+from snowwatch.maps import cloudheights, isobars, land, seatemp, totaldata
 from snowwatch.maps.bins import LAPSE_C_PER_M
 from snowwatch.maps.blend import Layer, feather, feather_px, mosaic, north_weight
 from snowwatch.maps.elevation import region_elevation
@@ -280,6 +283,11 @@ def draw(r: Renderer, region: Region) -> dict[str, list[LayerFrame]]:
             out[name] = got[name]
         elif had:
             log.warning("map layer %s: nothing new; keeping %d pictures", name, len(had))
+    # The sea's temperature: its two boxes come one by one from a slow server, so last.
+    try:
+        out |= seatemp.draw(r, region, old)
+    except Exception:
+        log.exception("map layer sea temperature failed")
     return out
 
 

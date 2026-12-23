@@ -88,6 +88,15 @@ class PointTemp(BaseModel):
     sea_c: float | None
 
 
+class PointSea(BaseModel):
+    """The sea's temperature at or near the point (layers `sst` and `widesst`)."""
+
+    t: int  # the analysis's time
+    c: float
+    # The point is water by the land's outline (~3 km); nearer than that the elevation says.
+    water: bool
+
+
 class PointAloft(BaseModel):
     """The wind at one height through the forecast: from the fine pictures over the box
     while they last, then (and beyond the box) from the coarse ones over the world."""
@@ -147,6 +156,8 @@ class PointOut(BaseModel):
     temp: list[PointTemp] = []
     # The cooling with height the temperature layer assumes (°C a km).
     temp_lapse_c_per_km: float = round(bins.LAPSE_C_PER_M * 1000, 2)
+    # The sea's temperature; None inland, or before the layer is drawn.
+    sea: PointSea | None = None
     # Sea-level pressure through the forecast (empty before the layer is drawn).
     pressure: list[PointPressure] = []
     # The wind aloft at each height, low to high (empty before the layers are drawn).
@@ -299,6 +310,18 @@ def _aloft(index: dict[str, Any], folder: Path, lat: float, lon: float) -> list[
     return out
 
 
+def _sea(index: dict[str, Any], folder: Path, lat: float, lon: float) -> PointSea | None:
+    """The sea's temperature at the point: the fine grid's over the box, else the world's."""
+    for name in ("sst", "widesst"):
+        for t, cell in _frames_on_box(index, folder, name, lat, lon).items():
+            c = _num(cell[0]) if cell is not None else None
+            if cell is not None and c is not None:
+                return PointSea(t=t, c=c, water=bool(cell[1] >= 0.5))
+            if cell is not None:
+                return None  # inland, by the finer of the two
+    return None
+
+
 def _pressure(index: dict[str, Any], folder: Path, lat: float, lon: float) -> list[PointPressure]:
     """The sea-level pressure at the point through the pressure layer's frames, each read
     on its own box (the index's if it has none)."""
@@ -347,10 +370,11 @@ def probe(
         min_snow_cm=bc.rose_min_snow_cm,
         min_wind_kmh=bc.rose_min_wind_kmh,
     )
-    # The pressure and the wind aloft have a box of their own (the world), so they're read
-    # beyond the region too.
+    # The pressure, the wind aloft and the sea have a box of their own (the world), so
+    # they're read beyond the region too.
     out.pressure = _pressure(index, precip_dir, lat, lon)
     out.aloft = _aloft(index, precip_dir, lat, lon)
+    out.sea = _sea(index, precip_dir, lat, lon)
     px = pixel(index, lat, lon)
     if px is None:
         wide_px = pixel(wide[0], lat, lon) if wide is not None else None

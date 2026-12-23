@@ -112,6 +112,46 @@ describe('Inspector', () => {
 		expect(getByText('About these numbers')).toBeTruthy();
 		expect(container.querySelector('.mp-skel')).toBeNull();
 	});
+
+	it("gives the sea's temperature on the water, in and beyond the map's box", () => {
+		const empty = { depth: null, gust: [], observed: [], rates: [], ridge: [], roses: [] };
+		const at = (inside: boolean, water: boolean) =>
+			({
+				...empty,
+				inside,
+				lat: 45,
+				lon: -126,
+				generated: null,
+				min_snow_cm: 0,
+				min_wind_kmh: 0,
+				snow_level: [],
+				totals: [],
+				sea: { t: Date.UTC(2026, 11, 21, 12) / 1000, c: 12, water }
+			}) as unknown as PointOut;
+		const text = (point: PointOut, spot: typeof facts | null) => {
+			const { container, unmount } = render(Inspector, {
+				lat: 45,
+				facts: spot,
+				error: null,
+				units: 'metric',
+				sunState: 'none',
+				point,
+				pointState: 'ready'
+			});
+			const out = container.textContent!;
+			unmount();
+			return out;
+		};
+		const water = { ...facts, elevation: 0, sea: true };
+		const row = /Sea temperature\s*12\s*°C?\s*· Dec 21/;
+		expect(text(at(true, true), water)).toMatch(row);
+		expect(text(at(false, true), water)).toMatch(row);
+		// The ground's height decides; with none, the coast's outline.
+		expect(text(at(true, false), water)).toMatch(row);
+		expect(text(at(true, true), facts)).not.toContain('Sea temperature');
+		expect(text(at(true, true), null)).toMatch(row);
+		expect(text(at(true, false), null)).not.toContain('Sea temperature');
+	});
 });
 
 describe('Inspector on a glacier', () => {

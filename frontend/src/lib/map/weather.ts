@@ -29,6 +29,7 @@ import {
 	type PressureUnit,
 	type UnitSystem
 } from '../units';
+import type { SeaRef } from './precip/totallayer';
 import { isMonth, longLabel, longLayer, longSource, openingFrame } from './longrange';
 
 const HOUR = 3600;
@@ -446,6 +447,18 @@ export function pictureBox(
 		: { bounds: tl.bounds, width: tl.width, height: tl.height };
 }
 
+/** The sea's temperature under the Temperature layer (backend maps/seatemp.py): the newest
+ *  analysis over the region, and the coarse one round the world. */
+export function seaRef(tl: Timeline): SeaRef {
+	const at = (name: string) => tl.layers[name]?.filter((f) => f.data).at(-1);
+	const url = (f: LayerFrame) => ({ file: f.data!, url: `/api/precip/${f.data}` });
+	const [fine, wide] = [at('sst'), at('widesst')];
+	return {
+		...(fine ? { fine: url(fine) } : {}),
+		...(wide?.bounds ? { wide: { ...url(wide), bounds: wide.bounds } } : {})
+	};
+}
+
 const dayHour = (s: number) =>
 	new Date(s * 1000)
 		.toLocaleString('en-US', { weekday: 'short', hour: 'numeric' })
@@ -640,7 +653,9 @@ export function layerSource(
 	f: Frame | undefined,
 	units: UnitSystem = 'metric',
 	long: MapLongRange = 'snow',
-	enso: Enso | null = null
+	enso: Enso | null = null,
+	/** When the sea's temperature under the Temperature layer is for. */
+	seaT: number | null = null
 ): string {
 	if (weather === 'longrange')
 		return longSource(
@@ -686,7 +701,7 @@ export function layerSource(
 		return "Sea-level pressure from NOAA's GFS, as weather maps show it: the air's weight brought down to sea level, so highs and lows compare across the mountains. H and L mark the highs and lows with their central pressure; storms form round lows and fair weather sits under highs. Isobars every 4 hPa (mb): the closer they are, the stronger the wind. The bold dark line, 1012 hPa, divides the highs (red lines) from the lows (blue). Tap the map for the pressure at that spot's height.";
 	}
 	if (weather === 'temp') {
-		return `Temperature 2 m above the ground, from ${models}, moved from each model's smoothed ground to the real terrain at 6.5 °C a kilometre: colder on the ridges, warmer in the valleys. Zoomed in, each spot gets the temperature at its own height. An estimate: cold air pooled in valleys (an inversion) isn't in it.`;
+		return `Temperature 2 m above the ground, from ${models}, moved from each model's smoothed ground to the real terrain at 6.5 °C a kilometre: colder on the ridges, warmer in the valleys. Zoomed in, each spot gets the temperature at its own height. An estimate: cold air pooled in valleys (an inversion) isn't in it.${seaT ? ` The sea shows the water's temperature: NOAA's analysis of the GOES, Himawari, Meteosat and polar satellites for ${monthDay(seaT)}.` : ''}`;
 	}
 	return '';
 }

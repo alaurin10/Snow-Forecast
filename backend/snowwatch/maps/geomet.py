@@ -69,7 +69,11 @@ class Net:
             log.warning("%s isn't answering: skipped for the rest of this job", host)
 
     def get(
-        self, url: str, params: dict[str, str] | None = None, tries: int = 3
+        self,
+        url: str,
+        params: dict[str, str] | None = None,
+        tries: int = 3,
+        timeout: float = 20,
     ) -> httpx.Response | None:
         if self._down(url):
             return None
@@ -77,7 +81,7 @@ class Net:
             if attempt:
                 self.sleep(2 + 3 * attempt)
             try:
-                r = self.client.get(url, params=params, timeout=20)
+                r = self.client.get(url, params=params, timeout=timeout)
             except httpx.HTTPError as e:
                 log.debug("GET %s failed: %s", url, e)
                 r = None
