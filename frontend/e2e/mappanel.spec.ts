@@ -250,6 +250,55 @@ test('touch: a tap opens the panel, a double tap (or double tap and drag) only z
 	await expect(panel).toHaveCount(0);
 });
 
+test('touch: a double tap opens nothing when the page is busy between its taps', async ({
+	page
+}, info) => {
+	test.skip(info.project.name !== 'phone', 'touch');
+	await page.goto('/map?loc=rainy', { waitUntil: 'networkidle' });
+	await closePopup(page);
+	const p = await pin(page);
+	const panel = page.locator('[data-map-panel]');
+	// Made in the page, so the timing is exact: a tap, then a freeze with the second touch
+	// `gap` ms in, which the page only gets to after the first tap's timer has come due.
+	const taps = (gap: number) =>
+		page.evaluate(
+			async ({ x, y, gap }) => {
+				const el = document.querySelector('.maplibregl-canvas')!;
+				const at = { clientX: x, clientY: y };
+				const touch = (type: string, down: boolean) => {
+					const t = [new Touch({ identifier: 1, target: el, ...at })];
+					return new TouchEvent(type, {
+						bubbles: true,
+						cancelable: true,
+						touches: down ? t : [],
+						targetTouches: down ? t : [],
+						changedTouches: t
+					});
+				};
+				const tap = () => [
+					touch('touchstart', true),
+					touch('touchend', false),
+					new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, ...at })
+				];
+				const freeze = (ms: number) => {
+					const end = performance.now() + ms;
+					while (performance.now() < end);
+				};
+				for (const e of tap()) el.dispatchEvent(e);
+				freeze(gap);
+				const second = tap(); // Stamped now, handled later.
+				freeze(400);
+				// Just behind the first tap's timer (a wait of 0 would run ahead of it).
+				await new Promise((r) => setTimeout(r, 30));
+				for (const e of second) el.dispatchEvent(e);
+			},
+			{ x: Math.round(p.x - 0.02 * PX_LON), y: Math.round(p.y), gap }
+		);
+	await taps(150);
+	await page.waitForTimeout(1200);
+	await expect(panel).toHaveCount(0);
+});
+
 test('touch: the first tap after a pan or a pinch opens the panel', async ({ page }, info) => {
 	// Many steps, each waiting for the map to settle: slow on a shared CI machine.
 	test.slow();
