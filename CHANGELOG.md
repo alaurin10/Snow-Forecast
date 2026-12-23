@@ -328,7 +328,7 @@ Notable changes to Snow Watch. The format follows
 - **A quick slide along a chart only reads it.** While the page was busy, it could also mark
   out a stretch to total, on the Forecast and Compare charts.
 - **A double tap on the map only zooms.** While the map was busy (a slow phone, or tiles
-  still loading), it could also open the map panel.
+  still loading), or with the two taps a little apart, it could also open the map panel.
 - Avalanche Canada's likelihoods read as words on the Backcountry tab ("likely–very likely",
   not `veryLikely_likely`).
 - The map panel no longer drops 2 px when its numbers replace their loading bars.
