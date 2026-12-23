@@ -464,13 +464,13 @@ export function sunPaint(azimuth: number, altitude: number, dark: boolean) {
 }
 
 /** How strongly each whole-view analysis picture is laid over the map. */
-export const ANALYSIS_OPACITY = { shade: 0.42, hours: 0.6, wind: 0.75, concern: 0.8 } as const;
+export const ANALYSIS_OPACITY = { shade: 0.42, hours: 0.6, wind: 0.75, avalanche: 0.8 } as const;
 /** Whole-view layers are worked out from this zoom in; further out they'd say little. */
 export const SUN_MIN_ZOOM = 9;
 export const WIND_MIN_ZOOM = 10;
-/** The concern index needs the wind grid's detail. */
-export const CONCERN_MIN_ZOOM = 10;
-/** Terrain tile overlays (slope, aspect, avalanche problems) start here. */
+/** Start zones and runouts need slopes that a coarser grid would smooth away. */
+export const AVALANCHE_MIN_ZOOM = 10;
+/** Terrain tile overlays (slope, aspect, matching terrain) start here. */
 export const OVERLAY_MIN_ZOOM = 8;
 
 /**

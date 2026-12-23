@@ -1,7 +1,14 @@
-// The map's avalanche layers, page side: which forecast zone a spot is in, the treeline
-// band used there, today's published ratings, and the listed problems as terrain to
-// match. Ratings are only ever used as published; the API has already applied expiry.
-import type { AvalancheView, AvyProblem, ConcernOut, ZoneFeature, ZonesOut } from '../types.gen';
+// The map's Avalanche layer, page side: which forecast zones are in view, the treeline
+// band used in each, a day's published ratings, and what the start zones take from the
+// bulletin, the wind and the sun. Ratings are only ever used as published; the API has already applied expiry.
+import type {
+	AvalancheView,
+	AvyProblem,
+	ConcernOut,
+	MapWindOut,
+	ZoneFeature,
+	ZonesOut
+} from '../types.gen';
 import type { MatchRule } from './terrain/analysis';
 import { SECTORS } from './terrain/analysis';
 import {
@@ -10,12 +17,14 @@ import {
 	BANDS,
 	problemKind,
 	sectors,
+	sizeRange,
 	type Band,
-	type ConcernInputs,
 	type ConcernParams,
 	type ConcernProblem
 } from './terrain/concern';
-import { distanceKm, type WindSource } from './windsource';
+import type { Bounds } from './terrain/grid';
+import type { ZoneJob } from './terrain/messages';
+import { distanceKm, windSource, type WindSource } from './windsource';
 
 /** The official North American danger colours (as `--d1`…`--d5` in theme.css). */
 export const DANGER_COLORS: Record<number, string> = {
@@ -137,13 +146,20 @@ export function treelineAt(
 	return { band: [1500, 2000], name: 'Default', own: false };
 }
 
-/** Today's published ratings by band, if the zone has a current rating for today. */
-export function todayRatings(
-	view: AvalancheView,
-	today: string
-): Record<Band, number | null> | null {
+export type AvyDayPick = 'today' | 'tomorrow';
+
+/** The zone's date for a day (its own date, not the viewer's). */
+export function zoneDate(z: ZoneFeature, day: AvyDayPick): string {
+	const { today } = z.properties;
+	if (day === 'today') return today;
+	const [y, m, d] = ymd(today);
+	return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+}
+
+/** A date's published ratings by band, if the zone has a current rating for it. */
+export function ratingsOn(view: AvalancheView, date: string): Record<Band, number | null> | null {
 	if (view.status !== 'current' || !view.doc) return null;
-	const day = (view.doc.days ?? []).find((d) => d.date === today);
+	const day = (view.doc.days ?? []).find((d) => d.date === date);
 	if (!day) return null;
 	const out = {
 		alpine: day.alpine ?? null,
@@ -153,9 +169,9 @@ export function todayRatings(
 	return BANDS.some((b) => out[b] != null) ? out : null;
 }
 
-/** The highest rating today, 0 when there is none: what colours the zone. */
-export function zoneLevel(z: ZoneFeature): number {
-	const r = todayRatings(z.properties.view, z.properties.today);
+/** The day's highest rating, 0 when there is none: what colours the zone. */
+export function zoneLevel(z: ZoneFeature, day: AvyDayPick = 'today'): number {
+	const r = ratingsOn(z.properties.view, zoneDate(z, day));
 	return r ? Math.max(0, ...BANDS.map((b) => r[b] ?? 0)) : 0;
 }
 
@@ -164,7 +180,9 @@ export function concernProblem(p: AvyProblem): ConcernProblem {
 	return {
 		name: p.name,
 		aspects: sectors(p.aspects ?? []),
-		bands: (p.elevations ?? []).filter((e): e is Band => (BANDS as readonly string[]).includes(e))
+		bands: (p.elevations ?? []).filter((e): e is Band => (BANDS as readonly string[]).includes(e)),
+		likelihood: p.likelihood ?? null,
+		sizes: sizeRange(p.size)
 	};
 }
 
@@ -180,14 +198,17 @@ export function problemRule(p: AvyProblem, treeline: [number, number]): MatchRul
 export { problemKind };
 
 /** The zones for MapLibre: flat properties only (it can't style nested ones). */
-export function zonesGeojson(zones: readonly ZoneFeature[]): GeoJSON.FeatureCollection {
+export function zonesGeojson(
+	zones: readonly ZoneFeature[],
+	day: AvyDayPick = 'today'
+): GeoJSON.FeatureCollection {
 	return {
 		type: 'FeatureCollection',
 		features: zones.map((z) => ({
 			type: 'Feature',
 			id: undefined,
 			geometry: z.geometry as unknown as GeoJSON.Geometry,
-			properties: { id: z.id, level: zoneLevel(z), status: z.properties.view.status }
+			properties: { id: z.id, level: zoneLevel(z, day), status: z.properties.view.status }
 		}))
 	};
 }
@@ -205,8 +226,9 @@ export function zoneName(z: ZoneFeature): string {
 export interface AvyHere {
 	zone: string;
 	band: Band;
-	/** Today's rating for the band, as published; null when there is none. */
+	/** The day's rating for the band, as published; null when there is none. */
 	level: number | null;
+	day: AvyDayPick;
 	/** Why there is no rating: expired, not rated, none for today. */
 	status: string | null;
 	treeline: Treeline;
@@ -218,104 +240,144 @@ export function avyHere(
 	zone: ZoneFeature,
 	lat: number,
 	lon: number,
-	elev: number
+	elev: number,
+	day: AvyDayPick = 'today'
 ): AvyHere {
 	const treeline = treelineAt(data, zone, lat, lon);
 	const band = bandOf(elev, treeline.band);
 	const v = zone.properties.view;
-	const r = todayRatings(v, zone.properties.today);
+	const r = ratingsOn(v, zoneDate(zone, day));
 	const status =
 		v.status === 'expired'
 			? 'forecast expired'
 			: !r
-				? 'no rating today'
+				? `no rating ${day}`
 				: r[band] == null
 					? 'no rating for this band'
 					: null;
-	return { zone: zoneName(zone), band, level: r?.[band] ?? null, status, treeline };
+	return { zone: zoneName(zone), band, level: r?.[band] ?? null, day, status, treeline };
 }
 
-/** What the concern index will use for a view, in words as well as numbers. */
-export interface ConcernSetup {
-	/** Null when there is nothing to draw; `why` says why. */
-	inputs: ConcernInputs | null;
-	why: string | null;
-	windSectors: number[] | null;
-	windScale: number;
-	/** How wind and sun count today, for the controls and the Inspector. */
-	windNote: string;
-	sunNote: string;
+/** Zones worked out for one view at most: the ones that cover most of it. */
+export const VIEW_ZONES = 4;
+
+/**
+ * The zones in a box, most of it first, each with the spot nearest the box's middle that
+ * is in it (where its treeline and wind are taken). The zone in the very middle always
+ * comes first. Looked for at `n` × `n` spots, so a sliver between them is left out.
+ */
+export function zonesIn(
+	zones: readonly ZoneFeature[],
+	[w, s, e, n]: Bounds,
+	most = VIEW_ZONES,
+	grid = 13
+): { zone: ZoneFeature; lat: number; lon: number }[] {
+	const near = zones.filter((z) => {
+		const b = boxOf(z);
+		return b[0] <= e && b[2] >= w && b[1] <= n && b[3] >= s;
+	});
+	const found = new Map<
+		string,
+		{ zone: ZoneFeature; lat: number; lon: number; far: number; count: number }
+	>();
+	// An odd number of spots: one is the middle.
+	const mid = (grid - 1) / 2;
+	for (let r = 0; r < grid; r++)
+		for (let c = 0; c < grid; c++) {
+			const lat = s + ((n - s) * (r + 0.5)) / grid;
+			const lon = w + ((e - w) * (c + 0.5)) / grid;
+			const zone = zoneAt(near, lat, lon);
+			if (!zone) continue;
+			const far = Math.hypot(r - mid, c - mid);
+			const have = found.get(zone.id);
+			if (!have) found.set(zone.id, { zone, lat, lon, far, count: 1 });
+			else {
+				have.count++;
+				if (far < have.far) Object.assign(have, { lat, lon, far });
+			}
+		}
+	const count = (z: { far: number; count: number }) => (z.far === 0 ? Infinity : z.count);
+	return [...found.values()]
+		.sort((a, b) => count(b) - count(a) || (a.zone.id < b.zone.id ? -1 : 1))
+		.slice(0, most)
+		.map(({ zone, lat, lon }) => ({ zone, lat, lon }));
+}
+
+/** Why there is nothing to draw for a zone on a day, in a word or two; null when there is. */
+export function zoneWhy(z: ZoneFeature | null, day: AvyDayPick): string | null {
+	if (!z) return 'No zone';
+	if (z.properties.view.status === 'expired') return 'Expired';
+	return ratingsOn(z.properties.view, zoneDate(z, day)) ? null : 'No rating';
 }
 
 /**
- * Put the concern index's inputs together for the zone in use: today's published
- * ratings, its problems, and the nearest location's wind (last 48 h) and warming flags.
+ * What the start zones take for a forecast zone on a day: its published ratings, its
+ * problems (or the one picked, by name), and the nearest location's wind (the last 48
+ * hours', or for tomorrow the next 24's) and wet-snow flags. Null when it has no rating.
  */
-export function concernSetup(
-	zone: ZoneFeature | null,
+export function zoneJob(
+	zone: ZoneFeature,
 	treeline: Treeline,
 	wind: WindSource | null,
-	windSnowCm: number
-): ConcernSetup {
-	const none = (why: string): ConcernSetup => ({
-		inputs: null,
-		why,
-		windSectors: null,
-		windScale: 0,
-		windNote: '',
-		sunNote: ''
-	});
-	if (!zone) return none('No avalanche forecast zone here.');
+	windSnowCm: number,
+	day: AvyDayPick,
+	pick: string | null = null
+): ZoneJob | null {
 	const v = zone.properties.view;
-	const name = zoneName(zone);
-	if (v.status === 'expired') return none(`The forecast for ${name} has expired.`);
-	const danger = todayRatings(v, zone.properties.today);
-	if (!danger) return none(`${name} has no danger rating for today.`);
-	const listed = (v.doc?.problems ?? []).map(concernProblem);
-	const kinds = (v.doc?.problems ?? []).map((p) => problemKind(p.name));
+	const date = zoneDate(zone, day);
+	const danger = ratingsOn(v, date);
+	if (!danger) return null;
+	const all = (v.doc?.problems ?? []).map(concernProblem);
+	const problems = pick ? all.filter((p) => p.name === pick) : all;
+	// Another zone's problem was picked: nothing of this one's.
+	if (pick && !problems.length) return null;
 	const rose = wind?.rose ?? null;
-	const hasWind = !!rose && (wind?.scale ?? 0) > 0;
-	const slabs = kinds.includes('wind') || kinds.includes('storm');
-	const deep = !!rose && rose.snow_cm >= windSnowCm;
-	const flags = (wind?.location.flags ?? []).filter((f) => f.date === zone.properties.today);
-	const wetDay = kinds.includes('wet') || flags.length > 0;
-	const windNote = !wind
-		? 'Wind not counted: no saved location close enough.'
-		: !hasWind
-			? `Wind not counted: little snow for the wind to move at ${wind.location.name} (last 48 h).`
-			: slabs || deep
-				? `Loaded slopes count more, scoured less (last 48 h at ${wind.location.name}${slabs ? '; wind or storm slabs listed' : '; lots of new snow'}).`
-				: `Scoured slopes count less (last 48 h at ${wind.location.name}); loading isn't counted without a slab problem or deep new snow.`;
-	const why = kinds.includes('wet')
-		? 'a wet-snow problem is listed'
-		: flags.some((f) => f.type === 'rain_on_snow')
-			? `rain on snow is forecast at ${wind!.location.name}`
-			: `rapid warming is forecast at ${wind?.location.name ?? 'the nearest location'}`;
-	const sunNote = wetDay
-		? `Sunny east-to-west slopes count more today: ${why}.`
-		: 'Sun not counted: no wet-snow problem or warming today.';
+	const blew = !!rose && (wind?.scale ?? 0) > 0;
+	const warmDay = (wind?.location.flags ?? []).some((f) => f.date === date);
+	const wet = problems.some((p) => problemKind(p.name) === 'wet');
 	return {
+		id: zone.id,
 		inputs: {
 			danger,
 			treeline: treeline.band,
-			problems: listed,
-			wind: hasWind,
-			windLoading: slabs || deep,
-			sun: wetDay
+			problems,
+			only: !!pick,
+			wind: blew,
+			deepSnow: !!rose && rose.snow_cm >= windSnowCm,
+			warmDay
 		},
-		why: null,
-		windSectors: hasWind ? [...rose!.sectors] : null,
-		windScale: hasWind ? wind!.scale : 0,
-		windNote,
-		sunNote
+		windSectors: blew ? [...rose!.sectors] : null,
+		windScale: blew ? wind!.scale : 0,
+		sunDate: warmDay || wet ? ymd(date) : null
 	};
 }
 
-/** The server's concern settings in the shape the scoring code takes. */
+/** The jobs for every rated zone in a box (see `zonesIn`). */
+export function zoneJobs(
+	data: ZonesOut,
+	wind: MapWindOut | null,
+	bounds: Bounds,
+	o: { windSnowCm: number; day: AvyDayPick; pick?: string | null; most?: number }
+): { zone: ZoneFeature; job: ZoneJob }[] {
+	return zonesIn(data.features, bounds, o.most).flatMap(({ zone, lat, lon }) => {
+		const job = zoneJob(
+			zone,
+			treelineAt(data, zone, lat, lon),
+			windSource(wind, lat, lon, o.day === 'today' ? 'past48' : 'next24'),
+			o.windSnowCm,
+			o.day,
+			o.pick
+		);
+		return job ? [{ zone, job }] : [];
+	});
+}
+
+/** The server's settings in the shape the scoring code takes. */
 export function concernParams(c: ConcernOut): ConcernParams {
 	return {
 		slope: c.slope.map(([a, f]) => [a, f] as [number, number]),
-		matchListed: c.match_listed,
+		likelihood: c.likelihood,
+		size: c.size,
 		matchOther: c.match_other,
 		matchNone: c.match_none,
 		windLoaded: c.wind_loaded,
@@ -323,7 +385,14 @@ export function concernParams(c: ConcernOut): ConcernParams {
 		windEffect: c.wind_effect,
 		sun: c.sun,
 		sunHours: c.sun_hours,
-		classes: [c.classes[0], c.classes[1], c.classes[2]]
+		classes: [c.classes[0], c.classes[1], c.classes[2]],
+		runout: {
+			minClass: c.runout_min_class,
+			slope: c.runout_slope,
+			minArea: c.runout_min_area_m2,
+			angle: c.runout_angle,
+			maxHead: c.runout_max_head_m
+		}
 	};
 }
 

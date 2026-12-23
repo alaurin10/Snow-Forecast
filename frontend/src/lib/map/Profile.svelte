@@ -9,10 +9,13 @@
 	import { linePath, bandPath, type Margin } from '../charts/geom';
 	import type { UnitSystem } from '../units';
 	import { mToFt } from '../units';
-	import { distanceText, segments, type Sample } from './measure';
+	import { distanceText, EXPOSURE_COLORS, exposureRuns, segments, type Sample } from './measure';
+	import type { Exposure } from './terrain/avygrid';
 
 	interface Props {
 		samples: Sample[];
+		/** Avalanche terrain under each sample, as a strip along the foot. */
+		exposure?: Exposure[] | null;
 		units: UnitSystem;
 		/** The sample under the crosshair, or null. */
 		onhover?: (i: number | null) => void;
@@ -20,7 +23,7 @@
 		fixedWidth?: number;
 	}
 
-	let { samples, units, onhover, fixedWidth }: Props = $props();
+	let { samples, exposure = null, units, onhover, fixedWidth }: Props = $props();
 	let measured = $state(0);
 	const width = $derived(fixedWidth ?? measured);
 	const height = 128;
@@ -58,6 +61,15 @@
 			color: g.color,
 			d: linePath(xs.slice(g.from, g.to + 1), ys.slice(g.from, g.to + 1))
 		}))
+	);
+
+	/** Each run of avalanche terrain, out to halfway to the samples beside it. */
+	const strip = $derived(
+		(exposure?.length === samples.length ? exposureRuns(exposure) : []).map((g) => {
+			const x0 = g.from ? (xs[g.from - 1] + xs[g.from]) / 2 : xs[0];
+			const x1 = g.to < xs.length - 1 ? (xs[g.to] + xs[g.to + 1]) / 2 : xs[g.to];
+			return { x: x0, width: Math.max(1, x1 - x0), color: EXPOSURE_COLORS[g.kind] };
+		})
 	);
 
 	let at = $state<number | null>(null);
@@ -103,6 +115,9 @@
 		<path class="mark area" d={area} />
 		{#each parts as p, i (i)}
 			<path class="mark seg" d={p.d} stroke={p.color} />
+		{/each}
+		{#each strip as p, i (i)}
+			<rect class="mark strip" x={p.x} y={ih - 4} width={p.width} height="4" fill={p.color} />
 		{/each}
 		{#snippet below()}
 			<text class="axis" x="0" y={ih + 13}>0</text>

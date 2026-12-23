@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 import {
 	densify,
 	distanceText,
+	exposed,
+	exposureRuns,
 	haversine,
 	heightText,
 	joinLines,
@@ -242,5 +244,23 @@ describe('sampleLine', () => {
 		expect(s[1].elev).toBe(1001);
 		expect(s.at(-1)!.d).toBeCloseTo(lineLength(pts), 3);
 		expect(await sampleLine([[-122, 50]], async () => ({ elev: [], slope: [] }))).toEqual([]);
+	});
+});
+
+describe('avalanche terrain along a line', () => {
+	it('adds up the distance in start zones and runouts', () => {
+		const s = samples(6, 100, () => 1500);
+		expect(exposed(s, [0, 1, 1, 2, 2, 0])).toEqual({ start: 200, run: 200 });
+		expect(exposed(s, [2, 2, 2, 2, 2, 2])).toEqual({ start: 500, run: 0 });
+		expect(exposed([], [])).toEqual({ start: 0, run: 0 });
+	});
+
+	it('gathers samples into runs, leaving out the clear ground', () => {
+		expect(exposureRuns([0, 1, 1, 2, 0, 0, 2])).toEqual([
+			{ from: 1, to: 2, kind: 1 },
+			{ from: 3, to: 3, kind: 2 },
+			{ from: 6, to: 6, kind: 2 }
+		]);
+		expect(exposureRuns([])).toEqual([]);
 	});
 });

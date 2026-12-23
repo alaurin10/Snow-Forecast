@@ -79,8 +79,7 @@ export const MAP_LONG_RANGES: readonly MapLongRange[] = [
 export type MapWind = 'gust' | 'low' | 'ridge' | 'high';
 export const MAP_WINDS: readonly MapWind[] = ['gust', 'low', 'ridge', 'high'] as const;
 /** The one terrain overlay on the map. */
-export type MapOverlay =
-	'none' | 'slope' | 'aspect' | 'bands' | 'sun' | 'wind' | 'problems' | 'concern';
+export type MapOverlay = 'none' | 'slope' | 'aspect' | 'bands' | 'sun' | 'wind' | 'avalanche';
 export const MAP_OVERLAYS: readonly MapOverlay[] = [
 	'none',
 	'slope',
@@ -88,8 +87,7 @@ export const MAP_OVERLAYS: readonly MapOverlay[] = [
 	'bands',
 	'sun',
 	'wind',
-	'problems',
-	'concern'
+	'avalanche'
 ] as const;
 /** Things drawn on top that can each be on or off. */
 export type MapFeature =
@@ -156,6 +154,13 @@ function loadWeather(): MapWeather {
 	return read('sw.mapMode') === 'totals' ? 'totals' : 'radar';
 }
 
+/** The Avalanche layer was two: a bulletin's problems, and the concern index. */
+function loadOverlay(): MapOverlay {
+	const v = read('sw.mapOverlay');
+	if (v === 'problems' || v === 'concern') return 'avalanche';
+	return load('sw.mapOverlay', MAP_OVERLAYS, 'none');
+}
+
 function loadFeatures(): Set<MapFeature> {
 	const v = read('sw.mapFeatures');
 	if (v === null) {
@@ -219,13 +224,14 @@ class Prefs {
 	mapRadarGaps = $state<'on' | 'off'>(load('sw.mapRadarGaps', ['on', 'off'] as const, 'on'));
 	/** Zoomed out, the full map is a globe (round, as the Earth is) or stays flat. */
 	mapGlobe = $state<'on' | 'off'>(load('sw.mapGlobe', ['on', 'off'] as const, 'on'));
-	mapOverlay = $state<MapOverlay>(load('sw.mapOverlay', MAP_OVERLAYS, 'none'));
+	mapOverlay = $state<MapOverlay>(loadOverlay());
 	mapFeatures = $state<Set<MapFeature>>(loadFeatures());
 	mapShade = $state<MapShade>(load('sw.mapShade', ['off', 'light', 'strong'] as const, 'light'));
 	/** 3D terrain: for this visit only. The map always opens flat. */
 	mapTerrain = $state<'on' | 'off'>('off');
-	/** The concern index's warning has been read and accepted on this device. */
-	concernAck = $state<boolean>(read('sw.concernAck') === '1');
+	/** The Avalanche layer's warning has been read and accepted on this device (the one
+	 *  before it, for the concern index alone, doesn't count: this one covers runouts). */
+	avalancheAck = $state<boolean>(read('sw.avalancheAck') === '1');
 	mapBase = $state<MapBase>(load('sw.mapBase', MAP_BASES, 'topo'));
 	satBands = $state<SatBands>(load('sw.satBands', ['natural', 'snow'] as const, 'natural'));
 
@@ -370,9 +376,9 @@ class Prefs {
 		save('sw.satBands', b);
 	}
 
-	acceptConcern() {
-		this.concernAck = true;
-		save('sw.concernAck', '1');
+	acceptAvalanche() {
+		this.avalancheAck = true;
+		save('sw.avalancheAck', '1');
 	}
 
 	setMapTerrain(on: boolean) {

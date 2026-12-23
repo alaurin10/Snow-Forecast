@@ -154,14 +154,32 @@ class MapConfig(BaseModel):
 
 
 class TerrainConfig(BaseModel):
-    """The map's avalanche terrain layers (docs/MAP-PLAN.md, B7.2 and B7.3)."""
+    """The map's Avalanche layer (docs/MAP-PLAN.md, B7.2 and B7.3)."""
 
-    # Terrain matching a listed problem: the lowest slope that counts, by default.
+    # Terrain matching a listed problem, where the app's own estimate is off
+    # (HAZARD_INDEX): the lowest slope that counts.
     problem_slope_deg: Literal[25, 30, 35] = 30
     # The experimental concern index: score = (base + wind + sun) × slope × match.
-    # Slope factor from each angle up to the next: [degrees, factor]; 0 below the first.
-    concern_slope: list[tuple[float, float]] = [(25, 0.5), (30, 1.0), (46, 0.7), (56, 0.3)]
-    concern_match_listed: float = 1.0  # aspect and band in a listed problem
+    # Slope factor at each angle, in between by straight lines: [degrees, factor]; 0
+    # below the first, the last one's from there up.
+    concern_slope: list[tuple[float, float]] = [
+        (25, 0.3),
+        (30, 0.75),
+        (35, 1.0),
+        (42, 1.0),
+        (48, 0.7),
+        (55, 0.35),
+        (65, 0.15),
+    ]
+    # In a listed problem the match is its likelihood's factor × its largest size's.
+    concern_likelihood: dict[str, float] = {
+        "unlikely": 0.7,
+        "possible": 0.85,
+        "likely": 1.0,
+        "very likely": 1.1,
+        "almost certain": 1.2,
+    }
+    concern_size: list[tuple[float, float]] = [(1, 0.85), (2, 1.0), (3, 1.1), (4, 1.2)]
     concern_match_other: float = 0.6  # not in any listed problem
     concern_match_none: float = 0.8  # the bulletin lists no problems
     concern_wind_loaded: float = 0.5  # where the wind effect says loaded…
@@ -172,6 +190,16 @@ class TerrainConfig(BaseModel):
     concern_sun_hours: float = 3  # at least this much direct sun that day
     # Score thresholds for the elevated, high and very high classes.
     concern_classes: tuple[float, float, float] = (1.5, 2.5, 3.5)
+    # Runouts: from terrain in a listed problem of at least this class (1 is elevated),
+    # this steep, in patches of at least this area…
+    runout_min_class: int = Field(1, ge=0, le=3)
+    runout_slope: tuple[float, float] = (30, 55)
+    runout_min_area_m2: float = Field(1000, ge=0)
+    # …down to where the line back up to the start falls to this angle: [size, degrees],
+    # in between by straight lines.
+    runout_angle: list[tuple[float, float]] = [(1, 38), (2, 32), (3, 27), (4, 24), (5, 21)]
+    # The most height a slide's speed can be worth, metres (v = √(2·g·h)).
+    runout_max_head_m: float = Field(270, gt=0)
 
     @field_validator("concern_slope")
     @classmethod
@@ -179,6 +207,26 @@ class TerrainConfig(BaseModel):
         angles = [a for a, _ in v]
         if not v or angles != sorted(angles) or any(not 0 <= f <= 1 for _, f in v):
             raise ValueError("concern_slope: rising angles, factors from 0 to 1")
+        return v
+
+    @field_validator("concern_size")
+    @classmethod
+    def _sizes(cls, v: list[tuple[float, float]]) -> list[tuple[float, float]]:
+        if not v or [a for a, _ in v] != sorted(a for a, _ in v) or any(f <= 0 for _, f in v):
+            raise ValueError("concern_size: rising sizes, factors above 0")
+        return v
+
+    @field_validator("runout_angle")
+    @classmethod
+    def _angles(cls, v: list[tuple[float, float]]) -> list[tuple[float, float]]:
+        degs = [d for _, d in v]
+        if (
+            not v
+            or [a for a, _ in v] != sorted(a for a, _ in v)
+            or degs != sorted(degs, reverse=True)
+            or any(not 10 <= d <= 60 for d in degs)
+        ):
+            raise ValueError("runout_angle: rising sizes, falling angles from 60 to 10")
         return v
 
     @field_validator("concern_classes")

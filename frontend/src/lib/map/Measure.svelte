@@ -8,8 +8,11 @@
 	import type { UnitSystem } from '../units';
 	import { elevation as fmtElevation } from '../units';
 	import Profile from './Profile.svelte';
+	import type { Exposure } from './terrain/avygrid';
 	import {
 		distanceText,
+		exposed,
+		EXPOSURE_COLORS,
 		GRADE_RUN_M,
 		heightText,
 		lineStats,
@@ -27,6 +30,9 @@
 		editing: boolean;
 		points: number;
 		samples: Sample[] | null;
+		/** Avalanche terrain under each sample: null until known (or no rated zone here),
+		 *  undefined where it isn't offered. */
+		exposure?: Exposure[] | null;
 		status: 'idle' | 'loading' | 'ready' | 'failed';
 		error?: string | null;
 		onundo?: () => void;
@@ -43,6 +49,7 @@
 		editing,
 		points,
 		samples,
+		exposure,
 		status,
 		error = null,
 		onundo,
@@ -53,6 +60,7 @@
 	}: Props = $props();
 
 	const st = $derived(samples ? lineStats(samples) : null);
+	const ex = $derived(samples && exposure ? exposed(samples, exposure) : null);
 	const ft = $derived(units === 'imperial');
 	const run = $derived(ft ? `${Math.round(GRADE_RUN_M * 3.28084)} ft` : `${GRADE_RUN_M} m`);
 	let input = $state<HTMLInputElement>();
@@ -104,8 +112,19 @@
 					{Math.round(st.steepGround)}°
 				</dd>
 			</div>
+			{#if exposure !== undefined}
+				<div>
+					<dt>Start zones · runouts <span class="beta">beta</span></dt>
+					<dd class="num">
+						<span class="chip" style:background={EXPOSURE_COLORS[2]}></span>
+						{ex ? distanceText(ex.start, units) : '–'} ·
+						<span class="chip" style:background={EXPOSURE_COLORS[1]}></span>
+						{ex ? distanceText(ex.run, units) : '–'}
+					</dd>
+				</div>
+			{/if}
 		</dl>
-		<Profile {samples} {units} {onhover} />
+		<Profile {samples} {exposure} {units} {onhover} />
 		<p class="faint small">
 			Ground slope from about 10 m terrain, so short steps and cornices don’t show. A line on the
 			map, not a judgement of the terrain.
@@ -179,6 +198,7 @@
 	dd {
 		margin: 0;
 		font-weight: 600;
+		white-space: nowrap;
 		display: flex;
 		align-items: center;
 		gap: 5px;

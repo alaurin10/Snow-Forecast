@@ -1,17 +1,21 @@
-// The terrain concern index (docs/MAP-PLAN.md, B7.3): the app's own experimental
+// The Avalanche layer's start zones (docs/MAP-PLAN.md, B7.3): the app's own experimental
 // estimate, never a forecast. For each spot:
 //
 //   score = (base + wind + sun) × slope × match
 //
-//   base   the published danger (1–5) for the spot's elevation band, today
-//   slope  0 below 25°, rising to 1 for 30–45°, less again on the steepest ground
-//   match  higher where the spot's aspect and band are in a listed avalanche problem
-//   wind   more where the wind-effect layer says loaded (when wind or storm slabs are
-//          listed, or a lot of snow fell), less where it says scoured
-//   sun    more on sunny east-to-west slopes on a day with a wet-snow problem or warming
+//   base   the published danger (1–5) for the spot's elevation band, on the day shown
+//   slope  0 below 25°, rising to 1 at 35–42°, less again on the steepest ground
+//   match  where the spot's aspect and band are in a listed avalanche problem, the factor
+//          for its published likelihood × that for its largest size; lower elsewhere
+//   wind   more where the wind-effect layer says loaded (in a wind or storm slab problem,
+//          or everywhere after a lot of snow), less where it says scoured
+//   sun    more on sunny east-to-west slopes (in a wet-snow problem, or everywhere on a
+//          warming day)
 //
-// shown in four classes in a palette that is not the danger scale's. The numbers come
-// from the server (config `terrain:`), which also decides who may see it at all.
+// and where several problems match, the one that scores highest. Shown in four classes in
+// a palette that is not the danger scale's. The numbers come from the server (config
+// `terrain:`), which also decides whether it's offered at all. Where a slide from here
+// could run is in runout.ts.
 import { SECTORS, sectorOf, type Sector } from './analysis';
 
 export type Band = 'alpine' | 'treeline' | 'below';
@@ -48,11 +52,30 @@ export function bandRanges(bands: readonly Band[], treeline: readonly [number, n
 	return out;
 }
 
+/** A table of [at, value] pairs, rising: straight lines between them, flat beyond them. */
+export type Table = readonly (readonly [number, number])[];
+
+export function lookup(table: Table, at: number): number {
+	const last = table.length - 1;
+	if (at <= table[0][0]) return table[0][1];
+	for (let i = 1; i <= last; i++) {
+		const [x1, y1] = table[i];
+		if (at < x1) {
+			const [x0, y0] = table[i - 1];
+			return y0 + ((y1 - y0) * (at - x0)) / (x1 - x0);
+		}
+	}
+	return table[last][1];
+}
+
 /** The server's settings (config `terrain:`), as `GET /api/map/concern` sends them. */
 export interface ConcernParams {
-	/** [from degrees, factor], rising; 0 below the first. */
+	/** [degrees, factor], rising; 0 below the first. */
 	slope: [number, number][];
-	matchListed: number;
+	/** Factor by likelihood, in the centers' words ("very likely"). */
+	likelihood: Record<string, number>;
+	/** [size, factor], rising. */
+	size: [number, number][];
 	matchOther: number;
 	matchNone: number;
 	windLoaded: number;
@@ -63,6 +86,20 @@ export interface ConcernParams {
 	sunHours: number;
 	/** Scores at which elevated, high and very high start. */
 	classes: [number, number, number];
+	runout: RunoutParams;
+}
+
+export interface RunoutParams {
+	/** The lowest class a slide starts from. */
+	minClass: number;
+	/** The slopes it starts on, degrees. */
+	slope: [number, number];
+	/** Start zones smaller than this are left out, square metres. */
+	minArea: number;
+	/** [size, degrees], rising sizes: the angle a slide of that size stops at. */
+	angle: [number, number][];
+	/** The most height a slide's speed can be worth, metres. */
+	maxHead: number;
 }
 
 export type ProblemKind = 'wind' | 'storm' | 'wet' | 'other';
@@ -76,25 +113,50 @@ export function problemKind(name: string): ProblemKind {
 	return 'other';
 }
 
+const LIKELY = ['unlikely', 'possible', 'likely', 'very likely', 'almost certain'];
+
+/** The likelihoods in a center's words: "likely–very likely" is two. Unknown words: none. */
+export function likelihoods(text: string | null | undefined): string[] {
+	return (text ?? '')
+		.toLowerCase()
+		.split(/\s*(?:–|-|_|\bto\b|\/)\s*/)
+		.filter((w) => LIKELY.includes(w));
+}
+
+/** The smallest and largest size a center gives ("1–2.5"), or null. */
+export function sizeRange(text: string | null | undefined): [number, number] | null {
+	const n = (text ?? '')
+		.match(/\d+(?:\.\d+)?/g)
+		?.map(Number)
+		.filter((x) => x > 0 && x <= 5);
+	return n?.length ? [Math.min(...n), Math.max(...n)] : null;
+}
+
 /** One listed problem, as the index uses it. Empty lists mean "all". */
 export interface ConcernProblem {
 	name: string;
 	aspects: Sector[];
 	bands: Band[];
+	/** As published, e.g. "likely"; null when not. */
+	likelihood: string | null;
+	/** Smallest and largest published size; null when not. */
+	sizes: [number, number] | null;
 }
 
 export interface ConcernInputs {
-	/** The published danger for today by band (null: no rating for that band). */
+	/** The published danger for the day by band (null: no rating for that band). */
 	danger: Record<Band, number | null>;
 	/** Bottom and top of the treeline band, metres. */
 	treeline: [number, number];
 	problems: ConcernProblem[];
+	/** Only terrain in these problems (one is picked), not the rest. */
+	only: boolean;
 	/** Wind effect is known here (a location's wind is near enough and moved snow). */
 	wind: boolean;
-	/** Loading adds to the score: wind or storm slabs listed, or plenty of new snow. */
-	windLoading: boolean;
-	/** Sunny slopes add: a wet problem is listed, or warming or rain on snow is flagged. */
-	sun: boolean;
+	/** So much new snow that loading counts whatever the problem. */
+	deepSnow: boolean;
+	/** Warming or rain on snow is flagged: sunny slopes count whatever the problem. */
+	warmDay: boolean;
 }
 
 export interface Spot {
@@ -103,7 +165,7 @@ export interface Spot {
 	aspect: number;
 	/** Wind effect after scaling by the transport, −1 to 1; null when not worked out. */
 	wind: number | null;
-	/** Hours of direct sun today; null when not worked out. */
+	/** Hours of direct sun that day; null when not worked out. */
 	sunHours: number | null;
 }
 
@@ -113,8 +175,8 @@ export interface ConcernFactors {
 	base: number | null;
 	slope: number;
 	match: number;
-	/** The first listed problem the spot matches. */
-	problem: string | null;
+	/** The listed problem behind the score, or null. */
+	problem: ConcernProblem | null;
 	wind: number;
 	sun: number;
 	score: number;
@@ -122,12 +184,12 @@ export interface ConcernFactors {
 	cls: number;
 }
 
-const SUNNY: readonly Sector[] = ['E', 'SE', 'S', 'SW', 'W'];
+/** E, SE, S, SW and W, as indexes into SECTORS. */
+const sunny = (sector: number) => sector >= 2 && sector <= 6;
 
-export function slopeFactor(deg: number, table: readonly [number, number][]): number {
-	let f = 0;
-	for (const [from, factor] of table) if (deg >= from) f = factor;
-	return f;
+/** The slope factor: the table's, 0 below its first angle. */
+export function slopeFactor(deg: number, table: Table): number {
+	return deg < table[0][0] ? 0 : lookup(table, deg);
 }
 
 export function concernClass(score: number, classes: readonly [number, number, number]): number {
@@ -137,81 +199,155 @@ export function concernClass(score: number, classes: readonly [number, number, n
 	return score < classes[2] ? 2 : 3;
 }
 
-/** Every factor for one spot. */
-export function concernAt(s: Spot, inp: ConcernInputs, p: ConcernParams): ConcernFactors {
-	const band = bandOf(s.elev, inp.treeline);
-	const base = inp.danger[band];
-	const sector = sectorOf(s.aspect);
-	const slope = slopeFactor(s.slope, p.slope);
-	let problem: string | null = null;
-	for (const pr of inp.problems) {
-		const aspectOk = !pr.aspects.length || pr.aspects.includes(sector);
-		const bandOk = !pr.bands.length || pr.bands.includes(band);
-		if (aspectOk && bandOk) {
-			problem = pr.name;
-			break;
-		}
-	}
-	const match = !inp.problems.length ? p.matchNone : problem ? p.matchListed : p.matchOther;
-	let wind = 0;
-	if (inp.wind && s.wind != null) {
-		if (s.wind >= p.windEffect && inp.windLoading) wind = p.windLoaded;
-		else if (s.wind <= -p.windEffect) wind = p.windScoured;
-	}
-	const sun =
-		inp.sun && s.sunHours != null && s.sunHours >= p.sunHours && SUNNY.includes(sector) ? p.sun : 0;
-	if (base == null) return { band, base, slope, match, problem, wind, sun, score: 0, cls: -1 };
-	const score = (base + wind + sun) * slope * match;
-	return {
-		band,
-		base,
-		slope,
-		match,
-		problem,
-		wind,
-		sun,
-		score,
-		cls: concernClass(score, p.classes)
-	};
+/** A problem's part in the match: its likelihood's factor × its largest size's. */
+export function problemWeight(pr: ConcernProblem, p: ConcernParams): number {
+	const l = likelihoods(pr.likelihood)
+		.map((w) => p.likelihood[w])
+		.filter((f) => f != null);
+	const likely = l.length ? l.reduce((a, b) => a + b, 0) / l.length : 1;
+	return likely * (pr.sizes ? lookup(p.size, pr.sizes[1]) : 1);
 }
 
+/** The sizes taken for a problem that doesn't give any, and where none is listed. */
+export const DEFAULT_SIZES: [number, number] = [1, 2];
+
 /**
- * `concernAt(…).cls` alone, for the painting loop: the same arithmetic without building
- * the factors for every pixel. `sector` is the aspect's index into SECTORS.
+ * The index for a zone's inputs, one spot at a time without making anything (the painting
+ * loop calls it for every pixel): `at` leaves its answer in the fields.
  */
-export function concernCls(
-	elev: number,
-	slope: number,
-	sector: number,
-	wind: number | null,
-	sunHours: number | null,
-	inp: ConcernInputs,
-	p: ConcernParams
-): number {
-	const band = bandOf(elev, inp.treeline);
-	const base = inp.danger[band];
-	if (base == null) return -1;
-	const name = SECTORS[sector];
-	let match = p.matchNone;
-	if (inp.problems.length) {
-		match = p.matchOther;
-		for (const pr of inp.problems)
+export class Scorer {
+	cls = -1;
+	score = 0;
+	slope = 0;
+	match = 0;
+	wind = 0;
+	sun = 0;
+	/** Index of the problem behind the score, −1 for none. */
+	problem = -1;
+	/** Bits of the problems a slide could start in here (their own class is high enough). */
+	starts = 0;
+
+	private readonly weights: number[];
+	private readonly takesWind: boolean[];
+	private readonly takesSun: boolean[];
+	/** Bits of the problems listed for each band and sector (band × 8 + sector). */
+	private readonly listed = new Uint32Array(24);
+	private readonly bases: (number | null)[];
+	/** The slope factor by tenth of a degree. */
+	private readonly slopes = new Float64Array(901);
+
+	constructor(
+		private readonly inp: ConcernInputs,
+		private readonly p: ConcernParams
+	) {
+		this.weights = inp.problems.map((pr) => problemWeight(pr, p));
+		const kinds = inp.problems.map((pr) => problemKind(pr.name));
+		this.takesWind = kinds.map((k) => inp.deepSnow || k === 'wind' || k === 'storm');
+		this.takesSun = kinds.map((k) => inp.warmDay || k === 'wet');
+		this.bases = BANDS.map((b) => inp.danger[b]);
+		BANDS.forEach((band, b) =>
+			SECTORS.forEach((s, k) => {
+				inp.problems.forEach((pr, i) => {
+					if (
+						(!pr.aspects.length || pr.aspects.includes(s)) &&
+						(!pr.bands.length || pr.bands.includes(band))
+					)
+						this.listed[b * 8 + k] |= 1 << i;
+				});
+			})
+		);
+		for (let i = 0; i < this.slopes.length; i++) this.slopes[i] = slopeFactor(i / 10, p.slope);
+	}
+
+	/** `sector` is the aspect's index into SECTORS. */
+	at(
+		elev: number,
+		slope: number,
+		sector: number,
+		wind: number | null,
+		sunHours: number | null
+	): number {
+		const { inp, p } = this;
+		const b = elev < inp.treeline[0] ? 2 : elev < inp.treeline[1] ? 1 : 0;
+		const base = this.bases[b];
+		this.slope = this.slopes[Math.min(900, Math.floor(slope * 10 + 1e-6))];
+		this.score = this.match = this.wind = this.sun = 0;
+		this.cls = this.problem = -1;
+		this.starts = 0;
+		const bits = this.listed[b * 8 + sector];
+		const effect = inp.wind && wind != null ? wind : 0;
+		const loaded = effect >= p.windEffect ? p.windLoaded : 0;
+		const scoured = effect <= -p.windEffect ? p.windScoured : 0;
+		const sun = sunHours != null && sunHours >= p.sunHours && sunny(sector) ? p.sun : 0;
+		let best = -1;
+		for (let i = 0; i < this.weights.length; i++) {
+			if (!(bits & (1 << i))) continue;
+			const w = scoured + (this.takesWind[i] ? loaded : 0);
+			const s = this.takesSun[i] ? sun : 0;
+			const score = ((base ?? 0) + w + s) * this.slope * this.weights[i];
 			if (
-				(!pr.aspects.length || pr.aspects.includes(name)) &&
-				(!pr.bands.length || pr.bands.includes(band))
-			) {
-				match = p.matchListed;
-				break;
+				base != null &&
+				slope >= p.runout.slope[0] &&
+				slope <= p.runout.slope[1] &&
+				concernClass(score, p.classes) >= p.runout.minClass
+			)
+				this.starts |= 1 << i;
+			if (score > best) {
+				best = score;
+				this.problem = i;
+				this.match = this.weights[i];
+				this.wind = w;
+				this.sun = s;
 			}
+		}
+		if (this.problem < 0) {
+			if (inp.only) return -1;
+			this.match = this.weights.length ? p.matchOther : p.matchNone;
+			this.wind = scoured + (inp.deepSnow ? loaded : 0);
+			this.sun = inp.warmDay ? sun : 0;
+			best = ((base ?? 0) + this.wind + this.sun) * this.slope * this.match;
+			// No problems listed: a slide can start wherever the class says.
+			if (
+				!this.weights.length &&
+				base != null &&
+				slope >= p.runout.slope[0] &&
+				slope <= p.runout.slope[1] &&
+				concernClass(best, p.classes) >= p.runout.minClass
+			)
+				this.starts = 1;
+		}
+		if (base == null) return -1;
+		this.score = best;
+		return (this.cls = concernClass(best, p.classes));
 	}
-	let w = 0;
-	if (inp.wind && wind != null) {
-		if (wind >= p.windEffect && inp.windLoading) w = p.windLoaded;
-		else if (wind <= -p.windEffect) w = p.windScoured;
+
+	/** The sizes for a bit of `starts`. */
+	sizes(i: number): [number, number] {
+		return this.inp.problems[i]?.sizes ?? DEFAULT_SIZES;
 	}
-	const sun =
-		inp.sun && sunHours != null && sunHours >= p.sunHours && SUNNY.includes(name) ? p.sun : 0;
-	return concernClass((base + w + sun) * slopeFactor(slope, p.slope) * match, p.classes);
+
+	/** The last spot's answer as an object, for the map panel. */
+	factors(elev: number): ConcernFactors {
+		const band = bandOf(elev, this.inp.treeline);
+		return {
+			band,
+			base: this.inp.danger[band],
+			slope: this.slope,
+			match: this.match,
+			problem: this.inp.problems[this.problem] ?? null,
+			wind: this.wind,
+			sun: this.sun,
+			score: this.score,
+			cls: this.cls
+		};
+	}
+}
+
+/** Every factor for one spot. */
+export function concernAt(s: Spot, inp: ConcernInputs, p: ConcernParams): ConcernFactors {
+	const k = new Scorer(inp, p);
+	k.at(s.elev, s.slope, SECTORS.indexOf(sectorOf(s.aspect)), s.wind, s.sunHours);
+	return k.factors(s.elev);
 }
 
 /** The classes as drawn. Blues to magenta: nothing like the danger scale's colours. */
@@ -227,14 +363,29 @@ function rgb(hex: string): [number, number, number] {
 	return [n >> 16, (n >> 8) & 255, n & 255];
 }
 
-/** One class per pixel (−1 clear) to RGBA. */
-export function paintConcern(cls: Int8Array): Uint8ClampedArray<ArrayBuffer> {
+/** Runouts as drawn: how far the largest listed size could run, and the smallest. Teal:
+ *  nothing like the danger scale, and nothing like the start zones. */
+export const RUNOUT_COLOR = '#0b8f9c';
+export const RUNOUT_ALPHA = { outer: 95, inner: 175 } as const;
+
+/**
+ * One class per pixel (−1 clear), and the runouts' reach (0 none, 1 the largest size's
+ * alone, 2 the smallest's too), to RGBA. A start zone covers the runout from above it.
+ */
+export function paintConcern(cls: Int8Array, reach?: Uint8Array): Uint8ClampedArray<ArrayBuffer> {
 	const out = new Uint8ClampedArray(cls.length * 4);
 	const cols = CONCERN_CLASSES.map((c) => [...rgb(c.color), c.alpha]);
+	const run = rgb(RUNOUT_COLOR);
+	const runs = [
+		[...run, RUNOUT_ALPHA.outer],
+		[...run, RUNOUT_ALPHA.inner]
+	];
 	for (let i = 0, j = 0; i < cls.length; i++, j += 4) {
 		const k = cls[i];
-		if (k < 0) continue;
-		const c = cols[k];
+		const at = reach ? reach[i] : 0;
+		// "Lower" ground isn't a start zone: a slide from above matters more there.
+		const c = at && k < 1 ? runs[at - 1] : k >= 0 ? cols[k] : null;
+		if (!c) continue;
 		out[j] = c[0];
 		out[j + 1] = c[1];
 		out[j + 2] = c[2];

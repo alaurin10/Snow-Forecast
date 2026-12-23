@@ -1650,6 +1650,31 @@ softness is honest rather than smoothed over.
   (`satrender.picture_name`), so a colour change fetches each kept pass's picture afresh
   (once) instead of reusing the old colours; `RENDER` is 7.
 
+## One Avalanche layer (22 Dec 2026)
+
+The Avalanche problems and Concern layers (B7.2, B7.3) are now one. That day every NWAC zone
+checked, and most Canadian regions, listed a problem on all eight aspects: the problems layer was
+a slope map, and the concern index already contained it.
+
+- **Score** (`terrain/concern.ts`): the match is the best listed problem's likelihood × size, in
+  place of a flat 1.0, and the slope factor runs straight between angles, so a day that lists every
+  aspect still shows detail. Loading counts only in wind and storm problems, sun only in wet ones.
+- **Runouts** (`terrain/runout.ts`): Flow-Py on a grid. Flow under the cutoff goes to the
+  neighbours that stay, as in Flow-Py; dropping it ended slides early on flats. Finer grids are
+  halved to ~25 m: 0.2–0.4 s a view in place of 1 s, and the same reach at every zoom.
+- **One picture answers everything** (`terrain/avygrid.ts`): the worker keeps the grid it last drew,
+  and a tap's factors and what's above it come from that.
+- **Zones:** the four that cover most of the view, the middle one first, each with its own bulletin,
+  treeline and wind. Slides cross from one into the next. The view is padded 2.5 km for slides that
+  start off screen.
+- **Tomorrow** uses tomorrow's ratings and flags and the next 24 h of wind; the problems are the
+  bulletin's one list.
+- **Controls:** three rows of a fixed height, with the status in a slot of its own. No sentences:
+  the caption is the warning's alone. The warning has a new key (`sw.avalancheAck`), so everyone
+  sees it once more.
+- `HAZARD_INDEX=off` keeps the older problems layer (`terrain://match`).
+- Tests draw made-up ridges (`e2e/avalanche.ts`): no bulletin or terrain server needed.
+
 ## Files
 
 - New: `backend/snowwatch/maps/{region,geomet,palette,grib,render,frames,totals,fields,bins,terrain_totals,tiles_render,layers,point,sat}.py`,

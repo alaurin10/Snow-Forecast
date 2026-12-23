@@ -212,13 +212,18 @@ class MapCloudsOut(BaseModel):
     locations: list[MapCloudsLocation]
 
 
+Pair = Annotated[list[float], Field(min_length=2, max_length=2)]
+
+
 class ConcernOut(BaseModel):
-    """The experimental terrain concern index's settings (config `terrain:`), for every
-    visitor unless HAZARD_INDEX is off. The browser works the index out from these."""
+    """The Avalanche layer's settings (config `terrain:`): the experimental concern index
+    and the runouts, for every visitor unless HAZARD_INDEX is off. The browser works both
+    out from these."""
 
     caption: str
-    slope: list[Annotated[list[float], Field(min_length=2, max_length=2)]]  # [from °, factor]
-    match_listed: float
+    slope: list[Pair]  # [degrees, factor]
+    likelihood: dict[str, float]
+    size: list[Pair]  # [size, factor]
     match_other: float
     match_none: float
     wind_loaded: float
@@ -228,6 +233,11 @@ class ConcernOut(BaseModel):
     sun: float
     sun_hours: float
     classes: Annotated[list[float], Field(min_length=3, max_length=3)]
+    runout_min_class: int
+    runout_slope: Pair
+    runout_min_area_m2: float
+    runout_angle: list[Pair]  # [size, degrees]
+    runout_max_head_m: float
 
 
 class PlanDate(BaseModel):

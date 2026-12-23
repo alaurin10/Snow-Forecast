@@ -4,6 +4,8 @@
 // the profile and the coloured segments.
 import type { UnitSystem } from '../units';
 import { mToFt } from '../units';
+import { CONCERN_CLASSES, RUNOUT_COLOR } from './terrain/concern';
+import type { Exposure } from './terrain/avygrid';
 import { SLOPE_CLASSES, slopeClass } from './terrain/analysis';
 
 /** [lon, lat], as GeoJSON has it. */
@@ -196,6 +198,30 @@ export function segmentsGeojson(s: Sample[]): GeoJSON.FeatureCollection {
 	};
 }
 
+/** How much of the line is in start zones and in runouts, metres. Each stretch between two
+ *  samples counts half for each end. */
+export function exposed(s: Sample[], exposure: Exposure[]): { start: number; run: number } {
+	const out = { start: 0, run: 0 };
+	for (let i = 0; i + 1 < s.length; i++)
+		for (const j of [i, i + 1]) {
+			const half = (s[i + 1].d - s[i].d) / 2;
+			if (exposure[j] === 2) out.start += half;
+			else if (exposure[j] === 1) out.run += half;
+		}
+	return out;
+}
+
+/** Runs of samples in the same kind of avalanche terrain (those in none left out). */
+export function exposureRuns(exposure: Exposure[]): { from: number; to: number; kind: 1 | 2 }[] {
+	const out: { from: number; to: number; kind: 1 | 2 }[] = [];
+	exposure.forEach((kind, i) => {
+		const last = out[out.length - 1];
+		if (last && last.to === i - 1 && last.kind === kind) last.to = i;
+		else if (kind) out.push({ from: i, to: i, kind });
+	});
+	return out;
+}
+
 // ---- Words and numbers in the viewer's units -----------------------------------------
 
 export function distanceText(m: number, units: UnitSystem): string {
@@ -336,3 +362,6 @@ export async function sampleLine(
 	const { elev, slope } = await profile(points, profileZoom(step, points[0][1]), signal);
 	return points.map(([lon, lat], i) => ({ lon, lat, d: d[i], elev: elev[i], slope: slope[i] }));
 }
+
+/** Avalanche terrain along a line: the start zones' and the runouts' colours on the map. */
+export const EXPOSURE_COLORS = { 1: RUNOUT_COLOR, 2: CONCERN_CLASSES[2].color } as const;

@@ -10,7 +10,7 @@
      wind low, mid and high aloft and the gusts, snow on the ground and snow that fell.
      Beyond the map's area, the pressure and the wind aloft still (they cover the world).
   3. Avalanche, with the zones loaded: today's published rating for the spot's band and
-     its zone, and the concern index's class here while that layer is on.
+     its zone; while the Avalanche layer is on, its class here and what's above.
   Rows keep their height while things load (skeletons), so nothing jumps when the numbers
   arrive; every caveat sits in one "About these numbers" at the foot.
 -->
@@ -24,7 +24,8 @@
 	import { windWord } from './terrain/wind';
 	import { dangerWord } from '../conditions';
 	import { BAND_WORDS, type AvyHere } from './avalanche';
-	import { CONCERN_CLASSES, type ConcernFactors } from './terrain/concern';
+	import { CONCERN_CLASSES, type ConcernProblem } from './terrain/concern';
+	import type { AvySpot } from './terrain/avygrid';
 	import type { PointOut } from '../types.gen';
 	import { RAMPS, type PrecipKind } from '../radar';
 	import { radarNow, type RadarNow } from './radarnow';
@@ -67,8 +68,9 @@
 		windState?: Pending;
 		/** Null while the zones load, or where there is no zone. */
 		avy?: AvyHere | null;
-		/** The concern index's factors here, while that layer is on. */
-		concern?: ConcernFactors | null;
+		/** The Avalanche layer here, while it's on (false: it isn't): undefined until worked
+		 *  out, null where it has nothing to say. */
+		avalanche?: AvySpot | null | false;
 		/** What the map's weather says here; null while it loads or if it couldn't be had. */
 		point?: PointOut | null;
 		pointState?: 'loading' | 'ready' | 'failed';
@@ -94,7 +96,7 @@
 		wind = null,
 		windState = 'none',
 		avy = null,
-		concern = null,
+		avalanche = false,
 		point = null,
 		pointState = 'ready',
 		onzone,
@@ -334,7 +336,15 @@
 			value: `${h.risk[0].toUpperCase()}${h.risk.slice(1)} · ${daySpan(h.start, h.end)}`
 		}))
 	]);
-	const avySection = $derived(land && (!!avy || !!ates || (!!concern && concern.base != null)));
+	const factors = $derived((avalanche && avalanche.factors) || null);
+	const above = $derived((avalanche && avalanche.above) || null);
+	const size = (n: number) => String(n);
+	/** A listed problem in a line: its name, likelihood and sizes, as published. */
+	const problemLine = (p: ConcernProblem) =>
+		[p.name, p.likelihood, p.sizes && [...new Set(p.sizes)].map(size).join('–')]
+			.filter(Boolean)
+			.join(' · ');
+	const avySection = $derived(land && (!!avy || !!ates || avalanche !== false));
 </script>
 
 {#snippet aloftRows()}
@@ -710,7 +720,7 @@
 			<dl class="mp-kv">
 				{#if avy}
 					<div>
-						<dt>{BAND_WORDS[avy.band]} today</dt>
+						<dt>{BAND_WORDS[avy.band]} {avy.day}</dt>
 						<dd>
 							{#if avy.level}
 								<span class="danger d{avy.level}">{avy.level} · {dangerWord(avy.level)}</span>
@@ -736,31 +746,55 @@
 						</dd>
 					</div>
 				{/if}
-				{#if concern && concern.base != null}
+				{#if avalanche !== false}
 					<div>
-						<dt>Concern <span class="beta">beta</span></dt>
+						<dt>Start zone <span class="beta">beta</span></dt>
 						<dd>
-							{#if concern.cls >= 0}
+							{#if factors && factors.cls >= 0}
 								<i
 									class="sw"
-									style:background={CONCERN_CLASSES[concern.cls].color}
+									style:background={CONCERN_CLASSES[factors.cls].color}
 									aria-hidden="true"
 								></i>
-								{CONCERN_CLASSES[concern.cls].label}
+								{CONCERN_CLASSES[factors.cls].label}
 							{:else}
-								<span class="faint">not drawn (under 25°)</span>
+								<span class="faint">{avalanche === undefined ? '…' : factors ? 'No' : '–'}</span>
+							{/if}
+						</dd>
+					</div>
+					<div>
+						<dt>Problem</dt>
+						<dd class="line">
+							{#if factors?.problem}
+								{problemLine(factors.problem)}
+							{:else}
+								<span class="faint">{avalanche === undefined ? '…' : factors ? 'None' : '–'}</span>
+							{/if}
+						</dd>
+					</div>
+					<div>
+						<dt>Above</dt>
+						<dd class="line">
+							{#if above}
+								{`${above.problem ?? 'Slide'} ${size(above.size)} · ${fmtElevation(above.up, units)} up`}
+							{:else}
+								<span class="faint">{avalanche === undefined ? '…' : avalanche ? 'None' : '–'}</span
+								>
 							{/if}
 						</dd>
 					</div>
 				{/if}
 			</dl>
-			{#if concern && concern.base != null}
+			{#if avalanche !== false}
 				<details class="how">
 					<summary>How?</summary>
 					<p class="faint num">
-						({concern.base} danger {sign(concern.wind)} wind {sign(concern.sun)} sun) × {concern.slope}
-						slope × {concern.match}
-						{concern.problem ? `(${concern.problem})` : 'match'} = {concern.score.toFixed(1)}
+						{#if factors?.base != null}
+							({factors.base} danger {sign(factors.wind)} wind {sign(factors.sun)} sun) × {factors.slope.toFixed(
+								2
+							)} slope × {factors.match.toFixed(2)}
+							{factors.problem?.name ?? 'match'} = {factors.score.toFixed(1)}
+						{:else}–{/if}
 					</p>
 				</details>
 			{/if}
@@ -797,7 +831,9 @@
 					Ratings exactly as published; they don't rate any one slope.
 				</p>
 			{/if}
-			{#if concern}<p>Concern index: this app's experimental arithmetic, not a forecast.</p>{/if}
+			{#if avalanche !== false}<p>
+					Start zones and what's above: this app's experimental arithmetic, not a forecast.
+				</p>{/if}
 		</div>
 	</details>
 </div>
@@ -992,6 +1028,8 @@
 		width: max-content;
 	}
 	.how p {
+		/* Two lines, whether the sum takes one or both. */
+		min-height: 2lh;
 		margin-top: 4px;
 		font-size: var(--fs-2xs);
 	}

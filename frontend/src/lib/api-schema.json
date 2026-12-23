@@ -1134,7 +1134,7 @@
       "type": "object"
     },
     "ConcernOut": {
-      "description": "The experimental terrain concern index's settings (config `terrain:`), for every\nvisitor unless HAZARD_INDEX is off. The browser works the index out from these.",
+      "description": "The Avalanche layer's settings (config `terrain:`): the experimental concern index\nand the runouts, for every visitor unless HAZARD_INDEX is off. The browser works both\nout from these.",
       "properties": {
         "caption": {
           "type": "string"
@@ -1147,14 +1147,56 @@
           "minItems": 3,
           "type": "array"
         },
-        "match_listed": {
-          "type": "number"
+        "likelihood": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "type": "object"
         },
         "match_none": {
           "type": "number"
         },
         "match_other": {
           "type": "number"
+        },
+        "runout_angle": {
+          "items": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "runout_max_head_m": {
+          "type": "number"
+        },
+        "runout_min_area_m2": {
+          "type": "number"
+        },
+        "runout_min_class": {
+          "type": "integer"
+        },
+        "runout_slope": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "size": {
+          "items": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "type": "array"
         },
         "slope": {
           "items": {
@@ -1189,7 +1231,8 @@
       "required": [
         "caption",
         "slope",
-        "match_listed",
+        "likelihood",
+        "size",
         "match_other",
         "match_none",
         "wind_loaded",
@@ -1198,7 +1241,12 @@
         "wind_snow_cm",
         "sun",
         "sun_hours",
-        "classes"
+        "classes",
+        "runout_min_class",
+        "runout_slope",
+        "runout_min_area_m2",
+        "runout_angle",
+        "runout_max_head_m"
       ],
       "title": "ConcernOut",
       "type": "object"

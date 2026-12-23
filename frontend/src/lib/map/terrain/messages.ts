@@ -2,8 +2,12 @@
 import type { MatchParams, TerrainMode } from './analysis';
 import type { Bounds } from './grid';
 import type { ConcernInputs, ConcernParams } from './concern';
+import type { AvySpot, Exposure } from './avygrid';
 import type { SunFacts } from './shade';
 import type { Ymd } from './sun';
+
+/** Zones the workers remember: as many as a long line can cross, and a view's. */
+export const ZONES_KEPT = 16;
 
 export interface PointFacts {
 	/** Metres above sea level. */
@@ -21,17 +25,23 @@ export interface PointFacts {
 	fallback: boolean;
 }
 
-/** The concern index for a view (see concern.ts). */
-export interface ConcernJob {
+/** One forecast zone for the Avalanche layer. */
+export interface ZoneJob {
+	/** Sent with a `zone` message first: nothing starts outside it. */
+	id: string;
 	inputs: ConcernInputs;
-	params: ConcernParams;
 	/** The nearest location's loading by wind sector and its transport, when wind counts. */
 	windSectors: number[] | null;
 	windScale: number;
-	/** Today at the place, when sunny slopes count. */
+	/** The day shown, when sunny slopes count. */
 	sunDate: Ymd | null;
-	/** The forecast zone (sent with a `zone` message first): nothing is drawn outside it. */
-	zone: string;
+}
+
+/** The Avalanche layer: start zones and runouts (see avygrid.ts). */
+export interface AvalancheJob {
+	/** The first wins where two overlap. */
+	zones: ZoneJob[];
+	params: ConcernParams;
 }
 
 export type WorkerRequest =
@@ -76,7 +86,18 @@ export type WorkerRequest =
 			/** How much snow the wind could move, 0 to 1. */
 			scale: number;
 	  }
-	| ({ id: number; type: 'concern'; bounds: Bounds; maxPx: number } & ConcernJob)
+	| ({
+			id: number;
+			type: 'avalanche';
+			bounds: Bounds;
+			maxPx: number;
+			/** Draw the runouts too. */
+			runouts: boolean;
+	  } & AvalancheJob)
+	/** The Avalanche layer at a spot, from the picture last drawn. */
+	| { id: number; type: 'avyspot'; lat: number; lon: number }
+	/** The Avalanche layer at each [lon, lat] along a line. */
+	| ({ id: number; type: 'avyline'; points: [number, number][]; maxPx: number } & AvalancheJob)
 	| { id: number; type: 'sunpoint'; lat: number; lon: number; date: Ymd }
 	| { id: number; type: 'windpoint'; lat: number; lon: number; sectors: number[] }
 	/** Elevation and ground slope at each [lon, lat] along a line, from tiles at `z`. */
@@ -101,4 +122,6 @@ export type WorkerResponse =
 			wind?: number;
 			/** Along a line: metres above sea level and the ground's slope in degrees. */
 			profile?: { elev: number[]; slope: number[] };
+			spot?: AvySpot | null;
+			exposure?: Exposure[];
 	  };

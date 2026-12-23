@@ -480,8 +480,9 @@ export interface CloudsOut {
 	step_h?: number;
 }
 /**
- * The experimental terrain concern index's settings (config `terrain:`), for every
- * visitor unless HAZARD_INDEX is off. The browser works the index out from these.
+ * The Avalanche layer's settings (config `terrain:`): the experimental concern index
+ * and the runouts, for every visitor unless HAZARD_INDEX is off. The browser works both
+ * out from these.
  *
  * This interface was referenced by `ApiTypes`'s JSON-Schema
  * via the `definition` "ConcernOut".
@@ -493,9 +494,21 @@ export interface ConcernOut {
 	 * @maxItems 3
 	 */
 	classes: [number, number, number];
-	match_listed: number;
+	likelihood: {
+		[k: string]: number;
+	};
 	match_none: number;
 	match_other: number;
+	runout_angle: [number, number][];
+	runout_max_head_m: number;
+	runout_min_area_m2: number;
+	runout_min_class: number;
+	/**
+	 * @minItems 2
+	 * @maxItems 2
+	 */
+	runout_slope: [number, number];
+	size: [number, number][];
 	slope: [number, number][];
 	sun: number;
 	sun_hours: number;

@@ -12,7 +12,15 @@ import httpx
 import pytest
 
 from snowwatch import avalanche
-from snowwatch.avalanche import AvalancheDoc, AvyDay, parse_ca, parse_us, plain_text, view
+from snowwatch.avalanche import (
+    AvalancheDoc,
+    AvyDay,
+    _ca_likelihood,
+    parse_ca,
+    parse_us,
+    plain_text,
+    view,
+)
 from snowwatch.http import Fetcher, FetchError
 from snowwatch.locations import service
 from tests.helpers import FIXTURES, SEED
@@ -90,6 +98,24 @@ def test_us_rated_product() -> None:
     assert doc.summary and doc.summary.startswith("Fresh snow means")
     assert "<p>" not in doc.summary
     assert doc.expires_at == "2026-11-05T23:30+00:00"
+
+
+@pytest.mark.parametrize(
+    ("display", "want"),
+    [
+        ("Likely", "likely"),
+        ("veryLikely", "very likely"),
+        ("veryLikely_likely", "likely–very likely"),
+        ("possible_unlikely", "unlikely–possible"),
+        ("almostCertain", "almost certain"),
+        ("Possible - Likely", "possible–likely"),
+        ("Anyone's guess", "Anyone's guess"),
+        ("", None),
+        (None, None),
+    ],
+)
+def test_ca_likelihood_in_words(display: str | None, want: str | None) -> None:
+    assert _ca_likelihood(display) == want
 
 
 def test_us_off_season_summary() -> None:
