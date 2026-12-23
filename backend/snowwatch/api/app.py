@@ -37,11 +37,12 @@ from snowwatch.maps.point import read_index as read_point_index
 from snowwatch.maps.sat import SatOut, read_index
 from snowwatch.observations import ObsOut
 from snowwatch.overlays import AtesOut
-from snowwatch.resort_stations import ResortStationsOut
 from snowwatch.settings import Settings, get_settings
 from snowwatch.stations import StationsOut
 from snowwatch.store.db import connect
 from snowwatch.tiles import TileCache, gibs_path, gibs_tile, glyphs
+from snowwatch.wx.model import StationDaysOut, StationsNowOut
+from snowwatch.wx.store import read_station, store
 
 log = logging.getLogger("snowwatch.api")
 access = logging.getLogger("snowwatch.access")
@@ -544,17 +545,42 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             media_type="application/json",
         )
 
-    @app.get("/api/map/resort-stations", response_model=ResortStationsOut)
-    def map_resort_stations(request: Request) -> Response:
-        """Ski areas' and avalanche centers' weather stations in the map's box: temperature,
-        humidity and wind now and over 48 hours (hourly, see snowwatch/resort_stations.py)."""
-        return json_file(
-            settings.resort_stations_path,
-            request,
-            600,
-            "resort stations not fetched yet",
-            media_type="application/json",
-        )
+    # The weather stations as last merged: (tag, JSON, gzipped JSON).
+    weather_cache: dict[str, tuple[str, bytes, bytes]] = {}
+
+    @app.get("/api/map/weather-stations", response_model=StationsNowOut)
+    def map_weather_stations(request: Request) -> Response:
+        """Every weather and snow station in the map's box and what it reads now:
+        temperature, humidity, wind, snow and precipitation, each only where it's measured
+        (hourly, see snowwatch/wx/)."""
+        got = store.json(settings.weather_stations_dir)
+        if got is None:
+            raise HTTPException(503, "weather stations not fetched yet")
+        body, tag = got
+        hit = weather_cache.get("all")
+        if hit is None or hit[0] != tag:
+            hit = (tag, body, gzip.compress(body, 6))
+            weather_cache["all"] = hit
+        headers = {
+            "Cache-Control": "public, max-age=600",
+            "Vary": "Accept-Encoding",
+            "ETag": f'"{tag}"',
+        }
+        if request.headers.get("if-none-match") == headers["ETag"]:
+            return Response(status_code=304, headers=headers)
+        if "gzip" in request.headers.get("accept-encoding", ""):
+            headers["Content-Encoding"] = "gzip"
+            return Response(hit[2], media_type="application/json", headers=headers)
+        return Response(hit[1], media_type="application/json", headers=headers)
+
+    @app.get("/api/map/weather-stations/{station_id}")
+    def map_weather_station(station_id: str, response: Response) -> StationDaysOut:
+        """One station's last five days, a value an hour."""
+        got = read_station(settings.weather_stations_dir, station_id)
+        if got is None:
+            raise HTTPException(404, "no such station")
+        response.headers["Cache-Control"] = "public, max-age=300"
+        return got
 
     # The two report files as last merged: (their modification times, JSON, gzipped JSON).
     reports_cache: dict[str, tuple[Any, bytes, bytes]] = {}

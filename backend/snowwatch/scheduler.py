@@ -10,6 +10,7 @@ import threading
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -32,6 +33,7 @@ from snowwatch.sources.base import fetch
 from snowwatch.store import repo, retention
 from snowwatch.store.backup import backup, vacuum
 from snowwatch.store.db import connect, migrate
+from snowwatch.wx.model import Box, StationsNowOut
 
 log = logging.getLogger("snowwatch.worker")
 # Past this, retries stop so an upstream outage can't hold the lock for hours. A full
@@ -532,25 +534,40 @@ class Worker:
         except Exception:
             log.exception("snow stations failed")
 
-    def resort_stations(self) -> None:
-        """Ski areas' and avalanche centers' weather stations in the map's box, for the
-        same layer. Failures are only logged."""
-        from snowwatch import resort_stations
-
-        if not self.cfg.map.resort_stations:
+    def _weather_stations(
+        self, source: str, read: Callable[[Path, Fetcher, Box], StationsNowOut]
+    ) -> None:
+        if not self.cfg.map.weather_stations:
             return
         try:
             with self._fetcher() as fetcher:
-                out = resort_stations.refresh(
-                    self.settings.resort_stations_path,
-                    self.settings.resort_days_path,
-                    self.settings.resort_sites_path,
-                    fetcher,
-                    self._map_box(),
-                )
-            log.info("resort stations: %d, errors %s", len(out.stations), out.errors)
+                out = read(self.settings.weather_stations_dir, fetcher, self._map_box())
+            log.info("%s weather stations: %d, errors %s", source, len(out.stations), out.errors)
         except Exception:
-            log.exception("resort stations failed")
+            log.exception("%s weather stations failed", source)
+
+    def noaa_stations(self) -> None:
+        """Weather stations in the western US: the ski areas' and avalanche centers' own,
+        and every other near a ski area or a saved location. Failures are only logged."""
+        from snowwatch.lookups import ski_area_points
+        from snowwatch.wx import noaa
+
+        conn = connect(self.settings.database)
+        spots = [(b.lat, b.lon) for loc in list_locations(conn) for b in loc.bands]
+        around = noaa.Around(ski_area_points(conn), spots)
+        self._weather_stations("NOAA", lambda d, f, box: noaa.refresh(d, f, box, around))
+
+    def canada_stations(self) -> None:
+        """Weather stations in western Canada. Failures are only logged."""
+        from snowwatch.wx import canada
+
+        self._weather_stations("Canada", canada.refresh)
+
+    def snow_weather(self) -> None:
+        """The snow stations with all they measure. Failures are only logged."""
+        from snowwatch.wx import snow
+
+        self._weather_stations("snow", snow.refresh)
 
     def past_grids(self) -> None:
         """MRMS's hourly precipitation for the past days behind the chart (pastgrids.py):
@@ -1073,7 +1090,9 @@ def build_scheduler(worker: Worker, times: HeavyTimes | None = None) -> Blocking
     # NWAC's page starts a few minutes in, after the map's first (heaviest) builds.
     for job, minutes, name, delay in (
         (worker.snow_stations, mc.stations_minutes, "snow_stations", 0),
-        (worker.resort_stations, 60, "resort_stations", 1),
+        (worker.noaa_stations, 60, "noaa_stations", 1),
+        (worker.canada_stations, 60, "canada_stations", 1),
+        (worker.snow_weather, 60, "snow_weather", 2),
         (worker.past_grids, 60, "past_grids", 3),
         (worker.ground, 60, "ground", 5),
         (worker.swe_median, 24 * 60, "swe_median", 7),

@@ -352,7 +352,7 @@ def test_fetcher_for_reads_the_ledger(settings: Settings, conn: sqlite3.Connecti
 # --- Per-host spacing ------------------------------------------------------------------
 
 
-def test_polite_hosts_get_half_a_second_between_requests() -> None:
+def test_polite_hosts_get_their_spacing_between_requests() -> None:
     now = [0.0]
 
     def sleep(s: float) -> None:
@@ -371,7 +371,8 @@ def test_polite_hosts_get_half_a_second_between_requests() -> None:
     f.get_json("https://api.open-meteo.com/v1/forecast", source="om")
     now[0] += 2
     f.get_json("https://wcc.sc.egov.usda.gov/y", source="snotel")
-    assert sleeps == [pytest.approx(0.4)]
+    # A quarter of a second for NOAA's: 0.1 of it had passed.
+    assert sleeps == [pytest.approx(0.15)]
 
 
 # --- Budget split and settings ---------------------------------------------------------

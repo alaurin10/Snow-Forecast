@@ -47,10 +47,11 @@ LOCAL_RETRY_AFTER_S = 300.0
 # Hosts that ask for gentle use get at least this long between requests (the worker
 # no longer pauses between locations when forecasts are self-hosted).
 HOST_SPACING_S = {
-    "api.weather.gov": 0.5,
+    "api.weather.gov": 0.25,
     "wcc.sc.egov.usda.gov": 0.5,  # NRCS AWDB (SNOTEL)
     "www.env.gov.bc.ca": 0.5,  # BC River Forecast Centre (snow pillows)
     "api.weather.gc.ca": 0.5,  # Environment Canada (stations on the mountain)
+    "dd.weather.gc.ca": 0.1,  # its file server (BC's highway stations)
 }
 
 

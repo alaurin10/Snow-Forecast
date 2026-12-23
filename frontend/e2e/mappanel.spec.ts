@@ -323,56 +323,88 @@ test('phones: the tab bar is icons only on the map, at the same height', async (
 	expect(Math.round((await bar.boundingBox())!.height)).toBe(Math.round(wide.height));
 });
 
-test('a resort’s weather station opens the panel, and nothing moves whatever it shows', async ({
-	page
-}) => {
+test('a weather station opens the panel, and nothing moves whatever it shows', async ({ page }) => {
 	test.slow();
 	await page.addInitScript(() => localStorage.setItem('sw.mapFeatures', 'stations'));
 	await page.goto('/map?loc=rainy', { waitUntil: 'networkidle' });
 	await closePopup(page);
 	const panel = page.locator('[data-map-panel]');
-	/** The station `dLat` north of Rainy Pass and a little west of it. */
-	const open = async (name: string, dLat: number) => {
+	/** The station `dLat` north of Rainy Pass and `dLon` east of it. */
+	const open = async (name: string, dLat: number, dLon = -0.015) => {
 		const p = await pin(page);
 		await expect(async () => {
-			await page.mouse.click(p.x - 0.015 * PX_LON, p.y - dLat * PX_LAT);
+			await page.mouse.click(p.x + dLon * PX_LON, p.y - dLat * PX_LAT);
 			await expect(page.getByRole('dialog', { name })).toBeVisible({ timeout: 1000 });
 		}).toPass({ timeout: 15_000 });
-		await expect(panel).toContainText('Weather station');
+		await expect(panel).toContainText(/(Weather|Snow) station/);
 		await panelBox(page); // settled
 	};
 	/** Where everything on the card is, from the card's own top. */
 	const places = () =>
 		panel.locator('.content').evaluate((el) => {
 			const top = el.getBoundingClientRect();
-			return [...el.querySelectorAll('.mp-stat, .head, .plots svg, .page, .when')].map((e) => {
+			return [
+				...el.querySelectorAll(
+					'.where, .mp-stat, .mp-stat .v, .head, .seg button, .plot, .plot svg'
+				)
+			].map((e) => {
 				const b = e.getBoundingClientRect();
-				const right = Math.round(b.right - top.left);
-				return [right, Math.round(b.top - top.top), Math.round(b.height)].join();
+				return [b.left - top.left, b.top - top.top, b.width, b.height].map(Math.round).join();
 			});
 		});
 
 	await open('Test ridge', 48.53 - RAINY_LAT);
-	const values = panel.locator('dd.v');
-	await expect(values).toHaveText([/^24°F$/, /^91%$/, /^19 mph\s+SW$/, /^34 mph$/]);
+	const values = panel.locator('.mp-stat .v');
+	const tile = (name: string) => panel.getByRole('button', { name: new RegExp(`^${name}`) });
+	await expect(values).toHaveText([/^\d+°F$/, /^\d+mph$/, /^\d+%$/, '–', '–', '–']);
+	await expect(panel.getByRole('link')).toBeVisible(); // its hours are in
 	const now = await places();
-	const hours = page.getByRole('slider', { name: 'Last 48 hours' });
-	await hours.focus();
-	await page.keyboard.press('Home');
-	await expect(values).toHaveText([/^14°F$/, /^90%$/, /^12 mph\s+W$/, /^25 mph$/]);
-	expect(await places()).toEqual(now);
-	for (let i = 0; i < 6; i++) {
-		await page.keyboard.press('ArrowRight');
+	const hours = page.getByRole('slider', { name: 'Hour' });
+	// Every tile it has, two days and five, and any hour of them.
+	for (const span of ['5 days', '2 days']) {
+		await panel.getByRole('button', { name: span }).click();
 		expect(await places()).toEqual(now);
+		for (const name of ['Wind', 'Humidity', 'Temp']) {
+			await tile(name).click();
+			await expect(tile(name)).toHaveAttribute('aria-pressed', 'true');
+			expect(await places()).toEqual(now);
+			await hours.focus();
+			for (const key of ['Home', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'End']) {
+				await page.keyboard.press(key);
+				expect(await places()).toEqual(now);
+			}
+			// Escape puts the reading back to now; the panel stays.
+			await page.keyboard.press('Escape');
+		}
 	}
-	// Escape puts the reading back to now; the panel stays.
-	await page.keyboard.press('Escape');
-	await expect(values.first()).toHaveText('24°F');
+	await expect(tile('Snow depth')).toBeDisabled();
+	// What the card shows, the map's stations show.
+	await tile('Wind').click();
+	expect(await page.evaluate(() => localStorage.getItem('sw.mapStation'))).toBe('wind');
+	await tile('Temp').click();
+	await hours.focus();
 	await page.keyboard.press('Escape');
 	await expect(panel).toHaveCount(0);
 
 	// One with no anemometer: the same card, with dashes.
 	await open('Test base', 48.542 - RAINY_LAT);
-	await expect(values).toHaveText(['24°F', '91%', '–', '–']);
+	await expect(values).toHaveText([/^\d+°F$/, '–', /^\d+%$/, '–', '–', '–']);
+	await expect(panel.getByRole('link')).toBeVisible();
 	expect(await places()).toEqual(now);
+	await hours.focus();
+	await page.keyboard.press('Escape');
+	await expect(panel).toHaveCount(0);
+
+	// And a snow station: its depth, precipitation and snow water in the other tiles.
+	await open('Rainy Pass test station', 0, 0.02);
+	await expect(values).toHaveText([/^\d+°F$/, '–', '–', /^39in$/, /in$/, /in$/]);
+	await expect(panel.getByRole('link')).toBeVisible();
+	expect(await places()).toEqual(now);
+	for (const name of ['Snow depth', 'Precip', 'Snow water']) {
+		await tile(name).click();
+		for (const span of ['5 days', '2 days']) {
+			await panel.getByRole('button', { name: span }).click();
+			expect(await places()).toEqual(now);
+		}
+	}
 });

@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 import yaml
-from pydantic import AfterValidator, BaseModel, Field, field_validator
+from pydantic import AfterValidator, AliasChoices, BaseModel, Field, field_validator
 
 from snowwatch.analysis.backcountry import BackcountryConfig
 from snowwatch.analysis.flags import FlagConfig
@@ -105,9 +105,12 @@ class MapConfig(BaseModel):
     # Snow stations (SNOTEL and BC snow pillows) and Avalanche Canada's field reports
     # (Mountain Information Network): how often to fetch, and how far back reports go.
     stations_minutes: int = Field(60, ge=15)
-    # Ski areas' and avalanche centers' own weather stations, from NOAA's public API
-    # (snowwatch/resort_stations.py), hourly: about 230 requests.
-    resort_stations: bool = True
+    # Weather stations (snowwatch/wx/), hourly: from NOAA's public API the ski areas' and
+    # avalanche centers' own and those near a ski area or a location (about 1,000 requests),
+    # from Environment Canada western Canada's (about 200), and the snow stations' hours.
+    weather_stations: bool = Field(
+        True, validation_alias=AliasChoices("weather_stations", "resort_stations")
+    )
     obs_minutes: int = Field(60, ge=15)
     obs_days: int = Field(14, ge=1, le=30)
     # Observations and their photos from NWAC's observations page (snowwatch/nwac_obs.py),

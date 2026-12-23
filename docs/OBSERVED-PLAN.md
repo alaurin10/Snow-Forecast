@@ -170,7 +170,7 @@ whether they need a key or a site's permission:
 | **Resort snow reports** | the resort's own overnight / 24 h / 7-day snow and base | every resort | the site's terms of use (usually forbid automated reading) | milestone 2, blocked on terms |
 | **NWAC's weather stations** | hourly base / mid / summit at Crystal and Alpental | Washington | NWAC's agreement (its key is its own) | milestone 3, blocked on permission |
 | Synoptic / MesoWest | resort and avalanche-program stations | many | API key | ruled out (rule 5) |
-| Parks Canada SWOB stations | stations in the national parks (near Sunshine) | Rockies | "All rights reserved" in ECCC's partner data | ruled out without Parks Canada's permission |
+| Parks Canada SWOB stations | stations in the national parks (nearest to Sunshine: 10 km) | Rockies | none: ECCC's Data Server End-use Licence v2.1.1 (Aug 2026) covers its partners' data, with attribution | built (`wx/canada.py`) |
 
 ## Sources surveyed
 
@@ -225,7 +225,7 @@ Area* (NWAC dataloggers 28, 29) and *Crystal Mt. – Green Valley & Campbell Bas
 | Route | What it gives | Key or permission | Verdict |
 |---|---|---|---|
 | NWAC: `api.snowobs.com/wx/v1/station/data/{current,timeseries}/` (avalanche.org's station widget, `stations.js`; its sources are `nwac`, `snotel` and `mesowest`) | everything NWAC records, at 33 NWAC areas: Crystal, Alpental, Snoqualmie Pass, Stevens (3 areas), Baker, Mission Ridge, White Pass, Hood Meadows, Timberline, Skibowl, the passes | 401 without the token nwac.us embeds; NWAC's data-portal page says to email forecasters@nwac.us for API access, and that its CSV portal is not for real-time use or scraping | **ask NWAC** for Snow Watch's own access |
-| NOAA `api.weather.gov/stations/{id}/observations` (NWAC's stations reach it through MADIS) | hourly, the last 7 days: temperature everywhere; humidity at the base and Green Valley; wind and gusts at the summit. **No snow depth** (the API has no such field) and no precipitation from these stations | none | **built 22 Dec 2026** for the map (`backend/snowwatch/resort_stations.py`), but no snow. Same fields at Alpental (ALP31/44/55), Stevens (STS40–54, STB48), Mission Ridge (MSR46/52/67), Baker (MTB42), Sunrise, Chinook Pass, Hood Meadows (MHM54/66/73), Timberline (TIM59/70, TPI59), Skibowl (GVT36/50), and outside NWAC at Jackson Hole, Alta, Snowbird, Snowbasin, Deer Valley, Park City, Mammoth, Palisades Tahoe, Taos, Sun Valley and the Yellowstone Club |
+| NOAA `api.weather.gov/stations/{id}/observations` (NWAC's stations reach it through MADIS) | hourly, the last 7 days: temperature everywhere; humidity at the base and Green Valley; wind and gusts at the summit. **No snow depth** (the API has no such field) and no precipitation from these stations | none | **built 22 Dec 2026** for the map (`backend/snowwatch/wx/noaa.py`), but no snow. Same fields at Alpental (ALP31/44/55), Stevens (STS40–54, STB48), Mission Ridge (MSR46/52/67), Baker (MTB42), Sunrise, Chinook Pass, Hood Meadows (MHM54/66/73), Timberline (TIM59/70, TPI59), Skibowl (GVT36/50), and outside NWAC at Jackson Hole, Alta, Snowbird, Snowbasin, Deer Valley, Park City, Mammoth, Palisades Tahoe, Taos, Sun Valley and the Yellowstone Club |
 | MADIS public surface dump (`madisXmlPublicDir`) | might add snow and precipitation | none for public data; full access by application | inconclusive: answered for KSEA, timed out or 500 for CMT46, CMT69, ALP31, ALP55 |
 | Synoptic / MesoWest | the same NWAC stations | token; Open Access is for `.edu` accounts only, and showing its data on a map needs Synoptic's written consent | ruled out (rule 5) |
 | NWS text products (IEM AFOS: RTPSEW, RR5SEW, SFTSEW, RTPPQR) | — | none | no NWAC stations in them |
@@ -244,12 +244,14 @@ So no keyless route gives the snow at Crystal's own stations: NOAA's copy stops 
 temperature and wind. Permission is the route: NWAC for Washington and Oregon, Avalanche
 Canada for Sunshine (where Snow Watch has no station today).
 
-**Built 22 Dec 2026:** NOAA's copy, on the map's Stations layer: some 220 stations of
-ski areas and avalanche centers in eleven western states, found by the network NOAA
-names for each, with temperature, humidity, wind and gusts now and over 48 hours
-(`GET /api/map/resort-stations`; `docs/SOURCES.md`). And in the Observed tab as **Mountain
-weather**: up to four stations on one five-day chart, a row each under it, as
-themselves; the location's own numbers aren't made from them.
+**Built 22 Dec 2026:** NOAA's copy, on the map's Stations layer, with the other stations
+near ski areas and saved locations, SNOTEL's and BC's pillows' own weather, and Environment
+Canada's observations with its partners' (`GET /api/map/weather-stations`;
+`docs/SOURCES.md`). And in the Observed tab as **Mountain weather**: up to four stations
+on one five-day chart, a row each under it, as themselves; the location's own numbers
+aren't made from them. Still without a station on the mountain: Sunshine. Parks Canada's
+two there aren't in Environment Canada's feed, and Alberta's snow pillow at Sunshine
+Village (`rivers.alberta.ca`) answered nothing from the cloud on 22 Dec, so it's untried.
 
 ### 4. Per-elevation rain or snow everywhere (built as milestone 1c)
 

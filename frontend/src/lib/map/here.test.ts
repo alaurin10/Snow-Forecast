@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { MapStation, ObsProps, ZoneFeature } from '../types.gen';
+import type { StationNow, ObsProps, ZoneFeature } from '../types.gen';
 import {
 	areaText,
 	findGlacier,
@@ -73,13 +73,13 @@ describe('hereItems', () => {
 });
 
 describe('tapTargets', () => {
-	const station = { name: 'Olallie Meadows' } as MapStation;
+	const station = { name: 'Olallie Meadows' } as StationNow;
 	const report = { title: 'Whumpfing' } as ObsProps;
 	const zone = { id: 'z' } as ZoneFeature;
 
 	it('zoomed out: what was aimed at, then the zone, the spot, and areas last', () => {
 		const here = hereItems(hits, 'metric', null);
-		const ts = tapTargets({ station, report, here, zone, spot: true });
+		const ts = tapTargets({ stations: [station], report, here, zone, spot: true });
 		expect(ts.map((t) => t.chip)).toEqual([
 			'Station',
 			'Report',

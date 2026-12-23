@@ -75,7 +75,8 @@ backend/snowwatch/
   self-hosted Open-Meteo with the public fallback) cli.py checks.py (check-sources,
   openmeteo status) spots.py (a forecast for any point, built on request)
   avalanche.py avalanche_zones.py (every zone for the map, treeline bands)
-  stations.py (every snow station in the map's box) observations.py (Avalanche
+  stations.py (every snow station in the map's box) wx/ (every weather station:
+  noaa.py, canada.py, snow.py; store.py reads their files for the API) observations.py (Avalanche
   Canada's field reports) nwac_obs.py (NWAC's observations page, read in headless
   Chromium) overlays.py (the owner's ATES files)
   precip.py (re-exports maps/) tiles.py osm.py (runs, huts, glaciers, routes …)

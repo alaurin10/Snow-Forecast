@@ -88,6 +88,10 @@ def save_catalog(conn: sqlite3.Connection, rows: list[tuple[Any, ...]]) -> int:
     return len(rows)
 
 
+def ski_area_points(conn: sqlite3.Connection) -> list[tuple[float, float]]:
+    return [(r[0], r[1]) for r in conn.execute("SELECT lat, lon FROM catalog_ski_areas")]
+
+
 def zone_rows(
     us_layer: Mapping[str, Any] | None, ca_areas: Mapping[str, Any] | None
 ) -> list[tuple[Any, ...]]:

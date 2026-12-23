@@ -9,10 +9,10 @@
 <script lang="ts">
 	import type { NearbyResort } from '../types.gen';
 	import { glide } from '../glide';
-	import { linePath, nearest } from '../map/resort';
+	import { linePath, nearest } from '../map/stations';
 	import { compass } from '../conditions';
 	import { dateOf, dayHour, hourOf, weekday } from '../time';
-	import { converters, elevation, type UnitSystem } from '../units';
+	import { converters, distance, elevation, type UnitSystem } from '../units';
 	import { niceScale } from './stations';
 	import {
 		dayCells,
@@ -246,7 +246,7 @@
 						>
 							<i></i>
 							<b>{l.name}</b>
-							<span class="num">{elevation(l.elev_m, units)}</span>
+							<span class="num">{elevation(l.elev_m, units)} · {distance(l.km, units)}</span>
 						</button>
 					</span>
 					{#each dayCells(l, view) as d, j (j)}

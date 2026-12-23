@@ -7,6 +7,7 @@ import {
 	type UnitSystem
 } from './units';
 import { readGroups, type Group } from './compare';
+import type { StationMetric, StationTile } from './map/stations';
 
 /** The forecast chart's second metric (charts/forecast.ts's Metric), or none. */
 export type ChartOverlay = 'precip' | 'slr' | 'temp' | 'wind' | 'cloud' | 'fl' | 'none';
@@ -161,6 +162,9 @@ function loadOverlay(): MapOverlay {
 	return load('sw.mapOverlay', MAP_OVERLAYS, 'none');
 }
 
+const loadStation = () => load('sw.mapStation', ['temp', 'wind', 'depth', 'new'] as const, 'temp');
+const tileOf = (m: StationMetric): StationTile => (m === 'new' ? 'depth' : m);
+
 function loadFeatures(): Set<MapFeature> {
 	const v = read('sw.mapFeatures');
 	if (v === null) {
@@ -219,6 +223,9 @@ class Prefs {
 	mapLongRange = $state<MapLongRange>(load('sw.mapLongRange', MAP_LONG_RANGES, 'snow'));
 	/** The sea-level pressure's isobars, highs and lows over the wind aloft. */
 	mapWindIsobars = $state<'on' | 'off'>(load('sw.mapWindIsobars', ['on', 'off'] as const, 'on'));
+	/** What the map's weather stations show, and the station card's tile. */
+	mapStation = $state<StationMetric>(loadStation());
+	stationTile = $state<StationTile>(tileOf(loadStation()));
 	/** Radar's blind spots (blocked by ridges, overshooting valleys, out of range) filled
 	 *  from the forecast, hatched; or radar only. */
 	mapRadarGaps = $state<'on' | 'off'>(load('sw.mapRadarGaps', ['on', 'off'] as const, 'on'));
@@ -339,6 +346,19 @@ class Prefs {
 	setMapGlobe(on: boolean) {
 		this.mapGlobe = on ? 'on' : 'off';
 		save('sw.mapGlobe', this.mapGlobe);
+	}
+
+	/** What the map's stations show; the station card opens on it too. */
+	setMapStation(m: StationMetric) {
+		this.mapStation = m;
+		save('sw.mapStation', m);
+		this.stationTile = tileOf(m);
+	}
+	/** The station card's tile; the map's stations follow where they can show it. */
+	setStationTile(t: StationTile) {
+		if (t === 'temp' || t === 'wind' || (t === 'depth' && this.mapStation !== 'new'))
+			this.setMapStation(t);
+		this.stationTile = t;
 	}
 
 	setMapRadarGaps(on: boolean) {

@@ -39,7 +39,6 @@
 		startSpot,
 		getReports,
 		getSat,
-		getResortStations,
 		getStations
 	} from '../api';
 	import { goto } from '$app/navigation';
@@ -53,8 +52,7 @@
 		ObsOut,
 		PointOut,
 		SatOut,
-		ResortStationsOut,
-		StationsOut,
+		StationsNowOut,
 		ZoneFeature,
 		ZonesOut
 	} from '../types.gen';
@@ -248,8 +246,7 @@
 	import { hscroll } from '../hscroll';
 	import { dragscroll } from '../dragscroll';
 	import StationCard from '../map/StationCard.svelte';
-	import ResortStationCard from '../map/ResortStationCard.svelte';
-	import { resortGeojson } from '../map/resort';
+	import { stationsGeojson, tappedStations } from '../map/stations';
 	import ReportCard from '../map/ReportCard.svelte';
 	import { plainLine, setMeasure, setMeasureHover } from '../map/layers/measure';
 	import { visibleInterval } from '../visibleInterval';
@@ -262,12 +259,14 @@
 		type LngLat,
 		type Sample
 	} from '../map/measure';
-	import { atesGeojson, reportsGeojson, stationsGeojson } from '../map/features';
+	import { atesGeojson, reportsGeojson } from '../map/features';
 	import {
 		setAtes,
 		setReports,
-		setResortStations,
 		setStations,
+		STATION_LAYERS,
+		WIND_ARROW,
+		windArrow,
 		TAP_LAYERS
 	} from '../map/layers/features';
 	import {
@@ -442,9 +441,10 @@
 	function heading(t: Target): { kind: string; title: string } {
 		switch (t.kind) {
 			case 'station':
-				return { kind: 'Snow station', title: t.station.name };
-			case 'resort':
-				return { kind: 'Weather station', title: t.station.name };
+				return {
+					kind: t.station.kind === 'snow' ? 'Snow station' : 'Weather station',
+					title: t.station.name
+				};
 			case 'report':
 				return { kind: 'Field report', title: t.report.title || 'Field report' };
 			case 'feature':
@@ -893,19 +893,17 @@
 		if (ready && map && d) setZones(map, on, focus, dk);
 	});
 
-	// ---- Snow stations, field reports and ATES ratings -----------------------------------
-	let stationsData = $state.raw<StationsOut | null>(null);
-	let resortData = $state.raw<ResortStationsOut | null>(null);
+	// ---- Weather and snow stations, field reports and ATES ratings -----------------------------------
+	let stationsData = $state.raw<StationsNowOut | null>(null);
 	let reportsData = $state.raw<ObsOut | null>(null);
 	let atesData = $state.raw<AtesOut | null>(null);
 	/** Fetched once each, when first needed; null data after a load means none on the server. */
-	let loaded = $state({ stations: false, resort: false, reports: false, ates: false });
+	let loaded = $state({ stations: false, reports: false, ates: false });
 	const atesOn = $derived(radar && prefs.mapFeatures.has('ates') && !!atesData);
 
-	async function loadFeature(which: 'stations' | 'resort' | 'reports' | 'ates') {
+	async function loadFeature(which: 'stations' | 'reports' | 'ates') {
 		try {
 			if (which === 'stations') stationsData = await getStations();
-			else if (which === 'resort') resortData = await getResortStations();
 			else if (which === 'reports') reportsData = await getReports();
 			else atesData = await getAtes();
 		} catch (e) {
@@ -917,7 +915,6 @@
 	$effect(() => {
 		if (offline) return;
 		if (stationsOn && !untrack(() => loaded.stations)) void loadFeature('stations');
-		if (stationsOn && !untrack(() => loaded.resort)) void loadFeature('resort');
 		if (reportsOn && !untrack(() => loaded.reports)) void loadFeature('reports');
 		// Whether the server has ATES files is known once the Layers sheet has been opened.
 		if (radar && (layersOpen || prefs.mapFeatures.has('ates')) && !untrack(() => loaded.ates))
@@ -929,7 +926,6 @@
 		return visibleInterval(
 			() => {
 				if (stationsOn) void loadFeature('stations');
-				if (stationsOn) void loadFeature('resort');
 				if (reportsOn) void loadFeature('reports');
 			},
 			30 * 60 * 1000
@@ -937,22 +933,16 @@
 	});
 	// Built once per download (and units): switching a layer on or off, or the theme,
 	// doesn't build or send its data again (setStations etc. skip data they have).
-	const stationsGj = $derived(stationsData ? stationsGeojson(stationsData, units) : null);
-	const resortGj = $derived(resortData ? resortGeojson(resortData, units) : null);
+	const stationsGj = $derived(
+		stationsData ? stationsGeojson(stationsData, prefs.mapStation, units) : null
+	);
 	const reportsGj = $derived(reportsData ? reportsGeojson(reportsData) : null);
 	const atesGj = $derived(atesData ? atesGeojson(atesData) : null);
 	$effect(() => {
 		const d = stationsGj;
 		const on = stationsOn;
-		const h = halo(dark);
-		if (ready && map && (d || map.getSource('stations'))) setStations(map, d, on, h);
-	});
-	$effect(() => {
-		const d = resortGj;
-		const on = stationsOn;
 		const dk = dark;
-		if (ready && map && (d || map.getSource('resort-stations')))
-			setResortStations(map, d, on, dk, halo(dk));
+		if (ready && map && (d || map.getSource('stations'))) setStations(map, d, on, dk, halo(dk));
 	});
 	$effect(() => {
 		const d = reportsGj;
@@ -1199,8 +1189,13 @@
 			const f = tapped.find((x) => x.layer.id === id);
 			return f ? Number(f.properties?.i) : -1;
 		};
-		const station = stationsData?.stations[index('stations')] ?? null;
-		const resort = resortData?.stations[index('resort-stations')] ?? null;
+		const hits = tapped
+			.filter((f) => STATION_LAYERS.includes(f.layer.id) && f.geometry.type === 'Point')
+			.map((f) => {
+				const [lng, lat] = (f.geometry as GeoJSON.Point).coordinates;
+				return { i: Number(f.properties?.i), ...map!.project([lng, lat]) };
+			});
+		const stations = tappedStations(hits, pt).flatMap((i) => stationsData?.stations[i] ?? []);
 		const report = reportsData?.features[index('reports')]?.properties ?? null;
 		const hereLayers = HERE_LAYERS.filter((id) => map!.getLayer(id));
 		const here = hereLayers.length
@@ -1217,7 +1212,7 @@
 		// The avalanche zone only while zones or an avalanche overlay are on the map.
 		const zone =
 			(zonesOn || avyOverlay) && zonesData ? zoneAt(zonesData.features, at.lat, at.lon) : null;
-		const input: TapInput = { station, resort, report, here, zone, spot: analysis };
+		const input: TapInput = { stations, report, here, zone, spot: analysis };
 		if (!tapTargets(input).length) return closeTap();
 		openTap(input, at);
 	}
@@ -3514,6 +3509,8 @@
 			map.on('styleimagemissing', (e: { id: string }) => {
 				if (e.id === PEAK_DOT && !map?.hasImage(PEAK_DOT))
 					map?.addImage(PEAK_DOT, peakDot(), { sdf: true, pixelRatio: 2 });
+				if (e.id === WIND_ARROW && !map?.hasImage(WIND_ARROW))
+					map?.addImage(WIND_ARROW, windArrow(), { sdf: true, pixelRatio: 2 });
 			});
 			map.on('load', () => {
 				if (cancelled) return;
@@ -4152,12 +4149,6 @@
 			>
 				{#if target.kind === 'station'}
 					<StationCard station={target.station} {units} />
-				{:else if target.kind === 'resort'}
-					<ResortStationCard
-						station={target.station}
-						from={resortData?.hours_from ?? target.station.obs_time}
-						{units}
-					/>
 				{:else if target.kind === 'report'}
 					<ReportCard report={target.report} {units} />
 				{:else if target.kind === 'feature'}
@@ -4341,9 +4332,11 @@
 				</p>
 				<p class="faint">
 					Huts, trailheads, passes, glaciers, cliffs and ski routes from OpenStreetMap, as mapped by
-					volunteers. Snow stations: NRCS SNOTEL and BC River Forecast Centre snow pillows, depth
-					now and its change over 24 hours (the dot's colour is the depth; a label is new snow).
-					Weather stations: ski areas and avalanche centers, through NOAA. Field reports: Avalanche
+					volunteers. Weather and snow stations: ski areas, avalanche centers and others near them
+					through NOAA; NRCS SNOTEL; BC River Forecast Centre snow pillows; and in Canada,
+					Environment and Climate Change Canada with BC's highways, BC Wildfire Service, BC
+					Agriculture, NAV CANADA and Parks Canada (contains information licenced under the Data
+					Server End-use Licence of Environment and Climate Change Canada). Field reports: Avalanche
 					Canada's Mountain Information Network and NWAC's observations (read from its observations
 					page), the last two weeks, as people sent them (other US centers' observations need a key:
 					see each center's site).

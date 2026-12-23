@@ -25,9 +25,9 @@ from snowwatch.maps.sat import SatOut
 from snowwatch.models import Location
 from snowwatch.observations import ObsOut, ObsProps
 from snowwatch.overlays import AtesOut, OverlayFile
-from snowwatch.resort_stations import ResortStation, ResortStationsOut
 from snowwatch.stations import MapStation, StationsOut
 from snowwatch.verify import VerificationOut
+from snowwatch.wx.model import StationDaysOut, StationsNowOut, WeatherStation
 
 
 class BandSummary(BaseModel):
@@ -312,7 +312,7 @@ class NearbyStation(BaseModel):
 
 
 class NearbyResort(BaseModel):
-    station: ResortStation
+    station: WeatherStation
     distance_km: float
 
 
@@ -334,8 +334,8 @@ class NearbyOut(BaseModel):
     radius_km: float
     stations_at: str | None  # when the stations were last read; None before the first time
     stations: list[NearbyStation]  # nearest first
-    # Ski areas' and avalanche centers' weather stations on the mountain, highest first,
-    # each value one an hour from `resort_from` (UTC, ISO) on: the last five days.
+    # Weather stations on the mountain (its own first, else the closest to it), highest
+    # first, each value one an hour from `resort_from` (UTC, ISO) on: the last five days.
     resort: list[NearbyResort] = []
     resort_from: str | None = None
     reports_at: str | None
@@ -506,7 +506,8 @@ class ApiTypes(BaseModel):
     sat: SatOut
     map_point: PointOut
     map_stations: StationsOut
-    map_resort_stations: ResortStationsOut
+    map_weather_stations: StationsNowOut
+    map_station_days: StationDaysOut
     observations: ObsOut
     ates: AtesOut
     overlay_files: list[OverlayFile]

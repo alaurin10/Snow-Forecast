@@ -2,12 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/svelte';
 import Measure from './Measure.svelte';
 import Profile from './Profile.svelte';
-import StationCard from './StationCard.svelte';
 import ReportCard from './ReportCard.svelte';
 import { expectMarksInside } from '../charts/__tests__/marks';
 import type { Sample } from './measure';
 import type { Exposure } from './terrain/avygrid';
-import type { MapStation } from '../types.gen';
 
 afterEach(cleanup);
 
@@ -103,29 +101,6 @@ describe('Measure', () => {
 });
 
 describe('map panel cards', () => {
-	it('shows a station’s depth, its change and its page', () => {
-		const st: MapStation = {
-			id: '908:WA:SNTL',
-			name: 'Olallie Meadows',
-			network: 'snotel',
-			lat: 47.37,
-			lon: -121.44,
-			elev_m: 1222,
-			obs_time: new Date(Date.now() - 2 * 3600000).toISOString(),
-			depth_cm: 40,
-			change24_cm: -3,
-			daily: [10, 20, 30, 40].map((v, i) => ({ date: `2026-11-0${i + 1}`, depth_cm: v })),
-			url: 'https://wcc.sc.egov.usda.gov/nwcc/site?sitenum=908'
-		};
-		const { getByText, container } = render(StationCard, { station: st, units: 'metric' });
-		expect(getByText('40 cm')).toBeTruthy();
-		expect(getByText('−3 cm')).toBeTruthy();
-		expect(getByText('settling or melt')).toBeTruthy();
-		expect(getByText(/2 h ago/)).toBeTruthy();
-		expect(container.querySelector('path.spark')?.getAttribute('d')).toMatch(/^M0/);
-		expect(getByText('Station page').getAttribute('href')).toBe(st.url);
-	});
-
 	it('shows a field report with its link, and never a bad one', () => {
 		const report = {
 			id: 'a',
