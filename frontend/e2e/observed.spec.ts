@@ -21,9 +21,14 @@ async function boxes(page: Page): Promise<string[]> {
 	});
 }
 
-/** The layout once fonts are in and two looks a moment apart agree. */
+/** The layout once fonts are in, the cards have slid into place and two looks a moment
+ *  apart agree. */
 async function settled(page: Page): Promise<string[]> {
-	await page.evaluate(() => document.fonts.ready);
+	await page.evaluate(async () => {
+		await document.fonts.ready;
+		const tab = document.querySelector('section.board')!.parentElement!;
+		await Promise.allSettled(tab.getAnimations({ subtree: true }).map((a) => a.finished));
+	});
 	let last = await boxes(page);
 	for (let i = 0; i < 20; i++) {
 		await page.waitForTimeout(150);

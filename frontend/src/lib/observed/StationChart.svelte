@@ -22,8 +22,7 @@
 		path,
 		roomFor,
 		SLOTS,
-		type Sum,
-		type Values
+		type Sum
 	} from './board';
 
 	export type View = 'snow' | 'depth' | 'temp';
