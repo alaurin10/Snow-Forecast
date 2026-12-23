@@ -60,8 +60,10 @@ const base = {
 	runouts: true
 };
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
+const runs = () => screen.getByRole('switch', { name: 'Runouts' });
+/** The sizes behind the key's two runout shades, the lighter (furthest) first. */
 const reaches = () =>
-	[...button(/^Runouts/).querySelectorAll('.run')].map((r) => r.textContent?.trim());
+	[...runs().querySelectorAll('.steps i')].map((r) => r.getAttribute('title')?.split(', ')[1]);
 const pressed = (name: string | RegExp) => button(name).getAttribute('aria-pressed');
 
 afterEach(cleanup);
@@ -71,17 +73,28 @@ describe('avalanche controls', () => {
 		render(AvalancheControls, { ...base, zone: zone() });
 		expect(screen.getByTitle('NWAC · West Slopes South')).toBeTruthy();
 		expect(screen.getByTitle('Alpine: 3 Considerable')).toBeTruthy();
-		expect(button(/^Wind Slab/).textContent).toContain('1–2.5');
+		expect(button('Wind Slab').title).toContain('size 1–2.5');
 		expect(pressed('All')).toBe('true');
 		// Nothing given for its size: the usual 1 to 2; so 2.5 is the largest shown.
-		expect(reaches()).toEqual(['1', '2.5']);
+		expect(reaches()).toEqual(['2.5', '1']);
 		await fireEvent.click(button(/^Wet Loose/));
 		expect(pressed(/^Wet Loose/)).toBe('true');
-		expect(reaches()).toEqual(['1', '2']);
+		expect(reaches()).toEqual(['2', '1']);
 		await fireEvent.click(button('Tomorrow'));
 		expect(screen.getByTitle('Alpine: 4 High')).toBeTruthy();
-		await fireEvent.click(button(/^Runouts/));
-		expect(pressed(/^Runouts/)).toBe('false');
+		await fireEvent.click(runs());
+		expect(runs().getAttribute('aria-checked')).toBe('false');
+	});
+
+	it('gives a lone problem in full, with nothing to choose', () => {
+		const one = zone();
+		one.properties.view.doc!.problems = [
+			{ name: 'Wind Slab', size: '1.0–2.0', likelihood: 'likely' }
+		];
+		render(AvalancheControls, { ...base, zone: one });
+		expect(screen.getByText('Wind Slab')).toBeTruthy();
+		expect(screen.getByText('likely · size 1–2')).toBeTruthy();
+		expect(screen.queryByRole('group', { name: 'Problem' })).toBeNull();
 	});
 
 	it("doesn't offer a tomorrow that isn't rated", () => {
@@ -98,14 +111,14 @@ describe('avalanche controls', () => {
 	] as const)('says "%s" and keeps its rows', (word, z, zonesState) => {
 		const { container } = render(AvalancheControls, { ...base, zonesState, zone: z });
 		expect(screen.getByText(word)).toBeTruthy();
-		expect(container.querySelectorAll('.row')).toHaveLength(3);
+		expect(container.querySelectorAll('.row')).toHaveLength(4);
 		expect(screen.queryByRole('group', { name: 'Problem' })).toBeNull();
 	});
 
 	it("without the app's own estimate, only what the bulletin describes", () => {
 		render(AvalancheControls, { ...base, estimate: false, zone: zone() });
 		expect(screen.queryByText('beta')).toBeNull();
-		expect(screen.queryByRole('button', { name: /^Runouts/ })).toBeNull();
+		expect(screen.queryByRole('switch')).toBeNull();
 		expect(screen.getByText('Matches')).toBeTruthy();
 		cleanup();
 		render(AvalancheControls, { ...base, estimate: false, zone: zone({}, false) });

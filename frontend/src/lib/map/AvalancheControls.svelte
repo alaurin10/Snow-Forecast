@@ -1,7 +1,7 @@
 <!--
-  Controls for the Avalanche layer, at the foot of the map: the zone in the middle of the
-  map with its published ratings, the day and the problem shown, and the key, whose
-  runout half switches the runouts on and off. Three rows of a fixed height, whatever they
+  Controls for the Avalanche layer, at the foot of the map. A row for each thing: the zone
+  in the middle of the map and the day; its published danger by elevation; its problems,
+  to show one or all; and the key, with the runouts' switch. Fixed heights, whatever they
   hold. Where the server has the app's own estimate off, the layer is the terrain the
   bulletin's problems describe, and the key is that one colour.
 -->
@@ -97,9 +97,20 @@
 			: DEFAULT_SIZES;
 	});
 	const RUNS = [
-		{ alpha: RUNOUT_ALPHA.inner, word: 'smallest' },
-		{ alpha: RUNOUT_ALPHA.outer, word: 'largest' }
+		{ alpha: RUNOUT_ALPHA.outer, word: 'largest', at: 1 },
+		{ alpha: RUNOUT_ALPHA.inner, word: 'smallest', at: 0 }
 	];
+	/** One problem has the row to itself: how likely, and how big. */
+	const lone = $derived(
+		problems.length === 1
+			? [
+					problems[0].likelihood,
+					problems[0].size && `size ${problems[0].size.replaceAll('.0', '')}`
+				]
+					.filter(Boolean)
+					.join(' · ')
+			: ''
+	);
 	$effect(() => {
 		if (pick && zone && !problems.some((p) => p.name === pick)) pick = null;
 	});
@@ -118,28 +129,6 @@
 				><span aria-hidden="true">›</span></button
 			>
 		{/if}
-		<span class="status" role="status">
-			{#if status}{status}{:else if estimate}beta{#if work === 'working'}<i
-						class="spin"
-						aria-label="Working"
-					></i>{/if}{/if}
-		</span>
-		<span class="bands" aria-label="Danger by elevation, as published">
-			{#each BANDS as b (b)}
-				{@const lvl = ratings?.[b] ?? null}
-				<span
-					class="lvl"
-					class:none={!lvl}
-					class:dark={lvl === 5}
-					style:background={lvl ? DANGER_COLORS[lvl] : null}
-					title={`${BAND_WORDS[b]}: ${lvl ?? '–'} ${dangerWord(lvl)}`}
-					>{BAND_WORDS[b].split(' ')[0].slice(0, 3)} {lvl ?? '–'}</span
-				>
-			{/each}
-		</span>
-	</div>
-
-	<div class="row picks">
 		<div class="seg days" role="group" use:glide aria-label="Day">
 			{#each DAYS as d (d.id)}
 				<button
@@ -149,8 +138,29 @@
 				>
 			{/each}
 		</div>
+	</div>
+
+	<div class="row bands" role="group" aria-label="Danger by elevation, as published">
+		{#each BANDS as b (b)}
+			{@const lvl = ratings?.[b] ?? null}
+			<span
+				class="lvl"
+				class:none={!lvl}
+				class:dark={lvl === 5}
+				style:background={lvl ? DANGER_COLORS[lvl] : null}
+				title={`${BAND_WORDS[b]}: ${lvl ?? '–'} ${dangerWord(lvl)}`}
+				>{BAND_WORDS[b].split(' ')[0]}<b>{lvl ?? '–'}</b></span
+			>
+		{/each}
+	</div>
+
+	<div class="row picks">
 		{#if why}
 			<span class="why">{why}</span>
+		{:else if problems.length === 1}
+			<span class="one"
+				><b>{problems[0].name}</b>{#if lone}<span class="lone">{lone}</span>{/if}</span
+			>
 		{:else if problems.length}
 			<div class="seg probs" role="group" use:glide aria-label="Problem">
 				<button aria-pressed={pick === null} onclick={() => (pick = null)}>All</button>
@@ -158,43 +168,58 @@
 					<button
 						aria-pressed={pick === p.name}
 						onclick={() => (pick = p.name)}
-						title={[p.likelihood, p.aspects?.join(' '), p.elevations?.join(', ')]
+						title={[
+							p.likelihood,
+							p.size && `size ${p.size.replaceAll('.0', '')}`,
+							p.aspects?.join(' '),
+							p.elevations?.join(', ')
+						]
 							.filter(Boolean)
-							.join(' · ')}
-						>{p.name}{#if p.size}<span class="size num">{p.size.replaceAll('.0', '')}</span
-							>{/if}</button
+							.join(' · ')}>{p.name}</button
 					>
 				{/each}
 			</div>
 		{/if}
+		<span class="status" role="status">
+			{#if status}{status}{:else if estimate}beta{#if work === 'working'}<i
+						class="spin"
+						aria-label="Working"
+					></i>{/if}{/if}
+		</span>
 	</div>
 
 	<div class="row key" class:off={!!why}>
 		{#if estimate}
-			<span class="ramp" role="img" aria-label="Start zones, lower to very high">
-				<span>Lower</span>
+			<span class="part">
+				Start zones
 				<span class="steps">
-					{#each CONCERN_CLASSES as c (c.label)}
-						<i style:background={c.color} title={c.label}></i>
+					{#each CONCERN_CLASSES.slice(1) as c (c.label)}
+						<i style:background={c.color} style:opacity={c.alpha} title={c.label}></i>
 					{/each}
 				</span>
-				<span>Very high</span>
 			</span>
 			<button
-				class="runs"
-				aria-pressed={runouts}
-				title="Runouts, by avalanche size"
+				class="part runs"
+				role="switch"
+				aria-checked={runouts}
 				onclick={() => (runouts = !runouts)}
 			>
-				<span class="tick" aria-hidden="true"></span>Runouts
-				{#each RUNS as r, i (r.word)}
-					<span class="run" title="The {r.word} listed size"
-						><i style:background={RUNOUT_COLOR} style:opacity={r.alpha / 255}></i>{sizes[i]}</span
-					>
-				{/each}
+				Runouts
+				<span class="steps">
+					{#each RUNS as r (r.word)}
+						<i
+							style:background={RUNOUT_COLOR}
+							style:opacity={r.alpha}
+							title="The {r.word} listed size, {sizes[r.at]}"
+						></i>
+					{/each}
+				</span>
+				<span class="toggle" aria-hidden="true"><i></i></span>
 			</button>
 		{:else}
-			<span class="ramp"><i class="one" style:background={MATCH_COLOR}></i>Matches</span>
+			<span class="part"
+				><span class="steps"><i style:background={MATCH_COLOR}></i></span>Matches</span
+			>
 		{/if}
 	</div>
 </section>
@@ -203,8 +228,8 @@
 	.avy {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
-		grid-template-rows: 26px 32px 28px;
-		gap: 4px;
+		grid-template-rows: 32px 26px 30px 28px;
+		gap: 5px;
 		padding: 8px 12px;
 		border-radius: 18px;
 		font-size: var(--fs-sm);
@@ -216,6 +241,8 @@
 		align-items: center;
 		gap: 8px;
 		min-width: 0;
+		/* On a wide window, clear of an open spot panel, which covers the right of the dock. */
+		max-width: 530px;
 		white-space: nowrap;
 	}
 	.zone {
@@ -236,32 +263,28 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
-	.status {
-		flex: none;
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		/* Its longest word, so the row's name keeps its width whatever it says. */
-		width: 44px;
+	.days {
 		margin-left: auto;
-		font-size: var(--fs-2xs);
-		color: var(--text-2);
 	}
 	.bands {
-		display: inline-flex;
-		flex: none;
-		gap: 3px;
+		gap: 4px;
 	}
 	.lvl {
-		font-size: var(--fs-2xs);
-		font-weight: 650;
-		width: 42px;
-		text-align: center;
-		padding: 2px 0;
-		border-radius: 6px;
+		flex: 1 1 0;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 6px;
+		height: 100%;
+		font-size: var(--fs-xs);
+		border-radius: 8px;
 		color: var(--d-ink); /* dark ink on the fixed light colour */
 		box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12);
 		font-variant-numeric: tabular-nums;
+	}
+	.lvl b {
+		font-size: var(--fs-sm);
+		font-weight: 750;
 	}
 	.lvl.none {
 		color: var(--text-2);
@@ -289,72 +312,92 @@
 		opacity: 0.4;
 		cursor: not-allowed;
 	}
-	.size {
-		margin-left: 5px;
-		opacity: 0.7;
+	.one {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		font-size: var(--fs-xs);
+	}
+	.one b {
+		font-weight: 650;
+	}
+	.lone {
+		margin-left: 8px;
+		color: var(--text-2);
 	}
 	.why {
 		font-size: var(--fs-xs);
 		color: var(--text-2);
 	}
-	.key {
+	.status {
+		flex: none;
+		display: inline-flex;
+		align-items: center;
+		justify-content: flex-end;
+		gap: 6px;
+		/* Its longest word, so the row keeps its widths whatever it says. */
+		width: 44px;
+		margin-left: auto;
 		font-size: var(--fs-2xs);
+		color: var(--text-2);
+	}
+	.key {
+		font-size: var(--fs-xs);
 		justify-content: space-between;
 	}
 	.key.off {
 		opacity: 0.4;
 	}
-	.ramp,
-	.steps,
-	.run {
+	.part {
 		display: inline-flex;
 		align-items: center;
-		gap: 5px;
+		gap: 7px;
 	}
 	.steps {
-		gap: 0;
-		border-radius: 3px;
+		display: inline-flex;
+		border-radius: 4px;
 		overflow: hidden;
 	}
 	.steps i {
-		width: 16px;
-		height: 10px;
-	}
-	.one,
-	.run i {
-		width: 12px;
-		height: 10px;
-		border-radius: 3px;
-	}
-	.run {
-		gap: 3px;
-		font-variant-numeric: tabular-nums;
-		min-width: 33px;
+		width: 15px;
+		height: 12px;
 	}
 	.runs {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
 		height: 28px;
-		padding: 0 4px 0 9px;
+		padding: 0;
 		border: 0;
-		border-radius: 999px;
-		background: var(--surface-2);
+		background: transparent;
 		color: var(--text);
 		font: inherit;
 		cursor: pointer;
 	}
-	.tick {
-		width: 9px;
-		height: 9px;
+	.toggle {
+		position: relative;
+		width: 32px;
+		height: 20px;
+		border-radius: 999px;
+		background: var(--surface-2);
+		box-shadow: inset 0 0 0 1px var(--border);
+		transition: background-color var(--ease);
+	}
+	.toggle i {
+		position: absolute;
+		top: 3px;
+		left: 3px;
+		width: 14px;
+		height: 14px;
 		border-radius: 50%;
-		box-shadow: inset 0 0 0 1.5px var(--text-3);
+		background: var(--text-3);
+		transition: transform var(--ease);
 	}
-	.runs[aria-pressed='true'] .tick {
+	.runs[aria-checked='true'] .toggle {
 		background: var(--accent);
-		box-shadow: none;
 	}
-	.runs[aria-pressed='false'] .run {
+	.runs[aria-checked='true'] .toggle i {
+		transform: translateX(12px);
+		background: #fff;
+	}
+	.runs[aria-checked='false'] .steps {
 		opacity: 0.4;
 	}
 	.spin {

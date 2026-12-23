@@ -1669,11 +1669,26 @@ a slope map, and the concern index already contained it.
   start off screen.
 - **Tomorrow** uses tomorrow's ratings and flags and the next 24 h of wind; the problems are the
   bulletin's one list.
-- **Controls:** three rows of a fixed height, with the status in a slot of its own. No sentences:
+- **Controls:** rows of a fixed height, with the status in a slot of its own. No sentences:
   the caption is the warning's alone. The warning has a new key (`sw.avalancheAck`), so everyone
   sees it once more.
 - `HAZARD_INDEX=off` keeps the older problems layer (`terrain://match`).
 - Tests draw made-up ridges (`e2e/avalanche.ts`): no bulletin or terrain server needed.
+
+### Easier to read (same day)
+
+The first look on a phone was splotchy: a face changed colour every pixel or two, in six
+colours, and the controls were shorthand ("Alp 3", "Runouts 1 2").
+
+- **Judged at the size of a slope** (`terrain/avygrid.ts`): the ground is smoothed over 25 m
+  before its angle is taken, and the scores over 38 m. At Alpental, neighbouring pixels change
+  colour 72% less often. Slides still run on the ground as it is; 93% of it gets the same answer
+  as before, and a little less is reached (56% of the view, from 61%).
+- **Two colours, not six:** start zones pale pink to dark crimson, runouts violet at two
+  strengths (blue looked like water on the topo map). The lowest class isn't drawn, only named at
+  a tap. Edges are painted soft, so they are lines and not steps.
+- **Controls:** a row for each thing, in whole words: zone and day; danger by elevation; the
+  problem (a lone one with its likelihood and size, several as chips); the key.
 
 ## Files
 

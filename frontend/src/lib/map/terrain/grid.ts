@@ -215,3 +215,40 @@ export function into(from: Rect, to: Rect, px: number, py: number): [number, num
 	const k = 2 ** (to.z - from.z);
 	return [(from.x0 + px) * k - to.x0, (from.y0 + py) * k - to.y0];
 }
+
+/**
+ * Values blurred over their neighbours (a Gaussian, `sigma` in pixels); the edge's own
+ * values stand in for what lies beyond it.
+ */
+export function smooth(data: Float32Array, W: number, H: number, sigma: number): Float32Array {
+	const n = Math.ceil(2.5 * sigma);
+	if (sigma < 0.3 || !n) return data;
+	const k = new Float64Array(n + 1);
+	let sum = 0;
+	for (let i = 0; i <= n; i++) {
+		k[i] = Math.exp((-i * i) / (2 * sigma * sigma));
+		sum += i ? 2 * k[i] : k[i];
+	}
+	for (let i = 0; i <= n; i++) k[i] /= sum;
+	const mid = new Float32Array(W * H);
+	const out = new Float32Array(W * H);
+	for (let r = 0; r < H; r++) {
+		const at = r * W;
+		for (let c = 0; c < W; c++) {
+			let v = data[at + c] * k[0];
+			for (let i = 1; i <= n; i++)
+				v += k[i] * (data[at + (c > i ? c - i : 0)] + data[at + (c + i < W ? c + i : W - 1)]);
+			mid[at + c] = v;
+		}
+	}
+	for (let r = 0; r < H; r++) {
+		const at = r * W;
+		for (let c = 0; c < W; c++) out[at + c] = mid[at + c] * k[0];
+		for (let i = 1; i <= n; i++) {
+			const up = (r > i ? r - i : 0) * W;
+			const down = (r + i < H ? r + i : H - 1) * W;
+			for (let c = 0; c < W; c++) out[at + c] += k[i] * (mid[up + c] + mid[down + c]);
+		}
+	}
+	return out;
+}
