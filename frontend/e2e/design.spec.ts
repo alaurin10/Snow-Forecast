@@ -60,11 +60,11 @@ test('phones: location names on the overview are never cut short', async ({ page
 	expect(clipped).toEqual([]);
 });
 
-test('phones: Compare’s key row fits every metric, and the board’s names their cells', async ({
+test('phones: Compare’s legend fits every metric, and the board’s names their cells', async ({
 	page
 }, info) => {
 	test.skip(info.project.name !== 'phone', 'the phone layout');
-	// One day: night shading, so the key names Night too.
+	// One day: night shading, so the legend names Night too.
 	await page.goto('/compare?loc=crystal,whistler,rainy,snoqualmie&band=summit&range=1', {
 		waitUntil: 'networkidle'
 	});
@@ -75,6 +75,9 @@ test('phones: Compare’s key row fits every metric, and the board’s names the
 		await metrics.nth(i).click();
 		await expect(metrics.nth(i)).toHaveAttribute('aria-pressed', 'true');
 		expect(await key.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
+		// The line of marks under it too.
+		const marks = page.locator('.fchart .legend');
+		expect(await marks.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
 	}
 	const names = page.locator('.board .nm');
 	await expect(names).toHaveCount(4);

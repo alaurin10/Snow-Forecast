@@ -10,6 +10,7 @@
 	import { MODEL_NAMES, modelColor } from '../models';
 	import { weekday } from '../time';
 	import Frame from './Frame.svelte';
+	import MarkRow from './MarkRow.svelte';
 	import { maxOf } from './geom';
 
 	interface Props {
@@ -61,13 +62,18 @@
 </script>
 
 <div bind:clientWidth={measured}>
-	<div class="legend">
-		{#each shown as m (m)}
-			<span><i class="dot" style="background: {modelColor(m)}"></i>{MODEL_NAMES[m] ?? m}</span>
-		{/each}
-		<span><i class="bandsw"></i>Ensembles 10–90%</span>
-		<span><i class="med"></i>Models’ median</span>
-	</div>
+	<MarkRow
+		wrap
+		marks={[
+			...shown.map((m) => ({
+				kind: 'dot' as const,
+				color: modelColor(m),
+				label: MODEL_NAMES[m] ?? m
+			})),
+			{ kind: 'bar', color: 'var(--ens)', label: 'Ensembles 10–90%' },
+			{ kind: 'line', color: 'var(--text)', label: 'Models’ median' }
+		]}
+	/>
 	<Frame
 		title="Each day, model by model"
 		readout={`snow per day, ${c.snowUnit}`}
@@ -140,37 +146,6 @@
 	.tick {
 		fill: var(--text-3);
 		font-size: 10.5px;
-	}
-	.legend {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 4px 12px;
-		font-size: var(--fs-xs);
-		color: var(--text-2);
-		margin-bottom: 6px;
-	}
-	i.dot {
-		display: inline-block;
-		width: 9px;
-		height: 9px;
-		border-radius: 50%;
-		margin-right: 5px;
-	}
-	.bandsw {
-		display: inline-block;
-		width: 10px;
-		height: 12px;
-		background: var(--ens);
-		border-radius: 3px;
-		margin-right: 5px;
-		vertical-align: -2px;
-	}
-	.med {
-		display: inline-block;
-		width: 14px;
-		border-top: 2px solid var(--text);
-		margin-right: 5px;
-		vertical-align: 3px;
 	}
 	.more {
 		display: block;

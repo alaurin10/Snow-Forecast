@@ -18,12 +18,12 @@ for (const scheme of ['light', 'dark'] as const) {
 		);
 		await ranges.getByRole('button', { name: '15 days' }).click();
 		// Two zones, 5 and 10 days out, the second a deeper veil. No words on the plot: the
-		// key row names the shade, and the readout says it when a period that far is read.
+		// legend names the shade, and the readout says it when a period that far is read.
 		const marks = page.locator('.fc .conf');
 		await expect(marks).toHaveCount(2);
 		await expect(page.locator('.fc .conf2')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
 		await expect(page.locator('.fc .conf span')).toHaveCount(0);
-		await expect(page.locator('.fc .key').first()).toContainText('Less certain');
+		await expect(page.locator('.fc .legend').first()).toContainText('Less certain');
 		const plot = page.locator('.fc .plot').first();
 		await plot.focus();
 		for (let i = 0; i < 40; i++) await page.keyboard.press('ArrowRight');

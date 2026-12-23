@@ -6,6 +6,7 @@
 <script lang="ts">
 	import type { SnowSeason } from '../types.gen';
 	import { converters, type UnitSystem } from '../units';
+	import MarkRow from '../charts/MarkRow.svelte';
 
 	interface Props {
 		season: SnowSeason;
@@ -89,6 +90,13 @@
 			>
 		</div>
 	</div>
+	<MarkRow
+		marks={[
+			{ kind: 'line', color: 'var(--snow)', label: 'This season' },
+			{ kind: 'dash', label: 'Median' }
+		]}
+		unit="Snow water, {c.waterUnit}"
+	/>
 	<div class="plot" bind:clientWidth={w}>
 		{#if w}
 			<svg width={w} height={H} role="img" aria-label="Snow water this season against the median">
@@ -105,11 +113,6 @@
 				{#if now !== null}<circle class="dot" cx={x(lastI)} cy={y(now)} r="4" />{/if}
 			</svg>
 		{/if}
-	</div>
-	<div class="key" aria-hidden="true">
-		<span><i class="sw this"></i>This season</span>
-		<span><i class="sw med"></i>Median</span>
-		<span class="unit">Snow water, {c.waterUnit}</span>
 	</div>
 </section>
 
@@ -191,32 +194,5 @@
 		fill: var(--snow);
 		stroke: var(--surface, #0b1020);
 		stroke-width: 2;
-	}
-	.key {
-		display: flex;
-		gap: 14px;
-		height: 16px;
-		font-size: var(--fs-xs);
-		color: var(--text-2);
-	}
-	.key span {
-		display: inline-flex;
-		align-items: center;
-		gap: 5px;
-	}
-	.unit {
-		color: var(--text-3);
-		margin-left: auto;
-	}
-	.sw {
-		display: inline-block;
-		width: 14px;
-		height: 0;
-	}
-	.sw.this {
-		border-top: 2.5px solid var(--snow);
-	}
-	.sw.med {
-		border-top: 2px dashed var(--text-3);
 	}
 </style>

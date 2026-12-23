@@ -38,6 +38,27 @@ const boxes = (page: Page, sels: string[]) =>
 		});
 	}, sels);
 
+/** What's wrong with the legend over the forecast's plot: two entries that touch, one past
+ *  its row's edge, or "Less certain" away from the right edge. */
+const legendFits = (page: Page) =>
+	page.evaluate(() => {
+		const bad: string[] = [];
+		for (const row of ['.fc .key', '.fc .legend']) {
+			const r = document.querySelector(row)!.getBoundingClientRect();
+			const items = [...document.querySelectorAll(`${row} :is(.name, .viewseg, .mark)`)]
+				.map((el) => ({ t: el.textContent!.trim(), b: el.getBoundingClientRect() }))
+				// A shade with no room is on a second line, out of sight.
+				.filter(({ b }) => b.top < r.bottom - 1)
+				.sort((a, b) => a.b.left - b.b.left);
+			items.forEach(({ t, b }, i) => {
+				if (b.left < r.left - 1 || b.right > r.right + 8.5) bad.push(`${t} past the edge`);
+				if (i && b.left < items[i - 1].b.right + 3) bad.push(`${items[i - 1].t} touches ${t}`);
+				if (t === 'Less certain' && i < items.length - 1) bad.push('Less certain not last');
+			});
+		}
+		return bad;
+	});
+
 test('the forecast chart holds still across its metrics, ranges and cloud views', async ({
 	page
 }, info) => {
@@ -71,6 +92,7 @@ test('the forecast chart holds still across its metrics, ranges and cloud views'
 			if (!first) first = b;
 			else expect(b, `${w}px, ${what} (after ${seen.at(-1)})`).toEqual(first);
 			seen.push(what);
+			expect(await legendFits(page), `${w}px, ${what}`).toEqual([]);
 		};
 		for (let m = 0; m < (await metrics.count()); m++) {
 			await metrics.nth(m).click();
@@ -102,7 +124,7 @@ test('the forecast chart holds still across its metrics, ranges and cloud views'
 					await check(`${name} + ${on} · ${await ranges.nth(r).getAttribute('aria-label')}`);
 				}
 			}
-			await page.locator('.fc .key .kx').click();
+			await page.locator('.fc .mcard.ov').click();
 		}
 		// Back to the first metric and range for the next width.
 		await metrics.first().click();

@@ -4,6 +4,7 @@
 <script lang="ts">
 	import { scaleBand, scaleLinear } from 'd3-scale';
 	import Frame from './Frame.svelte';
+	import MarkRow from './MarkRow.svelte';
 	import { bandIndex, finite } from './geom';
 	import { monthDay } from '../time';
 
@@ -68,6 +69,14 @@
 </script>
 
 <div bind:clientWidth={measured}>
+	<MarkRow
+		wrap
+		marks={[
+			{ kind: 'bar', color: 'var(--temp)', label: 'Above freezing' },
+			{ kind: 'bar', color: 'var(--snow)', label: 'Below all day' },
+			{ kind: 'ref', label: 'Freezing' }
+		]}
+	/>
 	<Frame
 		{title}
 		{readout}
@@ -111,13 +120,6 @@
 			{/if}
 		{/snippet}
 	</Frame>
-	{#if any}
-		<div class="legend">
-			<span><i class="sw warm"></i>High above freezing</span>
-			<span><i class="sw"></i>Below freezing all day</span>
-			<span><i class="sw line"></i>Freezing</span>
-		</div>
-	{/if}
 </div>
 
 <style>
@@ -132,34 +134,6 @@
 		stroke: var(--text-2);
 		stroke-width: 1;
 		stroke-dasharray: 3 3;
-	}
-	.legend {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 4px 12px;
-		margin-top: 4px;
-		font-size: var(--fs-xs);
-		color: var(--text-2);
-	}
-	.sw {
-		display: inline-block;
-		width: 10px;
-		height: 10px;
-		margin-right: 4px;
-		border-radius: 2px;
-		background: var(--snow);
-		opacity: 0.75;
-		vertical-align: -1px;
-	}
-	.sw.warm {
-		background: var(--temp);
-	}
-	.sw.line {
-		height: 0;
-		border-top: 1.5px dashed var(--text-2);
-		background: none;
-		border-radius: 0;
-		vertical-align: 3px;
 	}
 	.tick {
 		fill: var(--text-3);
