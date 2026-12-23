@@ -23,7 +23,7 @@ import {
 	concernClass,
 	likelihoods,
 	lookup,
-	paintConcern,
+	paintAvalanche,
 	problemKind,
 	problemWeight,
 	Scorer,
@@ -357,19 +357,40 @@ describe('start zones', () => {
 		expect([0, 1, 1.5, 2.49, 2.5, 3.5, 6].map((s) => concernClass(s, params.classes))).toEqual([
 			-1, 0, 1, 1, 2, 3, 3
 		]);
-		const px = paintConcern(
-			Int8Array.from([-1, 0, 3, -1, -1, 0, 3]),
-			Uint8Array.from([0, 0, 0, 1, 2, 1, 2])
+		// Bands wide enough to have a middle: bare, lower, very high, outer and inner runout,
+		// lower ground in a runout, very high in one.
+		const W = 9;
+		const bands: [number, number][] = [
+			[0, 0],
+			[1, 0],
+			[4, 0],
+			[0, 1],
+			[0, 2],
+			[1, 1],
+			[4, 2]
+		];
+		const all = (k: 0 | 1) => bands.flatMap((b) => Array<number>(W * 9).fill(b[k]));
+		const px = paintAvalanche(
+			Float32Array.from(all(0)),
+			[1.5, 2.5, 3.5],
+			W,
+			9 * bands.length,
+			Uint8Array.from(all(1))
 		);
-		const at = (i: number) => Array.from(px.slice(i * 4, i * 4 + 4));
+		const at = (i: number) => {
+			const j = ((i * 9 + 4) * W + 4) * 4;
+			return Array.from(px.slice(j, j + 4));
+		};
 		expect(at(0)).toEqual([0, 0, 0, 0]);
-		expect(at(1)[3]).toBeGreaterThan(0);
-		expect(at(2).slice(0, 3)).toEqual([0xc0, 0x17, 0x7c]);
-		expect(at(3).slice(0, 3)).toEqual(at(4).slice(0, 3));
+		// The lowest class isn't drawn: what's coloured is what to look out for.
+		expect(at(1)).toEqual([0, 0, 0, 0]);
+		expect(at(2)).toEqual([0x7d, 0x0a, 0x45, 255]);
 		expect(at(4)[3]).toBeGreaterThan(at(3)[3]);
-		// A slide from above matters more than the ground's own lowest class.
 		expect(at(5)).toEqual(at(3));
 		expect(at(6)).toEqual(at(2));
+		// Runouts off: the start zones alone.
+		const bare = paintAvalanche(Float32Array.from([0, 4]), [1.5, 2.5, 3.5], 2, 1);
+		expect([bare[3], bare[7]]).toEqual([0, 255]);
 	});
 
 	it('reads problem names from both providers', () => {

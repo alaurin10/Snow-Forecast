@@ -11,10 +11,12 @@ Notable changes to Snow Watch. The format follows
   below today's start zones, at two strengths: the smallest and the largest size the
   bulletin lists. Tap a spot to see whether a start zone could reach it, with the problem,
   its size and the height above, and those start zones outlined on the map. **Today /
-  Tomorrow** switches to tomorrow's ratings and wind, and a chip for each listed problem
-  shows that one alone. Every forecast zone in view is drawn with its own bulletin.
+  Tomorrow** switches to tomorrow's ratings and wind, and with several listed
+  problems a chip shows one alone. Every forecast zone in view is drawn with its own bulletin.
   Measure and GPX tracks add up the distance in start zones and in runouts, with a strip
-  along the profile. An experimental estimate, not a forecast.
+  along the profile. Slopes are judged whole rather than pixel by pixel: start zones run
+  from pale pink to dark crimson, the darker the more to look out for, with runouts in
+  violet. An experimental estimate, not a forecast.
 - **Pinch, tap and hold on the forecast chart.** Pinch the plot (or the trackpad) for
   fewer or more days, from 1 to 15; it settles on whole days, and the timeline follows.
   Tap a day's name under the plot for that day hour by hour, and again for the days there

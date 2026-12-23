@@ -2,10 +2,11 @@
 // forecast zone on it and where slides from them could run (runout.ts), then what a tap or
 // a line on it wants to know. Plain code, so the worker and the tests run the same.
 import { contours } from 'd3-contour';
-import { bilinear, halve, into, latOf, lonOf, type Grid } from './grid';
+import { bilinear, halve, into, latOf, lonOf, smooth, type Grid } from './grid';
 import { metresPerPixel } from './dem';
 import { hornAt } from './analysis';
 import {
+	concernClass,
 	lookup,
 	Scorer,
 	type ConcernFactors,
@@ -31,6 +32,12 @@ export interface AvyZone {
  *  very little (a percent or two of the ground), and takes four times as long. */
 const RUN_M = 20;
 
+/** A slope is judged at the size of one that slides, not cell by cell: the ground is
+ *  smoothed over about this far (a Gaussian's sigma, metres) before its angle is taken... */
+const GROUND_M = 25;
+/** ...and the scores over this far, so a face is one zone and not a patchwork. */
+const SCORE_M = 38;
+
 /** The slides of one size: where they start, and how they ran, on the runouts' grid. */
 interface Slides {
 	size: number;
@@ -43,7 +50,11 @@ export interface AvyGrid {
 	/** The zone each pixel is in: 1 for the first, 0 for none. */
 	zoneOf: Uint8Array;
 	zones: { inputs: ConcernInputs; scorer: Scorer; wind: Field | null; hours: Field | null }[];
-	/** The start-zone class (−1 none). */
+	/** The ground start zones are judged on: smoothed. */
+	soft: Float32Array;
+	/** The score, smoothed: what's drawn. */
+	score: Float32Array;
+	/** The start-zone class of that (−1 none). */
 	cls: Int8Array;
 	/** 0 nothing reaches, 1 the largest size's slides, 2 the smallest's too. */
 	reach: Uint8Array;
@@ -72,7 +83,8 @@ export async function avyGrid(
 ): Promise<AvyGrid | null> {
 	const { width: W, height: H, data } = grid;
 	const zones = list.map((z) => ({ ...z, scorer: new Scorer(z.inputs, params) }));
-	const cls = new Int8Array(W * H).fill(-1);
+	const soft = smooth(data, W, H, GROUND_M / grid.m);
+	const own = new Float32Array(W * H);
 	const start = new Uint8Array(W * H);
 	/** The size of slide each start sets off, in tenths. */
 	const largest = new Uint8Array(W * H);
@@ -86,14 +98,14 @@ export async function avyGrid(
 			const i = r * W + c;
 			if (!zoneOf[i] || data[i] === 0) continue;
 			// hornAt, written out: no object per pixel.
-			const a = data[i - W - 1];
-			const b = data[i - W];
-			const cc = data[i - W + 1];
-			const d = data[i - 1];
-			const f = data[i + 1];
-			const gg = data[i + W - 1];
-			const h = data[i + W];
-			const ii = data[i + W + 1];
+			const a = soft[i - W - 1];
+			const b = soft[i - W];
+			const cc = soft[i - W + 1];
+			const d = soft[i - 1];
+			const f = soft[i + 1];
+			const gg = soft[i + W - 1];
+			const h = soft[i + W];
+			const ii = soft[i + W + 1];
 			const dzdx = (cc + 2 * f + ii - (a + 2 * d + gg)) / m8;
 			const dzdy = (gg + 2 * h + ii - (a + 2 * b + cc)) / m8;
 			const t2 = dzdx * dzdx + dzdy * dzdy;
@@ -102,13 +114,14 @@ export async function avyGrid(
 			if (aspect < 0) aspect += 360;
 			const z = zones[zoneOf[i] - 1];
 			const s = z.scorer;
-			cls[i] = s.at(
-				data[i],
+			const drawn = s.at(
+				soft[i],
 				Math.atan(Math.sqrt(t2)) * DEG,
 				Math.round(aspect / 45) % 8,
 				z.wind && read(z.wind, grid, r, c),
 				z.hours && read(z.hours, grid, r, c)
 			);
+			if (drawn >= 0) own[i] = s.score;
 			if (!s.starts) continue;
 			start[i] = 1;
 			for (let k = 0; s.starts >> k; k++) {
@@ -118,6 +131,16 @@ export async function avyGrid(
 				smallest[i] = Math.max(smallest[i], Math.round(lo * 10));
 			}
 		}
+	}
+	if (!(await pause())) return null;
+	const score = smooth(own, W, H, SCORE_M / grid.m);
+	const cls = new Int8Array(W * H).fill(-1);
+	for (let i = 0; i < score.length; i++) {
+		// Gentle ground takes a class from the slopes beside it only once it's a drawn one.
+		if (!zoneOf[i] || data[i] === 0 || (!own[i] && score[i] < params.classes[0])) score[i] = 0;
+		cls[i] = concernClass(score[i], params.classes);
+		// Slides start where a start zone is drawn, nowhere else.
+		if (cls[i] < params.runout.minClass) start[i] = 0;
 	}
 	// The starts and their sizes on the runouts' grid: half a cell of starts makes one.
 	const k = grid.m < RUN_M ? 2 : 1;
@@ -166,7 +189,7 @@ export async function avyGrid(
 		for (let r = 0; r < 2 * h; r++)
 			for (let c = 0; c < 2 * w; c++) reach[r * W + c] = reached[(r >> 1) * w + (c >> 1)];
 	}
-	return { grid, zoneOf, zones, cls, reach, run, k, slides };
+	return { grid, zoneOf, zones, soft, score, cls, reach, run, k, slides };
 }
 
 /** What could come down on a spot. */
@@ -197,7 +220,8 @@ export function avySpot(g: AvyGrid, px: number, py: number): AvySpot | null {
 	const zone = zones[g.zoneOf[cell] - 1];
 	if (!zone) return null;
 	score(g, cell);
-	const factors = zone.scorer.factors(data[cell]);
+	// The class is the drawn one; the factors are this very spot's.
+	const factors = { ...zone.scorer.factors(g.soft[cell]), cls: g.cls[cell] };
 	const { run, k } = g;
 	const spot = Math.min(run.height - 1, (r / k) | 0) * run.width + ((c / k) | 0);
 	const from: number[] = [];
@@ -216,16 +240,16 @@ export function avySpot(g: AvyGrid, px: number, py: number): AvySpot | null {
 
 /** Score one cell again, with its own zone's scorer. */
 function score(g: AvyGrid, cell: number): Scorer | null {
-	const { grid } = g;
-	const { width: W, data } = grid;
+	const { grid, soft } = g;
+	const { width: W } = grid;
 	const zone = g.zones[g.zoneOf[cell] - 1];
 	if (!zone) return null;
 	const r = (cell / W) | 0;
 	const c = cell - r * W;
 	const m = metresPerPixel(latOf(grid.y0 + r + 0.5, grid.z), grid.z);
-	const { slope, aspect } = hornAt(data, W, r, c, m, m);
+	const { slope, aspect } = hornAt(soft, W, r, c, m, m);
 	zone.scorer.at(
-		data[cell],
+		soft[cell],
 		slope,
 		Math.round(aspect / 45) % 8,
 		read(zone.wind, grid, r, c),

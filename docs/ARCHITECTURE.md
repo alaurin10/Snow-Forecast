@@ -355,8 +355,10 @@ older than `STALE_AFTER_H` (12 h).
   - **Start zones**, a score per slope: `(published danger for the band + wind + sun) ×
     slope × match` (`frontend/src/lib/map/terrain/concern.ts`). The match is the listed
     problem that scores highest there, by its published likelihood and largest size;
-    wind counts for wind and storm slabs, sun for wet snow. Drawn in four relative
-    classes in a palette unlike the danger scale's.
+    wind counts for wind and storm slabs, sun for wet snow. The ground is
+    smoothed over 25 m first and the scores over 38 m, so a slope is judged whole; drawn
+    in three steps, pale pink to dark crimson, unlike the danger scale's colours. The
+    lowest scores aren't drawn.
   - **Runouts** below them (`terrain/runout.ts`), after Flow-Py (D'Amboise and others,
     2022): from start zones of 30–55° that are elevated or more and in a listed problem,
     snow flows down the terrain, losing height at an angle set by the avalanche's size,

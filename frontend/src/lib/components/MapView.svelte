@@ -1754,7 +1754,11 @@
 				inline: 'nearest'
 			});
 		show();
-		return { update: show };
+		// Again when the labels change width: the first look can come before their font does.
+		const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(show);
+		ro?.observe(node);
+		for (const b of node.querySelectorAll('button')) ro?.observe(b);
+		return { update: show, destroy: () => ro?.disconnect() };
 	}
 	interface DockType<T> {
 		id: T;
@@ -4683,6 +4687,8 @@
 		padding: 3px;
 		overflow-x: auto;
 		scrollbar-width: none;
+		/* The chosen one is scrolled clear of the faded edges. */
+		scroll-padding-inline: 32px 40px;
 		background: color-mix(in srgb, var(--surface) 88%, transparent);
 	}
 	.types::-webkit-scrollbar {

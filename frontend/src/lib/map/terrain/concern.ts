@@ -12,11 +12,13 @@
 //   sun    more on sunny east-to-west slopes (in a wet-snow problem, or everywhere on a
 //          warming day)
 //
-// and where several problems match, the one that scores highest. Shown in four classes in
-// a palette that is not the danger scale's. The numbers come from the server (config
+// and where several problems match, the one that scores highest. Smoothed to the size of a
+// slope that slides (avygrid.ts) and drawn in three steps of one colour that is not the
+// danger scale's; the lowest scores aren't drawn. The numbers come from the server (config
 // `terrain:`), which also decides whether it's offered at all. Where a slide from here
 // could run is in runout.ts.
 import { SECTORS, sectorOf, type Sector } from './analysis';
+import { smooth } from './grid';
 
 export type Band = 'alpine' | 'treeline' | 'below';
 export const BANDS: readonly Band[] = ['alpine', 'treeline', 'below'] as const;
@@ -350,12 +352,13 @@ export function concernAt(s: Spot, inp: ConcernInputs, p: ConcernParams): Concer
 	return k.factors(s.elev);
 }
 
-/** The classes as drawn. Blues to magenta: nothing like the danger scale's colours. */
+/** The classes, pale to dark in one colour that isn't on the danger scale: the darker, the
+ *  more to look out for. "Lower" is only ever named at a tap, never drawn. */
 export const CONCERN_CLASSES = [
-	{ label: 'Lower', color: '#9fc3d9', alpha: 110 },
-	{ label: 'Elevated', color: '#4f86d4', alpha: 190 },
-	{ label: 'High', color: '#5d33b8', alpha: 220 },
-	{ label: 'Very high', color: '#c0177c', alpha: 235 }
+	{ label: 'Lower', color: '#d9b9c8', alpha: 0 },
+	{ label: 'Elevated', color: '#f06aa8', alpha: 0.72 },
+	{ label: 'High', color: '#cf1268', alpha: 0.95 },
+	{ label: 'Very high', color: '#7d0a45', alpha: 1 }
 ] as const;
 
 function rgb(hex: string): [number, number, number] {
@@ -363,33 +366,63 @@ function rgb(hex: string): [number, number, number] {
 	return [n >> 16, (n >> 8) & 255, n & 255];
 }
 
-/** Runouts as drawn: how far the largest listed size could run, and the smallest. Teal:
- *  nothing like the danger scale, and nothing like the start zones. */
-export const RUNOUT_COLOR = '#0b8f9c';
-export const RUNOUT_ALPHA = { outer: 95, inner: 175 } as const;
+/** Runouts as drawn: how far the largest listed size could run, and the smallest. Cold
+ *  against the start zones' hot, but no map's blue for water, nor on the danger scale. */
+export const RUNOUT_COLOR = '#5f45e6';
+export const RUNOUT_ALPHA = { outer: 0.42, inner: 0.75 } as const;
+
+/** Half the width of a class's edge, in score: soft enough to draw as a line, not steps. */
+const EDGE = 0.1;
 
 /**
- * One class per pixel (−1 clear), and the runouts' reach (0 none, 1 the largest size's
- * alone, 2 the smallest's too), to RGBA. A start zone covers the runout from above it.
+ * The layer as RGBA: runouts underneath (`reach`: 0 none, 1 the largest size's alone, 2 the
+ * smallest's too; left out when they're off), and the start zones by score over them.
  */
-export function paintConcern(cls: Int8Array, reach?: Uint8Array): Uint8ClampedArray<ArrayBuffer> {
-	const out = new Uint8ClampedArray(cls.length * 4);
-	const cols = CONCERN_CLASSES.map((c) => [...rgb(c.color), c.alpha]);
-	const run = rgb(RUNOUT_COLOR);
-	const runs = [
-		[...run, RUNOUT_ALPHA.outer],
-		[...run, RUNOUT_ALPHA.inner]
-	];
-	for (let i = 0, j = 0; i < cls.length; i++, j += 4) {
-		const k = cls[i];
-		const at = reach ? reach[i] : 0;
-		// "Lower" ground isn't a start zone: a slide from above matters more there.
-		const c = at && k < 1 ? runs[at - 1] : k >= 0 ? cols[k] : null;
-		if (!c) continue;
-		out[j] = c[0];
-		out[j + 1] = c[1];
-		out[j + 2] = c[2];
-		out[j + 3] = c[3];
+export function paintAvalanche(
+	score: Float32Array,
+	classes: readonly [number, number, number],
+	W: number,
+	H: number,
+	reach?: Uint8Array
+): Uint8ClampedArray<ArrayBuffer> {
+	const n = score.length;
+	const out = new Uint8ClampedArray(n * 4);
+	let run: Float32Array | null = null;
+	if (reach) {
+		// Under the start zones too, so the two meet with no gap between them.
+		run = new Float32Array(n);
+		for (let i = 0; i < n; i++) run[i] = score[i] >= classes[0] ? 2 : reach[i];
+		run = smooth(run, W, H, 1.3);
+	}
+	const step = (v: number, at: number, w: number) =>
+		v <= at - w ? 0 : v >= at + w ? 1 : (v - at + w) / (2 * w);
+	const cold = rgb(RUNOUT_COLOR);
+	const cols = CONCERN_CLASSES.slice(1).map((c) => [...rgb(c.color), c.alpha]);
+	for (let i = 0, j = 0; i < n; i++, j += 4) {
+		const s = score[i];
+		const u = run ? run[i] : 0;
+		if (s <= classes[0] - EDGE && u < 0.3) continue;
+		// Colours here are multiplied by their alpha, so mixing them is a plain average.
+		let a =
+			RUNOUT_ALPHA.outer * step(u, 0.5, 0.2) +
+			(RUNOUT_ALPHA.inner - RUNOUT_ALPHA.outer) * step(u, 1.5, 0.2);
+		let r = cold[0] * a;
+		let g = cold[1] * a;
+		let b = cold[2] * a;
+		for (let k = 0; k < 3; k++) {
+			const t = step(s, classes[k], EDGE);
+			if (!t) break;
+			const [cr, cg, cb, ca] = cols[k];
+			r += (cr * ca - r) * t;
+			g += (cg * ca - g) * t;
+			b += (cb * ca - b) * t;
+			a += (ca - a) * t;
+		}
+		if (a <= 0) continue;
+		out[j] = r / a;
+		out[j + 1] = g / a;
+		out[j + 2] = b / a;
+		out[j + 3] = a * 255;
 	}
 	return out;
 }

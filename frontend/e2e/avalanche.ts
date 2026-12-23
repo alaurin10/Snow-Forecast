@@ -76,7 +76,7 @@ const PROBLEMS = [
 	{ name: 'Wet Loose', aspects: ['S'], elevations: ['below'], likelihood: null, size: null }
 ];
 
-export type ZoneKind = 'rated' | 'one day' | 'expired' | 'none';
+export type ZoneKind = 'rated' | 'one problem' | 'one day' | 'expired' | 'none';
 
 function zones(kind: ZoneKind) {
 	const doc = {
@@ -88,7 +88,7 @@ function zones(kind: ZoneKind) {
 		issued_at: null,
 		expires_at: null,
 		days: kind === 'one day' ? DAYS.slice(0, 1) : DAYS,
-		problems: PROBLEMS
+		problems: kind === 'one problem' ? PROBLEMS.slice(0, 1) : PROBLEMS
 	};
 	const status = kind === 'expired' ? 'expired' : 'current';
 	const ring = [

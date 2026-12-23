@@ -59,7 +59,7 @@ import {
 } from './shade';
 import { sunPosition, type Ymd } from './sun';
 import { FAR_M, paintWind, WIND_ZOOM, windEffect } from './wind';
-import { paintConcern } from './concern';
+import { paintAvalanche } from './concern';
 import { avyGrid, avySpot, exposureAt, type AvyGrid, type AvyZone, type Exposure } from './avygrid';
 
 declare const self: DedicatedWorkerGlobalScope;
@@ -496,7 +496,16 @@ async function area(
 		const got = await avalanche(msg.bounds, msg.maxPx, msg, signal);
 		if (!got) return null;
 		avy = { key: JSON.stringify([msg.zones, msg.params]), got };
-		return { rgba: paintConcern(got.cls, msg.runouts ? got.reach : undefined), grid: got.grid };
+		return {
+			rgba: paintAvalanche(
+				got.score,
+				msg.params.classes,
+				got.grid.width,
+				got.grid.height,
+				msg.runouts ? got.reach : undefined
+			),
+			grid: got.grid
+		};
 	}
 	const v = await sunFor(msg.bounds, msg.maxPx, signal);
 	if (!v) return null;

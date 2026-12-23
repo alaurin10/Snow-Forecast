@@ -66,8 +66,8 @@
 				further, or somewhere else.
 			</li>
 			<li>
-				Elevation bands use approximate treeline numbers. Slope comes from 10–50 m terrain, so
-				trees, cornices, rollovers and small gullies don't show.
+				Elevation bands use approximate treeline numbers. Slopes are smoothed over about 50 m, so
+				trees, cornices, rollovers and small steep pitches don't show.
 			</li>
 			<li>
 				It can't tell you a slope is safe. Read the full bulletin, and travel with the training and

@@ -394,6 +394,8 @@ test.describe('the Avalanche layer', () => {
 		const SELS = [
 			ROOT,
 			`${ROOT} .top`,
+			`${ROOT} .bands`,
+			`${ROOT} .lvl`,
 			`${ROOT} .picks`,
 			`${ROOT} .key`,
 			`${ROOT} .status`,
@@ -402,7 +404,7 @@ test.describe('the Avalanche layer', () => {
 			'.dock'
 		];
 		// The parts only a rated day has.
-		const RATED = [`${ROOT} .zone`, `${ROOT} .bands`, `${ROOT} .probs`];
+		const RATED = [`${ROOT} .zone`, `${ROOT} .probs`];
 		const controls = page.locator(ROOT);
 		await widths(page, info.project.name === 'phone', async (w) => {
 			let first: (number[] | null)[] | null = null;
@@ -420,6 +422,7 @@ test.describe('the Avalanche layer', () => {
 			for (const [k, zoom] of [
 				['rated', 12.5],
 				['rated', 9],
+				['one problem', 12.5],
 				['one day', 12.5],
 				['expired', 12.5],
 				['none', 12.5]
@@ -431,6 +434,14 @@ test.describe('the Avalanche layer', () => {
 				await check('loading', false);
 				await expect(controls.locator(k === 'none' ? '.why' : '.zone')).toBeVisible();
 				await check(`${k} at ${zoom}`, k === 'rated' || k === 'one day');
+				// Its own button in the row below isn't cut off.
+				const row = page.getByRole('group', { name: 'Terrain type' });
+				const [box, chosen] = await Promise.all([
+					row.boundingBox(),
+					row.locator('[aria-pressed="true"]').boundingBox()
+				]);
+				expect(chosen!.x, `${w}px: the chosen type`).toBeGreaterThanOrEqual(box!.x);
+				expect(chosen!.x + chosen!.width).toBeLessThanOrEqual(box!.x + box!.width);
 				if (k !== 'rated') continue;
 				for (const day of ['Tomorrow', 'Today']) {
 					await controls.getByRole('button', { name: day }).click();
@@ -441,7 +452,7 @@ test.describe('the Avalanche layer', () => {
 					}
 				}
 				for (const on of ['off', 'on']) {
-					await controls.getByRole('button', { name: /^Runouts/ }).click();
+					await controls.getByRole('switch', { name: 'Runouts' }).click();
 					await check(`${zoom}, runouts ${on}`, true);
 				}
 			}
