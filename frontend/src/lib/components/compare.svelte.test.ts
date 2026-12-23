@@ -1,15 +1,16 @@
-// Compare's Add list, group menu and summary table: the list ticks nothing by itself,
-// searches and stops at four; the groups menu opens, renames and deletes; the table
-// agrees with the chart's lines and drives it.
+// Compare's Add list, group menu and board: the list ticks nothing by itself, searches and
+// stops at four; the groups menu opens, renames and deletes; the board reads every metric,
+// drives the chart and always has its four rows.
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import CompareGroups from './CompareGroups.svelte';
 import CompareAdd from './CompareAdd.svelte';
-import CompareSummary from './CompareSummary.svelte';
+import CompareBoard from './CompareBoard.svelte';
 import {
+	boardRows,
 	buildTimeline,
 	emptyComparison,
-	summarizeSteps,
+	METRICS,
 	windowFor,
 	type Comparison,
 	type Group
@@ -96,7 +97,7 @@ describe('CompareGroups', () => {
 	});
 });
 
-describe('CompareSummary', () => {
+describe('CompareBoard', () => {
 	afterEach(cleanup);
 	const locs = [
 		{ id: 'whistler', name: 'Whistler', snap: whistler as unknown as Snapshot },
@@ -104,41 +105,68 @@ describe('CompareSummary', () => {
 	];
 	const timeline = buildTimeline(locs, 'mid', 5);
 	const win = windowFor(timeline.slots, 5, null);
-	const cmp: Comparison = {
-		locs: ['whistler', 'crystal'],
-		on: ['whistler', 'crystal'],
-		band: 'mid',
-		metric: 'snow',
-		range: 5
+	const cmp: Comparison = { ...emptyComparison(), locs: locs.map((l) => l.id) };
+	cmp.on = cmp.locs;
+	const base = {
+		rows: boardRows(timeline, cmp, win, { kind: 'days' }, 'metric'),
+		metric: 'snow' as const,
+		units: 'metric' as const,
+		when: 'Wed Nov 4 – Mon Nov 9',
+		onmetric: () => {}
 	};
 
-	it('has a row per line whose snow is its line’s total, the most in bold', () => {
-		const { container } = render(CompareSummary, { timeline, cmp, win, units: 'metric' });
-		const rows = [...container.querySelectorAll('tbody tr')];
-		expect(rows.map((r) => r.querySelector('.nmtxt')?.textContent)).toEqual([
+	it('has a row per location, its figures under each metric, the charted one marked', () => {
+		const { container } = render(CompareBoard, base);
+		const rows = [...container.querySelectorAll('tr.loc')];
+		expect(rows.map((r) => r.querySelector('.nm')?.textContent)).toEqual([
 			'Whistler',
 			'Crystal Mountain'
 		]);
-		const snow = rows.map((r) => Number(r.querySelectorAll('td')[0].textContent));
-		for (const [i, t] of timeline.tracks.entries()) {
-			const s = summarizeSteps(t.steps.slice(win.off, win.off + win.n));
-			expect(snow[i]).toBeCloseTo(s.snow, 0);
-		}
-		const most = snow[0] > snow[1] ? 0 : 1;
-		expect(rows[most].querySelectorAll('td')[0].classList.contains('best')).toBe(true);
-		expect(rows[1 - most].querySelectorAll('td')[0].classList.contains('best')).toBe(false);
-		// The chart's metric is the shaded column.
-		expect(rows[0].querySelectorAll('td')[0].classList.contains('cur')).toBe(true);
+		expect(
+			[...rows[0].querySelectorAll('td')].map((td) => td.querySelector('.v')!.textContent)
+		).toEqual(METRICS.map((m) => base.rows[0].cells[m].v));
+		expect(screen.getByRole('button', { name: 'Snow', pressed: true })).toBeTruthy();
+		expect(container.querySelector('.when')?.textContent).toContain('Wed Nov 4 – Mon Nov 9');
 	});
 
-	it('switches the chart from a column heading and picks a line from a name', async () => {
+	it('charts a metric from its heading or a figure under it; a name picks its location', async () => {
 		const onmetric = vi.fn();
 		const onselect = vi.fn();
-		render(CompareSummary, { timeline, cmp, win, units: 'imperial', onmetric, onselect });
-		await fireEvent.click(screen.getByRole('button', { name: 'Gust' }));
-		expect(onmetric).toHaveBeenCalledWith('wind');
-		expect(screen.queryByRole('button', { name: 'Rain' })).toBeNull();
+		const { container } = render(CompareBoard, { ...base, onmetric, onselect });
+		await fireEvent.click(screen.getByRole('button', { name: 'Wind gusts' }));
+		expect(onmetric).toHaveBeenLastCalledWith('wind');
+		await fireEvent.click(container.querySelector('tr.loc td[data-m="fl"] .v')!);
+		expect(onmetric).toHaveBeenLastCalledWith('fl');
 		await fireEvent.click(screen.getByRole('button', { name: /Crystal Mountain/ }));
 		expect(onselect).toHaveBeenCalledWith('crystal');
+	});
+
+	it('always has four rows: locations, ones still loading, Add location, and room', async () => {
+		const onadd = vi.fn();
+		const { container } = render(CompareBoard, {
+			...base,
+			others: [{ id: 'rainy', name: 'Rainy Pass', slot: 2, note: 'Loading…' }],
+			onadd
+		});
+		const rows = [...container.querySelectorAll('tbody tr')];
+		expect(rows).toHaveLength(4);
+		expect(rows[2].textContent).toContain('Rainy Pass');
+		expect(rows[2].textContent).toContain('Loading…');
+		await fireEvent.click(screen.getByRole('button', { name: 'Add location' }));
+		expect(onadd).toHaveBeenCalled();
+	});
+
+	it('links the picked location to its forecast, and ✕ goes back to the days', async () => {
+		const onclear = vi.fn();
+		const href = (id: string) => `/location/${id}`;
+		const { container, rerender } = render(CompareBoard, { ...base, href, onclear });
+		expect(screen.queryByRole('link')).toBeNull();
+		expect(container.querySelector('.clr.off')).toBeTruthy();
+		await rerender({ ...base, href, onclear, selected: 'crystal', reading: true });
+		expect(screen.getByRole('link', { name: /Crystal/ }).getAttribute('href')).toBe(
+			'/location/crystal'
+		);
+		await fireEvent.click(screen.getByRole('button', { name: 'Back to the days in view' }));
+		expect(onclear).toHaveBeenCalled();
 	});
 });

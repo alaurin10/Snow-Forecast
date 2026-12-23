@@ -60,7 +60,7 @@ test('phones: location names on the overview are never cut short', async ({ page
 	expect(clipped).toEqual([]);
 });
 
-test('phones: Compare’s key row fits every metric, and the summary’s names their cells', async ({
+test('phones: Compare’s key row fits every metric, and the board’s names their cells', async ({
 	page
 }, info) => {
 	test.skip(info.project.name !== 'phone', 'the phone layout');
@@ -69,20 +69,21 @@ test('phones: Compare’s key row fits every metric, and the summary’s names t
 		waitUntil: 'networkidle'
 	});
 	const key = page.locator('.key');
-	const metrics = page.getByRole('group', { name: 'Chart metric' }).getByRole('button');
-	for (let i = 0; i < (await metrics.count()); i++) {
+	const metrics = page.locator('.board thead button');
+	await expect(metrics).toHaveCount(6);
+	for (let i = 0; i < 6; i++) {
 		await metrics.nth(i).click();
 		await expect(metrics.nth(i)).toHaveAttribute('aria-pressed', 'true');
 		expect(await key.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
 	}
-	const names = page.locator('.cs .nmtxt');
+	const names = page.locator('.board .nm');
 	await expect(names).toHaveCount(4);
 	const cut = await names.evaluateAll((els) =>
 		els.filter((e) => e.scrollHeight > e.clientHeight + 1).map((e) => e.textContent)
 	);
 	expect(cut).toEqual([]);
-	// An old forecast's chip stays whole: the elevation gives way to it.
-	const chips = page.locator('.cs .old');
+	// An old forecast's chip (or another clock's) stays whole: the elevation gives way to it.
+	const chips = page.locator('.board .chip');
 	await expect(chips).toHaveCount(4);
 	const outside = await chips.evaluateAll(
 		(els) =>

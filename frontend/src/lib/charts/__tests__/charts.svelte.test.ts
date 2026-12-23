@@ -1,6 +1,6 @@
 // Every chart rendered from a real snapshot (Whistler: snowy; Crystal: mostly
 // dry), checking that every data mark stays inside its plot area.
-import { describe, expect, it, afterEach, vi } from 'vitest';
+import { describe, expect, it, afterEach } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { expectMarksInside } from './marks';
 import whistler from '../../fixtures/whistler.json';
@@ -276,48 +276,71 @@ describe('compare chart', () => {
 		{ id: 'rainy', name: 'Heather–Maple / Rainy Pass', snap: rainy as unknown as Snapshot }
 	];
 
-	it.each(COMPARE_RANGES.map((r) => [r]))(
-		'keeps every mark inside its plot for every metric, %i days, 1 to 3 lines',
-		(range) => {
+	const VIEWS = ['together', 'stacked'] as const;
+
+	it.each(
+		COMPARE_RANGES.flatMap((r) => VIEWS.flatMap((v) => METRICS.map((m) => [m, r, v] as const)))
+	)(
+		'keeps every mark inside its plot: %s, %i days, %s, 1 to 3 locations',
+		(metric, range, view) => {
 			for (const band of ['base', 'summit'] as const) {
 				const timeline = buildTimeline(locs, band, range);
-				for (const metric of METRICS)
-					for (const on of [
-						['whistler'],
-						['whistler', null, 'rainy'],
-						['crystal', 'whistler', 'rainy']
-					]) {
-						const cmp: Comparison = {
-							locs: locs.map((l) => l.id),
-							on,
-							band,
-							metric,
-							range
-						};
-						for (const startMs of [null, Date.parse(timeline.slots[timeline.slots.length - 1].t)]) {
+				for (const on of [
+					['whistler'],
+					['whistler', null, 'rainy'],
+					['crystal', 'whistler', 'rainy']
+				]) {
+					const cmp: Comparison = { locs: locs.map((l) => l.id), on, band, metric, range, view };
+					for (const startMs of [null, Date.parse(timeline.slots[timeline.slots.length - 1].t)])
+						for (const selected of [null, 'whistler']) {
 							const win = windowFor(timeline.slots, range, startMs);
 							const { container } = render(CompareChart, {
-								props: { timeline, cmp, units: 'imperial', win, onmetric: () => {} }
+								props: {
+									timeline,
+									cmp,
+									units: 'imperial',
+									win,
+									selected,
+									hl: selected,
+									onmetric: () => {}
+								}
 							});
 							expectInViewBox(container);
 							const drawn = on.filter(Boolean).length;
-							expect(container.querySelectorAll('path.line').length).toBe(drawn);
+							expect(container.querySelectorAll('.plot g.lines')).toHaveLength(drawn);
+							expect(container.querySelectorAll('.plot .tag')).toHaveLength(
+								view === 'stacked' ? drawn : 0
+							);
 							cleanup();
 						}
-					}
+				}
 			}
 		}
 	);
 
+	const base: Comparison = {
+		locs: locs.map((l) => l.id),
+		on: ['whistler', 'crystal', 'rainy'],
+		band: 'mid',
+		metric: 'snow',
+		range: 5,
+		view: 'together'
+	};
+	const timeline = buildTimeline(locs, 'mid', 5);
+	const win = windowFor(timeline.slots, 5, null);
+	const show = (over: Partial<Comparison> = {}, props: Record<string, unknown> = {}) =>
+		render(CompareChart, {
+			props: {
+				timeline,
+				cmp: { ...base, ...over },
+				units: 'imperial' as const,
+				win,
+				onmetric: () => {},
+				...props
+			}
+		}).container;
+
 	it('names units in the key row and leaves the axis to numbers, as the forecast chart does', () => {
-		const timeline = buildTimeline(locs, 'mid', 5);
-		const base: Comparison = {
-			locs: locs.map((l) => l.id),
-			on: ['whistler', 'crystal', 'rainy'],
-			band: 'mid',
-			metric: 'snow',
-			range: 5
-		};
 		const keys: [Comparison['metric'], string][] = [
 			['snow', 'Total (in)'],
 			['temp', 'Temp (°F)'],
@@ -327,50 +350,87 @@ describe('compare chart', () => {
 			['slr', 'Snow ratio']
 		];
 		for (const [metric, key] of keys) {
-			const { container } = render(CompareChart, {
-				props: {
-					timeline,
-					cmp: { ...base, metric },
-					units: 'imperial',
-					win: windowFor(timeline.slots, 5, null),
-					onmetric: () => {}
-				}
-			});
-			expect(container.querySelector('.key')?.textContent).toContain(key);
-			for (const tick of container.querySelectorAll('.yaxis.left span'))
-				expect(tick.textContent).toMatch(/^-?[\d.,]+(k|°|:1)?$/);
+			const el = show({ metric });
+			expect(el.querySelector('.key')?.textContent).toContain(key);
+			const ticks = el.querySelectorAll('.yaxis.left span');
+			expect(ticks.length).toBeGreaterThan(1);
+			for (const tick of ticks) expect(tick.textContent).toMatch(/^-?[\d.,]+(k|°|:1)?$/);
 			cleanup();
 		}
 	});
 
-	it('holds a card for a location still loading, and offers Add location in a free one', async () => {
-		const timeline = buildTimeline(locs.slice(0, 1), 'mid', 5);
-		const cmp: Comparison = {
-			locs: ['whistler', 'crystal'],
-			on: ['whistler', 'crystal'],
-			band: 'mid',
-			metric: 'snow',
-			range: 5
-		};
-		const onadd = vi.fn();
-		const { container } = render(CompareChart, {
-			props: {
-				timeline,
-				cmp,
-				units: 'metric',
-				win: windowFor(timeline.slots, 5, null),
-				onmetric: () => {},
-				others: [{ id: 'crystal', name: 'Crystal Mountain', slot: 1, note: 'Loading…' }],
-				onadd
+	it('draws snow as bars and a total for each location, on two scales', () => {
+		const el = show();
+		expect(el.querySelectorAll('.plot path.gbar')).toHaveLength(3);
+		expect(el.querySelectorAll('.plot path.line')).toHaveLength(3);
+		expect(el.querySelectorAll('.yaxis.right span').length).toBeGreaterThan(1);
+	});
+
+	it('draws the picked location in full, as its own forecast chart does', () => {
+		const el = show({}, { selected: 'whistler', hl: 'whistler' });
+		expect(el.querySelectorAll('.plot path.gbar')).toHaveLength(0);
+		expect(el.querySelector('.plot path.b-snow')?.getAttribute('d')).toBeTruthy();
+		expect(el.querySelectorAll('.plot g.lines.faded')).toHaveLength(2);
+		cleanup();
+		const wind = show({ metric: 'wind' }, { selected: 'whistler', hl: 'whistler' });
+		expect(wind.querySelectorAll('.plot path.line2')).toHaveLength(1);
+	});
+
+	it('picking a location never moves the scale', () => {
+		const ticks = (el: Element) => [...el.querySelectorAll('.yaxis span')].map((e) => e.outerHTML);
+		for (const metric of METRICS) {
+			const before = ticks(show({ metric }));
+			cleanup();
+			expect(ticks(show({ metric }, { selected: 'whistler', hl: 'whistler' })).map(bare)).toEqual(
+				before.map(bare)
+			);
+			cleanup();
+		}
+	});
+	const bare = (html: string) => html.replace(/ class="[^"]*"/, '');
+
+	it('stacks a plot per location in the forecast’s own marks, each named', () => {
+		const el = show({ view: 'stacked' });
+		expect(el.querySelectorAll('.plot path.m-precip')).toHaveLength(3);
+		expect(el.querySelectorAll('.plot path.b-snow')).toHaveLength(3);
+		expect([...el.querySelectorAll('.plot .tag')].map((e) => e.textContent)).toEqual([
+			'Whistler',
+			'Crystal',
+			'Heather–Maple'
+		]);
+	});
+
+	it('reads the days at rest, then a time from the keys; Escape goes back', async () => {
+		const el = show();
+		const when = () => el.querySelector('.when')!.textContent;
+		const days = when();
+		const plot = el.querySelector('.plot')!;
+		expect(el.querySelector('.cursor')).toBeNull();
+		await fireEvent.keyDown(plot, { key: 'ArrowRight' });
+		expect(when()).not.toBe(days);
+		expect(el.querySelector('.cursor')).toBeTruthy();
+		expect(el.querySelectorAll('.dot')).toHaveLength(3);
+		// Shift and an arrow drag out a stretch.
+		await fireEvent.keyDown(plot, { key: 'ArrowRight', shiftKey: true });
+		expect(el.querySelector('.held')).toBeTruthy();
+		await fireEvent.keyDown(plot, { key: 'Escape' });
+		expect(when()).toBe(days);
+		expect(el.querySelector('.held')).toBeNull();
+	});
+
+	it('holds a row, and a plot, for a location still loading', () => {
+		const some = buildTimeline(locs.slice(0, 1), 'mid', 5);
+		const el = show(
+			{ on: ['whistler', 'crystal'], view: 'stacked' },
+			{
+				timeline: some,
+				win: windowFor(some.slots, 5, null),
+				others: [{ id: 'crystal', name: 'Crystal Mountain', slot: 1, note: 'Loading…' }]
 			}
-		});
-		const cards = [...container.querySelectorAll('.reads > *')];
-		expect(cards).toHaveLength(4);
-		expect(cards[1].textContent).toContain('Crystal Mountain');
-		expect(cards[1].textContent).toContain('Loading…');
-		expect(container.querySelectorAll('.read.add')).toHaveLength(1);
-		await fireEvent.click(screen.getByRole('button', { name: 'Add location' }));
-		expect(onadd).toHaveBeenCalled();
-		expect(container.querySelectorAll('path.line').length).toBe(1);
+		);
+		expect(el.querySelectorAll('.board tbody tr')).toHaveLength(4);
+		expect(el.querySelector('tr.idle')?.textContent).toContain('Loading…');
+		expect(el.querySelectorAll('.plot .tag')).toHaveLength(2);
+		expect(el.querySelectorAll('.plot g.lines')).toHaveLength(1);
 	});
 });

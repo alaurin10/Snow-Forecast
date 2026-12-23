@@ -7,11 +7,12 @@ import {
 	addGroup,
 	addLocation,
 	align,
+	boardRows,
 	buildTimeline,
 	daysSummary,
 	rankOrder,
 	rankValue,
-	chartAxis,
+	chartAxes,
 	chartLines,
 	lineValues,
 	summaryText,
@@ -84,13 +85,24 @@ describe('the URL', () => {
 			on: ['rainy', 'whistler', null, 'crystal'],
 			band: 'summit',
 			metric: 'fl',
-			range: 10
+			range: 10,
+			view: 'stacked'
 		};
 		const q = toQuery(c, 'Washington touring');
 		const back = fromQuery(new URLSearchParams(q));
 		expect(back?.cmp).toEqual(c);
 		expect(back?.name).toBe('Washington touring');
 		expect(q).toContain('loc=rainy,crystal,whistler');
+	});
+
+	it('opens links from before the view existed on one plot, and leaves the view out then', () => {
+		const old = fromQuery(new URLSearchParams('loc=a,b&on=a,b&band=mid&metric=snow&range=5'))!;
+		expect(old.cmp.view).toBe('together');
+		expect(toQuery(old.cmp)).not.toContain('view');
+		expect(fromQuery(new URLSearchParams('loc=a&view=sideways'))!.cmp.view).toBe('together');
+		// Groups saved then, too.
+		const saved = JSON.stringify([{ name: 'A', locs: ['a'], on: ['a'] }]);
+		expect(readGroups(saved)[0].view).toBe('together');
 	});
 
 	it('is null without locations, and an empty comparison with an empty list', () => {
@@ -408,12 +420,12 @@ describe('what the chart draws', () => {
 
 	it('scales freezing level to take in each location’s elevation', () => {
 		const w = windowFor(t.slots, 5, null);
-		const ax = chartAxis(t.tracks, 'fl', w, 'metric');
+		const ax = chartAxes(t.tracks, 'fl', w, 'metric').left;
 		for (const tr of t.tracks) {
 			expect(ax.min).toBeLessThanOrEqual(tr.band.elev_m);
 			expect(ax.max).toBeGreaterThanOrEqual(tr.band.elev_m);
 		}
-		expect(chartAxis(t.tracks, 'cloud', w, 'metric')).toEqual({
+		expect(chartAxes(t.tracks, 'cloud', w, 'metric').left).toEqual({
 			min: 0,
 			max: 100,
 			ticks: [0, 25, 50, 75, 100]
@@ -458,15 +470,118 @@ describe('snow totals: from now or from the first day shown', () => {
 	});
 
 	it('scale to the lines in view: from now runs higher once the window moves', () => {
-		const run = chartAxis([wh], 'snow', later, 'metric', 'run');
-		const win = chartAxis([wh], 'snow', later, 'metric', 'window');
+		const run = chartAxes([wh], 'snow', later, 'metric', 'run').right!;
+		const win = chartAxes([wh], 'snow', later, 'metric', 'window').right!;
 		expect(run.max).toBeGreaterThanOrEqual(last(lineValues(wh, 'snow', later, 'metric', 'run')));
 		expect(win.max).toBeGreaterThanOrEqual(last(lineValues(wh, 'snow', later, 'metric', 'window')));
 		expect(win.max).toBeLessThanOrEqual(run.max);
 		// Fit to the window, not the whole run.
 		const all = Math.max(...wh.steps.map((s) => s!.cum));
 		const first = windowFor(t.slots, 1, null);
-		expect(chartAxis([wh], 'snow', first, 'metric', 'run').max).toBeLessThan(all);
+		expect(chartAxes([wh], 'snow', first, 'metric', 'run').right!.max).toBeLessThan(all);
+	});
+});
+
+describe('the board', () => {
+	const t = buildTimeline(
+		[
+			{ id: 'whistler', name: 'Whistler', snap: W },
+			{ id: 'crystal', name: 'Crystal Mountain', snap: C },
+			{ id: 'rainy', name: 'Rainy Pass', snap: R }
+		],
+		'summit',
+		3
+	);
+	const w = windowFor(t.slots, 3, dayStart(t.slots, t.dates, 1));
+	const c = cmp(['whistler', 'crystal', 'rainy']);
+	const inView = (i: number) => t.tracks[i].steps.slice(w.off, w.off + w.n);
+	const num = (v: string) => Number(v.replace(/[^\d.-]/g, ''));
+
+	it('totals the days in view: each row’s snow is where its line ends', () => {
+		const rows = boardRows(t, c, w, { kind: 'days' }, 'metric');
+		expect(rows.map((r) => r.id)).toEqual(['whistler', 'crystal', 'rainy']);
+		rows.forEach((r, i) => {
+			const ends = lineValues(t.tracks[i], 'snow', w, 'metric', 'window').at(-1)!;
+			expect(num(r.cells.snow.v)).toBeCloseTo(ends, 0);
+			expect(r.by).toBeNull();
+		});
+	});
+
+	it('marks the best where better is plain: most snow, lightest gusts, least cloud', () => {
+		const rows = boardRows(t, c, w, { kind: 'days' }, 'metric');
+		const of = (m: 'snow' | 'wind' | 'cloud') => rows.map((r) => num(r.cells[m].v));
+		for (const [m, best] of [
+			['snow', Math.max(...of('snow'))],
+			['wind', Math.min(...of('wind'))],
+			['cloud', Math.min(...of('cloud'))]
+		] as const)
+			for (const r of rows) expect(!!r.cells[m].best).toBe(num(r.cells[m].v) === best);
+		expect(rows.some((r) => r.cells.temp.best || r.cells.fl.best || r.cells.slr.best)).toBe(false);
+		// Alone, nothing is best.
+		const one = boardRows(t, cmp(['whistler']), w, { kind: 'days' }, 'metric');
+		expect(one[0].cells.snow.best).toBeFalsy();
+	});
+
+	it('reads one step, with the total by then', () => {
+		for (const k of [0, 7, w.n - 1]) {
+			const rows = boardRows(t, c, w, { kind: 'time', k }, 'metric', 'window');
+			rows.forEach((r, i) => {
+				const st = inView(i)[k]!;
+				if (!r.cells.snow.rain) expect(num(r.cells.snow.v)).toBeCloseTo(st.snow, 1);
+				expect(Number(r.by)).toBeCloseTo(windowTotals(inView(i))[k]!, 0);
+				expect(num(r.cells.temp.v)).toBe(Math.round(st.temp!));
+				expect(num(r.cells.wind.v)).toBe(Math.round(st.gust!));
+				expect(r.cells.snow.best).toBeFalsy();
+			});
+		}
+	});
+
+	it('totals a stretch, either way round, and its rain', () => {
+		const a = boardRows(t, c, w, { kind: 'stretch', a: 4, b: 9 }, 'metric');
+		expect(boardRows(t, c, w, { kind: 'stretch', a: 9, b: 4 }, 'metric')).toEqual(a);
+		a.forEach((r, i) => {
+			const s = summarizeSteps(inView(i).slice(4, 10));
+			expect(num(r.cells.snow.v)).toBeCloseTo(s.snow, 0);
+			expect(Number(r.rain ?? 0)).toBeCloseTo(s.rain, 1);
+		});
+	});
+
+	it('says how far a clock is from the chart’s, and dashes where there’s no forecast', () => {
+		const rows = boardRows(t, c, w, { kind: 'days' }, 'metric');
+		const other = rows.filter((r) => r.ahead);
+		expect(other.map((r) => r.ahead!.text).every((x) => /^[+−]1 h$/.test(x))).toBe(true);
+		expect(other.length).toBeGreaterThan(0);
+		const gone = {
+			...t,
+			tracks: t.tracks.map((x) => ({ ...x, steps: x.steps.map(() => null) }))
+		};
+		const none = boardRows(gone, c, w, { kind: 'time', k: 0 }, 'metric');
+		expect(Object.values(none[0].cells).map((x) => x.v)).toEqual(Array(6).fill('–'));
+	});
+});
+
+describe('the chart’s scales', () => {
+	const t = buildTimeline([{ id: 'whistler', name: 'Whistler', snap: W }], 'summit', 5);
+	const w = windowFor(t.slots, 5, null);
+	const steps = t.tracks[0].steps.slice(w.off, w.off + w.n).map((s) => s!);
+
+	it('give snow two on the same gridlines: each step’s, and the total’s', () => {
+		const { left, right } = chartAxes(t.tracks, 'snow', w, 'metric');
+		expect(right!.ticks).toHaveLength(left.ticks.length);
+		expect(left.max).toBeGreaterThanOrEqual(Math.max(...steps.map((s) => s.snow)));
+		expect(right!.max).toBeGreaterThanOrEqual(steps.at(-1)!.cum);
+		expect(chartAxes(t.tracks, 'temp', w, 'metric').right).toBeNull();
+	});
+
+	it('already hold what picking a location adds', () => {
+		const temp = chartAxes(t.tracks, 'temp', w, 'metric').left;
+		const fl = chartAxes(t.tracks, 'fl', w, 'metric').left;
+		for (const s of steps) {
+			for (const v of [s.tempLo, s.tempHi, s.wetbulb])
+				if (v !== null) expect(v >= temp.min && v <= temp.max).toBe(true);
+			for (const v of [s.flLo, s.flHi, s.fl])
+				if (v !== null) expect(v >= fl.min && v <= fl.max).toBe(true);
+		}
 	});
 });
 

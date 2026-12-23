@@ -53,7 +53,8 @@ describe('the Compare share image', () => {
 		on: ['whistler', 'crystal'],
 		band: 'summit',
 		metric: 'snow',
-		range: 5
+		range: 5,
+		view: 'together'
 	};
 	const win = windowFor(timeline.slots, 5, null);
 	const base = {
@@ -86,6 +87,18 @@ describe('the Compare share image', () => {
 		expect(last.alpha).toBe(1);
 		expect(last.width).toBeGreaterThan(lines[0].width);
 		expect(lines[0].alpha).toBeLessThan(1);
+	});
+
+	it('stacks a plot per location, each named, in the forecast’s colours', () => {
+		const { ctx, texts, strokes } = fakeCtx();
+		const stacked: Comparison = { ...cmp, view: 'stacked' };
+		drawCompareCard(ctx, 'portrait', { ...base, cmp: stacked, selected: null }, P);
+		// Each name on top, and again on its own plot.
+		for (const n of ['Whistler', 'Crystal Mountain'])
+			expect(texts.filter((t) => t === n)).toHaveLength(2);
+		// Two totals, neither in a location's colour.
+		expect(strokes.filter((s) => s.points > 5 && s.width === 4.5)).toHaveLength(2);
+		expect(strokes.some((s) => COLORS.includes(s.color))).toBe(false);
 	});
 
 	it('says so when no line is drawn', () => {

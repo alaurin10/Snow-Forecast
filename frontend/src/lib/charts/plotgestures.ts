@@ -1,5 +1,5 @@
-// A Svelte action for the forecast chart's plot. One finger sideways reads the chart, up
-// or down scrolls the page (as scrub.ts does for the Compare chart); held still a moment,
+// A Svelte action for a chart's plot (the forecast's and Compare's). One finger sideways
+// reads the chart, up or down scrolls the page; held still a moment,
 // it then drags out a stretch to total. Two fingers pinch the days shown. A mouse drags
 // out a stretch once it has moved a few pixels with the button down, and a trackpad pinch
 // (which browsers send as a wheel with ctrl) zooms.

@@ -19,8 +19,8 @@ snow stations measured, and the official avalanche rating.
   agreement, outliers flagged, and how the forecast changed over the last runs.
 - **Compare**: up to 4 locations on one chart at one band (base, mid or summit), drawn
   like the forecast chart: snow, temperature, wind gusts, cloud, snow level and snow
-  ratio, with the forecast's timeline to pick any 1 to 15 days, and a summary table of
-  every metric for each location over those days. Save a set as a group (kept in your
+  ratio, on one plot or a plot each, with the forecast's timeline to pick any 1 to 15
+  days, and a board of every metric for each location over those days. Save a set as a group (kept in your
   browser) to open it again later.
 - **Overview, calendar and map**: where and when the snow is, storm cycles, a
   radar and forecast precipitation map with ski runs and 3D terrain, and forecast

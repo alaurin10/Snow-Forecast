@@ -52,10 +52,16 @@ Notable changes to Snow Watch. The format follows
   line on the right-hand scale, its guides, a figure for it and both names in the title.
   The share image's snow level chart now shows the snow level, as the app's does, with
   the freezing level dashed. Cloud cover as a second metric stays within 0–100%.
-- **A summary table under the Compare chart.** One row per location for the days in
-  view: snow, rain, high and low, strongest gust, cloud, lowest snow level and snow
-  ratio, the best of each in bold. The chart's metric is the shaded column; a column's
-  heading switches the chart to it, and pointing at a row picks out its line.
+- **One board on Compare.** A row per location and a column per metric, above the chart,
+  in place of the cards, the metric switch and the summary table. It reads the days in
+  view, the best of each in bold; point at the chart and it reads that time, or hold and
+  drag for just that stretch. Tap a column to chart it. Tap a location to pick it out and
+  draw what its own forecast chart shows: its bars by kind, the models' range, sustained
+  wind, the freezing level. Its button then opens its forecast.
+- **Together or Stacked on Compare**: every location on one plot, or a plot each, on one
+  scale and one time axis, in the forecast chart's own colours. Links and groups keep it.
+- **Compare's chart full screen**, on phones and tablets: the chart with its board, or
+  every metric at once.
 - **Observed: the last 4 days and today, on the forecast chart.** The Observed tab leads
   with the forecast chart itself over the past at the elevation picked at the top of the
   page: the same metric cards, plot, readout, ranges (1, 3 and 5 days, with bars as wide
@@ -113,15 +119,14 @@ Notable changes to Snow Watch. The format follows
   numbers stand inside it so it has the card's full width, and the line under the timeline
   is gone. On desktop the outlook card moved under the chart, in the Forecast tab. A weather
   alert is one line with its end; tap it for the words and any others.
-- **Compare looks and works like the forecast chart.** The chart has the forecast's
-  layout: a card per location over a key row with the units, axes of numbers only, the
-  "Less certain" veils, the same day labels, and the forecast's timeline under it, with
-  a bar in each location's colour per day. Drag its handles for any 1 to 15 days; the
-  link keeps them. The scale fits the days in view, as the forecast's does. The snow
-  total switch moved into the key row, so switching moves nothing.
-- **Compare's freezing level is now the snow level**, as on the forecast chart, and each
-  card says how far it is above or below that location: cold enough to snow, near the
-  snow line, or too warm.
+- **Compare's chart is the forecast chart.** Snow is bars with a running total line for
+  each location, and the plot, axes, day names, "Less certain" veils and timeline are the
+  forecast's, sized to the window. Pinch it for fewer or more days, tap a day for that day
+  alone, hold and drag to total a stretch. Drag the timeline's handles for any 1 to 15
+  days; the link keeps them. The snow total switch is in Settings.
+- **Compare's title is the group's name**, with Save, Locations and Share beside it. The
+  link is in the Share sheet, and the shared image draws the chart as it's shown.
+- **Compare's freezing level is now the snow level**, as on the forecast chart.
 - **Gusts move like the wind aloft.** The map's Gusts layer has the same moving lines as
   Low, Mid and High, drifting the way the 10 m wind blows (RDPS's direction) and faster
   where the gusts are stronger, and can show the isobars over it too.
