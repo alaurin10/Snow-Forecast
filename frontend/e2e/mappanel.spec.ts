@@ -348,7 +348,7 @@ async function slowDoubleTap(page: Page, x: number, y: number, gap: number, drag
 }
 
 for (const [what, y, gap, drag] of [
-	['', 0.42, 450, false],
+	['', 0.42, 400, false],
 	[', dragged,', 0.42, 300, true],
 	[' where the panel comes up', 0.62, 300, false]
 ] as const)
