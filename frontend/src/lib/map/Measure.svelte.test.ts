@@ -6,6 +6,7 @@ import StationCard from './StationCard.svelte';
 import ReportCard from './ReportCard.svelte';
 import { expectMarksInside } from '../charts/__tests__/marks';
 import type { Sample } from './measure';
+import type { Exposure } from './terrain/avygrid';
 import type { MapStation } from '../types.gen';
 
 afterEach(cleanup);
@@ -51,10 +52,14 @@ describe('Measure', () => {
 				.parentElement!.querySelector('dd')!
 				.textContent!.replace(/\s+/g, ' ');
 		expect(value().trim()).toBe('– · –');
-		expect(container.querySelectorAll('.profile rect.strip')).toHaveLength(0);
-		await rerender({ exposure: samples.map((_, i) => (i < 20 ? 0 : i < 40 ? 1 : 2)) });
+		const exposure = samples.map((_, i) => (i < 20 ? 0 : i < 40 ? 1 : 2) as Exposure);
+		await rerender({ exposure });
 		expect(value().trim()).toBe('610 m · 300 m');
-		expect(container.querySelectorAll('.profile rect.strip')).toHaveLength(2);
+		cleanup();
+		// Along the profile's foot, a strip for each.
+		const profile = render(Profile, { samples, exposure, units: 'metric', fixedWidth: 360 });
+		expect(profile.container.querySelectorAll('rect.strip')).toHaveLength(2);
+		expectMarksInside(profile.container);
 	});
 
 	it('draws the profile inside its plot, coloured by slope, and reads it out', async () => {

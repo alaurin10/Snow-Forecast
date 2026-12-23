@@ -7,6 +7,14 @@ Notable changes to Snow Watch. The format follows
 ## [Unreleased]
 
 ### Added
+- **Avalanche runouts on the map.** The Avalanche layer now shows where slides could run
+  below today's start zones, at two strengths: the smallest and the largest size the
+  bulletin lists. Tap a spot to see whether a start zone could reach it, with the problem,
+  its size and the height above, and those start zones outlined on the map. **Today /
+  Tomorrow** switches to tomorrow's ratings and wind, and a chip for each listed problem
+  shows that one alone. Every forecast zone in view is drawn with its own bulletin.
+  Measure and GPX tracks add up the distance in start zones and in runouts, with a strip
+  along the profile. An experimental estimate, not a forecast.
 - **Mountain weather on the Observed tab.** The weather stations on the mountain (up to
   four, from top to bottom) on one chart of the last five days: temperature, wind, gusts
   or humidity, a line per station. Under it, a row per station with each day's high and
@@ -88,6 +96,10 @@ Notable changes to Snow Watch. The format follows
     heavy or blowing snow), and a summit above the clouds leads the reasons.
 
 ### Changed
+- **Avalanche and Concern are one map layer.** Start zones are now coloured with each
+  problem's likelihood and size as well, so a day that lists every aspect still shows
+  detail. The controls keep one size whatever they show, and the danger zones come on with
+  the layer. The one-time warning is new, so it asks once more.
 - **Compare looks and works like the forecast chart.** The chart has the forecast's
   layout: a card per location over a key row with the units, axes of numbers only, the
   "Less certain" veils, the same day labels, and the forecast's timeline under it, with
@@ -292,6 +304,8 @@ Notable changes to Snow Watch. The format follows
   far side, which while the globe flattened showed through as a smeared second globe.
 
 ### Fixed
+- Avalanche Canada's likelihoods read as words on the Backcountry tab ("likely–very likely",
+  not `veryLikely_likely`).
 - The map panel no longer drops 2 px when its numbers replace their loading bars.
 - **The forecast chart's share image shows the chart as it is set.** It drew the first
   days from now whatever the chart showed; it now draws the window picked on the

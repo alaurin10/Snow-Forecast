@@ -79,7 +79,8 @@ class Settings(BaseSettings):
     # gibs/<GIBS layer>/<day> or dem (the e2e tests' stand-in, e2e/tiles_fixture.py).
     # Empty = the real hosts (snowwatch/tiles.py).
     tiles_upstream: str = ""
-    # The map's experimental terrain concern index (docs/MAP-PLAN.md, B7.3), for every
+    # The app's own estimates: the map's start zones and runouts, and the Backcountry
+    # tab's weather-loading grade (docs/ARCHITECTURE.md, the two exceptions), for every
     # visitor: on (each browser accepts its warning once) or off for the whole site.
     hazard_index: Literal["on", "off"] = "on"
 

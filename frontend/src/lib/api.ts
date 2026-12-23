@@ -198,7 +198,8 @@ export async function getAtes(): Promise<AtesOut | null> {
 	}
 }
 
-/** The concern index's settings, or null when the server has it off (HAZARD_INDEX). */
+/** The Avalanche layer's settings, or null when the server has its estimates off
+ *  (HAZARD_INDEX). */
 export async function getConcern(): Promise<ConcernOut | null> {
 	try {
 		return await get<ConcernOut>('/api/map/concern');

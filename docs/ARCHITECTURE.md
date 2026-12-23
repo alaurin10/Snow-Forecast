@@ -100,8 +100,8 @@ frontend/src/
               ZoneCard or FeatureCard; features.ts (stations, reports, ATES) and here.ts
               (what a tap landed on, ranked, as the panel's targets);
               avalanche.ts (zones, treeline, problems); terrain/ decodes elevation
-              and works out slope, aspect, sun and shade, the wind effect and the
-              concern index in a Web Worker, served to MapLibre as dem:// and
+              and works out slope, aspect, sun and shade, the wind effect and
+              avalanche start zones and runouts in a Web Worker, served to MapLibre as dem:// and
               terrain:// and as one picture for the view)
   service-worker.ts
 ```
@@ -348,20 +348,34 @@ older than `STALE_AFTER_H` (12 h).
   The map's Sun & shade and Wind effect layers are estimates from the shape of the
   terrain (and, for wind, the nearest location's loading rose), labelled as such; they
   describe sun and likely drifting, not stability. Its danger zones are the centers'
-  ratings as published, in their colours; its Avalanche problems layer only redraws
-  what a bulletin lists (aspects and elevation bands) on the terrain, with treeline
-  numbers that are labelled approximate.
-- **Exception one: the map's concern index.** An experimental, app-computed
-  estimate per slope: `(published danger for the band + wind + sun) × slope × match`
-  (`frontend/src/lib/map/terrain/concern.ts`, numbers in `config/forecast.yaml` →
-  `terrain:`), drawn in four relative classes in a palette unlike the danger scale's,
-  only inside the zone whose bulletin it uses, and only while that bulletin has a
-  current rating for today. It is open to every visitor (there are no visitor
-  accounts); `HAZARD_INDEX=off` hides it for the whole site. Each browser accepts a
-  warning before it is first drawn, remembered in that browser, and it always carries
-  the caption
-  "Experimental estimate from the bulletin and terrain shape. Not a forecast. Doesn't
-  show runouts or slopes above you." The Inspector shows every factor for a spot.
+  ratings as published, in their colours.
+- **Exception one: the map's Avalanche layer.** Experimental, app-computed estimates,
+  worked out in the browser for every rated zone in view (four at most), each from its own
+  bulletin, today's or tomorrow's:
+  - **Start zones**, a score per slope: `(published danger for the band + wind + sun) ×
+    slope × match` (`frontend/src/lib/map/terrain/concern.ts`). The match is the listed
+    problem that scores highest there, by its published likelihood and largest size;
+    wind counts for wind and storm slabs, sun for wet snow. Drawn in four relative
+    classes in a palette unlike the danger scale's.
+  - **Runouts** below them (`terrain/runout.ts`), after Flow-Py (D'Amboise and others,
+    2022): from start zones of 30–55° that are elevated or more and in a listed problem,
+    snow flows down the terrain, losing height at an angle set by the avalanche's size,
+    until it has none left. Drawn at two strengths, for the smallest and the largest
+    listed size. Worked on a ~25 m grid, whatever the zoom.
+  - **What's above** a tapped spot: the start zones whose slides could reach it, found by
+    walking the same flow back uphill, and outlined on the map.
+  - **A measured line or GPX track**: how much of it is in start zones and in runouts.
+
+  A tap is answered from the picture on screen (`terrain/avygrid.ts`), so the panel and
+  the map agree. The numbers are in `config/forecast.yaml` → `terrain:`. The angles by size
+  are the app's own estimates, set so sizes 3 to 5 span the longest runouts measured on
+  158 Canadian paths (Nixon and McClung, 1993: 27–28° on average, 20° at the least). Trees,
+  cornices and features smaller than the grid don't show, and slides can run further.
+  The layer is open to every visitor (there are no visitor accounts). Each browser accepts
+  a warning before it is first drawn, remembered in that browser; after that the controls
+  carry a "beta" tag, and the Inspector shows a spot's every factor. With
+  `HAZARD_INDEX=off` the layer only redraws what a bulletin lists (aspects and elevation
+  bands, on slopes over 30°), in one colour, with no warning to accept.
 - **Exception two: the outlook's weather loading** (`stress` in the code). Each outlook
   day grades four factors 0–3 (new snow, drifting, rain onto snow, warming) on
   rule-of-thumb thresholds
@@ -371,7 +385,7 @@ older than `STALE_AFTER_H` (12 h).
   after none). The day's stress is its strongest factor, one more when two are strong
   together, with a rising / steady / easing trend. It grades the weather, not the
   snowpack, and is never a danger rating: it uses its own words (Little, Some, Strong,
-  Very strong) and the concern index's blue-to-magenta hues, never the danger scale's,
+  Very strong) and the Avalanche layer's blue-to-magenta hues, never the danger scale's,
   shows the published danger beside it only for days the bulletin covers, and always
   carries a key under the days: "estimated from the forecast. It isn't a danger rating,
   and it can't see the snowpack itself: buried weak layers stay dangerous through quiet
@@ -530,8 +544,8 @@ bias in amounts, not day-5 skill; the live scorecard stays the judge.
   frame denial, a referrer policy, a permissions policy, and HSTS in production.
 - **Links** shown to visitors must be http(s); bad upstream links are dropped.
 - **The app's estimates** (`HAZARD_INDEX`): when it is off, `GET /api/map/concern`
-  answers 404, so the map has nothing to work out the concern index with and doesn't
-  offer it, and `/api/meta` says `hazard_index: false`, so the Backcountry tab shows the
+  answers 404, so the map's Avalanche layer only redraws what the bulletins list, with no
+  scoring or runouts, and `/api/meta` says `hazard_index: false`, so the Backcountry tab shows the
   outlook's facts without the weather-loading grade.
 - **Privacy**: no analytics; the owner's contact email goes only to NWS, which
   asks for it; viewers' settings and positions stay in their browsers.
