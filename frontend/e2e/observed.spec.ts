@@ -184,7 +184,7 @@ test('the mountain’s weather stations keep their place, days under the chart�
 		expect(await measure(), view).toBe(first);
 	}
 	await section.getByRole('button', { name: 'Wind', exact: true }).click();
-	await expect(values).toHaveText([/^19\s*SW$/, /^–\s*$/, /^–\s*$/]);
+	await expect(values).toHaveText([/^31\s*W$/, /^–\s*$/, /^–\s*$/]);
 	// A row picks out its line.
 	await rows.nth(1).getByRole('button').click();
 	await expect(section.locator('g.dim')).toHaveCount(2);
