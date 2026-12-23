@@ -57,8 +57,14 @@ test('a card dragged onto the plot with the mouse goes on the right-hand scale',
 	await page.mouse.move(wind.x, wind.y - 60, { steps: 5 });
 	await page.mouse.up();
 	await expect(page.locator('.fc .mcard.ov')).toContainText('Temperature');
-	// Its button takes it off; the total comes back.
-	await page.getByRole('button', { name: 'Take Temp (°F) off the chart' }).click();
+	// Named over its scale; a click on that swaps the two, and another back.
+	await page.getByRole('button', { name: 'Swap Snow and Temp' }).click();
+	await expect(page.locator('.fc .mcard.on')).toContainText('Temperature');
+	await expect(page.locator('.fc .mcard.ov')).toContainText('Snow and rain');
+	await page.getByRole('button', { name: 'Swap Temp and Snow' }).click();
+	// Its own card takes it off; the total comes back.
+	await cards.nth(1).click();
+	await expect(page.locator('.fc .mcard.on')).toContainText('Snow and rain');
 	await expect(onRight(page)).toHaveCount(0);
 	await expect(page.locator('.fc .key')).toContainText('Total');
 });
@@ -96,11 +102,12 @@ test('a held card follows a finger onto the plot; a swipe still scrolls', async 
 	await expect(page.locator('.fc .mcard.ov')).toContainText('Temp');
 	await expect(page.locator('.fc .mcard.on')).toContainText('Snow');
 	expect(await onRight(page).count()).toBeGreaterThanOrEqual(4);
-	// A tap on its card swaps the two: the temperature leads, the snow goes right.
-	await cards.nth(1).tap();
+	// A tap on its name swaps the two: the temperature leads, the snow goes right.
+	await page.getByRole('button', { name: 'Swap Snow and Temp' }).tap();
 	await expect(page.locator('.fc .mcard.on')).toContainText('Temp');
 	await expect(page.locator('.fc .mcard.ov')).toContainText('Snow');
-	await expect(page.locator('.fc .key')).toContainText('Snow (in)');
-	await page.getByRole('button', { name: 'Take Snow (in) off the chart' }).tap();
+	await expect(page.locator('.fc .key')).toContainText('Snow in');
+	// And a tap on its own card takes it off.
+	await cards.nth(0).tap();
 	await expect(onRight(page)).toHaveCount(0);
 });

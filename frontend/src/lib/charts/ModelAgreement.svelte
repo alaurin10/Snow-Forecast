@@ -10,6 +10,7 @@
 	import { MODEL_NAMES, modelColor } from '../models';
 	import { weekday } from '../time';
 	import Frame from './Frame.svelte';
+	import MarkRow from './MarkRow.svelte';
 	import { bandPath, linePath, maxOf } from './geom';
 
 	interface Props {
@@ -86,13 +87,20 @@
 </script>
 
 <div bind:clientWidth={measured}>
-	<div class="legend">
-		{#each shown as m (m)}
-			<span><i class="ln" style="background: {modelColor(m)}"></i>{MODEL_NAMES[m] ?? m}</span>
-		{/each}
-		<span><i class="bandsw"></i>Ensembles 10–90%</span>
-		{#if lastPooled < n - 1}<span><i class="dash"></i>GEFS only</span>{/if}
-	</div>
+	<MarkRow
+		wrap
+		marks={[
+			...shown.map((m) => ({
+				kind: 'line' as const,
+				color: modelColor(m),
+				label: MODEL_NAMES[m] ?? m
+			})),
+			{ kind: 'bar', color: 'var(--ens)', label: 'Ensembles 10–90%' },
+			...(lastPooled < n - 1
+				? [{ kind: 'dash' as const, color: 'var(--ens-line)', label: 'GEFS only' }]
+				: [])
+		]}
+	/>
 	<Frame
 		title="Do the models agree?"
 		readout={`running total, ${c.snowUnit}`}
@@ -158,36 +166,5 @@
 	.tick {
 		fill: var(--text-3);
 		font-size: 10.5px;
-	}
-	.legend {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 4px 12px;
-		font-size: var(--fs-xs);
-		color: var(--text-2);
-		margin-bottom: 6px;
-	}
-	.ln {
-		display: inline-block;
-		width: 14px;
-		height: 2px;
-		margin-right: 5px;
-		vertical-align: 3px;
-	}
-	.bandsw {
-		display: inline-block;
-		width: 14px;
-		height: 10px;
-		background: var(--ens);
-		border-radius: 2px;
-		margin-right: 5px;
-		vertical-align: -1px;
-	}
-	.dash {
-		display: inline-block;
-		width: 14px;
-		border-top: 1.5px dashed var(--ens-line);
-		margin-right: 5px;
-		vertical-align: 3px;
 	}
 </style>

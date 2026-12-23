@@ -1,4 +1,4 @@
-/* How a forecast chart looks: the plot and its scales, the key row, the day row, the
+/* How a forecast chart looks: the plot and its scales, the legend, the day row, the
    strip's caption, the controls, and the same on a phone, in a popup and full screen.
    The forecast chart (ForecastChart.svelte) and Compare (CompareChart.svelte) are both a
    .fchart, so a change here changes both; what only one of them has is in its own file. */
@@ -10,7 +10,7 @@
 	/* From the window's height, so the chart and its timeline fit without a scroll, and
 	   the same whatever is shown. --chrome: everything else from the top of the page to
 	   the strip's foot; --alert-h: the page's alert row, when it has one. */
-	--chrome: 558px;
+	--chrome: 567px;
 	--plot-h: clamp(300px, calc(100svh - var(--chrome) - var(--alert-h, 0px)), 460px);
 	/* The scale columns either side of the plot: numbers only, so narrow. */
 	--gut-l: 40px;
@@ -24,7 +24,7 @@
 /* Tablets: a second row of metric cards, and the tab bar over the page's foot. */
 @media (min-width: 641px) and (max-width: 1099px) {
 	.fchart {
-		--chrome: 720px;
+		--chrome: 729px;
 	}
 }
 /* In a popup, a fixed height. */
@@ -64,58 +64,40 @@
 	gap: 2px;
 }
 .fchart.lane .key,
+.fchart.lane .legend,
 .fchart.lane:not(.last) .xaxis {
 	display: none;
 }
 .fchart.lane .plotrow {
 	min-height: 40px;
 }
-/* The key row above the plot: what's drawn and its units, so the axes carry only
-   numbers. It lines up with the plot and never changes size as the window moves. */
+/* The legend above the plot (ChartKey.svelte): each scale's metric named at that scale's
+   end, the view switch between them, then the line of marks. It lines up with the plot,
+   and every row and the switch keep their size and place whatever is named, so the plot
+   never moves as you switch. */
 .fchart .key {
-	display: flex;
-	flex-wrap: nowrap;
-	overflow: hidden;
-	gap: 2px 14px;
-	padding-left: calc(var(--gut-l) + 8px);
-	font-size: var(--fs-2xs);
-	font-weight: 500;
-	line-height: 16px;
-	color: var(--text-2);
-	white-space: nowrap;
-	margin-bottom: -4px;
-	/* The same height for every metric (the cloud's view switch is the tallest item), so
-	   the plot never moves as you switch. */
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+	align-items: center;
+	gap: 6px;
+	/* The view switch is the tallest item. */
 	height: 28px;
-	align-items: center;
+	margin-bottom: -11px;
 }
-.fchart .key span {
-	display: inline-flex;
-	align-items: center;
-	gap: 5px;
+/* Closer to the cards and the plot on a page, so a short window fits the timeline. */
+.fchart:not(.embedded):not(.fullscreen) .key {
+	margin-top: -6px;
 }
-.fchart .ksw {
-	flex: none;
-	width: 13px;
-	height: 10px;
-	border-radius: 2px;
+.fchart:not(.embedded):not(.fullscreen) .legend {
+	margin-bottom: -6px;
 }
-.fchart .k-bar {
-	width: 8px;
-	background: var(--snow);
+.fchart.phone:not(.embedded):not(.fullscreen) .legend {
+	margin-bottom: -4px;
 }
-.fchart .k-line {
-	height: 3px;
-	background: var(--text);
-}
-.fchart .k-dash {
-	height: 0;
-	border-top: 2px dashed var(--text-2);
-	border-radius: 0;
-}
-.fchart .k-veil {
-	background: color-mix(in srgb, var(--surface) 70%, transparent);
-	box-shadow: inset 0 0 0 1px var(--border);
+.fchart .key,
+.fchart .legend {
+	padding-left: calc(var(--gut-l) + 8px);
+	padding-right: calc(var(--gut-r) + 8px);
 }
 /* "Less certain" beside the time read, when the period is that far out. */
 .fchart .zchip {
@@ -225,18 +207,6 @@
 .fchart .z-dry {
 	fill: color-mix(in srgb, var(--snow) 26%, transparent);
 }
-.fchart .z-wet-sw {
-	background: color-mix(in srgb, var(--mix) 30%, var(--surface));
-}
-.fchart .z-avg-sw {
-	background: color-mix(in srgb, var(--snow) 22%, var(--surface));
-}
-.fchart .z-light-sw {
-	background: color-mix(in srgb, var(--snow) 40%, var(--surface));
-}
-.fchart .z-dry-sw {
-	background: color-mix(in srgb, var(--snow) 62%, var(--surface));
-}
 .fchart .zonename {
 	position: absolute;
 	right: 8px;
@@ -277,12 +247,6 @@
 }
 .fchart .band.b-fl {
 	fill: var(--level);
-}
-.fchart .band-sw.b-temp {
-	background: color-mix(in srgb, var(--temp) 16%, transparent);
-}
-.fchart .band-sw.b-fl {
-	background: color-mix(in srgb, var(--level) 16%, transparent);
 }
 .fchart .cloudband {
 	fill: rgb(var(--cloud) / 0.75);
@@ -465,28 +429,13 @@
 .fchart .xaxis span.cur b {
 	color: var(--accent-ink);
 }
-.fchart .legend {
-	height: 18px;
-	display: flex;
-	flex-wrap: nowrap;
-	overflow: hidden;
-	white-space: nowrap;
-	gap: 6px 16px;
-	font-size: var(--fs-2xs);
-	color: var(--text-3);
-}
-.fchart .legend span {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-}
 /* --- Phones: the reading on top, the plot, then the controls under the thumb. --- */
 .fchart.phone {
 	gap: 8px;
 }
-.fchart.phone .key {
+.fchart.phone .key,
+.fchart.phone .legend {
 	order: 3;
-	font-size: var(--fs-2xs);
 }
 .fchart.phone .plotrow {
 	order: 4;
@@ -496,10 +445,6 @@
 }
 .fchart.phone .tl {
 	order: 6;
-}
-.fchart.phone .legend {
-	order: 8;
-	padding-left: calc(var(--gut-l) + 8px);
 }
 /* The scales' numbers inside the plot, each standing on its line, so the plot has the
    card's full width. */
@@ -514,7 +459,7 @@
 }
 .fchart.phone.inside .key,
 .fchart.phone.inside .legend {
-	padding-left: 4px;
+	padding-inline: 4px;
 }
 .fchart.phone.inside .plotrow .yaxis {
 	position: absolute;
@@ -620,9 +565,6 @@
 	justify-content: center;
 	flex-wrap: wrap;
 }
-.fchart:not(.phone):not(.embedded) .legend {
-	order: 2;
-}
 .fchart .tltoggle {
 	display: inline-flex;
 	align-items: center;
@@ -665,9 +607,9 @@
 		--room: calc(
 			100svh - var(--alert-h, 0px) - env(safe-area-inset-top) - env(safe-area-inset-bottom)
 		);
-		--short: clamp(0px, 781px - var(--room), 20px);
-		--chrome: calc(521px - var(--short));
-		--plot-h: clamp(239px, calc(var(--room) - var(--chrome)), 420px);
+		--short: clamp(0px, 782px - var(--room), 20px);
+		--chrome: calc(522px - var(--short));
+		--plot-h: clamp(238px, calc(var(--room) - var(--chrome)), 420px);
 	}
 	.fchart.embedded {
 		--plot-h: 240px;

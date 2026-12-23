@@ -76,9 +76,11 @@
 	import { prefs } from '../prefs.svelte';
 	import { plotGestures } from './plotgestures';
 	import ChartControls from './ChartControls.svelte';
+	import ChartKey from './ChartKey.svelte';
 	import DayRow from './DayRow.svelte';
 	import FullChart from './FullChart.svelte';
 	import { FullView } from './fullview.svelte';
+	import { barKinds, lessCertain, NIGHT, type KeyMark, type KeyName } from './key';
 	import LensStrip, { type StripBin } from './LensStrip.svelte';
 
 	interface Props {
@@ -701,38 +703,63 @@
 		steps[0] ? `From ${dayName(dateOf(steps[0].t))}, ${R} ${R === 1 ? 'day' : 'days'}` : ''
 	);
 
-	// --- The key row: what's drawn and its units, so the axes carry only numbers ------------
-	const keyItems = $derived.by(() => {
-		// A phone's board gives the units, right above.
-		const u = (name: string, unit: string) => (phone && !lane ? name : `${name} (${unit})`);
-		const full = stacked || detail !== null;
-		const own = stacked ? '' : ' k-own';
-		const items: { sw: string; label: string }[] = {
-			snow: [
-				{ sw: full ? 'k-bar' : 'k-bar k-own', label: u('Snow', c.snowUnit) },
-				{ sw: `k-line${own}`, label: u('Total', c.snowUnit) }
-			],
+	// --- The legend: each scale's metric and unit, so the axes carry only numbers, then the
+	// plot's other marks. Together, a mark is grey: its colours are the locations'. -----------
+	// Named as in the board's columns.
+	const MNAME: Record<CompareMetric, KeyName> = $derived({
+		snow: { kind: 'bar', color: 'var(--snow)', name: 'Snow', unit: c.snowUnit },
+		temp: { kind: 'line', color: 'var(--temp)', name: 'Temp', unit: c.tempUnit },
+		wind: { kind: 'line', color: 'var(--wind)', name: 'Gusts', unit: c.speedUnit },
+		cloud: {
+			kind: stacked ? 'bar' : 'line',
+			color: 'rgb(var(--cloud) / 0.6)',
+			name: 'Cloud',
+			unit: '%'
+		},
+		fl: { kind: 'line', color: 'var(--level)', name: 'Level', unit: c.heightUnit },
+		slr: { kind: 'line', color: 'var(--ratio)', name: 'Ratio' }
+	});
+	/** Every mark of a location is drawn: its own plot, or its row picked. */
+	const whole = $derived(stacked || detail !== null);
+	const keyColor = $derived(
+		stacked || (metric === 'snow' && whole) ? MNAME[metric].color : undefined
+	);
+	const keyLeft = $derived<KeyName>({ ...MNAME[metric], color: keyColor });
+	const keyRight = $derived<KeyName | null>(
+		metric === 'snow'
+			? {
+					kind: 'line',
+					color: stacked ? 'var(--text)' : undefined,
+					name: 'Total',
+					unit: c.snowUnit
+				}
+			: null
+	);
+	const keyMarks = $derived.by(() => {
+		const range: KeyMark = { kind: 'band', color: keyColor, label: 'Range' };
+		const marks: Record<CompareMetric, KeyMark[]> = {
+			snow: whole ? barKinds() : [],
 			temp: [
-				{ sw: stacked ? 'k-line k-temp' : 'k-line k-own', label: u('Temp', c.tempUnit) },
-				{ sw: 'k-ref', label: 'Freezing' }
+				{ kind: 'ref', label: 'Freezing' },
+				...(whole ? [range, { kind: 'dots', color: keyColor, label: 'Wet-bulb' } as const] : [])
 			],
 			wind: [
-				{ sw: stacked ? 'k-line k-wind' : 'k-line k-own', label: u('Gusts', c.speedUnit) },
-				...(full ? [{ sw: stacked ? 'k-dash k-wind' : 'k-dash', label: 'Wind' }] : [])
+				...(whole ? [{ kind: 'dash', color: keyColor, label: 'Wind' } as const] : []),
+				...(hold <= axes.left.max ? [{ kind: 'ref', label: 'Lift holds' } as const] : [])
 			],
-			cloud: [
-				stacked ? { sw: 'k-cloud', label: 'Cover' } : { sw: 'k-line k-own', label: u('Cover', '%') }
-			],
+			cloud: [],
 			fl: [
-				{ sw: stacked ? 'k-line k-fl' : 'k-line k-own', label: u('Snow level', c.heightUnit) },
-				...(full ? [{ sw: stacked ? 'k-dash k-fl' : 'k-dash', label: 'Freezing' }] : [])
+				...(whole ? [range, { kind: 'dash', color: keyColor, label: 'Freezing' } as const] : []),
+				...(levelShown ? [{ kind: stacked ? 'ref' : 'tick', label: 'Elevations' } as const] : [])
 			],
-			slr: [{ sw: stacked ? 'k-line k-slr' : 'k-line k-own', label: 'Snow ratio' }]
-		}[metric];
-		// The time read says it on a phone, where the row is short.
-		if (!phone) items.push({ sw: 'k-veil', label: 'Less certain' });
-		return items;
+			slr: [
+				...(stacked ? [{ kind: 'zones', label: 'Wet–dry' } as const] : []),
+				...(whole ? [barKinds()[2]] : [])
+			]
+		};
+		return marks[metric];
 	});
+	const keyShades = $derived([lessCertain(keyColor), ...(nightsShown(SH) ? [NIGHT] : [])]);
 	const axisTitle = $derived(
 		{
 			snow: `Snow (${c.snowUnit})`,
@@ -817,15 +844,12 @@
 		</div>
 	{/if}
 
-	<div class="key">
+	<ChartKey left={keyLeft} right={keyRight} marks={keyMarks} shades={keyShades}>
 		<span class="seg viewseg" role="group" aria-label="View" use:glide>
 			<button aria-pressed={!stacked} onclick={() => onview?.('together')}>Together</button>
 			<button aria-pressed={stacked} onclick={() => onview?.('stacked')}>Stacked</button>
 		</span>
-		{#each keyItems as k (k.label)}<span aria-hidden="true"
-				><i class="ksw {k.sw}"></i>{k.label}</span
-			>{/each}
-	</div>
+	</ChartKey>
 	<div class="plotrow">
 		<div class="yaxis left" class:tint={metric === 'snow' && (stacked || detail !== null)}>
 			{#each left as t (t.key)}<span
@@ -978,32 +1002,6 @@
 					></button
 				>{/if}
 		</ChartControls>
-		<!-- What the key above the plot doesn't already name, the same height on every metric. -->
-		<div class="legend">
-			{#if nightsShown(SH)}<span><i class="sw night"></i>Night</span>{/if}
-			{#if metric === 'snow' && (stacked || detail)}
-				<span><i class="sw" style:background="var(--snow-heavy)"></i>Heavy</span>
-				<span><i class="sw" style:background="var(--mix)"></i>Mixed</span>
-				<span><i class="sw" style:background="var(--rain)"></i>Rain</span>
-			{:else if metric === 'temp' && (stacked || detail)}
-				<span><i class="sw dot-sw"></i>Wet-bulb</span>
-				<span><i class="sw range-sw"></i>Model range</span>
-			{:else if metric === 'wind' && hold <= axes.left.max}
-				<span><i class="sw ref-sw"></i>Lift holds</span>
-			{:else if levelShown}
-				<span><i class="sw {stacked ? 'ref-sw' : 'el-sw'}"></i>Elevations</span>
-				{#if stacked || detail}<span><i class="sw range-sw"></i>Model range</span>{/if}
-			{:else if metric === 'slr'}
-				{#if stacked}
-					<span><i class="sw z-dry-sw"></i>Dry</span>
-					<span><i class="sw z-light-sw"></i>Light</span>
-					<span><i class="sw z-avg-sw"></i>Average</span>
-					<span><i class="sw z-wet-sw"></i>Wet</span>
-				{/if}
-				{#if stacked || detail}<span><i class="sw" style:background="var(--rain)"></i>Rain</span
-					>{/if}
-			{/if}
-		</div>
 	{/if}
 </div>
 
@@ -1083,7 +1081,7 @@
 	}
 	/* Room for the board, whatever it shows. */
 	.fchart.cc {
-		--chrome: 600px;
+		--chrome: 609px;
 	}
 	.fchart.cc.fullscreen:not(.lane) .plotrow {
 		max-height: 640px;
@@ -1203,67 +1201,6 @@
 		color: var(--text-2);
 	}
 
-	/* The key: a location's mark in no one's colour, or the metric's own. */
-	.ksw.k-own {
-		background: var(--text-3);
-	}
-	.ksw.k-ref {
-		height: 0;
-		border-top: 1px dashed var(--text-2);
-		border-radius: 0;
-	}
-	.k-temp {
-		background: var(--temp);
-	}
-	.k-wind {
-		background: var(--wind);
-		border-color: var(--wind);
-	}
-	.k-fl {
-		background: var(--level);
-		border-color: var(--level);
-	}
-	.k-dash.k-wind,
-	.k-dash.k-fl {
-		background: none;
-	}
-	.k-slr {
-		background: var(--ratio);
-	}
-	.k-cloud {
-		background: rgb(var(--cloud) / 0.6);
-	}
-	.key .viewseg {
-		flex: none;
-	}
-	.sw {
-		width: 10px;
-		height: 10px;
-		border-radius: 2px;
-	}
-	.sw.night {
-		width: 14px;
-		background: var(--night);
-		border: 1px solid var(--border);
-	}
-	.sw.dot-sw,
-	.sw.ref-sw {
-		width: 14px;
-		height: 0;
-		border-radius: 0;
-		border-top: 2px dotted var(--text-2);
-	}
-	.sw.ref-sw {
-		border-top: 1px dashed var(--text-2);
-	}
-	.sw.el-sw {
-		height: 4px;
-		background: var(--text-3);
-	}
-	.sw.range-sw {
-		background: color-mix(in srgb, var(--text-2) 22%, transparent);
-	}
-
 	.expand {
 		flex: none;
 		display: grid;
@@ -1334,7 +1271,7 @@
 	.fchart.cc.beside {
 		display: grid;
 		grid-template-columns: 330px minmax(0, 1fr);
-		grid-template-rows: auto minmax(0, 1fr) auto auto;
+		grid-template-rows: auto auto minmax(0, 1fr) auto auto;
 		column-gap: 14px;
 	}
 	.beside .boardrow {
@@ -1347,16 +1284,16 @@
 	/* Tablets: the tab bar over the page's foot. */
 	@media (min-width: 641px) and (max-width: 1099px) {
 		.fchart.cc {
-			--chrome: 680px;
+			--chrome: 689px;
 		}
 	}
 	@media (max-width: 640px) {
 		.fchart.cc {
-			--chrome: calc(574px - var(--short));
-			--plot-h: clamp(186px, calc(var(--room) - var(--chrome)), 420px);
+			--chrome: calc(575px - var(--short));
+			--plot-h: clamp(185px, calc(var(--room) - var(--chrome)), 420px);
 		}
 		.fchart.cc:not(.fullscreen) {
-			--short: clamp(0px, 794px - var(--room), 20px);
+			--short: clamp(0px, 795px - var(--room), 20px);
 		}
 	}
 </style>
