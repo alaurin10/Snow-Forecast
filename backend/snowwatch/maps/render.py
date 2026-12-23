@@ -151,6 +151,8 @@ ATTRIBUTION = {
     "caldas": "Snow on the ground: Environment and Climate Change Canada CaLDAS",
     "nohrsc": "Observed snowfall: NOAA NOHRSC National Snowfall Analysis (US)",
     "goes": "Clouds: NOAA GOES-West GeoColor (CIRA), via NASA GIBS",
+    "geopolar": "Sea temperature: NOAA Geo-polar Blended analysis (GOES, Himawari, Meteosat "
+    "and polar satellites), via NOAA CoastWatch",
     "ec46": "Long range: ECMWF's extended-range ensemble (EC46, CC BY 4.0), via Open-Meteo",
     "seas5": "Long range: ECMWF's seasonal forecast (SEAS5, CC BY 4.0), via Open-Meteo",
     "nmme": "Long range: NOAA CPC's North American Multi-Model Ensemble (NOAA, NCAR, NASA, "

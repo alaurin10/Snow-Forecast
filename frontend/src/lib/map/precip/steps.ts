@@ -18,6 +18,9 @@ export const TEMP_STEP = 0.5;
  *  for −8,225 m every 50 m (half a step off, so the mix band's edges fall between codes). */
 export const LEVEL_MIN = -8225;
 export const LEVEL_STEP = 50;
+/** The sea's temperature (the same container; backend maps/seatemp.py): beside the water's
+ *  temperature, how near the sea each pixel is, the coast this far up from 0 to 255. */
+export const SHORE_AT = 4 / 4.5;
 export const CM_MAX = 1000;
 export const CM_CODES = 254;
 const SPAN = Math.log(CM_MAX / CM_MIN);

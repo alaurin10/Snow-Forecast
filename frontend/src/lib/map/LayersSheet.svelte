@@ -99,7 +99,8 @@
 			id: 'temp',
 			label: 'Temp',
 			name: 'Temperature',
-			about: 'Forecast temperature to 16 days, adjusted to the height of the terrain.'
+			about:
+				'Forecast air temperature to 16 days, adjusted to the height of the terrain, and the sea from satellites.'
 		},
 		{
 			id: 'clouds',

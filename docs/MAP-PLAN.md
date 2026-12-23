@@ -45,6 +45,7 @@ All free and keyless. "Verified" means fetched and, for data files, decoded.
 | Snow on the ground | NOHRSC SNODAS (US + southern Canada, 1 km, daily, 5 MB tar of flat int16) at `noaadata.apps.nsidc.org/NOAA/G02158/masked/`; `CaLDAS-NSRPS_2.5km_SnowDepth` (Canada, 3-hourly) | | HTTPS; WCS | File listing and size; WCS id listed |
 | Observed snowfall, last 6/24/48/72 h | NOHRSC National Snowfall Analysis `nohrsc.noaa.gov/snowfall_v2/data/YYYYMM/sfav2_CONUS_{6h,24h,48h,72h}_YYYYMMDDHH.tif` | US | GeoTIFF, 230 KB | Downloaded |
 | Observed precipitation | NOAA MRMS on AWS `noaa-mrms-pds` (`MultiSensor_QPE_{01..72}H_Pass2`, `PrecipRate`, `PrecipFlag`), 1 km, 20–55°N, 130–60°W; ECCC `HRDPA_2.5km_Precip-Accum{6h,24h}` | | gz GRIB2; WMS | PrecipRate and PrecipFlag decoded (0.2 s, but 650 MB peak memory at full grid) |
+| Sea surface temperature | NOAA Geo-polar Blended SST, day and night (`noaacwBLENDEDsstDNDaily` on CoastWatch's ERDDAP): GOES-East and West, Himawari, Meteosat and the polar VIIRS and AVHRR | the world at 0.05°, daily, no cloud gaps, about 2 days behind; no lakes. One satellite's hourly SST (GOES ABI L2) is a 32 MB file with holes under every cloud | subset as NetCDF over HTTPS (20–85 s) | Fetched and drawn, Dec 2026 |
 | Cloud imagery | NASA GIBS `GOES-West_ABI_GeoColor` (1 km, every 10 min, zoom 7) and `GOES-West_ABI_Band13_Clean_Infrared` | | WMTS, EPSG:3857 | Tile fetched |
 
 Notes that shape the plan:
@@ -200,7 +201,7 @@ Each is a named entry under `layers` in the index, drawn by the same `PrecipLaye
 | Layer | Data | Form |
 |---|---|---|
 | Snow level | HRDPS-WEonG / RDPS-WEonG `SnowLevelHeight` north, NBM `SNOWLVL` south | timeline, 3-hourly to 84 h, bands every 250 m |
-| Temperature (added later) | HRDPS / RDPS / GDPS 2 m temperature north, NBM `TMP` south, each moved from its model's ground (`…-WEonG_…_Orography`; NBM's own terrain) to the real ground at 6.5 °C/km | timeline, 3-hourly to 84 h then 6-hourly to 240 h, drawn by the map from numbers (smooth colours, blended between frames, each pixel at its own elevation from zoom 8), continuous slider marked now, 12 h, 1–3, 5, 7, 10 days |
+| Temperature (added later) | HRDPS / RDPS / GDPS 2 m temperature north, NBM `TMP` south, each moved from its model's ground (`…-WEonG_…_Orography`; NBM's own terrain) to the real ground at 6.5 °C/km | timeline, 3-hourly to 84 h then 6-hourly to 240 h, drawn by the map from numbers (smooth colours, blended between frames, each pixel at its own elevation from zoom 8), continuous slider marked now, 12 h, 1–3, 5, 7, 10 days. The sea (added Dec 2026) shows the water's temperature instead, from the newest Geo-polar Blended analysis under every hour, round the world |
 | Wind and gusts | HRDPS `WSPD`, `WGE` north; HRRR `GUST`, 10 m wind south; "ridge level" from `RDPS_10km_WindSpeed_700mb` | timeline, 3-hourly to 48 h; speed colours first, particles as a stretch |
 | Snow on the ground | SNODAS (US) + CaLDAS (Canada) | one picture, daily |
 | Snowfall observed | NOHRSC 24/48/72 h (US only) | pictures, refreshed every 6 h |

@@ -65,6 +65,7 @@
 		layerLabel,
 		posAt as markPosAt,
 		layerSource,
+		seaRef,
 		mapPressureDigits,
 		pictureBox,
 		pressureMapUnit,
@@ -2231,11 +2232,13 @@
 		}
 		return p;
 	}
-	// The pressure layer and the wind aloft cover the world: the map goes round it, so the
-	// Pacific can sit in the middle rather than at an edge. Every other layer covers the
-	// West, so the map stops at the world's edges as before.
+	/** The temperature is on show with the sea's round the world. */
+	const seaRound = $derived(weather === 'temp' && glField && !!timeline && !!seaRef(timeline).wide);
+	// The pressure layer, the wind aloft and the sea's temperature cover the world: the map
+	// goes round it, so the Pacific can sit in the middle rather than at an edge. Every
+	// other layer covers the West, so the map stops at the world's edges as before.
 	$effect(() => {
-		const round = (weather === 'pressure' || !!aloft) && on;
+		const round = (weather === 'pressure' || !!aloft || seaRound) && on;
 		if (!ready || !map) return;
 		if (map.getRenderWorldCopies() !== round) map.setRenderWorldCopies(round);
 	});
@@ -2425,6 +2428,7 @@
 			elevation: analysis ? elevationTile : undefined,
 			onChange: fieldChanged
 		});
+		if (kind === 'temp') fieldLayer.setSea(seaRef(tl));
 		fieldLayer.setSteps(
 			list.map((f, i) => ({ file: f.data!, url: dataUrl(f), hours: sc.hours[i] }))
 		);
@@ -3327,11 +3331,13 @@
 				maxTileCacheSize: phone ? 60 : 160,
 				attributionControl: false,
 				scrollZoom: radar,
-				// Round the world under the pressure layer and the wind aloft (the effect
-				// below); from the start, so the view kept from last time isn't held inside
-				// one world's edges.
+				// Round the world under the pressure layer, the temperature and the wind
+				// aloft (the effect below); from the start, so the view kept from last time
+				// isn't held inside one world's edges.
 				renderWorldCopies:
-					weather === 'pressure' || (weather === 'wind' && !!windLevel(prefs.mapWind)),
+					weather === 'pressure' ||
+					weather === 'temp' ||
+					(weather === 'wind' && !!windLevel(prefs.mapWind)),
 				fadeDuration: 150
 			});
 			// Where it opens, before it has drawn: the avalanche zone, the sun and the wind are
@@ -3864,7 +3870,8 @@
 						current,
 						units,
 						prefs.mapLongRange,
-						timeline?.enso ?? null
+						timeline?.enso ?? null,
+						timeline?.layers.sst?.at(-1)?.t ?? null
 					)
 				: (pick?.sources ?? '')
 	);

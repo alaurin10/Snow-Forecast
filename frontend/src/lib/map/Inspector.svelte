@@ -206,6 +206,20 @@
 		return { msl: now.msl, day: day?.msl != null ? day.msl - now.msl : null };
 	});
 
+	/** The sea's temperature, where the spot is water: at sea level by the elevation, or by
+	 *  the coast's outline while there's none. */
+	const sea = $derived.by(() => {
+		const s = point?.sea;
+		if (!s) return null;
+		const water = facts ? facts.sea || facts.elevation < 0.5 : s.water;
+		if (!water) return null;
+		const day = new Date(s.t * 1000).toLocaleDateString('en-US', {
+			month: 'short',
+			day: 'numeric'
+		});
+		return { c: s.c, day };
+	});
+
 	/** The weather numbers worth showing at the spot, or null outside the map's box. */
 	const wx = $derived.by(() => {
 		if (!point || !point.inside) return null;
@@ -359,7 +373,17 @@
 	{/each}
 {/snippet}
 
+{#snippet seaRow()}
+	{#if sea}
+		<div>
+			<dt>Sea temperature</dt>
+			<dd>{fmtTemp(sea.c, units)} <span class="faint">· {sea.day}</span></dd>
+		</div>
+	{/if}
+{/snippet}
+
 {#snippet farRows()}
+	{@render seaRow()}
 	{#if farPressure}
 		<div>
 			<dt>Pressure</dt>
@@ -582,7 +606,7 @@
 				{@render farRows()}
 			</dl>
 			{#if !longView}{@render longRows()}{/if}{@render cpcBlock()}
-		{:else if !wx && (farPressure || aloft.length)}
+		{:else if !wx && (sea || farPressure || aloft.length)}
 			<dl class="mp-kv">
 				{@render farRows()}
 			</dl>
@@ -645,6 +669,7 @@
 						</dd>
 					</div>
 				{/if}
+				{@render seaRow()}
 				{#if wx.temp != null}
 					<div>
 						<dt title={wx.tempAtSpot ? "At this spot's height" : undefined}>Temperature</dt>

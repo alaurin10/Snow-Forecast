@@ -38,6 +38,10 @@ The Snow level layer's frames (layers.py, `encode_level`) do the same with the h
 above the snow level (m, codes linear from LEVEL_MIN every LEVEL_STEP): an exact straight
 line with height, so each pixel gets its own elevation minus the snow level there, and the
 map colours that as rain, mix or snow (palette.SNOWLINE).
+
+The sea's temperature (seatemp.py, `encode_sea`) does too, on its own box: the area plane
+is the water's temperature in the Temperature layer's codes, and its one "band", the same
+size, how near the sea each pixel is (`shore_codes`).
 """
 
 from __future__ import annotations
@@ -51,6 +55,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from snowwatch.maps import bins
+from snowwatch.maps.region import spread
 
 MAGIC = b"SWT1"
 EXT = "bin"
@@ -110,6 +115,29 @@ def encode_temp(here: np.ndarray, sea: np.ndarray, lapse_c_per_m: float) -> byte
     head = HEADER.pack(MAGIC, aw, ah, bw, bh, 2, TEMP_TOP_M // 50, 0)
     body = head + b"".join(_filter(p) for p in planes)
     return gzip.compress(body, 9, mtime=0)
+
+
+# How near the sea a pixel is: 255 half a pixel out to sea and beyond, falling evenly to 0
+# SHORE_REACH pixels inland; the coast itself is SHORE_AT of the way up (the map's too).
+SHORE_REACH = 4
+SHORE_AT = SHORE_REACH / (SHORE_REACH + 0.5)
+
+
+def shore_codes(inland: np.ndarray) -> np.ndarray:
+    """Pixels inland of the coast (negative at sea) to codes."""
+    out: np.ndarray = np.rint(255 * np.clip(SHORE_AT - inland / (SHORE_REACH + 0.5), 0, 1))
+    return out.astype(np.uint8)
+
+
+def encode_sea(c: np.ndarray, inland: np.ndarray) -> bytes:
+    """The sea's temperature (°C, NaN far from it) and each pixel's distance inland, both on
+    the box's own pixels. The map blends neighbouring codes, so a temperature is carried on
+    two pixels past the last one, and a pixel without one is never near the sea."""
+    near = np.where(np.isfinite(c), shore_codes(inland), 0).astype(np.uint8)
+    codes = spread(temp_codes(c), 2)
+    h, w = codes.shape
+    head = HEADER.pack(MAGIC, w, h, w, h, 1, 1, 0)
+    return gzip.compress(head + _filter(codes) + _filter(near), 9, mtime=0)
 
 
 # Height above the snow level: codes 1..255 for LEVEL_MIN, LEVEL_MIN + LEVEL_STEP … (−8,225

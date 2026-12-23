@@ -6,7 +6,8 @@ bands of rain and snow that drift east; snow totals for a few windows to 16 days
 snow over a wider area the longer the window; and clouds: a satellite picture, then
 forecast cloud cover with its heights (a deck over the Cascades, based at 1,500 m with
 its top at 2,500 m); the snow level every 3 hours as rain, mix or snow, on a made-up
-ground (the real one needs the network); and the sea-level pressure (a low drifting
+ground (the real one needs the network); the temperature, cold air over the land and warm
+water off a made-up coast; and the sea-level pressure (a low drifting
 east, with its isobars and probes) every 6 hours for two days, then GEFS's average; and
 the wind at ridge level (700 hPa) under a westerly jet: the region's fine pictures every
 3 hours for 12 hours, under them the world's coarse ones every 6 hours for two days,
@@ -33,12 +34,13 @@ import numpy as np
 from PIL import Image
 
 from snowwatch import longrange, nmme
-from snowwatch.maps import bins, cloudheights, dataframe, layers, totaldata
+from snowwatch.maps import bins, cloudheights, dataframe, layers, seatemp, totaldata
 from snowwatch.maps.palette import (
     FINE_EXT,
     RAIN_T,
     SNOW_T,
     SNOWLINE,
+    TEMP,
     encode,
     encode_fine,
     fine_index,
@@ -182,6 +184,41 @@ def snow_level(out: Path, region, now: int) -> list[dict]:
             }
         )
     return frames
+
+
+# Where the made-up coast runs: water west of it.
+COAST_LON = -124.0
+
+
+def temperature(out: Path, region, now: int) -> dict[str, list[dict]]:
+    """The air at -10 °C every 3 hours for a day, and the sea at 16 °C west of a straight
+    coast at COAST_LON over the region (`sst`) and round the world (`widesst`): blue land,
+    orange water (layers.py, seatemp.py)."""
+    r = Renderer(out, None)  # type: ignore[arg-type]
+    air = np.full((region.height, region.width), -10, np.float32)
+    data = totaldata.encode_temp(air, air, 0.0)
+    start = now // 10800 * 10800 + 10800
+    frames = []
+    for i in range(9):
+        t = start + i * 10800
+        name = r._save_ramp(air, TEMP, f"tt{t}", np.stack([air, air]))
+        numbers = r._save_numbers(data, f"td{t}")
+        src = {"north": "hrdps", "south": "nbm"}
+        frames.append({"t": t, "file": name, "key": name, "src": src, "data": numbers})
+    out_ = {"temp": frames}
+    fine = dataclasses.replace(region, width=region.width // 2, height=region.height // 2)
+    wide = box_region(*seatemp.WIDE_BOX, seatemp.WIDE_WIDTH // 4)
+    day = now // 86400 * 86400 - 43200
+    for layer, prefix, box in (("sst", "ss", fine), ("widesst", "sw", wide)):
+        lons, _ = box.lonlats()
+        sea = np.repeat((lons < COAST_LON)[None].astype(np.float32), box.height, axis=0)
+        c = np.full(sea.shape, 16, np.float32)
+        name = r._save_numbers(totaldata.encode_sea(c, seatemp.shore(sea)), f"{prefix}{day}")
+        r._write_probe(name, np.stack([c, sea]).astype(np.float16))
+        frame = {"t": day, "file": name, "key": name, "kind": "observed", "data": name}
+        frame |= {"src": {"north": "geopolar"}, "runs": {"geopolar": day}}
+        out_[layer] = [frame | {"bounds": box.bounds, "size": [box.width, box.height]}]
+    return out_
 
 
 # The pressure layer's own box (config map.pressure_region: the world), at half the width
@@ -587,6 +624,7 @@ def main(out: Path) -> None:
             "snowlevel": {"frames": snow_level(out, region, now)},
             "pressure": {"frames": pressure(out, now)},
             "gust": {"frames": gusts(out, region, now)},
+            **{k: {"frames": v} for k, v in temperature(out, region, now).items()},
             **{k: {"frames": v} for k, v in wind_aloft(out, region, now).items()},
             **{k: {"frames": v} for k, v in long_range(out, region, now).items()},
         },
