@@ -247,9 +247,9 @@ Canada for Sunshine (where Snow Watch has no station today).
 **Built 22 Dec 2026:** NOAA's copy, on the map's Stations layer: some 220 stations of
 ski areas and avalanche centers in eleven western states, found by the network NOAA
 names for each, with temperature, humidity, wind and gusts now and over 48 hours
-(`GET /api/map/resort-stations`; `docs/SOURCES.md`). **Next:** the same readings in the
-Observed tab, each elevation's temperature and wind measured at its own station (Crystal
-has one at the base, two mid-mountain and one at the summit).
+(`GET /api/map/resort-stations`; `docs/SOURCES.md`). And in the Observed tab as **Mountain
+weather**: up to four stations on one five-day chart, a row each under it, as
+themselves; the location's own numbers aren't made from them.
 
 ### 4. Per-elevation rain or snow everywhere (built as milestone 1c)
 

@@ -914,7 +914,15 @@
 			name={title}
 		/>
 	{:else}
-		<ObservedTab {snap} {band} onband={spot ? undefined : setBand} {nearby} {units} spot={!!spot} />
+		<ObservedTab
+			{snap}
+			{band}
+			onband={spot ? undefined : setBand}
+			{nearby}
+			waiting={nearbyLoad === 'loading'}
+			{units}
+			spot={!!spot}
+		/>
 	{/if}
 
 	{#if hourlyDay}

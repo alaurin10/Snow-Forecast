@@ -12,11 +12,12 @@ precipitation doesn't come through, so they're kept apart from the snow stations
 (`stations.py`), which correct forecasts and fill the Observed tab with their depths.
 
 The worker reads the station lists once a week, state by state (`sites.json`), and every
-station's readings every hour (`resort.json`): the newest of each, and the last 48 hours,
-one an hour. After the first time it asks only for the last few hours and adds them to
-what it has. Readings can come in hours late (NWAC's by about three) and the newest are
-often blank, so "now" is each value's newest reading, if it's recent. A station or a
-state that fails keeps what it had.
+station's readings every hour: the newest of each, and the last five days, one an hour
+(`resort-days.json`, which the Observed tab reads around a location: `near`). The map's
+file, `resort.json`, has the same with the last 48 hours. After the first time it asks
+only for the last few hours and adds them to what it has. Readings can come in hours late
+(NWAC's by about three) and the newest are often blank, so "now" is each value's newest
+reading, if it's recent. A station or a state that fails keeps what it had.
 """
 
 from __future__ import annotations
@@ -32,6 +33,7 @@ from urllib.parse import urlsplit
 
 from pydantic import BaseModel
 
+from snowwatch.geo import haversine_km
 from snowwatch.http import Fetcher, FetchError
 from snowwatch.sources.base import Request, fetch
 from snowwatch.sources.eccc import nice_name
@@ -64,10 +66,19 @@ STATION_PAGE = "https://www.weather.gov/wrh/timeseries?site={id}"
 
 SITES_DAYS = 7  # how often a state's station list is read again
 MAX_PAGES = 40  # of 500 stations; California has 17
-HOURS = 48  # hourly readings kept, before the hour now
+HOURS = 120  # hourly readings kept, before the hour now: the Observed tab's five days
+MAP_HOURS = 48  # of them, the map's
+STUCK_H = 24  # nothing but zeros for this long: an anemometer iced up, not a calm
+FULL_PAGE = 500  # readings in an answer at most: two days from a station reading every 5 min
+READING_PAGES = 5
 OVERLAP_H = 8  # asked for again each time: readings come in late
 NOW_H = 4  # a value older than this isn't "now"
 STALE_H = 24  # a station silent for longer is left off
+# The Observed tab's: this close to a location first, then this far if there are few, and
+# no more than its chart has colours for.
+NEAR_KM = 5.0
+FAR_KM = 10.0
+NEAR_MAX = 4
 GIVE_UP = 3  # failures in a row before the rest wait for the next hour
 # NOAA's own verdict on a reading: X failed its checks, B a person called it bad.
 BAD_QC = {"X", "B"}
@@ -307,8 +318,10 @@ def _digits(k: str, v: float | None) -> float | None:
     return None if v is None else round(v, 1 if k == "temp_c" else 0)
 
 
-def _hourly(hours: Mapping[datetime, Mapping[str, float]], start: datetime) -> ResortHours:
-    times = [start + timedelta(hours=i) for i in range(HOURS + 1)]
+def _hourly(
+    hours: Mapping[datetime, Mapping[str, float]], start: datetime, n: int = HOURS
+) -> ResortHours:
+    times = [start + timedelta(hours=i) for i in range(n + 1)]
     return ResortHours(**{k: [_digits(k, hours.get(t, {}).get(k)) for t in times] for k in FIELDS})
 
 
@@ -368,21 +381,116 @@ def _write(path: Path, text: str) -> None:
     tmp.replace(path)
 
 
-def _shifted(old: ResortStation, was: datetime, start: datetime) -> ResortStation:
-    """A station kept from the last file, its hours moved onto this file's."""
-    return old.model_copy(update={"hourly": _hourly(_old_hours(old, was), start)})
+def _shifted(old: ResortStation, was: datetime, start: datetime, n: int = HOURS) -> ResortStation:
+    """A station with its hours moved onto another file's."""
+    return old.model_copy(update={"hourly": _hourly(_old_hours(old, was), start, n)})
+
+
+def without_stuck_wind(s: ResortStation) -> ResortStation:
+    """Rime stops an anemometer, which then reports exactly 0 for days while the next ridge
+    blows 35 km/h. Wind (or gusts) at 0 in every reading for a day or more is taken out, now
+    included. Only from what's shown: the file keeps the readings, to know how long it's been."""
+    hourly: dict[str, list[float | None]] = {}
+    now: dict[str, None] = {}
+    for k in ("wind_kmh", "gust_kmh"):
+        v = list(getattr(s.hourly, k))
+        run: list[int] = []
+        for i, x in [*enumerate(v), (len(v), 1.0)]:
+            if x == 0:
+                run.append(i)
+            elif x is not None:
+                if run and run[-1] - run[0] >= STUCK_H:
+                    for j in run:
+                        v[j] = None
+                    if i == len(v) and not getattr(s, k):
+                        now[k] = None
+                run = []
+        hourly[k] = v
+    return s.model_copy(update={**now, "hourly": s.hourly.model_copy(update=hourly)})
+
+
+def _read_station(fetcher: Fetcher, site: Site, since: datetime) -> list[Reading]:
+    """A station's readings from `since` on. An answer has the newest 500 at most and the
+    address of the ones before; if those fail, the newest are still worth having."""
+    req = Request(
+        "nws_readings",
+        SOURCE,
+        f"{BASE}/stations/{site.id}/observations",
+        {"start": since.strftime("%Y-%m-%dT%H:%M:%SZ")},
+    )
+    out: list[Reading] = []
+    for page in range(READING_PAGES):
+        try:
+            blob = fetch(fetcher, req)
+            got = parse_readings(blob)
+        except (FetchError, ValueError, TypeError):
+            if page == 0:
+                raise
+            break
+        out += got
+        nxt = (blob.get("pagination") or {}).get("next")
+        if len(blob["features"]) < FULL_PAGE or not got or got[0][0] <= since or not nxt:
+            break
+        if urlsplit(nxt).netloc != urlsplit(BASE).netloc:
+            break
+        req = Request("nws_readings", SOURCE, nxt)
+    return sorted((r for r in out if r[0] >= since), key=lambda r: r[0])
+
+
+def near(
+    stations: Iterable[ResortStation], lat: float, lon: float
+) -> list[tuple[ResortStation, float]]:
+    """The stations on the mountain around a point, highest first, each with its distance
+    in km. Where there are more than the chart can show, two at about the same height say
+    much the same: of the two closest in height the farther goes, until few enough are
+    left, so the ones kept cover the mountain from bottom to top."""
+    found = [
+        (s, d)
+        for s in stations
+        if s.elev_m is not None and (d := haversine_km(lat, lon, s.lat, s.lon)) <= FAR_KM
+    ]
+    found.sort(key=lambda x: x[1])
+    close = [x for x in found if x[1] <= NEAR_KM]
+    keep = close if len(close) >= NEAR_MAX else found[:NEAR_MAX]
+    keep.sort(key=lambda x: -(x[0].elev_m or 0))
+    while len(keep) > NEAR_MAX:
+        i = min(
+            range(len(keep) - 1),
+            key=lambda i: (keep[i][0].elev_m or 0) - (keep[i + 1][0].elev_m or 0),
+        )
+        keep.pop(i if keep[i][1] > keep[i + 1][1] else i + 1)
+    return [(without_stuck_wind(s), round(d, 1)) for s, d in keep]
+
+
+def for_map(days: ResortStationsOut) -> ResortStationsOut:
+    """The same stations with the map's hours only."""
+    was = datetime.fromisoformat(days.hours_from)
+    start = was + timedelta(hours=HOURS - MAP_HOURS)
+    return days.model_copy(
+        update={
+            "hours_from": start.isoformat(timespec="minutes"),
+            "stations": [
+                _shifted(without_stuck_wind(s), was, start, MAP_HOURS) for s in days.stations
+            ],
+        }
+    )
 
 
 def refresh(
-    path: Path, sites_path: Path, fetcher: Fetcher, box: Box, now: datetime | None = None
+    path: Path,
+    days_path: Path,
+    sites_path: Path,
+    fetcher: Fetcher,
+    box: Box,
+    now: datetime | None = None,
 ) -> ResortStationsOut:
-    """Read every station and write the file. A few minutes: a request a station, spaced
-    out as NOAA asks."""
+    """Read every station and write the map's file (`path`) and the five days
+    (`days_path`). A few minutes: a request a station, spaced out as NOAA asks."""
     now = now or datetime.now(UTC)
     hour = now.replace(minute=0, second=0, microsecond=0)
     start = hour - timedelta(hours=HOURS)
     errors: list[str] = []
-    prev = read(path)
+    prev = read(days_path)
     was = datetime.fromisoformat(prev.hours_from) if prev else start
     before = {s.id: s for s in prev.stations} if prev else {}
 
@@ -402,18 +510,9 @@ def refresh(
         asked_from = since(old)
         if in_a_row < GIVE_UP:
             try:
-                blob = fetch(
-                    fetcher,
-                    Request(
-                        "nws_readings",
-                        SOURCE,
-                        f"{BASE}/stations/{site.id}/observations",
-                        {"start": asked_from.strftime("%Y-%m-%dT%H:%M:%SZ")},
-                    ),
-                )
                 got = station(
                     site,
-                    parse_readings(blob),
+                    _read_station(fetcher, site, asked_from),
                     asked_from,
                     _old_hours(old, was) if old else {},
                     start,
@@ -445,5 +544,6 @@ def refresh(
         stations=out,
         errors=errors,
     )
-    _write(path, json.dumps(result.model_dump(), separators=(",", ":")))
+    for p, d in ((days_path, result), (path, for_map(result))):
+        _write(p, json.dumps(d.model_dump(), separators=(",", ":")))
     return result

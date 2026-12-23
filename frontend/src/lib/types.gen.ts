@@ -916,6 +916,8 @@ export interface NearbyOut {
 	reports: NearbyReport[];
 	reports_at: string | null;
 	reports_days: number | null;
+	resort?: NearbyResort[];
+	resort_from?: string | null;
 	stations: NearbyStation[];
 	stations_at: string | null;
 	zone_id?: string | null;
@@ -978,6 +980,14 @@ export interface ObsSign {
 		| 'avalanches_observed'
 		| 'collapsing'
 		| 'cracking';
+}
+/**
+ * This interface was referenced by `ApiTypes`'s JSON-Schema
+ * via the `definition` "NearbyResort".
+ */
+export interface NearbyResort {
+	distance_km: number;
+	station: ResortStation;
 }
 /**
  * This interface was referenced by `ApiTypes`'s JSON-Schema
