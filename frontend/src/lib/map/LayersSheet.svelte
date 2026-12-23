@@ -29,7 +29,7 @@
 		/** Contours come from maplibre-contour, which may have failed to load. */
 		contours: boolean;
 		offline: boolean;
-		/** The server offers the experimental concern index (HAZARD_INDEX isn't off). */
+		/** The server offers the app's own avalanche estimate (HAZARD_INDEX isn't off). */
 		concern?: boolean;
 		/** The owner has supplied ATES ratings. */
 		ates?: boolean;
@@ -165,24 +165,15 @@
 					worker: true
 				},
 				{
-					id: 'problems',
+					id: 'avalanche',
 					label: 'Avalanche',
-					name: 'Avalanche problems',
-					about: 'The terrain today’s avalanche problems describe.',
-					worker: true
-				},
-				...(concern
-					? [
-							{
-								id: 'concern' as const,
-								label: 'Concern',
-								name: 'Concern index (experimental)',
-								about: 'This app’s experimental concern index: not a forecast.',
-								worker: true,
-								beta: true
-							}
-						]
-					: [])
+					name: concern ? 'Avalanche (experimental)' : 'Avalanche problems',
+					about: concern
+						? 'Start zones and runouts, estimated from the bulletin and the terrain: experimental, not a forecast.'
+						: 'The terrain today’s avalanche problems describe.',
+					worker: true,
+					beta: concern
+				}
 			] as (Choice<MapOverlay> & { worker?: boolean })[]
 		).map(({ worker, ...c }) => ({
 			...c,

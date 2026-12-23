@@ -85,7 +85,8 @@ const vis = (on: boolean) => (on ? 'visible' : 'none');
 
 /**
  * The tile overlay for the chosen layer. `match` is the terrain:// query for the
- * avalanche-problems layer (see client.ts `matchQuery`); null leaves it clear.
+ * Avalanche layer where the server has the app's own estimate off (see client.ts
+ * `matchQuery`); null leaves it clear.
  */
 export function setOverlay(map: MlMap, overlay: MapOverlay, match: string | null = null) {
 	if (map.getLayer('bands')) map.setLayoutProperty('bands', 'visibility', vis(overlay === 'bands'));
@@ -94,7 +95,7 @@ export function setOverlay(map: MlMap, overlay: MapOverlay, match: string | null
 	const tiles =
 		overlay === 'slope' || overlay === 'aspect'
 			? overlayTiles(overlay)
-			: overlay === 'problems' && match
+			: overlay === 'avalanche' && match
 				? overlayTiles('match', match)
 				: null;
 	if (tiles && JSON.stringify(src.tiles) !== JSON.stringify(tiles)) src.setTiles(tiles);

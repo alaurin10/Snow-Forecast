@@ -42,6 +42,21 @@ describe('Measure', () => {
 		expect(container.querySelector('.profile')).toBeTruthy();
 	});
 
+	it('shows the distance in avalanche terrain where it is offered', async () => {
+		const { container, getByText, rerender } = render(Measure, props());
+		expect(container.textContent).not.toContain('Start zones');
+		await rerender({ exposure: null });
+		const value = () =>
+			getByText(/^Start zones/)
+				.parentElement!.querySelector('dd')!
+				.textContent!.replace(/\s+/g, ' ');
+		expect(value().trim()).toBe('– · –');
+		expect(container.querySelectorAll('.profile rect.strip')).toHaveLength(0);
+		await rerender({ exposure: samples.map((_, i) => (i < 20 ? 0 : i < 40 ? 1 : 2)) });
+		expect(value().trim()).toBe('610 m · 300 m');
+		expect(container.querySelectorAll('.profile rect.strip')).toHaveLength(2);
+	});
+
 	it('draws the profile inside its plot, coloured by slope, and reads it out', async () => {
 		const onhover = vi.fn();
 		const { container } = render(Profile, {

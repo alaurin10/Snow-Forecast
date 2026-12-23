@@ -32,6 +32,20 @@ describe('prefs', () => {
 		expect(prefs.mapFeatures.has('peaks')).toBe(true);
 	});
 
+	it('carries both older avalanche layers over to the one, and asks its warning again', async () => {
+		for (const old of ['problems', 'concern']) {
+			vi.resetModules();
+			localStorage.setItem('sw.mapOverlay', old);
+			localStorage.setItem('sw.concernAck', '1');
+			const { prefs } = await import('./prefs.svelte');
+			expect(prefs.mapOverlay).toBe('avalanche');
+			expect(prefs.avalancheAck).toBe(false);
+			prefs.acceptAvalanche();
+			expect(localStorage.getItem('sw.avalancheAck')).toBe('1');
+			localStorage.clear();
+		}
+	});
+
 	it('reads precipitation switched off as no weather layer', async () => {
 		localStorage.setItem('sw.mapPrecip', 'off');
 		localStorage.setItem('sw.mapMode', 'totals');

@@ -1,5 +1,5 @@
 // The terrain worker's throughput work (performance pass, PR 4): downloads called off,
-// slope and aspect kept and recoloured, the concern class without the factors, the match
+// slope and aspect kept and recoloured, the match
 // query in one form, job rectangles snapped, and the wind effect yielding between rays.
 import { describe, expect, it } from 'vitest';
 import {
@@ -15,7 +15,6 @@ import {
 	type MatchParams,
 	type TerrainMode
 } from './analysis';
-import { concernAt, concernCls, type ConcernInputs, type ConcernParams } from './concern';
 import { DemCache, encodeTerrarium, metresPerPixel, tileLat, type Pixels } from './dem';
 import { contains, snap, type Grid } from './grid';
 import { matchQuery, parseMatch } from './client';
@@ -184,62 +183,6 @@ describe('slope and aspect kept, then coloured', () => {
 		const { slope, aspect } = hornAt(g, size + 2, 11, 21, m, m);
 		expect(k.slope[10 * size + 20]).toBe(Math.floor(slope * 100));
 		expect(k.sector[10 * size + 20]).toBe(Math.round(aspect / 45) % 8);
-	});
-});
-
-describe('the concern class on its own', () => {
-	const p: ConcernParams = {
-		slope: [
-			[25, 0.4],
-			[30, 1],
-			[46, 0.6]
-		],
-		matchListed: 1.4,
-		matchOther: 0.8,
-		matchNone: 1,
-		windLoaded: 0.6,
-		windScoured: -0.4,
-		windEffect: 0.25,
-		sun: 0.5,
-		sunHours: 4,
-		classes: [1.5, 2.5, 3.5]
-	};
-	const inputs: ConcernInputs[] = [
-		{
-			danger: { alpine: 3, treeline: 2, below: 1 },
-			treeline: [1400, 1900],
-			problems: [
-				{ name: 'Wind slab', aspects: ['N', 'NE', 'E'], bands: ['alpine', 'treeline'] },
-				{ name: 'Wet', aspects: [], bands: ['below'] }
-			],
-			wind: true,
-			windLoading: true,
-			sun: true
-		},
-		{
-			danger: { alpine: 4, treeline: null, below: 2 },
-			treeline: [1200, 1700],
-			problems: [],
-			wind: false,
-			windLoading: false,
-			sun: false
-		}
-	];
-
-	it('is what concernAt says, everywhere', () => {
-		let s = 9;
-		const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
-		for (const inp of inputs)
-			for (let n = 0; n < 2000; n++) {
-				const elev = 800 + rnd() * 2400;
-				const slope = rnd() * 60;
-				const aspect = rnd() * 360;
-				const wind = rnd() < 0.2 ? null : rnd() * 2 - 1;
-				const sunHours = rnd() < 0.2 ? null : rnd() * 9;
-				const want = concernAt({ elev, slope, aspect, wind, sunHours }, inp, p).cls;
-				const sector = Math.round(aspect / 45) % 8;
-				expect(concernCls(elev, slope, sector, wind, sunHours, inp, p)).toBe(want);
-			}
 	});
 });
 

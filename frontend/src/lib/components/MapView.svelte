@@ -6,8 +6,8 @@
   layer (radar, nowcast and forecast on one timeline, see ../radar.ts, or snow totals),
   one terrain overlay (slope, aspect, elevation bands, sun and shade, or the likely wind
   effect, all computed in the browser, see ../map/terrain/; or the avalanche layers:
-  terrain matching today's listed problems and, unless the server has it off, the
-  experimental concern index, once this browser has accepted its warning), avalanche danger zones as published, hill shading,
+  avalanche start zones and runouts, unless the server has the app's own estimates off, an
+  experimental layer drawn once this browser has accepted its warning), avalanche danger zones as published, hill shading,
   contours, ski runs and peaks, chosen in the Layers sheet. Tap the map for the terrain there. It's a MapLibre map: tilt and turn it, and
   switch on 3D terrain.
 -->
@@ -136,7 +136,7 @@
 		PLACE_LAYERS,
 		SKI_DATA,
 		ANALYSIS_OPACITY,
-		CONCERN_MIN_ZOOM,
+		AVALANCHE_MIN_ZOOM,
 		OVERLAY_MIN_ZOOM,
 		PRECIP_BEFORE,
 		SAT_BORDER_LAYERS,
@@ -214,21 +214,22 @@
 	import ZoneCard from '../map/ZoneCard.svelte';
 	import MapPanel from '../map/MapPanel.svelte';
 	import FeatureCard from '../map/FeatureCard.svelte';
-	import ConcernAck from '../map/ConcernAck.svelte';
+	import AvalancheAck from '../map/AvalancheAck.svelte';
 	import {
 		avyHere,
 		concernParams,
-		concernSetup,
 		polygons,
 		problemRule,
-		todayRatings,
+		ratingsOn,
+		zoneDate,
+		zoneJobs,
+		type AvyDayPick,
 		treelineAt,
-		ymd,
 		zoneAt,
 		zoneName,
 		zonesGeojson
 	} from '../map/avalanche';
-	import { addZones, setZones, ZONES_FADED_ZOOM } from '../map/layers/avalanche';
+	import { addZones, setAbove, setZones, ZONES_FADED_ZOOM } from '../map/layers/avalanche';
 	import { nearestSpot, recentSpec, satSummary, satViews, type RecentSpec } from '../map/sat';
 	import { setRecent, setRecentDates } from '../map/layers/sat';
 	import { useOwnLabels } from '../map/layers/labels';
@@ -237,7 +238,7 @@
 	import SatControls from '../map/SatControls.svelte';
 	import { matchQuery } from '../map/terrain/client';
 	import { setDrapeQuality } from '../map/drape';
-	import { concernAt, type ConcernFactors } from '../map/terrain/concern';
+	import type { AvySpot, Exposure } from '../map/terrain/avygrid';
 	import Measure from '../map/Measure.svelte';
 	import DockItem from '../map/DockItem.svelte';
 	import DockTabs from '../map/DockTabs.svelte';
@@ -368,19 +369,24 @@
 	const reportsOn = $derived(radar && prefs.mapFeatures.has('obs'));
 	/** Contours show on imagery: the topo maps draw their own. */
 	const contoursOn = $derived(radar && prefs.mapFeatures.has('contours') && imagery && !offline);
-	/** The concern index's settings; null until loaded, or when the server has it off. */
-	let concernCfg = $state.raw<ConcernOut | null>(null);
-	/** The concern index is chosen but its warning hasn't been accepted on this device. */
+	/** The Avalanche layer's settings: null where the server has the app's own estimate off,
+	 *  undefined until that's known. */
+	let concernCfg = $state.raw<ConcernOut | null | undefined>(undefined);
+	/** The Avalanche layer is chosen but its warning hasn't been accepted on this device. */
 	const askAck = $derived(
-		radar && prefs.mapOverlay === 'concern' && !!concernCfg && !prefs.concernAck
+		radar && prefs.mapOverlay === 'avalanche' && !!concernCfg && !prefs.avalancheAck
 	);
 	const overlayMode = $derived(
-		!radar || (prefs.mapOverlay === 'concern' && (!concernCfg || !prefs.concernAck))
+		!radar ||
+			(prefs.mapOverlay === 'avalanche' &&
+				(concernCfg === undefined || (!!concernCfg && !prefs.avalancheAck)))
 			? 'none'
 			: prefs.mapOverlay
 	);
 	const zonesOn = $derived(radar && prefs.mapFeatures.has('zones'));
-	const avyOverlay = $derived(overlayMode === 'problems' || overlayMode === 'concern');
+	const avyOverlay = $derived(overlayMode === 'avalanche');
+	/** The app's own start zones and runouts, rather than the matching terrain. */
+	const avyOn = $derived(avyOverlay && !!concernCfg);
 	// The precipitation pictures are ~1.4 km a pixel: they fade as the map zooms past
 	// that and are gone up close, where one pixel would fill the screen.
 	const weather = $derived<MapWeather>(radar ? prefs.mapWeather : 'off');
@@ -634,6 +640,8 @@
 	const phone = typeof matchMedia !== 'undefined' && matchMedia('(max-width: 700px)').matches;
 	/** The longer side of the grid the worker works on. */
 	const AREA_PX = phone ? 768 : 1024;
+	/** The Avalanche layer's: enough for the finest grid from a zoom further out. */
+	const AVALANCHE_PX = phone ? 1024 : 1600;
 	const pad2 = (n: number) => String(n).padStart(2, '0');
 	const today = () => {
 		const d = new Date();
@@ -651,6 +659,8 @@
 	let windData = $state.raw<MapWindOut | null>(null);
 	let windLoaded = $state(false);
 	let areaState = $state<AreaState>('idle');
+	/** Counts the pictures drawn. */
+	let areaTick = $state(0);
 	let analysisLayer: AnalysisLayer | null = null;
 	let runner: AreaRunner | null = null;
 
@@ -672,11 +682,10 @@
 	const sunPos = $derived(sunTime ? sunPosition(sunTime, centre.lat, centre.lon) : null);
 	const sunOn = $derived(overlayMode === 'sun');
 	const windOn = $derived(overlayMode === 'wind');
-	const concernOn = $derived(overlayMode === 'concern');
 	const areaTooFar = $derived(
 		(sunOn && zoom < SUN_MIN_ZOOM) ||
 			(windOn && zoom < WIND_MIN_ZOOM) ||
-			(concernOn && zoom < CONCERN_MIN_ZOOM)
+			(avyOn && zoom < AVALANCHE_MIN_ZOOM)
 	);
 	/** Hill shading lit from where the sun is, while the shade is showing: below the
 	 *  horizon too, so the last step of the day only darkens (style.ts, sunPaint). */
@@ -702,7 +711,7 @@
 
 	// The locations' wind, fetched when the layer is first switched on.
 	$effect(() => {
-		if (!(windOn || concernOn) || windLoaded) return;
+		if (!(windOn || avyOn || exposed) || windLoaded) return;
 		getMapWind()
 			.then((d) => (windData = d))
 			.catch((e) => console.error('wind', e))
@@ -715,6 +724,7 @@
 		const mode = overlayMode;
 		let job: AreaJob | null = null;
 		let opacity = 0.5;
+		let px = AREA_PX;
 		if (mode === 'sun' && !areaTooFar && day.sunrise != null && day.sunset != null) {
 			if (sunMode === 'hours') {
 				job = { type: 'sunhours', date: sunYmd };
@@ -726,25 +736,27 @@
 		} else if (mode === 'wind' && !areaTooFar && wind?.rose && wind.scale > 0) {
 			job = { type: 'wind', sectors: $state.snapshot(wind.rose.sectors), scale: wind.scale };
 			opacity = ANALYSIS_OPACITY.wind;
-		} else if (mode === 'concern' && !areaTooFar && concernCfg && centreZone) {
-			const setup = concern;
-			if (setup?.inputs)
+		} else if (avyOn && !areaTooFar && concernCfg && zonesData && windLoaded && ready && map) {
+			// Every rated zone in view, each with its own bulletin, wind and treeline.
+			const jobs = zoneJobs(zonesData, windData, viewBounds(map), {
+				windSnowCm: concernCfg.wind_snow_cm,
+				day: avyDay,
+				pick: problemPick
+			});
+			// The job worker keeps to the zones it has been told about.
+			for (const { zone: z } of jobs) jobsClient()?.setZone(z.id, polygons(z.geometry), z.geometry);
+			if (jobs.length)
 				job = {
-					type: 'concern',
-					inputs: $state.snapshot(setup.inputs),
+					type: 'avalanche',
+					zones: $state.snapshot(jobs.map((j) => j.job)),
 					params: concernParams(concernCfg),
-					windSectors: setup.windSectors,
-					windScale: setup.windScale,
-					sunDate: setup.inputs.sun ? ymd(centreZone.properties.today) : null,
-					zone: centreZone.id
+					runouts
 				};
-			opacity = ANALYSIS_OPACITY.concern;
+			opacity = ANALYSIS_OPACITY.avalanche;
+			px = AVALANCHE_PX;
 		}
 		if (!ready || !map || !runner) return;
-		// The job worker clips the concern index to the zone it has been told about.
-		if (job?.type === 'concern' && centreZone)
-			jobsClient()?.setZone(centreZone.id, polygons(centreZone.geometry), centreZone.geometry);
-		if (job) runner.request(job, viewBounds(map), AREA_PX, opacity);
+		if (job) runner.request(job, viewBounds(map), px, opacity);
 		else runner.request(null);
 	});
 
@@ -797,11 +809,13 @@
 		setRecentDates(map, spec.dates);
 	});
 
-	// ---- Avalanche: zones as published, problems as terrain, the concern index -----------
+	// ---- Avalanche: zones as published, start zones and runouts --------------------------
 	let zonesData = $state.raw<ZonesOut | null>(null);
 	let zonesState = $state<'idle' | 'loading' | 'ready' | 'failed'>('idle');
-	let problemPick = $state<number | 'all'>('all');
-	let problemSlope = $state(30);
+	/** The one listed problem shown, by name (null: all of them), the day, and the runouts. */
+	let problemPick = $state<string | null>(null);
+	let avyDay = $state<AvyDayPick>('today');
+	let runouts = $state(true);
 
 	let zonesPrinted = '';
 	/** Everything but the outlines (which don't change without the rest changing too). */
@@ -810,11 +824,9 @@
 
 	async function loadZones() {
 		if (zonesState === 'loading') return;
-		const first = !zonesData;
 		zonesState = 'loading';
 		try {
 			const d = await getAvalancheZones();
-			if (first) problemSlope = d.problem_slope_deg ?? 30;
 			// The 5-minute refresh mostly brings the same zones: keep the object then, so
 			// the map isn't sent them again and nothing that follows them is redone.
 			const print = zonesPrint(d);
@@ -831,13 +843,13 @@
 	}
 	// Fetched the first time something needs them; refreshed every 5 minutes after that.
 	$effect(() => {
-		if ((zonesOn || avyOverlay || probe) && zonesState === 'idle') void loadZones();
+		if ((zonesOn || avyOverlay || probe || exposed) && zonesState === 'idle') void loadZones();
 	});
 	$effect(() => {
 		if (!radar) return;
 		void getConcern()
 			.then((c) => (concernCfg = c))
-			.catch((e) => console.error('concern', e));
+			.catch((e) => console.error('avalanche settings', e));
 	});
 
 	const centreZone = $derived(
@@ -846,44 +858,36 @@
 	const centreTreeline = $derived(
 		zonesData ? treelineAt(zonesData, centreZone, centre.lat, centre.lon) : null
 	);
-	/** The problems layer's terrain:// query, or null when there's nothing to match. */
+	/** Matching terrain's terrain:// query, where the app's own estimate is off. */
 	const matchQ = $derived.by(() => {
-		if (overlayMode !== 'problems' || !centreZone || !centreTreeline) return null;
+		if (!avyOverlay || avyOn || !zonesData || !centreZone || !centreTreeline) return null;
 		const v = centreZone.properties.view;
-		const probs = todayRatings(v, centreZone.properties.today) ? (v.doc?.problems ?? []) : [];
-		if (!probs.length) return null;
-		const chosen =
-			typeof problemPick === 'number' && probs[problemPick] ? [probs[problemPick]] : probs;
+		const probs = (ratingsOn(v, zoneDate(centreZone, avyDay)) && v.doc?.problems) || [];
+		const chosen = probs.filter((p) => !problemPick || p.name === problemPick);
+		if (!chosen.length) return null;
 		return matchQuery(
-			{ slopeMin: problemSlope, rules: chosen.map((p) => problemRule(p, centreTreeline.band)) },
+			{
+				slopeMin: zonesData.problem_slope_deg ?? 30,
+				rules: chosen.map((p) => problemRule(p, centreTreeline.band))
+			},
 			centreZone.id
 		);
 	});
-	/** What the concern index uses for the zone in the middle of the map. */
-	const concern = $derived(
-		concernOn && concernCfg && centreTreeline
-			? concernSetup(
-					centreZone,
-					centreTreeline,
-					windSource(windData, centre.lat, centre.lon, 'past48'),
-					concernCfg.wind_snow_cm
-				)
-			: null
-	);
 
 	$effect(() => {
 		const d = zonesData;
 		if (!ready || !map || !d) return;
 		addZones(
 			map,
-			zonesGeojson(d.features),
+			zonesGeojson(d.features, avyOverlay ? avyDay : 'today'),
 			map.getLayer('overlay') ? 'overlay' : PRECIP_BEFORE,
 			PRECIP_BEFORE
 		);
 	});
 	$effect(() => {
 		const d = zonesData;
-		const on = zonesOn;
+		// The Avalanche layer brings them: zoomed out, their colours are what there is to see.
+		const on = zonesOn || avyOverlay;
 		const focus = avyOverlay ? (centreZone?.id ?? null) : null;
 		const dk = dark;
 		if (ready && map && d) setZones(map, on, focus, dk);
@@ -1006,6 +1010,38 @@
 			});
 		return skiData;
 	}
+
+	/** The line's avalanche terrain is worked out too, once this browser has accepted the
+	 *  layer's warning; whether the layer is on doesn't matter. */
+	const exposed = $derived(measuring && !!concernCfg && prefs.avalancheAck && analysis);
+	/** Start zone, runout or neither under each sample; null until known. */
+	let measureExposure = $state.raw<Exposure[] | null>(null);
+	$effect(() => {
+		const s = measureSamples;
+		measureExposure = null;
+		if (!exposed || !s?.length || !concernCfg || !zonesData || !windLoaded) return;
+		const c = jobsClient();
+		if (!c) return;
+		const pts = s.map((q) => [q.lon, q.lat] as [number, number]);
+		const jobs = zoneJobs(zonesData, windData, lineBounds(pts), {
+			windSnowCm: concernCfg.wind_snow_cm,
+			day: avyOverlay ? avyDay : 'today',
+			most: 8
+		});
+		for (const { zone: z } of jobs) c.setZone(z.id, polygons(z.geometry), z.geometry);
+		if (!jobs.length) return;
+		const ctl = new AbortController();
+		c.avyLine(
+			pts,
+			{ zones: $state.snapshot(jobs.map((j) => j.job)), params: concernParams(concernCfg) },
+			AVALANCHE_PX,
+			ctl.signal
+		).then(
+			(got) => !ctl.signal.aborted && (measureExposure = got),
+			(e) => !ctl.signal.aborted && console.error('line exposure', e)
+		);
+		return () => ctl.abort();
+	});
 
 	// The terrain under the line, again whenever it changes (the last request is called off).
 	$effect(() => {
@@ -1291,49 +1327,40 @@
 	);
 	const probeAvy = $derived(
 		probe && facts && !facts.sea && zonesData && probeZone
-			? avyHere(zonesData, probeZone, probe.lat, probe.lon, facts.elevation)
+			? avyHere(
+					zonesData,
+					probeZone,
+					probe.lat,
+					probe.lon,
+					facts.elevation,
+					avyOverlay ? avyDay : 'today'
+				)
 			: null
 	);
-	let probeConcern = $state<ConcernFactors | null>(null);
-	// The concern index's factors at the tapped spot, with its own zone, wind and sun.
+	/** The Avalanche layer at the tapped spot, from the picture on the map: undefined until
+	 *  known, null where it has nothing (outside every rated zone, zoomed out, at sea). */
+	let probeAvySpot = $state.raw<AvySpot | null | undefined>(undefined);
+	const avyProbe = $derived(avyOn && !areaTooFar ? probe : null);
 	$effect(() => {
-		const p = probe;
-		const f = facts;
-		probeConcern = null;
-		const c = terrainClient();
-		if (!p || !f || f.sea || !concernOn || !concernCfg || !zonesData || !probeZone || !c) return;
-		const setup = concernSetup(
-			probeZone,
-			treelineAt(zonesData, probeZone, p.lat, p.lon),
-			windSource(windData, p.lat, p.lon, 'past48'),
-			concernCfg.wind_snow_cm
-		);
-		const inputs = setup.inputs;
-		if (!inputs) return;
-		const params = concernParams(concernCfg);
+		void avyProbe;
+		probeAvySpot = undefined;
+	});
+	$effect(() => {
+		// Asked again with each new picture: another day or problem, or the map moved.
+		void areaTick;
+		const p = avyProbe;
+		const c = p && areaState === 'idle' ? jobsClient() : null;
+		if (!p || !c) return;
 		let gone = false;
-		const sectors = setup.windSectors;
-		Promise.all([
-			inputs.wind && sectors ? c.windPoint(p.lat, p.lon, sectors) : Promise.resolve(null),
-			inputs.sun ? c.sunPoint(p.lat, p.lon, ymd(probeZone.properties.today)) : Promise.resolve(null)
-		]).then(
-			([w, s]) => {
-				if (gone) return;
-				probeConcern = concernAt(
-					{
-						elev: f.elevation,
-						slope: f.slope,
-						aspect: f.aspect,
-						wind: w == null ? null : w * setup.windScale,
-						sunHours: s ? s.hours : null
-					},
-					inputs,
-					params
-				);
-			},
-			() => {}
+		c.avySpot(p.lat, p.lon).then(
+			(got) => !gone && (probeAvySpot = got),
+			() => !gone && (probeAvySpot = null)
 		);
 		return () => (gone = true);
+	});
+	$effect(() => {
+		const outline = avyProbe ? (probeAvySpot?.above?.outline ?? null) : null;
+		if (ready && map) setAbove(map, outline, PRECIP_BEFORE);
 	});
 
 	async function inspect(lat: number, lon: number) {
@@ -1744,17 +1771,12 @@
 		{ id: 'bands', label: 'Elevation', name: 'Elevation bands' },
 		{ id: 'sun', label: 'Sun', name: 'Sun & shade', worker: true },
 		{ id: 'wind', label: 'Wind', name: 'Wind effect', worker: true },
-		{ id: 'problems', label: 'Avalanche', name: 'Avalanche problems', worker: true },
-		...(concernCfg
-			? [
-					{
-						id: 'concern' as const,
-						label: 'Concern',
-						name: 'Concern index (experimental)',
-						worker: true
-					}
-				]
-			: [])
+		{
+			id: 'avalanche',
+			label: 'Avalanche',
+			name: concernCfg ? 'Avalanche (experimental)' : 'Avalanche problems',
+			worker: true
+		}
 	]);
 	/** Satellite and Recent need a connection (Esri's terms keep their tiles off the
 	 *  offline maps). */
@@ -3505,7 +3527,11 @@
 					analysisLayer = new AnalysisLayer(map!, PRECIP_BEFORE);
 					// The whole-view layers run in their own worker, made when first needed.
 					runner = new AreaRunner(jobsClient, analysisLayer);
-					runner.onstate = (st) => (areaState = st);
+					runner.onstate = (st) => {
+						areaState = st;
+						// Not read here: this can run inside the effect that asks for the picture.
+						if (st === 'idle') areaTick = untrack(() => areaTick) + 1;
+					};
 				}
 				// The free space first, so framing the locations lands beside the rail.
 				if (radar) applyPadding(false);
@@ -4154,7 +4180,7 @@
 						wind={probeWind}
 						windState={probe ? probeWindState : windOn ? 'loading' : 'none'}
 						avy={probeAvy}
-						concern={probeConcern}
+						avalanche={avyOn ? (avyProbe ? probeAvySpot : null) : false}
 						point={probePoint}
 						pointState={probe ? probePointState : 'loading'}
 						onzone={() => showZone(probeZone)}
@@ -4181,9 +4207,9 @@
 		{/snippet}
 
 		{#if askAck && concernCfg}
-			<ConcernAck
+			<AvalancheAck
 				caption={concernCfg.caption}
-				onaccept={() => prefs.acceptConcern()}
+				onaccept={() => prefs.acceptAvalanche()}
 				oncancel={() => prefs.setMapOverlay('none')}
 			/>
 		{/if}
@@ -4325,10 +4351,13 @@
 				<p class="faint">
 					Avalanche danger zones and ratings exactly as published by avalanche.org's centers and
 					Avalanche Canada. An expired rating stays, marked as expired, until the next bulletin
-					comes in (grey if none has a day later). Avalanche problems shows the terrain a bulletin's
-					problems describe, using approximate treeline numbers. Neither rates any slope.
-					{#if concernCfg}The concern index is this app's own experimental arithmetic on the
-						bulletin and terrain, not a forecast.{/if}
+					comes in (grey if none has a day later). {#if concernCfg}Avalanche shows start zones and
+						runouts: this app's own experimental arithmetic on the bulletin and the terrain, using
+						approximate treeline numbers. It isn't a forecast, and ground it leaves clear isn't safe
+						ground. Trees, cornices and small gullies don't show, and slides can run further.
+						Runouts follow Flow-Py (D'Amboise and others, 2022).{:else}Avalanche shows the terrain a
+						bulletin's problems describe, using approximate treeline numbers. It doesn't rate any
+						slope.{/if}
 				</p>
 				<button class="close" onclick={() => (panel = 'none')}>Close</button>
 			</div>
@@ -4389,6 +4418,7 @@
 						editing={measureEdit}
 						points={measurePts.length}
 						samples={measureSamples}
+						exposure={exposed ? measureExposure : undefined}
 						status={gpxError ? 'failed' : measureState}
 						error={gpxError ?? measureError}
 						onundo={() => (measurePts = measurePts.slice(0, -1))}
@@ -4423,19 +4453,14 @@
 			<DockItem open={openDock === 'terrain'} ontouch={() => (dockOpen = 'terrain')}>
 				{#if avyOverlay && analysis}
 					<AvalancheControls
-						overlay={overlayMode === 'concern' ? 'concern' : 'problems'}
-						{units}
 						{zonesState}
 						zone={centreZone}
-						treeline={centreTreeline}
-						tooFar={overlayMode === 'concern' ? zoom < CONCERN_MIN_ZOOM : zoom < OVERLAY_MIN_ZOOM}
+						tooFar={avyOn ? areaTooFar : zoom < OVERLAY_MIN_ZOOM}
 						state={areaState}
+						estimate={avyOn}
+						bind:day={avyDay}
 						bind:pick={problemPick}
-						bind:slopeMin={problemSlope}
-						concernWhy={concern?.why ?? null}
-						windNote={concern?.windNote ?? ''}
-						sunNote={concern?.sunNote ?? ''}
-						caption={concernCfg?.caption ?? ''}
+						bind:runouts
 						onzone={() => centreZone && openTap({ zone: centreZone, spot: false }, null)}
 					/>
 				{:else if (sunOn || windOn) && analysis}

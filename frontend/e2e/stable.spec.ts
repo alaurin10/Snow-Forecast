@@ -2,8 +2,18 @@
 // Measured with bounding boxes at a small phone (360 px), a large one (412 px) and the
 // desktop: the forecast chart across its metrics, ranges and cloud views; the map's
 // bottom panel across every layer; the long range's views; the location page's cards
-// across its elevations; and the map panel from its skeleton to its numbers.
+// across its elevations; the map panel from its skeleton to its numbers; and the Avalanche
+// layer's controls and panel across its days, problems, runouts and empty states.
 import { expect, test, type Page } from '@playwright/test';
+import {
+	avalancheGround,
+	LON,
+	openAvalanche,
+	ROWS,
+	rowLat,
+	tapGround,
+	type ZoneKind
+} from './avalanche';
 import { settle } from './settle';
 
 /** The widths a phone project measures at (the desktop's own is 1280). */
@@ -368,4 +378,146 @@ test("a spot's page lands where its loading shape put it", async ({ page }, info
 	await expect(page.getByRole('tab', { name: 'Forecast' })).toBeVisible({ timeout: 60_000 });
 	await settle(page);
 	expect(await tops(real), info.project.name).toEqual(before);
+});
+
+test.describe('the Avalanche layer', () => {
+	// Its zones change from load to load here, so nothing may answer from an earlier one.
+	test.use({ serviceWorkers: 'block' });
+
+	test('the Avalanche controls hold still, whatever they show', async ({ page, context }, info) => {
+		test.setTimeout(180_000);
+		let kind: ZoneKind = 'rated';
+		await avalancheGround(context, () => kind);
+		const ROOT = 'section[aria-label="Avalanche"].avy';
+		const SELS = [
+			ROOT,
+			`${ROOT} .top`,
+			`${ROOT} .picks`,
+			`${ROOT} .key`,
+			`${ROOT} .status`,
+			`${ROOT} .days`,
+			`${ROOT} .runs`,
+			'.dock'
+		];
+		// The parts only a rated day has.
+		const RATED = [`${ROOT} .zone`, `${ROOT} .bands`, `${ROOT} .probs`];
+		const controls = page.locator(ROOT);
+		await widths(page, info.project.name === 'phone', async (w) => {
+			let first: (number[] | null)[] | null = null;
+			let rated: (number[] | null)[] | null = null;
+			const check = async (what: string, full: boolean) => {
+				await settle(page);
+				const b = await boxes(page, SELS);
+				first ??= b;
+				expect(b, `${w}px: ${what}`).toEqual(first);
+				if (!full) return;
+				const r = await boxes(page, RATED);
+				rated ??= r;
+				expect(r, `${w}px: ${what}, zone, ratings and problems`).toEqual(rated);
+			};
+			for (const [k, zoom] of [
+				['rated', 12.5],
+				['rated', 9],
+				['one day', 12.5],
+				['expired', 12.5],
+				['none', 12.5]
+			] as const) {
+				kind = k;
+				await openAvalanche(page, ROWS.face, zoom);
+				await expect(controls).toBeVisible({ timeout: 15_000 });
+				// Before the zones are in, too.
+				await check('loading', false);
+				await expect(controls.locator(k === 'none' ? '.why' : '.zone')).toBeVisible();
+				await check(`${k} at ${zoom}`, k === 'rated' || k === 'one day');
+				if (k !== 'rated') continue;
+				for (const day of ['Tomorrow', 'Today']) {
+					await controls.getByRole('button', { name: day }).click();
+					const probs = controls.getByRole('group', { name: 'Problem' }).getByRole('button');
+					for (let i = (await probs.count()) - 1; i >= 0; i--) {
+						await probs.nth(i).click();
+						await check(`${zoom}, ${day}, ${await probs.nth(i).textContent()}`, true);
+					}
+				}
+				for (const on of ['off', 'on']) {
+					await controls.getByRole('button', { name: /^Runouts/ }).click();
+					await check(`${zoom}, runouts ${on}`, true);
+				}
+			}
+		});
+	});
+
+	test("the spot panel's avalanche rows keep their places from spot to spot", async ({
+		page,
+		context
+	}, info) => {
+		test.setTimeout(180_000);
+		await avalancheGround(context, () => 'rated');
+		const section = page
+			.getByRole('dialog', { name: 'This spot', exact: true })
+			.getByRole('region', { name: 'Avalanche' });
+		await widths(page, info.project.name === 'phone', async (w) => {
+			let first: number[] | null = null;
+			for (const [where, row] of Object.entries(ROWS)) {
+				await tapGround(page, row);
+				await section.locator('summary').dispatchEvent('click');
+				const read = () =>
+					section.evaluate((el) => {
+						const top = el.getBoundingClientRect().top;
+						return [...el.querySelectorAll('dl > div, details, details p')].flatMap((e) => {
+							const b = e.getBoundingClientRect();
+							return [b.top - top, b.height];
+						});
+					});
+				await expect(section.locator('dl')).not.toContainText('…', { timeout: 15_000 });
+				await settle(page);
+				const got = await read();
+				first ??= got;
+				const off = got.map((v, k) => Math.abs(v - first![k]));
+				expect(got.length, `${w}px: ${where}`).toBe(first.length);
+				// Within a pixel: rows fall on fractions of one.
+				expect(Math.max(...off), `${w}px: ${where} ${got} against ${first}`).toBeLessThan(1);
+			}
+		});
+	});
+
+	test('Measure keeps its size while the avalanche terrain comes in', async ({
+		page,
+		context
+	}, info) => {
+		test.slow();
+		await avalancheGround(context, () => 'rated');
+		const gpx = `<gpx><trk><trkseg>${[ROWS.clear, ROWS.foot, ROWS.face]
+			.map((r) => `<trkpt lat="${rowLat(r)}" lon="${LON}"/>`)
+			.join('')}</trkseg></trk></gpx>`;
+		await widths(page, info.project.name === 'phone', async (w) => {
+			// Hold the zones back: the line is measured, its avalanche terrain not yet known.
+			let release: () => void = () => {};
+			const held = new Promise<void>((r) => (release = r));
+			await page.route('**/api/avalanche/zones.geojson', async (route) => {
+				await held;
+				await route.fallback();
+			});
+			await openAvalanche(page, ROWS.face);
+			const fold = page.getByRole('button', { name: 'Map buttons' });
+			if (await fold.isVisible()) await fold.click();
+			const more = page.getByRole('button', { name: 'More map tools' });
+			if (await more.isVisible()) await more.click();
+			await page.getByRole('button', { name: 'Measure' }).click();
+			const panel = page.getByRole('region', { name: 'Measure' });
+			await panel.locator('input[type="file"]').setInputFiles({
+				name: 'line.gpx',
+				mimeType: 'application/gpx+xml',
+				buffer: Buffer.from(gpx)
+			});
+			const cell = panel.locator('.stats > div', { hasText: 'Start zones' }).locator('dd');
+			await expect(cell).toHaveText(/–\s+·\s+–/, { timeout: 15_000 });
+			await settle(page);
+			const SELS = ['.measure', '.measure .stats', '.measure .stats > div:last-child', '.profile'];
+			const before = await boxes(page, SELS);
+			release();
+			await expect(cell).toHaveText(/\d (ft|mi) ·\s+[\d.,]+ (ft|mi)/, { timeout: 15_000 });
+			await settle(page);
+			expect(await boxes(page, SELS), `${w}px`).toEqual(before);
+		});
+	});
 });

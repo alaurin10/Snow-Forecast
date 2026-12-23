@@ -29,8 +29,6 @@ import {
 	around,
 	bilinear,
 	contains,
-	into,
-	latOf,
 	mosaic,
 	pad,
 	rectBounds,
@@ -43,7 +41,13 @@ import {
 	type Grid,
 	type Rect
 } from './grid';
-import type { PointFacts, WorkerRequest, WorkerResponse } from './messages';
+import {
+	ZONES_KEPT,
+	type AvalancheJob,
+	type PointFacts,
+	type WorkerRequest,
+	type WorkerResponse
+} from './messages';
 import {
 	horizon,
 	paintHours,
@@ -55,7 +59,8 @@ import {
 } from './shade';
 import { sunPosition, type Ymd } from './sun';
 import { FAR_M, paintWind, WIND_ZOOM, windEffect } from './wind';
-import { concernCls, paintConcern } from './concern';
+import { paintConcern } from './concern';
+import { avyGrid, avySpot, exposureAt, type AvyGrid, type AvyZone, type Exposure } from './avygrid';
 
 declare const self: DedicatedWorkerGlobalScope;
 
@@ -247,7 +252,7 @@ function tileMask(
 	return mask;
 }
 
-/** Zones the page has told us about, for clipping tiles and the concern index (the newest few). */
+/** Zones the page has told us about, for clipping tiles and the start zones (the newest few). */
 const zonePolys = new Map<string, number[][][][]>();
 
 async function overlayTile(
@@ -288,7 +293,7 @@ async function overlayTile(
 	return any ? rgba : null;
 }
 
-// ---- Whole-view layers: shade, sun hours, wind effect, concern ---------------------
+// ---- Whole-view layers: shade, sun hours, wind effect, avalanche ------------------
 // Each view's rectangle is snapped outward to whole SNAP_PX steps, and its grids and
 // results are kept for a few views: a view still inside one (a nudge, panning back, a
 // layer switched off and on, the date or wind set back) reuses it, and its picture
@@ -374,91 +379,109 @@ async function windFor(
 	return { grid: view.grid, effect };
 }
 
-/** Plain elevation grids for the concern index when sun hours don't count. */
-let plains = new Lru<{ rect: Rect; grid: Grid }>(keepViews);
-/** The last concern zone mask: [grid key + zone, pixels]. */
-let concernMask: [string, Uint8Array] | null = null;
+/** How far beyond a view slides that reach into it are looked for, metres. */
+const AVY_REACH_M = 2500;
+/** The sun's hours are smooth: a coarser grid does for the start zones. */
+const AVY_SUN_PX = 768;
 
 /**
- * The concern index for a view: slope and aspect from the view's own grid, the wind
- * effect and the day's sun hours only when they count, inside the forecast zone only.
+ * The Avalanche layer's last picture as numbers: what a tap on it is answered from, so the
+ * panel says what the map shows. Its key is the job without the bounds.
  */
-async function concern(
-	msg: Extract<WorkerRequest, { type: 'concern' }>,
+let avy: { key: string; got: AvyGrid } | null = null;
+
+/** Which of a job's zones each pixel is in, from 1; the first wins where two overlap. */
+function zonesOver(g: Rect, zones: AvalancheJob['zones']): Uint8Array {
+	const out = new Uint8Array(g.width * g.height);
+	zones.forEach((z, n) => {
+		const polys = zonePolys.get(z.id);
+		if (!polys) throw new Error(`zone ${z.id} not sent`);
+		const m = zoneMask(g, polys);
+		for (let i = 0; i < m.length; i++) if (m[i] && !out[i]) out[i] = n + 1;
+	});
+	return out;
+}
+
+/**
+ * The start zones and runouts for a box: the grid the view would get, wide enough round it
+ * for slides from beyond, with the wind effect and the day's sun only where they count.
+ */
+async function avalanche(
+	bounds: Bounds,
+	maxPx: number,
+	job: AvalancheJob,
 	signal: AbortSignal
-): Promise<{ rgba: Uint8ClampedArray<ArrayBuffer>; grid: Grid } | null> {
-	const { bounds, maxPx, inputs, params } = msg;
-	const polys = zonePolys.get(msg.zone);
-	if (!polys) throw new Error(`zone ${msg.zone} not sent`);
-	let grid: Grid;
-	let hours: Float32Array | null = null;
-	if (msg.sunDate && inputs.sun) {
-		const v = await sunFor(bounds, maxPx, signal);
-		if (!v) return null;
-		grid = v.shader.fine;
-		hours = await hoursFor(v, msg.sunDate, signal);
-		if (!hours) return null;
-	} else {
-		const view = rectFor(bounds, maxPx, ANALYSIS_ZOOM);
-		let plain = plains.find((p) => contains(p.rect, view));
-		if (!plain) {
-			const rect = snap(view);
-			const g = await mosaic(dem, rect, () => !signal.aborted, signal);
-			if (!g) return null;
-			plain = { rect, grid: g };
-			plains.set(rectKey(rect), plain);
+): Promise<AvyGrid | null> {
+	const view = rectFor(bounds, maxPx, ANALYSIS_ZOOM);
+	const lat = (bounds[1] + bounds[3]) / 2;
+	const px = Math.ceil(AVY_REACH_M / metresPerPixel(lat, view.z));
+	const need = {
+		z: view.z,
+		x0: view.x0 - px,
+		y0: view.y0 - px,
+		width: view.width + 2 * px,
+		height: view.height + 2 * px
+	};
+	const key = JSON.stringify([job.zones, job.params]);
+	if (avy?.key === key && contains(avy.got.grid, need)) return avy.got;
+	const rect = snap(need);
+	const all = rectBounds(rect);
+	const grid = await mosaic(dem, rect, () => !signal.aborted, signal);
+	if (!grid) return null;
+	const list: AvyZone[] = [];
+	for (const z of job.zones) {
+		let wind: AvyZone['wind'] = null;
+		let hours: AvyZone['hours'] = null;
+		if (z.inputs.wind && z.windSectors && z.windScale > 0) {
+			const w = await windFor(all, 1.5 * maxPx, z.windSectors, signal);
+			if (!w) return null;
+			wind = { grid: w.grid, data: w.effect, scale: z.windScale };
 		}
-		grid = plain.grid;
+		if (z.sunDate) {
+			const v = await sunFor(all, AVY_SUN_PX, signal);
+			const h = v && (await hoursFor(v, z.sunDate, signal));
+			if (!v || !h) return null;
+			hours = { grid: v.shader.fine, data: h, scale: 1 };
+		}
+		list.push({ inputs: z.inputs, wind, hours });
 	}
-	const wind =
-		inputs.wind && msg.windSectors && msg.windScale > 0
-			? await windFor(bounds, maxPx, msg.windSectors, signal)
-			: null;
 	if (signal.aborted) return null;
-	const maskKey = `${rectKey(grid)}|${msg.zone}`;
-	if (concernMask?.[0] !== maskKey) concernMask = [maskKey, zoneMask(grid, polys)];
-	const inside = concernMask[1];
-	const { width: W, height: H, data } = grid;
-	const cls = new Int8Array(W * H).fill(-1);
-	const minSlope = params.slope[0][0];
-	const DEG = 180 / Math.PI;
-	for (let r = 1; r < H - 1; r++) {
-		const m8 = 8 * metresPerPixel(latOf(grid.y0 + r + 0.5, grid.z), grid.z);
-		for (let c = 1; c < W - 1; c++) {
-			const i = r * W + c;
-			if (!inside[i] || data[i] === 0) continue;
-			// hornAt, written out: no object per pixel.
-			const a = data[i - W - 1];
-			const b = data[i - W];
-			const cc = data[i - W + 1];
-			const d = data[i - 1];
-			const f = data[i + 1];
-			const gg = data[i + W - 1];
-			const h = data[i + W];
-			const ii = data[i + W + 1];
-			const dzdx = (cc + 2 * f + ii - (a + 2 * d + gg)) / m8;
-			const dzdy = (gg + 2 * h + ii - (a + 2 * b + cc)) / m8;
-			const slope = Math.atan(Math.hypot(dzdx, dzdy)) * DEG;
-			if (slope < minSlope) continue;
-			let aspect = Math.atan2(-dzdx, dzdy) * DEG;
-			if (aspect < 0) aspect += 360;
-			let w: number | null = null;
-			if (wind) {
-				const [px, py] = into(grid, wind.grid, c + 0.5, r + 0.5);
-				w = bilinear(wind.effect, wind.grid.width, wind.grid.height, px, py) * msg.windScale;
-			}
-			cls[i] = concernCls(
-				data[i],
-				slope,
-				Math.round(aspect / 45) % 8,
-				w,
-				hours ? hours[i] : null,
-				inputs,
-				params
-			);
+	return avyGrid(grid, zonesOver(rect, job.zones), list, job.params, pause(signal));
+}
+
+/** A line is worked out in stretches this long, so each keeps the finest grid. */
+const LINE_M = 8000;
+
+async function avyLine(
+	msg: Extract<WorkerRequest, { type: 'avyline' }>,
+	signal: AbortSignal
+): Promise<Exposure[] | null> {
+	const { points, maxPx } = msg;
+	const out: Exposure[] = [];
+	const metres = (a: [number, number], b: [number, number]) =>
+		Math.hypot(b[1] - a[1], (b[0] - a[0]) * Math.cos((a[1] * Math.PI) / 180)) * 111320;
+	for (let from = 0; from < points.length;) {
+		let to = from + 1;
+		for (let d = 0; to < points.length; to++) {
+			d += metres(points[to - 1], points[to]);
+			if (d > LINE_M) break;
 		}
+		const part = points.slice(from, to);
+		const lons = part.map((p) => p[0]);
+		const lats = part.map((p) => p[1]);
+		const box: Bounds = [
+			Math.min(...lons),
+			Math.min(...lats),
+			Math.max(...lons),
+			Math.max(...lats)
+		];
+		const g = await avalanche(pad(box, 50), maxPx, msg, signal);
+		if (!g) return null;
+		for (const [lon, lat] of part)
+			out.push(exposureAt(g, worldX(lon, g.grid.z) - g.grid.x0, worldY(lat, g.grid.z) - g.grid.y0));
+		from = to;
 	}
-	return { rgba: paintConcern(cls), grid };
+	return out;
 }
 
 async function area(
@@ -469,7 +492,12 @@ async function area(
 		const w = await windFor(msg.bounds, msg.maxPx, msg.sectors, signal);
 		return w && { rgba: paintWind(w.effect, msg.scale), grid: w.grid };
 	}
-	if (msg.type === 'concern') return concern(msg, signal);
+	if (msg.type === 'avalanche') {
+		const got = await avalanche(msg.bounds, msg.maxPx, msg, signal);
+		if (!got) return null;
+		avy = { key: JSON.stringify([msg.zones, msg.params]), got };
+		return { rgba: paintConcern(got.cls, msg.runouts ? got.reach : undefined), grid: got.grid };
+	}
 	const v = await sunFor(msg.bounds, msg.maxPx, signal);
 	if (!v) return null;
 	if (msg.type === 'shade') {
@@ -521,7 +549,7 @@ async function handle(
 		case 'shade':
 		case 'sunhours':
 		case 'wind':
-		case 'concern': {
+		case 'avalanche': {
 			const done = await area(msg, signal);
 			if (!done || signal.aborted) return empty;
 			const bmp = await createImageBitmap(
@@ -563,17 +591,27 @@ async function handle(
 			const p = await profile(msg.points, msg.z, signal);
 			return p ? { res: { id, ok: true, profile: p }, transfer: [] } : empty;
 		}
+		case 'avyspot': {
+			const g = avy?.got;
+			const spot = g
+				? avySpot(g, worldX(msg.lon, g.grid.z) - g.grid.x0, worldY(msg.lat, g.grid.z) - g.grid.y0)
+				: null;
+			return { res: { id, ok: true, spot }, transfer: [] };
+		}
+		case 'avyline': {
+			const exposure = await avyLine(msg, signal);
+			return exposure ? { res: { id, ok: true, exposure }, transfer: [] } : empty;
+		}
 		case 'zone':
 			zonePolys.delete(msg.zone);
 			zonePolys.set(msg.zone, msg.polys);
-			while (zonePolys.size > 6) zonePolys.delete(zonePolys.keys().next().value!);
+			while (zonePolys.size > ZONES_KEPT) zonePolys.delete(zonePolys.keys().next().value!);
 			return { res: { id, ok: true }, transfer: [] };
 		case 'init':
 			keepViews = msg.keepViews ?? 2;
 			suns = new Lru<SunView>(keepViews);
 			winds = new Lru<WindView>(keepViews);
-			plains = new Lru<{ rect: Rect; grid: Grid }>(keepViews);
-			concernMask = null;
+			avy = null;
 			classes = new Lru(msg.overlayTiles ?? 8);
 			dem = new DemCache({
 				decode,

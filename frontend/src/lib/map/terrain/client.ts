@@ -4,16 +4,18 @@
 import type { AddProtocolAction } from 'maplibre-gl';
 import { SECTORS, type MatchParams, type Sector, type TerrainMode } from './analysis';
 import type { Bounds } from './grid';
-import type { ConcernJob, PointFacts, WorkerRequest, WorkerResponse } from './messages';
+import type { AvySpot, Exposure } from './avygrid';
+import type { AvalancheJob, PointFacts, WorkerRequest, WorkerResponse } from './messages';
+import { ZONES_KEPT } from './messages';
 import type { SunFacts } from './shade';
 import type { Ymd } from './sun';
 
-/** A whole-view picture: shade at a time, sun hours in a day, the wind effect, or the concern index. */
+/** A whole-view picture: shade at a time, sun hours in a day, the wind effect, or avalanche terrain. */
 export type AreaJob =
 	| { type: 'shade'; time: number }
 	| { type: 'sunhours'; date: Ymd }
 	| { type: 'wind'; sectors: number[]; scale: number }
-	| ({ type: 'concern' } & ConcernJob);
+	| ({ type: 'avalanche'; runouts: boolean } & AvalancheJob);
 
 type Pending = { resolve: (r: WorkerResponse & { ok: true }) => void; reject: (e: Error) => void };
 type Body = WorkerRequest extends infer R
@@ -34,7 +36,7 @@ export class TerrainClient {
 	private worker: Worker;
 	private next = 1;
 	private waiting = new Map<number, Pending>();
-	/** Zones told to the worker, oldest first, as it keeps them (the newest six). */
+	/** Zones told to the worker, oldest first, as it keeps them (the newest `ZONES_KEPT`). */
 	private zones = new Map<string, unknown>();
 
 	/** Workers, OffscreenCanvas and ImageBitmap: every browser from 2023 on. */
@@ -120,7 +122,7 @@ export class TerrainClient {
 	}
 
 	/**
-	 * Tell the worker a zone's polygons, so tiles and concern jobs that name it are drawn
+	 * Tell the worker a zone's polygons, so tiles and avalanche jobs that name it are drawn
 	 * only inside it. Sent again only when `token` (the zone's geometry, say) changes or
 	 * the worker has let it go.
 	 */
@@ -128,7 +130,7 @@ export class TerrainClient {
 		if (this.zones.has(zone) && this.zones.get(zone) === token) return;
 		this.zones.delete(zone);
 		this.zones.set(zone, token);
-		while (this.zones.size > 6) this.zones.delete(this.zones.keys().next().value!);
+		while (this.zones.size > ZONES_KEPT) this.zones.delete(this.zones.keys().next().value!);
 		this.ask({ type: 'zone', zone, polys }).catch(() => {});
 	}
 
@@ -146,6 +148,23 @@ export class TerrainClient {
 		const r = await this.ask({ type: 'profile', points, z }, signal);
 		if (!r.profile) throw new Error('cancelled');
 		return r.profile;
+	}
+
+	/** The Avalanche layer at a spot of the picture last drawn; null off it. */
+	async avySpot(lat: number, lon: number): Promise<AvySpot | null> {
+		return (await this.ask({ type: 'avyspot', lat, lon })).spot ?? null;
+	}
+
+	/** Start zone (2), runout (1) or neither (0) at each [lon, lat] of a line. */
+	async avyLine(
+		points: [number, number][],
+		job: AvalancheJob,
+		maxPx: number,
+		signal?: AbortSignal
+	): Promise<Exposure[]> {
+		const r = await this.ask({ type: 'avyline', points, maxPx, ...job }, signal);
+		if (!r.exposure) throw new Error('cancelled');
+		return r.exposure;
 	}
 
 	/** Wind effect at a spot, −1 (stripped) to 1 (loaded), before scaling by the transport. */
@@ -205,7 +224,7 @@ export function terrainClient(): TerrainClient | null {
 
 /**
  * The page's job worker while a map holds it, else null: the whole-view layers (shade,
- * sun hours, wind, concern), which can take half a second or more, so tiles never queue
+ * sun hours, wind, avalanche), which can take half a second or more, so tiles never queue
  * behind them. Made the first time one is asked for. It keeps fewer elevation tiles and
  * files: it keeps the views' grids instead.
  */
@@ -219,7 +238,7 @@ export function jobsClient(): TerrainClient | null {
 
 /**
  * A zone's polygons to the tile worker, and to the job worker if it's running (see
- * `TerrainClient.setZone`). A concern job tells the job worker itself.
+ * `TerrainClient.setZone`). An avalanche job tells the job worker itself.
  */
 export function sendZone(zone: string, polys: number[][][][], token: unknown) {
 	terrainClient()?.setZone(zone, polys, token);

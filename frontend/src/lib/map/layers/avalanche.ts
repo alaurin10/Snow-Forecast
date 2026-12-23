@@ -1,7 +1,7 @@
 // Avalanche forecast zones on the map: each zone filled in the official colour of
-// today's highest rating (an expired one until the next bulletin; grey when none or
+// the day's highest rating (an expired one until the next bulletin; grey when none or
 // not rated), its outline, and a bold outline round the zone whose bulletin the
-// terrain layers are using.
+// controls name; and the start zones above a tapped spot.
 import type { ExpressionSpecification, GeoJSONSource, Map as MlMap } from 'maplibre-gl';
 import { DANGER_COLORS, NO_RATING_COLOR } from '../avalanche';
 
@@ -103,4 +103,38 @@ export function setZones(map: MlMap, show: boolean, focus: string | null, dark: 
 	map.setLayoutProperty(ZONE_FOCUS, 'visibility', vis(focus != null));
 	map.setFilter(ZONE_FOCUS, ['==', ['get', 'id'], focus ?? '']);
 	map.setPaintProperty(ZONE_FOCUS, 'line-color', dark ? '#ffffff' : '#1f1b2e');
+}
+
+const ABOVE = 'avy-above';
+
+/** Outline the start zones above the tapped spot (null: none), over the runouts. */
+export function setAbove(map: MlMap, outline: number[][][][] | null, beforeId?: string) {
+	const src = map.getSource(ABOVE) as GeoJSONSource | undefined;
+	if (!src && !outline) return;
+	const data: GeoJSON.GeoJSON = outline
+		? {
+				type: 'Feature',
+				properties: {},
+				geometry: { type: 'MultiPolygon', coordinates: outline }
+			}
+		: { type: 'FeatureCollection', features: [] };
+	if (src) {
+		src.setData(data);
+		return;
+	}
+	map.addSource(ABOVE, { type: 'geojson', data, tolerance: 0.2, maxzoom: 14 });
+	// White on a dark edge: it reads over every class, and over snow.
+	const line = (id: string, color: string, width: number) =>
+		map.addLayer(
+			{
+				id,
+				type: 'line',
+				source: ABOVE,
+				layout: { 'line-join': 'round' },
+				paint: { 'line-color': color, 'line-width': width }
+			},
+			beforeId
+		);
+	line(`${ABOVE}-edge`, '#1f1b2e', 4);
+	line(`${ABOVE}-line`, '#ffffff', 2);
 }

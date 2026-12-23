@@ -1,5 +1,5 @@
 <!--
-  Shown once per device before the concern index is first drawn: what it is, what it
+  Shown once per device before the Avalanche layer is first drawn: what it is, what it
   isn't, and an explicit "I understand" before anything shows. It takes the focus (the
   dialog itself, so neither answer is picked for you), keeps Tab inside, and Escape
   means Cancel.
@@ -52,18 +52,22 @@
 	{onkeydown}
 	transition:pop={{ base: 'translateX(-50%)', origin: 'top center', y: -6 }}
 >
-	<h3 id="ack-title">Concern index (experimental)</h3>
+	<h3 id="ack-title">Avalanche (experimental)</h3>
 	<div id="ack-body">
 		<p><strong>{caption}</strong></p>
 		<ul>
 			<li>
-				It is this app's own arithmetic: today's published danger for each elevation band, adjusted
-				by slope angle, the bulletin's listed problems, likely wind loading and sun. No forecaster
-				made it, and no avalanche center endorses it.
+				Start zones are this app's own arithmetic: the published danger for each elevation band,
+				adjusted by slope angle, the bulletin's listed problems, likely wind loading and sun. No
+				forecaster made it, and no avalanche center endorses it.
 			</li>
 			<li>
-				Elevation bands use approximate treeline numbers. Slope comes from ~10 m terrain, so
-				gullies, cornices, rollovers and trees don't show.
+				Runouts are a rough guide to how far slides of the listed sizes could go. A real one can run
+				further, or somewhere else.
+			</li>
+			<li>
+				Elevation bands use approximate treeline numbers. Slope comes from 10–50 m terrain, so
+				trees, cornices, rollovers and small gullies don't show.
 			</li>
 			<li>
 				It can't tell you a slope is safe. Read the full bulletin, and travel with the training and

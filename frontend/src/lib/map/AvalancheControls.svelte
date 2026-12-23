@@ -1,174 +1,210 @@
 <!--
-  Controls for the two avalanche terrain layers, at the foot of the map.
-  Avalanche problems: today's listed problems for the zone in the middle of the map, as
-  the terrain they describe (their aspects and elevation bands, steeper than a chosen
-  angle), with the treeline numbers used. Concern index: the app's own experimental
-  estimate, with its fixed caption, its key and what went into it today.
+  Controls for the Avalanche layer, at the foot of the map: the zone in the middle of the
+  map with its published ratings, the day and the problem shown, and the key, whose
+  runout half switches the runouts on and off. Three rows of a fixed height, whatever they
+  hold. Where the server has the app's own estimate off, the layer is the terrain the
+  bulletin's problems describe, and the key is that one colour.
 -->
 <script lang="ts">
 	import { glide } from '../glide';
 	import type { ZoneFeature } from '../types.gen';
-	import { elevation, type UnitSystem } from '../units';
 	import { dangerWord } from '../conditions';
 	import type { AreaState } from './layers/analysis';
-	import { BAND_WORDS, DANGER_COLORS, todayRatings, zoneName, type Treeline } from './avalanche';
+	import {
+		BAND_WORDS,
+		DANGER_COLORS,
+		ratingsOn,
+		zoneDate,
+		zoneName,
+		zoneWhy,
+		type AvyDayPick
+	} from './avalanche';
 	import { MATCH_COLOR } from './terrain/analysis';
-	import { BANDS, CONCERN_CLASSES } from './terrain/concern';
+	import {
+		BANDS,
+		CONCERN_CLASSES,
+		DEFAULT_SIZES,
+		RUNOUT_ALPHA,
+		RUNOUT_COLOR,
+		sizeRange
+	} from './terrain/concern';
 
 	interface Props {
-		overlay: 'problems' | 'concern';
-		units: UnitSystem;
 		zonesState: 'idle' | 'loading' | 'ready' | 'failed';
 		/** The zone in the middle of the map. */
 		zone: ZoneFeature | null;
-		treeline: Treeline | null;
-		/** Zoomed out too far for the layer. */
+		/** Zoomed out too far for the terrain: the zones' own colours show instead. */
 		tooFar: boolean;
 		state: AreaState;
-		/** Which listed problem to show (an index), or all of them. */
-		pick: number | 'all';
-		slopeMin: number;
-		/** Concern index: why it can't be drawn (null when it can), and how wind and sun count. */
-		concernWhy?: string | null;
-		windNote?: string;
-		sunNote?: string;
-		caption?: string;
+		/** The app's own estimate (start zones and runouts), or just the matching terrain. */
+		estimate: boolean;
+		day: AvyDayPick;
+		/** The one problem shown, by name; null for all of them. */
+		pick: string | null;
+		runouts: boolean;
 		onzone?: () => void;
 	}
 
 	let {
-		overlay,
-		units,
 		zonesState,
 		zone,
-		treeline,
 		tooFar,
 		state: work,
+		estimate,
+		day = $bindable(),
 		pick = $bindable(),
-		slopeMin = $bindable(),
-		concernWhy = null,
-		windNote = '',
-		sunNote = '',
-		caption = '',
+		runouts = $bindable(),
 		onzone
 	}: Props = $props();
 
-	const view = $derived(zone?.properties.view ?? null);
-	const ratings = $derived(zone && view ? todayRatings(view, zone.properties.today) : null);
-	const problems = $derived(ratings ? (view?.doc?.problems ?? []) : []);
-	const name = $derived(zone ? zoneName(zone) : '');
-	const tl = $derived(
-		treeline
-			? `Treeline taken as ${elevation(treeline.band[0], units)}–${elevation(treeline.band[1], units)}`
-			: ''
+	/** Who issues it, ahead of the zone's name where there's room. */
+	const who = $derived.by(() => {
+		const parts = zone ? zoneName(zone).split(' · ') : [];
+		return parts.length > 1 ? parts[0] : '';
+	});
+
+	const DAYS: { id: AvyDayPick; label: string }[] = [
+		{ id: 'today', label: 'Today' },
+		{ id: 'tomorrow', label: 'Tomorrow' }
+	];
+	const rated = (d: AvyDayPick) =>
+		zone ? ratingsOn(zone.properties.view, zoneDate(zone, d)) : null;
+	const ratings = $derived(rated(day));
+	/** Listed problems, one chip a name. */
+	const problems = $derived(
+		ratings
+			? (zone?.properties.view.doc?.problems ?? []).filter(
+					(p, i, all) => all.findIndex((q) => q.name === p.name) === i
+				)
+			: []
 	);
-	/** Why the problems layer shows nothing, or null. */
-	const problemsWhy = $derived.by(() => {
-		if (!zone) return 'No avalanche forecast zone here.';
-		if (view?.status === 'expired') return `The forecast for ${name} has expired.`;
-		if (!ratings) return `${name} has no danger rating for today.`;
-		if (!problems.length) return `${name} lists no avalanche problems today.`;
-		return null;
+	const why = $derived(
+		zonesState === 'failed'
+			? 'Not available'
+			: zonesState !== 'ready' && !zone
+				? 'Loading'
+				: (zoneWhy(zone, day) ?? (estimate || problems.length ? null : 'No problems'))
+	);
+	/** A word on the terrain, when it isn't there to see. */
+	const status = $derived(why ? '' : tooFar ? 'Zoom in' : work === 'failed' ? 'Failed' : '');
+	/** The smallest and largest size among the problems shown. */
+	const sizes = $derived.by(() => {
+		const all = problems
+			.filter((p) => !pick || p.name === pick)
+			.map((p) => sizeRange(p.size) ?? DEFAULT_SIZES);
+		return all.length
+			? [Math.max(...all.map((s) => s[0])), Math.max(...all.map((s) => s[1]))]
+			: DEFAULT_SIZES;
+	});
+	const RUNS = [
+		{ alpha: RUNOUT_ALPHA.inner, word: 'smallest' },
+		{ alpha: RUNOUT_ALPHA.outer, word: 'largest' }
+	];
+	$effect(() => {
+		if (pick && zone && !problems.some((p) => p.name === pick)) pick = null;
 	});
 	$effect(() => {
-		if (typeof pick === 'number' && pick >= problems.length) pick = 'all';
+		if (day === 'tomorrow' && zone && !rated('tomorrow')) day = 'today';
 	});
 </script>
 
-<section
-	class="avy glass"
-	aria-label={overlay === 'problems' ? 'Avalanche problems' : 'Concern index'}
->
-	{#if zonesState === 'loading' || zonesState === 'idle'}
-		<p class="note">Loading avalanche zones…</p>
-	{:else if zonesState === 'failed'}
-		<p class="note">Couldn't load the avalanche zones. Check the avalanche center directly.</p>
-	{:else}
-		<div class="row">
-			{#if zone}
-				<button class="zone" onclick={() => onzone?.()} title="The forecast, as published"
-					>{name} <span aria-hidden="true">›</span></button
+<section class="avy glass" aria-label="Avalanche">
+	<div class="row top">
+		{#if zone}
+			<button class="zone" onclick={() => onzone?.()} title={zoneName(zone)}
+				><span class="name"
+					>{#if who}<span class="who">{`${who} · `}</span>{/if}{zone.properties.view.doc?.zone ??
+						zoneName(zone)}</span
+				><span aria-hidden="true">›</span></button
+			>
+		{/if}
+		<span class="status" role="status">
+			{#if status}{status}{:else if estimate}beta{#if work === 'working'}<i
+						class="spin"
+						aria-label="Working"
+					></i>{/if}{/if}
+		</span>
+		<span class="bands" aria-label="Danger by elevation, as published">
+			{#each BANDS as b (b)}
+				{@const lvl = ratings?.[b] ?? null}
+				<span
+					class="lvl"
+					class:none={!lvl}
+					class:dark={lvl === 5}
+					style:background={lvl ? DANGER_COLORS[lvl] : null}
+					title={`${BAND_WORDS[b]}: ${lvl ?? '–'} ${dangerWord(lvl)}`}
+					>{BAND_WORDS[b].split(' ')[0].slice(0, 3)} {lvl ?? '–'}</span
 				>
-			{/if}
-			{#if ratings}
-				<span class="bands" aria-label="Today's danger by elevation, as published">
-					{#each BANDS as b (b)}
-						{@const lvl = ratings[b]}
-						<span
-							class="lvl"
-							class:dark={lvl === 5}
-							style:background={lvl ? DANGER_COLORS[lvl] : 'var(--surface-2)'}
-							title={`${BAND_WORDS[b]}: ${lvl ?? '–'} ${dangerWord(lvl)}`}
-							>{BAND_WORDS[b].split(' ')[0].slice(0, 3)} {lvl ?? '–'}</span
-						>
+			{/each}
+		</span>
+	</div>
+
+	<div class="row picks">
+		<div class="seg days" role="group" use:glide aria-label="Day">
+			{#each DAYS as d (d.id)}
+				<button
+					aria-pressed={day === d.id}
+					disabled={d.id === 'tomorrow' && !rated('tomorrow')}
+					onclick={() => (day = d.id)}>{d.label}</button
+				>
+			{/each}
+		</div>
+		{#if why}
+			<span class="why">{why}</span>
+		{:else if problems.length}
+			<div class="seg probs" role="group" use:glide aria-label="Problem">
+				<button aria-pressed={pick === null} onclick={() => (pick = null)}>All</button>
+				{#each problems as p (p.name)}
+					<button
+						aria-pressed={pick === p.name}
+						onclick={() => (pick = p.name)}
+						title={[p.likelihood, p.aspects?.join(' '), p.elevations?.join(', ')]
+							.filter(Boolean)
+							.join(' · ')}
+						>{p.name}{#if p.size}<span class="size num">{p.size.replaceAll('.0', '')}</span
+							>{/if}</button
+					>
+				{/each}
+			</div>
+		{/if}
+	</div>
+
+	<div class="row key" class:off={!!why}>
+		{#if estimate}
+			<span class="ramp" role="img" aria-label="Start zones, lower to very high">
+				<span>Lower</span>
+				<span class="steps">
+					{#each CONCERN_CLASSES as c (c.label)}
+						<i style:background={c.color} title={c.label}></i>
 					{/each}
 				</span>
-			{/if}
-			{#if work === 'working' && overlay === 'concern'}<i class="spin" aria-label="Working"
-				></i>{/if}
-		</div>
-
-		{#if overlay === 'problems'}
-			{#if problemsWhy}
-				<p class="note">{problemsWhy}</p>
-			{:else}
-				<div class="seg" role="group" use:glide aria-label="Problem">
-					{#if problems.length > 1}
-						<button aria-pressed={pick === 'all'} onclick={() => (pick = 'all')}>All</button>
-					{/if}
-					{#each problems as p, i (i)}
-						<button
-							aria-pressed={pick === i || (problems.length === 1 && pick === 'all')}
-							onclick={() => (pick = i)}
-							title={[p.aspects?.join(' '), p.elevations?.join(', ')].filter(Boolean).join(' · ')}
-							>{p.name}</button
-						>
-					{/each}
-				</div>
-				<div class="row">
-					<span class="key"><i style:background={MATCH_COLOR}></i>Steeper than</span>
-					<div class="seg small" role="group" use:glide aria-label="Slopes steeper than">
-						{#each [25, 30, 35] as d (d)}
-							<button aria-pressed={slopeMin === d} onclick={() => (slopeMin = d)}>{d}°</button>
-						{/each}
-					</div>
-				</div>
-				{#if tooFar}<p class="note">Zoom in to see the terrain.</p>{/if}
-			{/if}
-			<p class="foot faint">
-				Terrain matching the problems' aspects and elevations as published. {tl}{treeline?.own
-					? ` (your numbers for ${treeline.name})`
-					: ' (approximate)'}. Not a rating of any slope.
-			</p>
+				<span>Very high</span>
+			</span>
+			<button
+				class="runs"
+				aria-pressed={runouts}
+				title="Runouts, by avalanche size"
+				onclick={() => (runouts = !runouts)}
+			>
+				<span class="tick" aria-hidden="true"></span>Runouts
+				{#each RUNS as r, i (r.word)}
+					<span class="run" title="The {r.word} listed size"
+						><i style:background={RUNOUT_COLOR} style:opacity={r.alpha / 255}></i>{sizes[i]}</span
+					>
+				{/each}
+			</button>
 		{:else}
-			{#if concernWhy}
-				<p class="note">{concernWhy}</p>
-			{:else if tooFar}
-				<p class="note">Zoom in to see the concern index.</p>
-			{:else if work === 'failed'}
-				<p class="note">The terrain here couldn't be loaded.</p>
-			{:else}
-				<div class="classes" aria-label="Concern index key">
-					{#each CONCERN_CLASSES as c (c.label)}
-						<span><i style:background={c.color}></i>{c.label}</span>
-					{/each}
-				</div>
-				<p class="foot faint">{windNote} {sunNote}</p>
-			{/if}
-			<p class="cap"><strong>Experimental.</strong> {caption}</p>
-			<p class="foot faint">
-				Classes are relative to each other, not danger levels. {tl}{treeline?.own
-					? ` (your numbers for ${treeline.name})`
-					: ' (approximate)'}. Tap the map for the factors at a spot.
-			</p>
+			<span class="ramp"><i class="one" style:background={MATCH_COLOR}></i>Matches</span>
 		{/if}
-	{/if}
+	</div>
 </section>
 
 <style>
 	.avy {
 		display: grid;
-		gap: 6px;
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-rows: 26px 32px 28px;
+		gap: 4px;
 		padding: 8px 12px;
 		border-radius: 18px;
 		font-size: var(--fs-sm);
@@ -178,11 +214,15 @@
 	.row {
 		display: flex;
 		align-items: center;
-		flex-wrap: wrap;
-		gap: 6px 10px;
+		gap: 8px;
 		min-width: 0;
+		white-space: nowrap;
 	}
 	.zone {
+		display: inline-flex;
+		align-items: baseline;
+		gap: 5px;
+		min-width: 0;
 		border: 0;
 		background: transparent;
 		color: var(--text);
@@ -192,82 +232,134 @@
 		cursor: pointer;
 		text-align: left;
 	}
-	.zone span {
+	.name {
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.status {
+		flex: none;
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		/* Its longest word, so the row's name keeps its width whatever it says. */
+		width: 44px;
+		margin-left: auto;
+		font-size: var(--fs-2xs);
 		color: var(--text-2);
 	}
 	.bands {
 		display: inline-flex;
+		flex: none;
 		gap: 3px;
 	}
 	.lvl {
 		font-size: var(--fs-2xs);
 		font-weight: 650;
-		padding: 2px 6px;
+		width: 42px;
+		text-align: center;
+		padding: 2px 0;
 		border-radius: 6px;
 		color: var(--d-ink); /* dark ink on the fixed light colour */
 		box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12);
 		font-variant-numeric: tabular-nums;
+	}
+	.lvl.none {
+		color: var(--text-2);
+		background: var(--surface-2);
 	}
 	.lvl.dark {
 		color: #fff;
 	}
 	.seg {
 		display: flex;
+		flex: none;
+	}
+	.probs {
+		flex: 0 1 auto;
+		min-width: 0;
 		overflow-x: auto;
 		scrollbar-width: none;
-		justify-self: start;
-		max-width: 100%;
 	}
 	.seg button {
 		font-size: var(--fs-xs);
 		padding: 3px 10px;
 		flex: 0 0 auto;
 	}
+	.seg button:disabled {
+		opacity: 0.4;
+		cursor: not-allowed;
+	}
+	.size {
+		margin-left: 5px;
+		opacity: 0.7;
+	}
+	.why {
+		font-size: var(--fs-xs);
+		color: var(--text-2);
+	}
 	.key {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
 		font-size: var(--fs-2xs);
+		justify-content: space-between;
 	}
-	.key i,
-	.classes i {
-		width: 12px;
-		height: 10px;
-		border-radius: 3px;
-		box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12);
+	.key.off {
+		opacity: 0.4;
 	}
-	.classes {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 3px 10px;
-		font-size: var(--fs-2xs);
-	}
-	.classes span {
+	.ramp,
+	.steps,
+	.run {
 		display: inline-flex;
 		align-items: center;
 		gap: 5px;
-		white-space: nowrap;
 	}
-	.note {
-		margin: 0;
-		font-size: var(--fs-xs);
-		line-height: 1.3;
-		color: var(--text-2);
+	.steps {
+		gap: 0;
+		border-radius: 3px;
+		overflow: hidden;
 	}
-	.cap {
-		margin: 0;
-		font-size: var(--fs-2xs);
-		line-height: 1.3;
+	.steps i {
+		width: 16px;
+		height: 10px;
 	}
-	.foot {
-		margin: 0;
-		font-size: var(--fs-2xs);
-		line-height: 1.3;
+	.one,
+	.run i {
+		width: 12px;
+		height: 10px;
+		border-radius: 3px;
+	}
+	.run {
+		gap: 3px;
+		font-variant-numeric: tabular-nums;
+		min-width: 33px;
+	}
+	.runs {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		height: 28px;
+		padding: 0 4px 0 9px;
+		border: 0;
+		border-radius: 999px;
+		background: var(--surface-2);
+		color: var(--text);
+		font: inherit;
+		cursor: pointer;
+	}
+	.tick {
+		width: 9px;
+		height: 9px;
+		border-radius: 50%;
+		box-shadow: inset 0 0 0 1.5px var(--text-3);
+	}
+	.runs[aria-pressed='true'] .tick {
+		background: var(--accent);
+		box-shadow: none;
+	}
+	.runs[aria-pressed='false'] .run {
+		opacity: 0.4;
 	}
 	.spin {
 		width: 11px;
 		height: 11px;
-		margin-left: auto;
 		border: 2px solid var(--text-2);
 		border-right-color: transparent;
 		border-radius: 50%;
@@ -276,6 +368,11 @@
 	@keyframes spin {
 		to {
 			transform: rotate(360deg);
+		}
+	}
+	@media (max-width: 640px) {
+		.who {
+			display: none;
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
