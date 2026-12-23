@@ -19,6 +19,7 @@ import type {
 	OverlayFile,
 	OverviewRow,
 	PointOut,
+	ResortStationsOut,
 	StationsOut,
 	StatusOut,
 	VerificationOut,
@@ -182,6 +183,8 @@ export const getMapPoint = (lat: number, lon: number) =>
 
 /** Every SNOTEL station and BC snow pillow in the map's box (refreshed hourly). */
 export const getStations = () => get<StationsOut>('/api/map/stations');
+/** Ski areas' and avalanche centers' weather stations: now and 48 hours (hourly). */
+export const getResortStations = () => get<ResortStationsOut>('/api/map/resort-stations');
 /** Avalanche Canada's field reports in the map's box, the last two weeks. */
 export const getReports = () => get<ObsOut>('/api/avalanche/observations.geojson');
 

@@ -21,6 +21,7 @@ export interface ApiTypes {
 	map_clouds: MapCloudsOut;
 	map_concern: ConcernOut;
 	map_point: PointOut;
+	map_resort_stations: ResortStationsOut;
 	map_stations: StationsOut;
 	map_wind: MapWindOut;
 	me: Me;
@@ -750,6 +751,50 @@ export interface PointTotal {
 	source: string;
 	start: number;
 	window: number;
+}
+/**
+ * This interface was referenced by `ApiTypes`'s JSON-Schema
+ * via the `definition` "ResortStationsOut".
+ */
+export interface ResortStationsOut {
+	errors?: string[];
+	generated_at: string;
+	hours_from: string;
+	stations: ResortStation[];
+}
+/**
+ * This interface was referenced by `ApiTypes`'s JSON-Schema
+ * via the `definition` "ResortStation".
+ */
+export interface ResortStation {
+	elev_m: number | null;
+	gust_kmh: number | null;
+	hourly: ResortHours;
+	humidity: number | null;
+	id: string;
+	lat: number;
+	lon: number;
+	name: string;
+	network: string;
+	obs_time: string;
+	temp_c: number | null;
+	tz: string;
+	url: string;
+	wind_dir: number | null;
+	wind_kmh: number | null;
+}
+/**
+ * One of each an hour from the file's `hours_from` on; null where it sent nothing.
+ *
+ * This interface was referenced by `ApiTypes`'s JSON-Schema
+ * via the `definition` "ResortHours".
+ */
+export interface ResortHours {
+	gust_kmh: (number | null)[];
+	humidity: (number | null)[];
+	temp_c: (number | null)[];
+	wind_dir: (number | null)[];
+	wind_kmh: (number | null)[];
 }
 /**
  * This interface was referenced by `ApiTypes`'s JSON-Schema

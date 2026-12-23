@@ -46,6 +46,30 @@ mkdir -p "$data/stations" "$data/overlays"
 cat >"$data/stations/stations.json" <<'JSON'
 {"generated_at":"2026-11-04T18:00:00+00:00","errors":[],"stations":[{"id":"908:WA:SNTL","name":"Olallie Meadows","network":"snotel","lat":47.37,"lon":-121.44,"elev_m":1222,"obs_time":"2026-11-04T17:00+00:00","depth_cm":40.6,"change24_cm":15.2,"daily":[{"date":"2026-11-01","depth_cm":10.2},{"date":"2026-11-02","depth_cm":20.3},{"date":"2026-11-03","depth_cm":25.4}],"url":"https://wcc.sc.egov.usda.gov/nwcc/site?sitenum=908"},{"id":"e2e:WA:SNTL","name":"Rainy Pass test station","network":"snotel","lat":48.518,"lon":-120.715,"elev_m":1480,"obs_time":"2026-11-04T17:00+00:00","depth_cm":20.3,"change24_cm":5.1,"daily":[],"url":null}]}
 JSON
+# Two weather stations north of the pass (clear of the glacier), one with no anemometer.
+python3 - "$data/stations/resort.json" <<'PY'
+import json, sys
+def st(sid, name, lat, wind):
+    hours = range(49)
+    return {
+        "id": sid, "name": name, "network": "Northwest Avalanche Center", "lat": lat, "lon": -120.75,
+        "elev_m": 1900, "tz": "America/Los_Angeles", "obs_time": "2026-11-04T17:00+00:00",
+        "temp_c": -4.4, "humidity": 91, "wind_kmh": 30 if wind else None,
+        "gust_kmh": 55 if wind else None, "wind_dir": 225 if wind else None,
+        "hourly": {
+            "temp_c": [None if i % 9 == 4 else round(-10 + i / 8, 1) for i in hours],
+            "humidity": [90 for _ in hours],
+            "wind_kmh": [20 + i % 7 if wind else None for i in hours],
+            "gust_kmh": [40 + i % 11 if wind else None for i in hours],
+            "wind_dir": [270 if wind else None for _ in hours],
+        },
+        "url": f"https://www.weather.gov/wrh/timeseries?site={sid}",
+    }
+json.dump({
+    "generated_at": "2026-11-04T18:00:00+00:00", "hours_from": "2026-11-02T18:00+00:00", "errors": [],
+    "stations": [st("E2E1", "Test ridge", 48.530, True), st("E2E2", "Test base", 48.542, False)],
+}, open(sys.argv[1], "w"))
+PY
 cat >"$data/avalanche/observations.geojson" <<'JSON'
 {"type":"FeatureCollection","generated_at":"2026-11-04T18:00:00+00:00","days":14,"errors":[],"features":[{"type":"Feature","geometry":{"type":"Point","coordinates":[-117.1,51.3]},"properties":{"id":"c8bc99e4-1b77-11f1-9993-0a58a9feac02","title":"Whumpfing at treeline","time":"2026-11-03T19:00+00:00","region":"Purcells","kinds":["snowpack","quick"],"images":1,"url":"https://avalanche.ca/mountain-information-network/submissions/c8bc99e4-1b77-11f1-9993-0a58a9feac02"}}]}
 JSON

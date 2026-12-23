@@ -186,6 +186,16 @@ class Settings(BaseSettings):
         return self.data_dir / "stations" / "stations.json"
 
     @property
+    def resort_stations_path(self) -> Path:
+        """Ski areas' and avalanche centers' weather stations (see resort_stations.py)."""
+        return self.data_dir / "stations" / "resort.json"
+
+    @property
+    def resort_sites_path(self) -> Path:
+        """Which stations those are: NOAA's station lists, read weekly."""
+        return self.data_dir / "stations" / "sites.json"
+
+    @property
     def past_dir(self) -> Path:
         """Hourly analyses of observations for the past days (see snowwatch/pastgrids.py)."""
         return self.data_dir / "past"

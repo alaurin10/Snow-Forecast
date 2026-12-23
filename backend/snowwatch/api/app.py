@@ -37,6 +37,7 @@ from snowwatch.maps.point import read_index as read_point_index
 from snowwatch.maps.sat import SatOut, read_index
 from snowwatch.observations import ObsOut
 from snowwatch.overlays import AtesOut
+from snowwatch.resort_stations import ResortStationsOut
 from snowwatch.settings import Settings, get_settings
 from snowwatch.stations import StationsOut
 from snowwatch.store.db import connect
@@ -540,6 +541,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             request,
             600,
             "snow stations not fetched yet",
+            media_type="application/json",
+        )
+
+    @app.get("/api/map/resort-stations", response_model=ResortStationsOut)
+    def map_resort_stations(request: Request) -> Response:
+        """Ski areas' and avalanche centers' weather stations in the map's box: temperature,
+        humidity and wind now and over 48 hours (hourly, see snowwatch/resort_stations.py)."""
+        return json_file(
+            settings.resort_stations_path,
+            request,
+            600,
+            "resort stations not fetched yet",
             media_type="application/json",
         )
 

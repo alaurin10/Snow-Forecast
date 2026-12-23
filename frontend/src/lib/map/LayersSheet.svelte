@@ -213,8 +213,8 @@
 		{
 			id: 'stations',
 			label: 'Stations',
-			name: 'Snow stations',
-			about: 'Snow stations: depth and new snow, hourly.'
+			name: 'Snow and weather stations',
+			about: 'Snow stations: depth and new snow. Resort stations: temperature and wind.'
 		},
 		{
 			id: 'zones',
