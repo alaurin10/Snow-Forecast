@@ -181,7 +181,6 @@
 			<div class="ls-tools">
 				<span class="ls-tabpill glass"></span><span class="ls-elev glass"></span>
 			</div>
-			<div class="card ls-outlook"></div>
 			<div class="card ls-thin"></div>
 		</div>
 		<div class="card ls-chart">
@@ -189,6 +188,7 @@
 				Making a forecast…<span class="num wait">{waited >= 3 ? `${waited} s` : ''}</span>
 			</p>
 		</div>
+		<div class="ls-wide"><div class="card ls-outlook"></div></div>
 	</div>
 {:else}
 	{#key shown}

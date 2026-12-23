@@ -317,3 +317,53 @@ export function cloudAxis(n: number): { min: number; max: number; ticks: number[
 	const a = fitAxis(0, 100, n, true);
 	return a.max === 100 ? a : { min: 0, max: 100, ticks: [0, 25, 50, 75, 100] };
 }
+
+// ---- The window of days a chart shows ---------------------------------------------------
+// In "strip hours" (hours from the timeline's first midnight), as LensStrip draws them.
+
+/** Where a window of `s` hours may start: its first bar, each midnight, its last place. */
+export function windowStarts([lo, hi]: [number, number], midnights: number[], s: number): number[] {
+	return [lo, ...midnights.filter((h) => h > lo && h < hi - s), Math.max(lo, hi - s)];
+}
+
+export const nearest = (v: number, c: number[]): number =>
+	c.reduce((p, q) => (Math.abs(q - v) < Math.abs(p - v) ? q : p), c[0]);
+
+/** A window of `s` hours kept within what it may show. */
+export const clampWindow = (a: number, s: number, [lo, hi]: [number, number]): number =>
+	Math.max(lo, Math.min(hi - s, a));
+
+/**
+ * A window pinched by `scale` (over 1: fingers apart, fewer days) about the point `f`
+ * (0–1 across the plot), from one starting at `a0` and `s0` hours long. The hour under the
+ * fingers stays under them as far as the data allows; `f1` is where they are now.
+ */
+export function pinchWindow(
+	from: { a: number; s: number },
+	scale: number,
+	f0: number,
+	f1: number,
+	maxH: number
+): { a: number; s: number } {
+	const s = Math.max(24, Math.min(maxH, from.s / Math.max(0.01, scale)));
+	return { a: from.a + f0 * from.s - f1 * s, s };
+}
+
+/** What falls between two steps, either way round (the held and dragged stretch). */
+export function stretch(
+	steps: Step[],
+	i: number,
+	j: number
+): { a: number; b: number; snow: number; rain: number; hours: number } | null {
+	const a = Math.max(0, Math.min(i, j));
+	const b = Math.min(steps.length - 1, Math.max(i, j));
+	if (!steps.length || b < a) return null;
+	const win = steps.slice(a, b + 1);
+	return {
+		a,
+		b,
+		snow: win.reduce((t, st) => t + st.snow, 0),
+		rain: win.reduce((t, st) => t + st.rain, 0),
+		hours: win.reduce((t, st) => t + st.hours, 0)
+	};
+}

@@ -7,6 +7,11 @@ Notable changes to Snow Watch. The format follows
 ## [Unreleased]
 
 ### Added
+- **Pinch, tap and hold on the forecast chart.** Pinch the plot (or the trackpad) for
+  fewer or more days, from 1 to 15; it settles on whole days, and the timeline follows.
+  Tap a day's name under the plot for that day hour by hour, and again for the days there
+  were. Hold and drag across the plot (with a mouse, press and drag) to total the snow in
+  that stretch; a tap or Escape puts it away. Shift with the arrow keys does the same.
 - **Ski areas' own weather stations on the map.** The Stations layer now also has some
   220 stations run by resorts and avalanche centers across the western US: Crystal's
   base, Green Valley, Campbell Basin and summit, Alpental, Stevens, Baker, Alta,
@@ -81,6 +86,12 @@ Notable changes to Snow Watch. The format follows
     heavy or blowing snow), and a summit above the clouds leads the reasons.
 
 ### Changed
+- **The Forecast tab leads with its chart.** The plot takes the height the window has left,
+  so on most phones the reading, the metrics, the plot and the timeline are all on the
+  screen without a scroll. On phones the six metrics are one row above the plot, the scales'
+  numbers stand inside it so it has the card's full width, and the line under the timeline
+  is gone. On desktop the outlook card moved under the chart, in the Forecast tab. A weather
+  alert is one line with its end; tap it for the words and any others.
 - **Compare looks and works like the forecast chart.** The chart has the forecast's
   layout: a card per location over a key row with the units, axes of numbers only, the
   "Less certain" veils, the same day labels, and the forecast's timeline under it, with

@@ -1082,7 +1082,11 @@ textarea {
 .ls-chart {
 	position: relative;
 	margin-top: 12px;
-	height: 671px;
+	/* The chart card: its fixed parts and its plot (--plot-h in ForecastChart.svelte). */
+	height: calc(
+		368px +
+			clamp(260px, 100svh - 521px - env(safe-area-inset-top) - env(safe-area-inset-bottom), 420px)
+	);
 }
 .ls-chart .loading {
 	position: absolute;
@@ -1160,7 +1164,7 @@ textarea {
 	}
 	.ls-chart {
 		margin-top: 16px;
-		height: 781px;
+		height: calc(423px + clamp(300px, 100svh - 558px, 460px));
 	}
 }
 /* Tablets: a back button beside the name, and the outlook two by two. */
@@ -1175,7 +1179,7 @@ textarea {
 		height: 255px;
 	}
 	.ls-chart {
-		height: 891px;
+		height: calc(517px + clamp(300px, 100svh - 720px, 460px));
 	}
 }
 

@@ -36,6 +36,7 @@ test('the forecast chart holds still across its metrics, ranges and cloud views'
 	await page.goto('/location/crystal', { waitUntil: 'networkidle' });
 	await expect(page.locator('.fc .plotrow')).toBeVisible({ timeout: 15_000 });
 	const SELS = [
+		'.fc .cards',
 		'.fc .key',
 		'.fc .plotrow',
 		'.fc .plot',
@@ -84,7 +85,8 @@ test('the forecast chart holds still across its metrics, ranges and cloud views'
 			for (const o of [0, 1, 4, 5].filter((o) => o !== m)) {
 				await metrics.nth(o).press('Shift+Enter');
 				const on = (await metrics.nth(o).locator('.mtxt.long').textContent())?.trim();
-				await expect(page.locator('.fc .yaxis.right.ovaxis span').first()).toBeVisible();
+				// The top number (inside a phone's plot, the scale's zero is left out).
+				await expect(page.locator('.fc .yaxis.right.ovaxis span').last()).toBeVisible();
 				for (const r of [0, (await ranges.count()) - 1]) {
 					await ranges.nth(r).click();
 					await check(`${name} + ${on} · ${await ranges.nth(r).getAttribute('aria-label')}`);
@@ -342,13 +344,13 @@ test("a spot's page lands where its loading shape put it", async ({ page }, info
 		await route.continue();
 	});
 	const phone = info.project.name === 'phone';
-	// The shape's parts and the page's own, in order: header, tools, outlook, chart.
+	// The shape's parts and the page's own, in order: header, tools, chart, outlook.
 	const shape = phone
 		? ['.ls-head', '.ls-row', '.ls-tabs', '.ls-chart']
-		: ['.ls-lhead', '.ls-tools', '.ls-outlook', '.ls-chart'];
+		: ['.ls-lhead', '.ls-tools', '.ls-chart', '.ls-outlook'];
 	const real = phone
 		? ['.mhead', '.mrow', '[role="tablist"]', '.chartcard']
-		: ['.lhead', '.ltools', '.card.outlook', '.chartcard'];
+		: ['.lhead', '.ltools', '.chartcard', '.card.outlook'];
 	const tops = (sels: string[]) =>
 		page.evaluate(
 			(sels) =>

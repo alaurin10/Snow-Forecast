@@ -33,6 +33,7 @@
 
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { clampWindow, nearest, windowStarts } from './forecast';
 
 	interface Props {
 		/** Hours the strip covers, from today's midnight to the end of the forecast. */
@@ -110,25 +111,18 @@
 	/** The track's width between its insets. */
 	const TW = $derived(Math.max(1, W - 2 * PAD));
 	const x = (h: number) => PAD + (h / Math.max(1, end)) * TW;
-	const clampA = (a: number, s: number) => {
-		const [lo, hi] = bounds(s);
-		return Math.max(lo, Math.min(hi - s, a));
-	};
-	/** Where a window of `s` hours may start: its first bar, each midnight, its last place. */
-	const starts = (s: number) => {
-		const [lo, hi] = bounds(s);
-		const out = [lo];
-		for (const d of days) if (d.a > lo && d.a < hi - s) out.push(d.a);
-		out.push(Math.max(lo, hi - s));
-		return out;
-	};
+	const clampA = (a: number, s: number) => clampWindow(a, s, bounds(s));
+	const starts = (s: number) =>
+		windowStarts(
+			bounds(s),
+			days.map((d) => d.a),
+			s
+		);
 	/** Where a window's edge may land: its first bar, each midnight, the end. */
 	const edges = (s: number) => {
 		const [lo, hi] = bounds(s);
 		return [lo, ...days.map((d) => d.a).filter((h) => h > lo && h < hi), hi];
 	};
-	const nearest = (v: number, c: number[]) =>
-		c.reduce((p, q) => (Math.abs(q - v) < Math.abs(p - v) ? q : p), c[0]);
 
 	// The chart's window changed (a range button, the page): glide to it, unless this strip
 	// is the one moving it.

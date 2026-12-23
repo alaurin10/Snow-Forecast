@@ -33,7 +33,7 @@
 		type UnitSystem
 	} from '../units';
 	import { ENSEMBLE_NAMES } from '../models';
-	import { dateOf, weekday } from '../time';
+	import { dateOf, dayHour, weekday } from '../time';
 	import ForecastChart from '../charts/ForecastChart.svelte';
 	import type { Range } from '../charts/forecast';
 	import PeriodGrid from './PeriodGrid.svelte';
@@ -58,6 +58,7 @@
 	import { hourIndex, sceneIcon } from '../sky';
 	import { luminance, skyPaint } from '../skypaint';
 	import { colorMode } from '../mode.svelte';
+	import Sheet from './Sheet.svelte';
 	import WxIcon from './WxIcon.svelte';
 	import DayList from './DayList.svelte';
 	import DaySheet from '../charts/DaySheet.svelte';
@@ -319,6 +320,9 @@
 	const placeLine = $derived(spot ? coords : snap.location.region);
 	const avyRated = $derived(avy?.status === 'current' && !!avy.today_max);
 	const avyCenter = $derived(avy?.doc?.center ?? null);
+	const alerts = $derived(snap.alerts ?? []);
+	const alertLead = $derived(alerts[0] ?? null);
+	let alertsOpen = $state(false);
 	const next5 = $derived(band?.windows['next5'] ?? null);
 
 	// Once the page's elevation picker has scrolled away, the compact one slides in.
@@ -380,6 +384,103 @@
 					</li>
 				{/each}
 			</ul>
+		</section>
+	{/if}
+{/snippet}
+
+<!-- Desktop and tablet: the next days, the next storm, now and the avalanche danger. -->
+{#snippet outlookCard()}
+	{#if band}
+		<section class="card outlook" aria-label="Outlook">
+			<div>
+				<span class="eyebrow">Next 5 days</span>
+				<span class="big num"
+					><Roll value={next5?.snow_cm} format={(v) => snowNum(v, units)} fromZero /><small
+						>{c.snowUnit}</small
+					></span
+				>
+				{#if next5?.ens}
+					<span class="small muted"
+						>{snowNum(next5.ens.p10, units)}–{snowNum(next5.ens.p90, units)}
+						{c.snowUnit} likely{next5.ens.estimated ? ' (est.)' : ''}</span
+					>
+				{/if}
+				<span class="small muted"
+					><span class="nw">Days 6–10: {snow(band.windows['d6_10'].snow_cm, units)}</span> ·
+					<span class="nw">last 24 h: {snow(band.stats.last24_cm, units)}</span></span
+				>
+			</div>
+			<div class="stormcell">
+				<span class="eyebrow">Next storm</span>
+				{#if storm}
+					<span class="big num"
+						><Roll value={storm.total_cm} format={(v) => snowNum(v, units)} fromZero /><small
+							>{c.snowUnit}</small
+						></span
+					>
+					<span
+						class="small"
+						title="{periodName(storm.first)}{storm.periods > 1
+							? ` → ${periodName(storm.last)}`
+							: ''} · {startsIn(dateOf(snap.now), storm.first)}"
+						><strong
+							><span class="nw">{periodName(storm.first)}</span
+							>{#if storm.periods > 1}&#32;→&#32;<span class="nw">{periodName(storm.last)}</span
+								>{/if}</strong
+						>
+						· <span class="nw">{startsIn(dateOf(snap.now), storm.first)}</span></span
+					>
+					<span
+						class="small muted"
+						title="Heaviest {periodName(storm.peak)}: {snow(
+							storm.peak.snow_cm,
+							units
+						)}{storm.snow_level_min_m !== null
+							? ` · snow level ${elevation(storm.snow_level_min_m, units)}`
+							: ''}"
+						><span class="nw"
+							>Heaviest {periodName(storm.peak)}: {snow(storm.peak.snow_cm, units)}</span
+						>{#if storm.snow_level_min_m !== null}&nbsp;·&#32;<span class="nw"
+								>snow level {elevation(storm.snow_level_min_m, units)}</span
+							>{/if}</span
+					>
+				{:else}
+					<span class="big quiet">Quiet</span>
+					<span class="small muted">No storm of {snow(STORM_CM, units)}+ in sight</span>
+				{/if}
+			</div>
+			<div>
+				<span class="eyebrow">Now</span>
+				<span class="big num">{temperature(band.hourly.temp_c[nowAt], units)}</span>
+				<span class="small muted"
+					>{compass(band.hourly.wdir[nowAt])}
+					{speed(band.hourly.wind_kmh[nowAt], units)}, gusts {speed(
+						band.hourly.gust_kmh[nowAt],
+						units
+					)}</span
+				>
+				<span class="small muted">Freezing level {elevation(band.hourly.fl_m[nowAt], units)}</span>
+			</div>
+			<div>
+				<span class="eyebrow">Avalanche</span>
+				{#if avyLoad === 'loading'}
+					<span class="big faint">…</span>
+				{:else if avyRated && avy?.today_max}
+					<span class="avyval"
+						><span class="danger d{avy.today_max}"
+							>{avy.today_max} · {DANGER_WORDS[avy.today_max] ?? ''}</span
+						></span
+					>
+					<span class="small muted">{avyCenter ?? 'Avalanche center'} · today’s highest</span>
+				{:else}
+					<span class="big quiet">No rating</span>
+					<span class="small muted"
+						>{avyCenter
+							? `${avyCenter}${avy?.doc?.off_season ? ' · off season' : ''}`
+							: 'None published right now'}</span
+					>
+				{/if}
+			</div>
 		</section>
 	{/if}
 {/snippet}
@@ -494,11 +595,6 @@
 		<!-- eslint-enable svelte/no-navigation-without-resolve -->
 		{@render spotNote()}
 		{#if actions}<div class="mactions">{@render actions()}</div>{/if}
-		{#if !spot}
-			<p class="elevname" aria-hidden="true">
-				{band.label} <span class="faint">· {c.heightUnit}</span>
-			</p>
-		{/if}
 		<div class="mrow">
 			<span class="pillwrap" bind:this={pillwrap}>
 				<button
@@ -628,103 +724,25 @@
 			{/if}
 		</div>
 		{#if !spot}{@render elevBand()}{/if}
-
-		<section class="card outlook" aria-label="Outlook">
-			<div>
-				<span class="eyebrow">Next 5 days</span>
-				<span class="big num"
-					><Roll value={next5?.snow_cm} format={(v) => snowNum(v, units)} fromZero /><small
-						>{c.snowUnit}</small
-					></span
-				>
-				{#if next5?.ens}
-					<span class="small muted"
-						>{snowNum(next5.ens.p10, units)}–{snowNum(next5.ens.p90, units)}
-						{c.snowUnit} likely{next5.ens.estimated ? ' (est.)' : ''}</span
-					>
-				{/if}
-				<span class="small muted"
-					><span class="nw">Days 6–10: {snow(band.windows['d6_10'].snow_cm, units)}</span> ·
-					<span class="nw">last 24 h: {snow(band.stats.last24_cm, units)}</span></span
-				>
-			</div>
-			<div class="stormcell">
-				<span class="eyebrow">Next storm</span>
-				{#if storm}
-					<span class="big num"
-						><Roll value={storm.total_cm} format={(v) => snowNum(v, units)} fromZero /><small
-							>{c.snowUnit}</small
-						></span
-					>
-					<span
-						class="small"
-						title="{periodName(storm.first)}{storm.periods > 1
-							? ` → ${periodName(storm.last)}`
-							: ''} · {startsIn(dateOf(snap.now), storm.first)}"
-						><strong
-							><span class="nw">{periodName(storm.first)}</span
-							>{#if storm.periods > 1}&#32;→&#32;<span class="nw">{periodName(storm.last)}</span
-								>{/if}</strong
-						>
-						· <span class="nw">{startsIn(dateOf(snap.now), storm.first)}</span></span
-					>
-					<span
-						class="small muted"
-						title="Heaviest {periodName(storm.peak)}: {snow(
-							storm.peak.snow_cm,
-							units
-						)}{storm.snow_level_min_m !== null
-							? ` · snow level ${elevation(storm.snow_level_min_m, units)}`
-							: ''}"
-						><span class="nw"
-							>Heaviest {periodName(storm.peak)}: {snow(storm.peak.snow_cm, units)}</span
-						>{#if storm.snow_level_min_m !== null}&nbsp;·&#32;<span class="nw"
-								>snow level {elevation(storm.snow_level_min_m, units)}</span
-							>{/if}</span
-					>
-				{:else}
-					<span class="big quiet">Quiet</span>
-					<span class="small muted">No storm of {snow(STORM_CM, units)}+ in sight</span>
-				{/if}
-			</div>
-			<div>
-				<span class="eyebrow">Now</span>
-				<span class="big num">{temperature(band.hourly.temp_c[nowAt], units)}</span>
-				<span class="small muted"
-					>{compass(band.hourly.wdir[nowAt])}
-					{speed(band.hourly.wind_kmh[nowAt], units)}, gusts {speed(
-						band.hourly.gust_kmh[nowAt],
-						units
-					)}</span
-				>
-				<span class="small muted">Freezing level {elevation(band.hourly.fl_m[nowAt], units)}</span>
-			</div>
-			<div>
-				<span class="eyebrow">Avalanche</span>
-				{#if avyLoad === 'loading'}
-					<span class="big faint">…</span>
-				{:else if avyRated && avy?.today_max}
-					<span class="avyval"
-						><span class="danger d{avy.today_max}"
-							>{avy.today_max} · {DANGER_WORDS[avy.today_max] ?? ''}</span
-						></span
-					>
-					<span class="small muted">{avyCenter ?? 'Avalanche center'} · today’s highest</span>
-				{:else}
-					<span class="big quiet">No rating</span>
-					<span class="small muted"
-						>{avyCenter
-							? `${avyCenter}${avy?.doc?.off_season ? ' · off season' : ''}`
-							: 'None published right now'}</span
-					>
-				{/if}
-			</div>
-		</section>
 	{/if}
 
-	{#each snap.alerts as a, i (i)}
-		<div class="alert"><strong>{a.event}</strong> {a.headline ?? ''}</div>
-	{/each}
+	<!-- One line whatever is in force; a tap has the words. -->
+	{#if alertLead}
+		<button class="alert" onclick={() => (alertsOpen = true)}>
+			<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"
+				><path d="M12 4L2.5 20h19L12 4zM12 10v4.5M12 17.4v.1" /></svg
+			>
+			<span class="atxt"
+				><strong>{alertLead.event ?? alertLead.headline}</strong>{#if alertLead.ends}<span
+						>&nbsp;· until {dayHour(alertLead.ends)}</span
+					>{/if}</span
+			>
+			{#if alerts.length > 1}<span class="amore num">+{alerts.length - 1}</span>{/if}
+			<svg class="ago" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"
+				><path d="M9 5l7 7-7 7" /></svg
+			>
+		</button>
+	{/if}
 
 	<!-- The compact elevation picker (numbers only), once the page's own has scrolled away:
 	     at the top right of the page, or stacked in the empty margin on wide windows. It
@@ -769,154 +787,181 @@
 	     toolbar under the name). -->
 	{#if phone}{@render sectionTabs()}{/if}
 
-	{#if tab === 'forecast'}
-		<div class="stackcol">
-			{#if phone}
-				<section class="card chartcard">
-					<ForecastChart
-						{band}
-						bands={chartBands}
-						{units}
-						bind:range
-						place={place ?? undefined}
-						sky={snap.sky}
-						skyBands={snap.bands}
-					/>
-				</section>
-				{#if backcountry}
-					<section class="card thin">
-						<DangerPyramid
-							view={avy}
-							tz={snap.location.tz}
-							today={dateOf(snap.now)}
-							load={avyLoad}
-							compact
+	<!-- The alert's row, for the charts' height (ForecastChart's --plot-h). -->
+	<div class="tabbody" style:--alert-h={alertLead ? 'var(--alert-row)' : '0px'}>
+		{#if tab === 'forecast'}
+			<div class="stackcol">
+				{#if phone}
+					<section class="card chartcard">
+						<ForecastChart
+							{band}
+							bands={chartBands}
+							{units}
+							bind:range
+							place={place ?? undefined}
+							sky={snap.sky}
+							skyBands={snap.bands}
 						/>
 					</section>
-				{/if}
-				<section class="card mout" aria-label="Outlook">
-					<div>
-						<span class="eyebrow">Next 5 days</span>
-						<span class="mnum num"
-							><Roll value={next5?.snow_cm} format={(v) => snowNum(v, units)} fromZero /><small
-								>{c.snowUnit}</small
-							></span
-						>
-						{#if next5?.ens}
-							<span class="faint msub"
-								>{snowNum(next5.ens.p10, units)}–{snowNum(next5.ens.p90, units)} likely{next5.ens
-									.estimated
-									? ' (est.)'
-									: ''}</span
-							>
-						{/if}
-					</div>
-					<div class="mstorm">
-						<span class="eyebrow">Next storm</span>
-						{#if storm}
+					{#if backcountry}
+						<section class="card thin">
+							<DangerPyramid
+								view={avy}
+								tz={snap.location.tz}
+								today={dateOf(snap.now)}
+								load={avyLoad}
+								compact
+							/>
+						</section>
+					{/if}
+					<section class="card mout" aria-label="Outlook">
+						<div>
+							<span class="eyebrow">Next 5 days</span>
 							<span class="mnum num"
-								><Roll value={storm.total_cm} format={(v) => snowNum(v, units)} fromZero /><small
+								><Roll value={next5?.snow_cm} format={(v) => snowNum(v, units)} fromZero /><small
 									>{c.snowUnit}</small
 								></span
 							>
-							<span class="msub">{startsIn(dateOf(snap.now), storm.first)}</span>
-						{:else}
-							<span class="mnum quiet">Quiet</span>
-							<span class="faint msub">none in sight</span>
-						{/if}
-					</div>
-					<div>
-						<span class="eyebrow">Now</span>
-						<span class="mnum num">{temperature(band.hourly.temp_c[nowAt], units)}</span>
-						<span class="faint msub"
-							>{compass(band.hourly.wdir[nowAt])}
-							{speed(band.hourly.wind_kmh[nowAt], units)}</span
-						>
-					</div>
-				</section>
-				<section class="card">
-					<div class="cardhead">
-						<h2>Day by day</h2>
-						{@render shareDaysBtn()}
-					</div>
-					<DayList
-						periods={band.periods}
-						hourly={band.hourly}
-						{units}
-						onperiod={(p) => (selected = p)}
-						onhourly={(date, start) => (hourlyDay = { date, start })}
-					/>
-				</section>
-				{@render elevationsCard()}
-				{@render pressureCard()}
-				{@render headsUpCard()}
-				{@render aboutCard()}
-			{:else}
-				{#if backcountry}
-					<section class="card thin">
-						<DangerPyramid
-							view={avy}
-							tz={snap.location.tz}
-							today={dateOf(snap.now)}
-							load={avyLoad}
-							compact
+							{#if next5?.ens}
+								<span class="faint msub"
+									>{snowNum(next5.ens.p10, units)}–{snowNum(next5.ens.p90, units)} likely{next5.ens
+										.estimated
+										? ' (est.)'
+										: ''}</span
+								>
+							{/if}
+						</div>
+						<div class="mstorm">
+							<span class="eyebrow">Next storm</span>
+							{#if storm}
+								<span class="mnum num"
+									><Roll value={storm.total_cm} format={(v) => snowNum(v, units)} fromZero /><small
+										>{c.snowUnit}</small
+									></span
+								>
+								<span class="msub">{startsIn(dateOf(snap.now), storm.first)}</span>
+							{:else}
+								<span class="mnum quiet">Quiet</span>
+								<span class="faint msub">none in sight</span>
+							{/if}
+						</div>
+						<div>
+							<span class="eyebrow">Now</span>
+							<span class="mnum num">{temperature(band.hourly.temp_c[nowAt], units)}</span>
+							<span class="faint msub"
+								>{compass(band.hourly.wdir[nowAt])}
+								{speed(band.hourly.wind_kmh[nowAt], units)}</span
+							>
+						</div>
+					</section>
+					<section class="card">
+						<div class="cardhead">
+							<h2>Day by day</h2>
+							{@render shareDaysBtn()}
+						</div>
+						<DayList
+							periods={band.periods}
+							hourly={band.hourly}
+							{units}
+							onperiod={(p) => (selected = p)}
+							onhourly={(date, start) => (hourlyDay = { date, start })}
 						/>
 					</section>
-				{/if}
-				<section class="card chartcard">
-					<ForecastChart
-						{band}
-						bands={chartBands}
-						{units}
-						sky={snap.sky}
-						skyBands={snap.bands}
-						onpick={pickTime}
-						bind:range
-						place={place ?? undefined}
-						shadeDate={tableDate}
-						onhoverdate={(d) => (chartDate = d)}
-					/>
-				</section>
-				<section class="card">
-					<div class="cardhead">
-						<h2>Day by day</h2>
-						{@render shareDaysBtn()}
-					</div>
-					<PeriodGrid
-						periods={band.periods}
-						hourly={band.hourly}
-						days={snap.days ?? []}
-						{units}
-						onselect={(p) => (selected = p)}
-						focusDate={chartDate}
-						onhoverdate={(d) => (tableDate = d)}
-					/>
-				</section>
-				{@render elevationsCard()}
-				{@render pressureCard()}
-				<div class="extras">
+					{@render elevationsCard()}
+					{@render pressureCard()}
 					{@render headsUpCard()}
 					{@render aboutCard()}
-				</div>
-			{/if}
-		</div>
-	{:else if tab === 'confidence'}
-		<ConfidenceTab {snap} {band} {trend} {scores} {scoresLoad} {units} history={!spot} />
-	{:else if tab === 'backcountry'}
-		<BackcountryTab {snap} {avy} {units} {avyLoad} {graded} {nearby} {nearbyLoad} />
-	{:else if tab === 'webcams'}
-		<WebcamsTab
-			cams={snap.location.webcams ?? []}
-			{nearby}
-			{units}
-			tz={snap.location.tz}
-			avy={avy?.doc ?? null}
-			name={title}
-		/>
-	{:else}
-		<ObservedTab {snap} {band} onband={spot ? undefined : setBand} {nearby} {units} spot={!!spot} />
-	{/if}
+				{:else}
+					{#if backcountry}
+						<section class="card thin">
+							<DangerPyramid
+								view={avy}
+								tz={snap.location.tz}
+								today={dateOf(snap.now)}
+								load={avyLoad}
+								compact
+							/>
+						</section>
+					{/if}
+					<section class="card chartcard">
+						<ForecastChart
+							{band}
+							bands={chartBands}
+							{units}
+							sky={snap.sky}
+							skyBands={snap.bands}
+							onpick={pickTime}
+							bind:range
+							place={place ?? undefined}
+							shadeDate={tableDate}
+							onhoverdate={(d) => (chartDate = d)}
+						/>
+					</section>
+					{@render outlookCard()}
+					<section class="card">
+						<div class="cardhead">
+							<h2>Day by day</h2>
+							{@render shareDaysBtn()}
+						</div>
+						<PeriodGrid
+							periods={band.periods}
+							hourly={band.hourly}
+							days={snap.days ?? []}
+							{units}
+							onselect={(p) => (selected = p)}
+							focusDate={chartDate}
+							onhoverdate={(d) => (tableDate = d)}
+						/>
+					</section>
+					{@render elevationsCard()}
+					{@render pressureCard()}
+					<div class="extras">
+						{@render headsUpCard()}
+						{@render aboutCard()}
+					</div>
+				{/if}
+			</div>
+		{:else if tab === 'confidence'}
+			<ConfidenceTab {snap} {band} {trend} {scores} {scoresLoad} {units} history={!spot} />
+		{:else if tab === 'backcountry'}
+			<BackcountryTab {snap} {avy} {units} {avyLoad} {graded} {nearby} {nearbyLoad} />
+		{:else if tab === 'webcams'}
+			<WebcamsTab
+				cams={snap.location.webcams ?? []}
+				{nearby}
+				{units}
+				tz={snap.location.tz}
+				avy={avy?.doc ?? null}
+				name={title}
+			/>
+		{:else}
+			<ObservedTab
+				{snap}
+				{band}
+				onband={spot ? undefined : setBand}
+				{nearby}
+				{units}
+				spot={!!spot}
+			/>
+		{/if}
+	</div>
 
+	{#if alertsOpen && alertLead}
+		<Sheet title={alerts.length > 1 ? 'Alerts' : 'Alert'} onclose={() => (alertsOpen = false)}>
+			<ul class="alerts">
+				{#each alerts as a, i (i)}
+					<li>
+						<strong>{a.event ?? a.headline}</strong>
+						{#if a.event && a.headline}<span>{a.headline}</span>{/if}
+						{#if a.url}
+							<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
+							<a href={safeHref(a.url)} rel="noopener noreferrer" target="_blank">Full alert</a>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		</Sheet>
+	{/if}
 	{#if hourlyDay}
 		<DaySheet
 			{band}
@@ -1180,7 +1225,6 @@
 		grid-template-columns: repeat(4, minmax(0, 1fr));
 		padding: 0;
 		overflow: hidden;
-		margin-bottom: 16px;
 	}
 	.outlook > div {
 		display: grid;
@@ -1260,14 +1304,56 @@
 	.small {
 		font-size: var(--fs-sm);
 	}
+	.tabbody {
+		--alert-row: 48px;
+	}
 	.alert {
-		background: var(--warn-bg);
-		border: 1px solid var(--warn-border);
-		color: var(--warn-ink);
-		border-radius: 18px;
-		padding: 10px 16px;
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		width: 100%;
+		height: 36px;
+		box-sizing: border-box;
 		margin: 0 0 12px;
+		padding: 0 12px;
+		border: 1px solid var(--warn-border);
+		border-radius: 999px;
+		background: var(--warn-bg);
+		color: var(--warn-ink);
 		font-size: var(--fs-sm);
+		text-align: left;
+		cursor: pointer;
+	}
+	.alert svg {
+		flex: none;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 2;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	.atxt {
+		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.amore {
+		flex: none;
+		font-weight: 600;
+	}
+	.alerts {
+		display: grid;
+		gap: 16px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		font-size: var(--fs-sm);
+	}
+	.alerts li {
+		display: grid;
+		gap: 4px;
 	}
 	.tabs {
 		display: inline-flex;
@@ -1550,17 +1636,6 @@
 		min-width: 52px;
 		padding: 8px 6px;
 		font-size: var(--fs-sm);
-	}
-	/* The chosen elevation's name, above the selector (it scrolls away; the selector stays). */
-	.elevname {
-		margin: 0 6px 2px;
-		text-align: right;
-		font-size: var(--fs-2xs);
-		font-weight: 600;
-		color: var(--text-2);
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
 	}
 	.tabs.under {
 		display: flex;
