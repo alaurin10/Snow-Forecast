@@ -160,6 +160,8 @@ export async function tapGround(page: Page, row: number) {
 	// A little south of it, so the row is clear of a phone's sheet.
 	await openAvalanche(page, row + 60, zoom);
 	await expect(page.locator('section.avy .zone')).toBeVisible({ timeout: 15_000 });
+	// The controls come before the map has drawn, and it takes its place beside them then.
+	await expect(page.locator('.map[aria-busy="false"]')).toBeVisible({ timeout: 30_000 });
 	const spot = page.getByRole('dialog', { name: 'This spot', exact: true });
 	const box = (await page.locator('.maplibregl-canvas').boundingBox())!;
 	const x = box.x + box.width / 2;

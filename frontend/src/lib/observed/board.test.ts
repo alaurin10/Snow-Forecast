@@ -1,20 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import {
+	amount,
+	apart,
 	bars,
-	daySpan,
+	charted,
+	dayEnds,
 	daySum,
 	dayWind,
 	heard,
 	lastBy,
 	nearestRow,
+	path,
+	peaks,
 	pits,
 	readRow,
 	readWind,
+	roomFor,
 	shortName,
 	spread,
 	sum,
-	tallest,
-	tempRuns,
 	total
 } from './board';
 import { board, NOW, row, upTo } from './board.fixture';
@@ -51,14 +55,20 @@ describe('what fell', () => {
 		expect(sum(late, 96, 96, NOW)).toBeNull(); // just past midnight
 	});
 
-	it('puts three hours in a bar, on one scale for every row', () => {
+	it('puts three hours in a bar: what fell, or the strongest', () => {
 		const b = bars(row().new_cm);
 		expect(b).toHaveLength(40);
 		expect(b[8]).toBeCloseTo(7.62);
 		expect(b[11]).toBeCloseTo(2.54);
 		expect(b.at(-1)).toBeNull();
-		expect(tallest([row(), row({ new_cm: upTo((k) => (k < 3 ? 10 : 0)) })])).toBe(30);
-		expect(tallest([])).toBe(5);
+		expect(peaks(board().wind!.gust_kmh).slice(15, 18)).toEqual([50, 100, 50]);
+	});
+
+	it('writes snow whole, though a little of it isn’t none', () => {
+		const inches = (cm: number | null) => Object.values(amount(cm, 'imperial')).join('');
+		expect([0, 0.1, 0.5, 2.4, 25.4].map(inches)).toEqual(['0″', '0″', '0.2″', '0.9″', '10″']);
+		expect(inches(null)).toBe('–');
+		expect(amount(12.4, 'metric')).toEqual({ n: '12', u: ' cm' });
 	});
 });
 
@@ -88,13 +98,18 @@ describe('reading a row', () => {
 		expect(dayWind({ ...w, gust_kmh: upTo(() => null), wind_kmh: upTo(() => null) }, 0)).toBeNull();
 	});
 
-	it('spans each day’s temperatures, in runs that cross short gaps only', () => {
+	it('finds each day’s highest and lowest, and lines cross short gaps only', () => {
 		const t = upTo((k) => (k < 5 ? -3 : k === 5 || k === 6 ? null : k < 10 ? -3.2 : null));
-		expect(daySpan(t, 0)).toEqual([-3.2, -3]);
-		expect(daySpan(t, 1)).toBeNull();
-		expect(daySpan(null, 0)).toBeNull();
-		expect(tempRuns(t, NOW)).toEqual([{ from: 0, to: 13, t: -3 }]);
-		expect(tempRuns(null, NOW)).toEqual([]);
+		expect(dayEnds(t)).toEqual([{ hi: 0, lo: 7 }]);
+		expect(dayEnds(upTo(() => null))).toEqual([]);
+		const at = (v: (number | null)[]) =>
+			path(
+				v,
+				(k) => k,
+				(q) => q
+			);
+		expect(at([1, null, null, 2])).toBe('M0.0,1.0L3.0,2.0');
+		expect(at([1, ...Array<null>(7).fill(null), 2])).toBe('M0.0,1.0h0.01M8.0,2.0h0.01');
 	});
 
 	it('knows the hours there’s anything to read', () => {
@@ -129,8 +144,8 @@ describe('the stations', () => {
 	it('digs at the mountain’s stations, and nearby where it has few', () => {
 		const got = pits(board(), 'Crystal Mountain');
 		expect(got.map((p) => p.name)).toEqual(['Green Valley', 'Campbell Basin', 'Base']);
-		expect(got[0].depth_cm).toBeCloseTo(152.4);
 		expect(got[0].km).toBeNull();
+		expect(charted(board()).map((r) => r.id)).toEqual(['GRN62', 'CCB59', 'CMT46']);
 		const [, one, , lake] = board().rows!;
 		const few = pits(board({ rows: [one, lake, { ...lake, id: 'X', old_cm: null }] }), '');
 		expect(few.map((p) => [p.id, p.km])).toEqual([
@@ -139,9 +154,18 @@ describe('the stations', () => {
 		]);
 	});
 
+	it('numbers the marks that have room, the first ones first', () => {
+		const at = (x: number, y: number, up: boolean, text = '20°') => ({ x, y, up, text });
+		const marks = [at(100, 50, true), at(110, 52, true), at(105, 70, false), at(200, 190, false)];
+		expect(roomFor(marks, 200)).toEqual([marks[0], marks[2]]);
+		expect(roomFor([marks[3]], 220)).toEqual([marks[3]]);
+		expect(roomFor([at(60, 80, true), at(64, 82, false)], 200)).toHaveLength(1);
+	});
+
 	it('keeps labels apart and inside', () => {
 		expect(spread([10, 12, 60], 18, 9, 100)).toEqual([10, 28, 60]);
 		expect(spread([95, 96, 97], 18, 9, 100)).toEqual([64, 82, 100]);
 		expect(spread([], 18, 9, 100)).toEqual([]);
+		expect(apart([20, 60, 66, 200], 24, 10, 190)).toEqual([20, 51, 75, 190]);
 	});
 });

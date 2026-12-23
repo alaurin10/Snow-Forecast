@@ -222,6 +222,31 @@ def test_the_stations_get_their_depth(tmp_path: Path) -> None:
     assert madis.with_depth(tmp_path / "none", [station("CMT46")], NOW)[0].depth_cm is None
 
 
+def test_the_depth_is_there_before_the_stations_are_read_again(tmp_path: Path) -> None:
+    noaa.put_depth(tmp_path, NOW)  # nothing read yet: nothing to add it to
+    site = model.Site(
+        id="CMT46",
+        name="Crystal Base",
+        network="n",
+        kind="mountain",
+        lat=47,
+        lon=-121,
+        elev_m=1384,
+        tz="America/Los_Angeles",
+    )
+    before = NOW - timedelta(hours=1)
+    readings = [(TOP - timedelta(hours=2), {"temp_c": -3.0})]
+    s = model.station(site, readings, before, {}, model.first_hour(before), before)
+    assert s is not None
+    model.write(tmp_path, "noaa", [s], before, ["WA: late"])
+    run(Files(), tmp_path)
+    noaa.put_depth(tmp_path, NOW)
+    got = model.read_days(tmp_path, "noaa")
+    assert got is not None and got.start == model.first_hour(NOW) and got.errors == ["WA: late"]
+    now = got.stations["CMT46"]
+    assert now.depth_cm == 100 and (now.hourly.temp_c or [])[-3] == -3
+
+
 def test_the_worker_reads_the_depth_first_and_goes_on_without_it(
     settings: Settings, cfg: ForecastConfig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -230,7 +255,7 @@ def test_the_worker_reads_the_depth_first_and_goes_on_without_it(
 
     def depth(folder: Path, *_: object) -> madis.DepthFile:
         done.append("depth")
-        if len(done) > 2:
+        if len(done) > 3:
             raise ValueError("not a classic netCDF file")
         return madis.DepthFile(hours_from=TOP)
 
@@ -240,10 +265,11 @@ def test_the_worker_reads_the_depth_first_and_goes_on_without_it(
 
     monkeypatch.setattr(madis, "refresh", depth)
     monkeypatch.setattr(noaa, "refresh", stations)
+    monkeypatch.setattr(noaa, "put_depth", lambda _: done.append("put"))
     worker = Worker(settings, cfg)
     worker.noaa_stations()
     worker.noaa_stations()
-    assert done == ["depth", "stations"] * 2
+    assert done == ["depth", "put", "stations", "depth", "stations"]
     off = cfg.model_copy(update={"map": cfg.map.model_copy(update={"weather_stations": False})})
     Worker(settings, off).noaa_stations()
-    assert len(done) == 4
+    assert len(done) == 5

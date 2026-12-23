@@ -383,12 +383,15 @@ test("a spot's page lands where its loading shape put it", async ({ page }, info
 	const real = phone
 		? ['.mhead', '.mrow', '[role="tablist"]', '.chartcard']
 		: ['.lhead', '.ltools', '.chartcard', '.card.outlook'];
-	const tops = (sels: string[]) =>
+	/** Each part's top and height. */
+	const places = (sels: string[]) =>
 		page.evaluate(
 			(sels) =>
 				sels.map((s) => {
 					const e = document.querySelector(s);
-					return e ? Math.round(e.getBoundingClientRect().top + scrollY) : null;
+					if (!e) return null;
+					const b = e.getBoundingClientRect();
+					return [Math.round(b.top + scrollY), Math.round(b.height)];
 				}),
 			sels
 		);
@@ -397,11 +400,11 @@ test("a spot's page lands where its loading shape put it", async ({ page }, info
 	// app.html's first paint has gone once the app is up.
 	await expect(page.locator('#boot')).toHaveCount(0);
 	// No settling: the shape is still from its first frame (its cards don't rise in).
-	const before = await tops(shape);
+	const before = await places(shape);
 	release();
 	await expect(page.getByRole('tab', { name: 'Forecast' })).toBeVisible({ timeout: 60_000 });
 	await settle(page);
-	expect(await tops(real), info.project.name).toEqual(before);
+	expect(await places(real), info.project.name).toEqual(before);
 });
 
 test.describe('the Avalanche layer', () => {

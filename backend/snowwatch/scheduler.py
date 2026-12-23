@@ -559,6 +559,7 @@ class Worker:
                     got = madis.refresh(
                         self.settings.weather_stations_dir, fetcher, self._map_box()
                     )
+                noaa.put_depth(self.settings.weather_stations_dir)
                 log.info("snow depth: %d stations", len(got.stations))
             except Exception:
                 log.exception("snow depth failed")
