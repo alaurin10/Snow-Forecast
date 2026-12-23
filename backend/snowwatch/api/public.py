@@ -46,7 +46,6 @@ from snowwatch.api.models import (
     ModelRunOut,
     NearbyOut,
     NearbyReport,
-    NearbyResort,
     NearbyStation,
     OverviewPeriod,
     OverviewRow,
@@ -78,9 +77,9 @@ from snowwatch.settings import Settings
 from snowwatch.sources.openmeteo import SOURCE
 from snowwatch.store import repo
 from snowwatch.store.db import connect
-from snowwatch.verify import VerificationOut, headline_source, verification
-from snowwatch.wx.model import near as near_mountain
-from snowwatch.wx.store import on_one_clock, read_stations, store
+from snowwatch.verify import VerificationOut, day_ahead, headline_source, verification
+from snowwatch.wx import board
+from snowwatch.wx.board import BoardForecast, BoardOut
 
 log = logging.getLogger("snowwatch.api")
 
@@ -420,11 +419,13 @@ def nearby_at(
     location_id: str,
     loc_zone: str | None = None,
     others: list[tuple[str, float, float]] | None = None,
+    the_board: BoardOut | None = None,
 ) -> NearbyOut:
     """The closest snow stations and recent field reports around a point (local files
     only): a saved location's mid band, or a spot. `loc_zone`: its avalanche zone, when
     known ("nac:3023"), else looked up by point; `others`: every saved location's
-    (id, lat, lon), so a report near several goes to the closest."""
+    (id, lat, lon), so a report near several goes to the closest; `the_board`: its
+    stations' last days."""
 
     def km(p_lat: float, p_lon: float) -> float:
         return round(haversine_km(lat, lon, p_lat, p_lon), 1)
@@ -438,9 +439,6 @@ def nearby_at(
         ),
         key=lambda x: x.distance_km,
     )
-    wx_dir = settings.weather_stations_dir
-    away = {s.id: d for s, d in near_mountain(store.stations(wx_dir), lat, lon)}
-    resort_from, resort = on_one_clock(read_stations(wx_dir, list(away)))
     obs = observations.merge(
         _cached(_obs_cache, settings.obs_path, observations.read),
         _cached(_obs_cache, settings.nwac_obs_path, observations.read),
@@ -467,8 +465,7 @@ def nearby_at(
         radius_km=NEARBY_KM,
         stations_at=st.generated_at if st else None,
         stations=near[:NEARBY_STATIONS],
-        resort=[NearbyResort(station=s, distance_km=away[s.id]) for s in resort],
-        resort_from=resort_from,
+        board=the_board,
         reports_at=obs.generated_at if obs else None,
         reports_days=obs.days if obs else None,
         reports=reports[:NEARBY_REPORTS],
@@ -868,13 +865,27 @@ def make_router() -> APIRouter:
             (o.id, o.band("mid").lat, o.band("mid").lon) for o in service.list_locations(conn)
         ]
         response.headers["Cache-Control"] = CACHE
+        settings: Settings = request.app.state.settings
+        cfg: ForecastConfig = request.app.state.forecast_config
+        elevs = [b.elev_m for b in loc.bands]
+        got = board.build(
+            settings.weather_stations_dir,
+            board.Place(mid.lat, mid.lon, min(elevs), max(elevs)),
+            cfg.observed_stations.get(loc.id),
+            loc.tz,
+        )
+        if got is not None:
+            fc = day_ahead(conn, loc, board.days_of(got), headline_source(cfg))
+            if any(v is not None for v in fc):
+                got.forecast = BoardForecast(elev_m=mid.elev_m, snow_cm=[*fc, None])
         return nearby_at(
-            request.app.state.settings,
+            settings,
             mid.lat,
             mid.lon,
             location_id=loc.id,
             loc_zone=zone,
             others=others,
+            the_board=got,
         )
 
     @router.get("/spot")
@@ -938,7 +949,14 @@ def make_router() -> APIRouter:
         lat, lon = spots.round_point(lat, lon)
         index = _cached(_zone_index_cache, settings.zones_path, read_zone_index) or []
         zone = zone_at(index, lat, lon)
-        out = nearby_at(settings, lat, lon, location_id=spots.spot_id(lat, lon), loc_zone=zone)
+        out = nearby_at(
+            settings,
+            lat,
+            lon,
+            location_id=spots.spot_id(lat, lon),
+            loc_zone=zone,
+            the_board=board.build(settings.weather_stations_dir, board.Place(lat, lon)),
+        )
         out.zone_id = zone
         out.avalanche = zone_view(settings, zone, datetime.now(UTC)) if zone else None
         response.headers["Cache-Control"] = "public, max-age=300"

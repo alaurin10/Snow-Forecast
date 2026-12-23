@@ -22,13 +22,24 @@ Notable changes to Snow Watch. The format follows
   Tap a day's name under the plot for that day hour by hour, and again for the days there
   were. Hold and drag across the plot (with a mouse, press and drag) to total the snow in
   that stretch; a tap or Escape puts it away. Shift with the arrow keys does the same.
-- **Mountain weather on the Observed tab.** The weather stations on the mountain, or the
-  nearest ones when it has none (up to four, from top to bottom) on one chart of the last five days: temperature, wind, gusts
-  or humidity, a line per station. Under it, a row per station with each day's high and
-  low, or strongest wind and where it blew from, under that day of the chart. Point at an
-  hour to read every station then; point at a row, or tap it, to pick out its line. An
-  anemometer that has read nothing but 0 for a day (iced up) shows as missing, here and on
-  the map. The tab's **Stations** section is now **Snow stations**.
+- **Observed is one board of what the mountain measured.** A row for each weather station
+  on the mountain, the highest first, under the same five days: the snow that fell, in
+  bars and by day, over a strip in its temperature's colours with each day's low and high.
+  Beside it, the last 24 hours, the total, the depth and the temperature. Point at an hour
+  and every row reads then. The wind is the summit's, and under the rows is what the app
+  forecast the evening before each day. Stations off the mountain are apart, with their
+  distance. Every number is a station's own, at its own height; nothing on the tab is an
+  estimate any more. It replaces the past days' chart, By elevation, Mountain weather and
+  the station cards.
+- **Snow depth at the ski areas' own stations.** Crystal's Green Valley, Campbell Basin and
+  base, Alpental, Snoqualmie Pass, Washington Pass, Mount Revelstoke, Stevens, Alta and
+  many more, hourly, from NOAA's public snow files, and Sunshine Village's from Iowa
+  State's archive: on the Observed tab, and on the map's Stations layer under Depth and
+  New snow. A sensor that loses the snow (stuck at 283 inches through a storm, or at 0
+  with three feet on the ground) is missing, not wrong. New snow is every climb of the
+  depth, so it counts what settled since.
+- **Layers on the Observed tab.** What's left of each day's snow at each station, the
+  newest on top, how cold it fell, and a crust where the surface thawed and froze again.
 - **Weather stations all over the map.** The Stations layer now has every station that
   reports hourly near a ski area or a saved location across the West: ski areas' and
   avalanche centers' own, the SNOTEL sites and BC's snow pillows with their weather as well
@@ -65,24 +76,6 @@ Notable changes to Snow Watch. The format follows
   scale and one time axis, in the forecast chart's own colours. Links and groups keep it.
 - **Compare's chart full screen**, on phones and tablets: the chart with its board, or
   every metric at once.
-- **Observed: the last 4 days and today, on the forecast chart.** The Observed tab leads
-  with the forecast chart itself over the past at the elevation picked at the top of the
-  page: the same metric cards, plot, readout, ranges (1, 3 and 5 days, with bars as wide
-  as the forecast's) and timeline to zoom and pan, and its full screen view on phones. It
-  replaces the "What happened" card and its week strip.
-- **Observed shows every elevation by day, and the snow on the ground at each.** A "By
-  elevation" table under the chart: each elevation's new snow on each day, its rain under
-  it on a day it rained, then the total and the snow on the ground. Tap a day to read it
-  on the chart. The depth is NOAA's SNODAS in the US and Environment Canada's CaLDAS in
-  Canada, read at each elevation's height. It replaces the "Last 7 days on the mountain"
-  grid and the "Model snowpack" card.
-- **Station cards on the Observed tab.** Up to four stations near the location, each as
-  itself, with its snow depth now: a chart on a labelled scale of what it measured (its
-  snow depth or temperature hour by hour for the snow station, from its hourly readings;
-  day by day for others; or each day's water, one switch for all) over a table of each
-  day's new snow (or high and low, or water), the tab's estimate at its height for one
-  on or close to the mountain, and its depth at the day's end. Today counts to the
-  station's latest reading. The snow station's card opens its last 30 days.
 - **The snow station's snowpack against its median.** A "Snowpack" chart of its snow
   water this season beside the 1991-2020 median for every day to the end of July, with
   today's value, the median's and the share of it. The medians are NRCS's, gathered by
@@ -134,12 +127,7 @@ Notable changes to Snow Watch. The format follows
   Low, Mid and High, drifting the way the 10 m wind blows (RDPS's direction) and faster
   where the gusts are stronger, and can show the isobars over it too.
 - **The forecast checks moved to the Confidence tab.** "How the forecast did" and
-  "Forecast check, day by day" are under "Track record here". The Observed tab's
-  "Snow by elevation" station chart and the folded off-mountain station are gone: every
-  station is now a card of its own.
-- **Observed no longer adjusts the estimate to nearby stations.** The past at each
-  elevation is the weather models' estimate for that spot. Station readings are kept apart,
-  for the station cards. Turn it back on with `past_station: true` in `config/forecast.yaml`.
+  "Forecast check, day by day" are under "Track record here".
 - **Field reports left the Observed tab.** They're on the Backcountry tab and the map.
 - **Long range's full key stays open while you pan.** It closes only by its key, its
   head or Escape, and follows the view you switch to.

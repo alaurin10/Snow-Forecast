@@ -1,5 +1,9 @@
 # Snow Watch: the Observed tab, redesigned around the last few days
 
+**Superseded (23 Dec 2026) by `docs/OBSERVED-BOARD.md`.** The tab shows only what stations
+measured. The model's past described here (`BandOut.past`, `past_depth`, `ForecastChart`'s
+`pastDays`) is still made, but no page shows it.
+
 Status: **built** (11 Dec 2026), milestones 1–5, then **reworked twice after review**
 (same day):
 

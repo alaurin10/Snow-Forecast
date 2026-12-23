@@ -52,6 +52,8 @@ HOST_SPACING_S = {
     "www.env.gov.bc.ca": 0.5,  # BC River Forecast Centre (snow pillows)
     "api.weather.gc.ca": 0.5,  # Environment Canada (stations on the mountain)
     "dd.weather.gc.ca": 0.1,  # its file server (BC's highway stations)
+    "madis-data.ncep.noaa.gov": 0.1,  # NOAA's snow files (wx/madis.py)
+    "mesonet.agron.iastate.edu": 0.5,  # Iowa State's archive (Sunshine Village)
 }
 
 
@@ -358,6 +360,12 @@ class Fetcher:
             raise self._fail(used, f"got a web page instead of data ({url})")
         self._ok(used, 0.0)
         return resp.text
+
+    def get_bytes(self, url: str, *, source: str) -> bytes:
+        """GET a file with the same retries."""
+        resp, _, used = self._fetch(url, None, source, 0.0, True, False)
+        self._ok(used, 0.0)
+        return resp.content
 
     def _fetch(
         self,

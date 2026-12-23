@@ -1,5 +1,6 @@
 """The snow stations with everything they measure: SNOTEL and SNOTEL Lite across the
-western US (NRCS's AWDB) and BC River Forecast Centre's snow pillows.
+western US (NRCS's AWDB), BC River Forecast Centre's snow pillows, and Alberta's at
+Sunshine Village.
 
 `snowwatch/stations.py` reads the same networks for a week of daily snow depth, which the
 past-snow checks use. This reads their hours: depth, the water in the snow, temperature,
@@ -7,13 +8,16 @@ precipitation and, where a station has them, wind and humidity.
 
 AWDB answers for the whole network at once, one element a request (its limit is 1,000
 station-elements): five days the first time, then the last day or so. BC's are wide files
-of everything since 1 October. The precipitation gauges report a running total that
-flutters; it's turned into water an hour (`per_hour`).
+of everything since 1 October. Alberta's comes from Iowa State's archive of what the US
+weather service's satellite collects (public domain). The precipitation gauges report a
+running total that flutters; it's turned into water an hour (`per_hour`).
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+import csv
+import io
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from statistics import median
@@ -24,7 +28,7 @@ from snowwatch.sources import bc_asws
 from snowwatch.sources.base import Request, fetch
 from snowwatch.sources.snotel import BASE, IN_TO_CM, SOURCE
 from snowwatch.stations import SNOTEL_SITE
-from snowwatch.wx import model
+from snowwatch.wx import madis, model
 from snowwatch.wx.canada import time_zone
 from snowwatch.wx.model import Box, Reading, Site, StationsNowOut, WeatherStation
 
@@ -67,6 +71,30 @@ NETWORK = {"SNTL": "SNOTEL", "SNTLT": "SNOTEL Lite"}
 BC_FILES = {"SD": "depth_cm", "SW": "swe_mm", "TA": "temp_c", "PC": "total_mm"}
 
 Values = dict[str, dict[datetime, float]]  # element → its values, UTC
+Got = list[tuple[Site, list[Reading]]]
+
+IEM = "https://mesonet.agron.iastate.edu/cgi-bin/request/hads.py"
+IEM_SOURCE = "iem-hads"
+# Alberta's snow pillows, by hand: the one at Sunshine's village.
+ALBERTA = {
+    "SUNQ1": Site(
+        id="SUNQ1",
+        name="Sunshine Village",
+        network="Alberta snow pillow",
+        kind="snow",
+        lat=51.0786,
+        lon=-115.78,
+        elev_m=2213,
+        tz="America/Edmonton",
+    )
+}
+# Its columns by our names: inches, °F.
+ALBERTA_COLUMNS = {
+    "SDIRGZZ": ("depth_cm", IN_TO_CM),
+    "SWIRGZZ": ("swe_mm", IN_TO_MM),
+    "PCIRGZZ": ("total_mm", IN_TO_MM),
+    "TAIRGZZ": ("temp_c", 0.0),
+}
 
 
 def without_spikes(depth: Mapping[datetime, float]) -> dict[datetime, float]:
@@ -214,7 +242,7 @@ def snotel_values(
 
 def _read_snotel(
     fetcher: Fetcher, box: Box, begin: datetime, now: datetime, errors: list[str]
-) -> list[tuple[Site, list[Reading]]]:
+) -> Got:
     sites = snotel_sites(fetch(fetcher, _sites_request()), box)
     values: dict[str, Values] = {}
     failed: list[Exception] = []
@@ -236,9 +264,7 @@ def _read_snotel(
 # --- BC ----------------------------------------------------------------------------------
 
 
-def _read_bc(
-    fetcher: Fetcher, box: Box, begin: datetime, errors: list[str]
-) -> list[tuple[Site, list[Reading]]]:
+def _read_bc(fetcher: Fetcher, box: Box, begin: datetime, errors: list[str]) -> Got:
     rows = bc_asws.station_rows(fetch(fetcher, bc_asws.stations_request()))
     sites = {
         bc_asws.station_id(r["triplet"]): Site(
@@ -277,41 +303,105 @@ def _read_bc(
     return [(sites[sid], readings_of(v)) for sid, v in values.items()]
 
 
-# --- both --------------------------------------------------------------------------------
+# --- Alberta -----------------------------------------------------------------------------
+
+
+def alberta_values(text: str) -> dict[str, Values]:
+    """Each station's values from Iowa State's table: a row every quarter hour, of which
+    those on the hour are kept."""
+    rows = csv.DictReader(io.StringIO(text))
+    if "utc_valid" not in (rows.fieldnames or []):
+        raise ValueError("not a table of readings")
+    out: dict[str, Values] = {}
+    for row in rows:
+        sid = str(row.get("station"))
+        if sid not in ALBERTA:
+            continue
+        try:
+            t = datetime.fromisoformat(row["utc_valid"]).replace(tzinfo=UTC)
+        except ValueError:
+            continue
+        if t.minute:
+            continue
+        for column, (ours, scale) in ALBERTA_COLUMNS.items():
+            try:
+                x = float(row.get(column) or "")
+            except ValueError:
+                continue
+            if ours == "temp_c":
+                x = (x - 32) / 1.8
+            elif x < 0:
+                continue  # a sensor fault
+            else:
+                x *= scale
+            out.setdefault(sid, {}).setdefault(ours, {})[t] = x
+    return out
+
+
+def _read_alberta(fetcher: Fetcher, box: Box, begin: datetime, now: datetime) -> Got:
+    sites = {k: s for k, s in ALBERTA.items() if model.inside(box, s.lat, s.lon)}
+    if not sites:
+        return []
+    stamp = "%Y-%m-%dT%H:%MZ"
+    text = fetcher.get_text(
+        IEM,
+        {
+            "network": "AB_DCP",
+            "stations": ",".join(sites),
+            "sts": (begin - timedelta(hours=4)).strftime(stamp),
+            "ets": (now + timedelta(hours=1)).strftime(stamp),
+            "what": "dl",
+            "delim": "comma",
+        },
+        source=IEM_SOURCE,
+    )
+    return [(sites[sid], readings_of(v)) for sid, v in alberta_values(text).items() if sid in sites]
+
+
+# --- all of them -------------------------------------------------------------------------
+
+
+def _network(sid: str) -> str:
+    """Which of the networks here a station is of."""
+    return "alberta" if sid in ALBERTA else "bc-asws" if sid.endswith(BC_SUFFIX) else "snotel"
 
 
 def refresh(
     folder: Path, fetcher: Fetcher, box: Box, now: datetime | None = None
 ) -> StationsNowOut:
-    """Read both networks and write the source's files; the one that fails keeps what it
-    had, and so does a station that sent nothing."""
+    """Read the networks and write the source's files; one that fails keeps what it had,
+    and so does a station that sent nothing."""
     now = now or datetime.now(UTC)
     start = model.first_hour(now)
     prev = model.read_days(folder, "snow")
     before = list(prev.stations.values()) if prev else []
     errors: list[str] = []
     out: list[WeatherStation] = []
+    readers: dict[str, Callable[[datetime], Got]] = {
+        "snotel": lambda begin: _read_snotel(fetcher, box, begin, now, errors),
+        "bc-asws": lambda begin: _read_bc(fetcher, box, begin, errors),
+        "alberta": lambda begin: _read_alberta(fetcher, box, begin, now),
+    }
 
-    for bc in (False, True):
-        old = [s for s in before if s.id.endswith(BC_SUFFIX) == bc]
+    for network, read in readers.items():
+        old = [s for s in before if _network(s.id) == network]
         begin = start
         if old:
             last = datetime.fromisoformat(max(s.obs_time for s in old)).replace(minute=0)
             begin = max(start, last - timedelta(hours=OVERLAP_H))
-        got: list[tuple[Site, list[Reading]]] = []
+        got: Got = []
         try:
-            got = (
-                _read_bc(fetcher, box, begin, errors)
-                if bc
-                else _read_snotel(fetcher, box, begin, now, errors)
-            )
+            got = read(begin)
         except (FetchError, ValueError, TypeError, KeyError) as e:
-            if not errors:
-                errors.append(f"{'bc-asws' if bc else 'snotel'}: {e}")
+            if not any(x.startswith(network) for x in errors):
+                errors.append(f"{network}: {e}")
         new = model.merge(prev, got, begin, now)
         out += new
         ids = {s.id for s in new}
         if prev:
             rest = (model.kept(s, prev.start, start, now) for s in old if s.id not in ids)
             out += [s for s in rest if s]
-    return model.write(folder, "snow", out, now, errors)
+    # Those whose depth is only in NOAA's files.
+    lent = [s for s in out if s.id in madis.SAME_STATION]
+    out = [s for s in out if s.id not in madis.SAME_STATION]
+    return model.write(folder, "snow", out + madis.with_depth(folder, lent, now), now, errors)

@@ -7,9 +7,10 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+import pytest
 
 from snowwatch.http import Fetcher
-from snowwatch.wx import model, snow, store
+from snowwatch.wx import madis, model, snow, store
 
 NOW = datetime(2026, 12, 20, 22, 20, tzinfo=UTC)
 TOP = NOW.replace(minute=0)
@@ -68,6 +69,17 @@ class Nrcs:
 
     def __call__(self, req: httpx.Request) -> httpx.Response:
         host, path = req.url.host, req.url.path
+        if "mesonet" in host:
+            if "alberta" in self.down:
+                return httpx.Response(500)
+            hours = (TOP + timedelta(hours=1) - timedelta(minutes=15 * i) for i in range(800))
+            rows = [
+                f"SUNQ1,{t:%Y-%m-%d %H:%M:%S},10,0.0,{32 if not t.minute else 99},6,,,14"
+                for t in hours
+                if t <= TOP + timedelta(hours=1)
+            ]
+            head = "station,utc_valid,PCIRGZZ,PPHRGZZ,SDIRGZZ,SWIRGZZ,TAIRGNZ,TAIRGXZ,TAIRGZZ"
+            return httpx.Response(200, text="\n".join([head, *rows, "OTHER,2026,1,1,1,1,1,1,1"]))
         if "openmaps" in host:
             if "bc" in self.down:
                 return httpx.Response(500)
@@ -128,7 +140,7 @@ def test_everything_a_snow_station_measures_in_metric(tmp_path: Path) -> None:
     out = run(nrcs, tmp_path)
     assert out.errors == []
     by = {s.id: s for s in out.stations}
-    assert sorted(by) == ["1:MT:SNTLT", "2A06P:BC:ASWS", "679:WA:SNTL"]
+    assert sorted(by) == ["1:MT:SNTLT", "2A06P:BC:ASWS", "679:WA:SNTL", "SUNQ1"]
     s = by["679:WA:SNTL"]
     assert (s.name, s.network, s.kind, s.elev_m) == ("Paradise", "SNOTEL", "snow", 1564)
     assert (s.temp_c, s.depth_cm, s.swe_mm, s.wind_kmh) == (-5, 127, 254, 16)
@@ -141,6 +153,10 @@ def test_everything_a_snow_station_measures_in_metric(tmp_path: Path) -> None:
     got = store.read_station(tmp_path, "2A06P:BC:ASWS")
     assert got is not None and got.station.tz == "America/Vancouver"
     assert got.station.hourly.temp_c == [-8.5] * 121
+    # Alberta's on the hour, not between.
+    a = by["SUNQ1"]
+    assert (a.name, a.elev_m, a.temp_c, a.depth_cm) == ("Sunshine Village", 2213, -10, 81.3)
+    assert (a.swe_mm, a.precip24_mm) == (152, 0)
     # Five days at first, with half a day's margin for the clocks; then the last day.
     assert nrcs.asked[0]["beginDate"] == "2026-12-15 00:00"
     nrcs.asked.clear()
@@ -159,6 +175,22 @@ def test_one_element_or_network_failing_leaves_the_rest(tmp_path: Path) -> None:
     assert got is not None and (got.station.hourly.temp_c or [])[-3:] == [-5, -5, None]
     nrcs.down = {"all"}
     out = run(nrcs, tmp_path, NOW + timedelta(hours=2))
-    assert len(out.stations) == 3 and len(out.errors) == 1
-    nrcs.down = {"all", "bc"}
+    assert len(out.stations) == 4 and len(out.errors) == 1
+    nrcs.down = {"all", "bc", "alberta"}
     assert run(nrcs, tmp_path, NOW + timedelta(hours=30)).stations == []
+
+
+def test_alberta_answers_with_something_else(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="not a table"):
+        snow.alberta_values("<html>no</html>")
+    bad = "station,utc_valid,SDIRGZZ,TAIRGZZ\nSUNQ1,never,1,1\nSUNQ1,2026-12-20 01:00:00,-9,M\n"
+    assert snow.alberta_values(bad) == {}
+
+
+def test_mount_revelstokes_depth_is_noaas(tmp_path: Path) -> None:
+    kept = madis.DepthFile(
+        hours_from=model.first_hour(NOW), stations={"BHMTR": [130.0] * (model.HOURS + 1)}
+    )
+    model.write_text(tmp_path / madis.FILE, kept.model_dump_json())
+    by = {s.id: s for s in run(Nrcs(), tmp_path).stations}
+    assert by["2A06P:BC:ASWS"].depth_cm == 130 and by["2A06P:BC:ASWS"].swe_mm == 700
