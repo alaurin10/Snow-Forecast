@@ -1352,12 +1352,11 @@
 	}
 	@media (max-width: 640px) {
 		.fchart.cc {
-			--chrome: 574px;
-			--plot-h: clamp(
-				220px,
-				calc(100svh - var(--chrome) - env(safe-area-inset-top) - env(safe-area-inset-bottom)),
-				420px
-			);
+			--chrome: calc(574px - var(--short));
+			--plot-h: clamp(186px, calc(var(--room) - var(--chrome)), 420px);
+		}
+		.fchart.cc:not(.fullscreen) {
+			--short: clamp(0px, 794px - var(--room), 20px);
 		}
 	}
 </style>

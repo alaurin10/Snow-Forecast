@@ -658,19 +658,22 @@
 }
 @media (max-width: 640px) {
 	.fchart {
-		--chrome: 521px;
 		--gut-l: 30px;
 		--gut-r: 30px;
-		--plot-h: clamp(
-			260px,
-			calc(
-				100svh - var(--chrome) - var(--alert-h, 0px) - env(safe-area-inset-top) -
-					env(safe-area-inset-bottom)
-			),
-			420px
+		/* On a small phone the timeline gives up some height first (up to 20px), then the
+		   plot, down to what fits a window 740px tall. */
+		--room: calc(
+			100svh - var(--alert-h, 0px) - env(safe-area-inset-top) - env(safe-area-inset-bottom)
 		);
+		--short: clamp(0px, 781px - var(--room), 20px);
+		--chrome: calc(521px - var(--short));
+		--plot-h: clamp(239px, calc(var(--room) - var(--chrome)), 420px);
 	}
 	.fchart.embedded {
 		--plot-h: 240px;
+	}
+	.fchart.embedded,
+	.fchart.fullscreen {
+		--short: 0px;
 	}
 }
