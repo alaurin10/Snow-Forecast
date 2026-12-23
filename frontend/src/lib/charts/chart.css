@@ -1,0 +1,676 @@
+/* How a forecast chart looks: the plot and its scales, the key row, the day row, the
+   strip's caption, the controls, and the same on a phone, in a popup and full screen.
+   The forecast chart (ForecastChart.svelte) and Compare (CompareChart.svelte) are both a
+   .fchart, so a change here changes both; what only one of them has is in its own file. */
+
+.fchart {
+	display: grid;
+	gap: 14px;
+	min-width: 0;
+	/* From the window's height, so the chart and its timeline fit without a scroll, and
+	   the same whatever is shown. --chrome: everything else from the top of the page to
+	   the strip's foot; --alert-h: the page's alert row, when it has one. */
+	--chrome: 558px;
+	--plot-h: clamp(300px, calc(100svh - var(--chrome) - var(--alert-h, 0px)), 460px);
+	/* The scale columns either side of the plot: numbers only, so narrow. */
+	--gut-l: 40px;
+	/* Wide enough for any second metric's numbers ("12.5k", "-10°"), so the plot keeps
+	   its width whatever is on the right. */
+	--gut-r: 34px;
+}
+.fchart:not(.phone):not(.fullscreen):not(.embedded) {
+	gap: 10px;
+}
+/* Tablets: a second row of metric cards, and the tab bar over the page's foot. */
+@media (min-width: 641px) and (max-width: 1099px) {
+	.fchart {
+		--chrome: 720px;
+	}
+}
+/* In a popup, a fixed height. */
+.fchart.embedded {
+	--plot-h: 280px;
+}
+.fchart.fullscreen {
+	flex: 1 1 0;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+.fchart.fullscreen .plotrow {
+	flex: 1 1 auto;
+	min-height: 60px;
+}
+/* The one chart takes the height left over by the controls, which are big enough to
+   hit easily, up to a point on the tallest screens. */
+.fchart.fullscreen:not(.lane) .plotrow {
+	max-height: 400px;
+}
+.fchart.fullscreen .plot,
+.fchart.fullscreen .plotrow .yaxis {
+	height: auto;
+}
+.fchart.fullscreen .plot {
+	touch-action: none;
+}
+.fchart.tlonly {
+	flex: none;
+}
+.fchart.tlonly > :not(.tl) {
+	display: none !important;
+}
+.fchart.lane {
+	gap: 2px;
+}
+.fchart.lane .key,
+.fchart.lane:not(.last) .xaxis {
+	display: none;
+}
+.fchart.lane .plotrow {
+	min-height: 40px;
+}
+/* The key row above the plot: what's drawn and its units, so the axes carry only
+   numbers. It lines up with the plot and never changes size as the window moves. */
+.fchart .key {
+	display: flex;
+	flex-wrap: nowrap;
+	overflow: hidden;
+	gap: 2px 14px;
+	padding-left: calc(var(--gut-l) + 8px);
+	font-size: var(--fs-2xs);
+	font-weight: 500;
+	line-height: 16px;
+	color: var(--text-2);
+	white-space: nowrap;
+	margin-bottom: -4px;
+	/* The same height for every metric (the cloud's view switch is the tallest item), so
+	   the plot never moves as you switch. */
+	height: 28px;
+	align-items: center;
+}
+.fchart .key span {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+}
+.fchart .ksw {
+	flex: none;
+	width: 13px;
+	height: 10px;
+	border-radius: 2px;
+}
+.fchart .k-bar {
+	width: 8px;
+	background: var(--snow);
+}
+.fchart .k-line {
+	height: 3px;
+	background: var(--text);
+}
+.fchart .k-dash {
+	height: 0;
+	border-top: 2px dashed var(--text-2);
+	border-radius: 0;
+}
+.fchart .k-veil {
+	background: color-mix(in srgb, var(--surface) 70%, transparent);
+	box-shadow: inset 0 0 0 1px var(--border);
+}
+/* "Less certain" beside the time read, when the period is that far out. */
+.fchart .zchip {
+	display: inline-block;
+	margin-left: 7px;
+	padding: 0 7px;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--text) 13%, transparent);
+	color: var(--text);
+	font-size: var(--fs-2xs);
+	font-weight: 600;
+	line-height: 16px;
+	vertical-align: 1px;
+}
+.fchart .plotrow {
+	display: flex;
+	gap: 8px;
+}
+.fchart .yaxis {
+	position: relative;
+	width: var(--gut-l);
+	height: var(--plot-h);
+	flex-shrink: 0;
+	font-size: var(--fs-2xs);
+	color: var(--text-3);
+	font-variant-numeric: tabular-nums;
+}
+.fchart .yaxis span {
+	position: absolute;
+	transform: translateY(-50%);
+	white-space: nowrap;
+}
+.fchart .yaxis.left span {
+	right: 0;
+	text-align: right;
+}
+.fchart .yaxis.right {
+	width: var(--gut-r);
+	color: var(--text-2);
+}
+.fchart .plot {
+	position: relative;
+	flex: 1;
+	min-width: 0;
+	height: var(--plot-h);
+	border-bottom: 1px solid var(--border);
+	cursor: crosshair;
+	touch-action: pan-y;
+	/* Held and dragged across: no text selection or long-press menu. */
+	user-select: none;
+	-webkit-user-select: none;
+	-webkit-touch-callout: none;
+	/* Keep labels and the hover dot inside the plot so the page never scrolls sideways. */
+	overflow: clip;
+	overflow-clip-margin: 8px;
+}
+.fchart .plot svg {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	display: block;
+}
+.fchart .plot path {
+	vector-effect: non-scaling-stroke;
+}
+.fchart .night {
+	fill: var(--night);
+}
+/* Guide lines stay quiet: one faint colour, so the data is what you read. */
+.fchart .grid {
+	fill: none;
+	stroke: var(--grid);
+}
+.fchart .midnight {
+	fill: none;
+	stroke: var(--grid);
+}
+.fchart .b-snow {
+	fill: var(--snow);
+}
+.fchart .b-heavy {
+	fill: var(--snow-heavy);
+}
+.fchart .b-mix {
+	fill: var(--mix);
+}
+.fchart .b-rain {
+	fill: var(--rain);
+}
+.fchart .line2.m-temp {
+	stroke-dasharray: 2 4;
+}
+/* Snow ratio zones: deeper blue for drier snow. */
+.fchart .zone {
+	stroke: none;
+}
+.fchart .z-wet {
+	fill: color-mix(in srgb, var(--mix) 12%, transparent);
+}
+.fchart .z-avg {
+	fill: color-mix(in srgb, var(--snow) 8%, transparent);
+}
+.fchart .z-light {
+	fill: color-mix(in srgb, var(--snow) 16%, transparent);
+}
+.fchart .z-dry {
+	fill: color-mix(in srgb, var(--snow) 26%, transparent);
+}
+.fchart .z-wet-sw {
+	background: color-mix(in srgb, var(--mix) 30%, var(--surface));
+}
+.fchart .z-avg-sw {
+	background: color-mix(in srgb, var(--snow) 22%, var(--surface));
+}
+.fchart .z-light-sw {
+	background: color-mix(in srgb, var(--snow) 40%, var(--surface));
+}
+.fchart .z-dry-sw {
+	background: color-mix(in srgb, var(--snow) 62%, var(--surface));
+}
+.fchart .zonename {
+	position: absolute;
+	right: 8px;
+	transform: translateY(-50%);
+	font-size: var(--fs-2xs);
+	font-weight: 600;
+	color: var(--text-2);
+	pointer-events: none;
+}
+.fchart .m-slr {
+	stroke: var(--ratio);
+}
+.fchart .line.faint {
+	stroke-width: 1.5;
+	stroke-dasharray: 3 4;
+	opacity: 0.6;
+}
+.fchart .dot.m-slr {
+	border-color: var(--ratio);
+}
+.fchart .line,
+.fchart .line2 {
+	fill: none;
+	stroke-width: 2.5;
+	stroke-linejoin: round;
+}
+.fchart .line2 {
+	stroke-width: 2;
+	stroke-dasharray: 6 5;
+}
+/* Model spread: soft, no outline. */
+.fchart .band {
+	stroke: none;
+	fill-opacity: 0.1;
+}
+.fchart .band.b-temp {
+	fill: var(--temp);
+}
+.fchart .band.b-fl {
+	fill: var(--level);
+}
+.fchart .band-sw.b-temp {
+	background: color-mix(in srgb, var(--temp) 16%, transparent);
+}
+.fchart .band-sw.b-fl {
+	background: color-mix(in srgb, var(--level) 16%, transparent);
+}
+.fchart .cloudband {
+	fill: rgb(var(--cloud) / 0.75);
+	stroke: rgb(var(--cloud));
+	stroke-width: 1;
+}
+/* The shared segmented control, sized to the key row (buttons 24 px tall). */
+.fchart .key .viewseg {
+	padding: 2px;
+}
+.fchart .key .viewseg button {
+	min-height: 24px;
+	padding: 0 10px;
+	font-size: var(--fs-2xs);
+	font-weight: 600;
+}
+.fchart .m-precip {
+	stroke: var(--text);
+}
+.fchart .m-temp {
+	stroke: var(--temp);
+}
+.fchart .m-wind {
+	stroke: var(--wind);
+}
+.fchart .m-cloud {
+	stroke: rgb(var(--cloud));
+	fill: rgb(var(--cloud));
+}
+.fchart .line.m-cloud,
+.fchart .line2.m-cloud {
+	fill: none;
+}
+.fchart .m-fl {
+	stroke: var(--level);
+}
+.fchart .conf {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	right: 0;
+	background: color-mix(in srgb, var(--surface) 45%, transparent);
+	pointer-events: none;
+}
+/* The cloud keeps one shade across the days: only the tick. */
+.fchart .conf.bare {
+	background: none;
+}
+/* From 10 days out a second veil stacks on the first: deeper, as the forecast is
+   only a rough trend there. */
+.fchart .conf2 {
+	background: color-mix(in srgb, var(--surface) 35%, transparent);
+}
+/* A short tick marks where "less certain" starts, instead of a full-height line. */
+.fchart .conf::before {
+	content: '';
+	position: absolute;
+	top: 0;
+	left: 0;
+	height: 12px;
+	border-left: 1.5px solid var(--text-2);
+}
+/* Quiet guide lines, so the data line stays the thing you read. */
+.fchart .ref {
+	position: absolute;
+	left: 0;
+	right: 0;
+	border-top: 1px dashed color-mix(in srgb, var(--text-2) 55%, transparent);
+	pointer-events: none;
+}
+/* The cursor glides from bar to bar as a finger or the pointer reads the chart. */
+.fchart .cursor {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	border-left: 1.5px solid var(--text);
+	pointer-events: none;
+	transition: left 90ms ease-out;
+}
+.fchart .dot {
+	position: absolute;
+	width: 12px;
+	height: 12px;
+	margin: -6px 0 0 -6px;
+	border-radius: 50%;
+	background: var(--surface);
+	border: 3px solid;
+	border-color: var(--text);
+	pointer-events: none;
+	transition:
+		left 90ms ease-out,
+		top 90ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+	.fchart .cursor,
+	.fchart .dot {
+		transition: none;
+	}
+}
+.fchart .dot.m-temp {
+	border-color: var(--temp);
+}
+.fchart .dot.m-wind {
+	border-color: var(--wind);
+}
+.fchart .dot.m-cloud {
+	border-color: rgb(var(--cloud));
+	background: var(--surface);
+}
+.fchart .dot.m-fl {
+	border-color: var(--level);
+}
+.fchart .xaxis {
+	display: flex;
+	gap: 8px;
+	height: 20px;
+	margin-top: -6px;
+}
+.fchart .yaxis.xspace {
+	height: auto;
+}
+.fchart .xticks {
+	position: relative;
+	flex: 1;
+	min-width: 0;
+}
+/* Each day's column under the plot shows that day alone; again, the days before. It
+   reaches down over the funnel, for a finger. */
+.fchart .daybtn {
+	position: absolute;
+	z-index: 1;
+	top: 0;
+	height: 38px;
+	padding: 0;
+	border: 0;
+	border-radius: 8px;
+	background: none;
+	cursor: pointer;
+	-webkit-tap-highlight-color: transparent;
+}
+.fchart .daybtn::before {
+	content: '';
+	position: absolute;
+	inset: 2px 1px auto;
+	height: 18px;
+	border-radius: 6px;
+	transition: background-color var(--ease);
+}
+.fchart .daybtn:active::before,
+.fchart .daybtn[aria-pressed='true']::before {
+	background: color-mix(in srgb, var(--accent) 13%, transparent);
+}
+@media (hover: hover) {
+	.fchart .daybtn:hover::before {
+		background: color-mix(in srgb, var(--accent) 18%, transparent);
+	}
+}
+/* A short tick under each day boundary, continuing the plot's midnight lines. */
+.fchart .xtick {
+	position: absolute;
+	top: 0;
+	width: 1px;
+	height: 6px;
+	background: var(--border);
+}
+/* One line per day: its name held at its left edge (left is set in px). */
+.fchart .xaxis span {
+	position: absolute;
+	top: 4px;
+	font-size: 12px;
+	line-height: 14px;
+	color: var(--text-3);
+	white-space: nowrap;
+	pointer-events: none;
+}
+.fchart .xaxis b {
+	font-weight: 600;
+	color: var(--text);
+}
+.fchart .xaxis span.cur b {
+	color: var(--accent-ink);
+}
+.fchart .legend {
+	height: 18px;
+	display: flex;
+	flex-wrap: nowrap;
+	overflow: hidden;
+	white-space: nowrap;
+	gap: 6px 16px;
+	font-size: var(--fs-2xs);
+	color: var(--text-3);
+}
+.fchart .legend span {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+/* --- Phones: the reading on top, the plot, then the controls under the thumb. --- */
+.fchart.phone {
+	gap: 8px;
+}
+.fchart.phone .key {
+	order: 3;
+	font-size: var(--fs-2xs);
+}
+.fchart.phone .plotrow {
+	order: 4;
+}
+.fchart.phone .xaxis {
+	order: 5;
+}
+.fchart.phone .tl {
+	order: 6;
+}
+.fchart.phone .legend {
+	order: 8;
+	padding-left: calc(var(--gut-l) + 8px);
+}
+/* The scales' numbers inside the plot, each standing on its line, so the plot has the
+   card's full width. */
+.fchart.phone.inside {
+	--gut-l: 0px;
+	--gut-r: 0px;
+}
+.fchart.phone.inside .plotrow,
+.fchart.phone.inside .xaxis {
+	position: relative;
+	gap: 0;
+}
+.fchart.phone.inside .key,
+.fchart.phone.inside .legend {
+	padding-left: 4px;
+}
+.fchart.phone.inside .plotrow .yaxis {
+	position: absolute;
+	z-index: 2;
+	top: 0;
+	bottom: 0;
+	left: 0;
+	width: 0;
+	height: auto;
+	pointer-events: none;
+	text-shadow:
+		0 0 2px var(--surface),
+		0 0 3px var(--surface),
+		0 0 5px var(--surface);
+}
+.fchart.phone.inside .plotrow .yaxis.right {
+	left: auto;
+	right: 0;
+}
+.fchart.phone.inside .plotrow .yaxis span {
+	left: 4px;
+	right: auto;
+	font-weight: 600;
+	line-height: 14px;
+	transform: translateY(-100%);
+}
+.fchart.phone.inside .plotrow .yaxis.right span {
+	left: auto;
+	right: 4px;
+}
+.fchart.phone.inside .plotrow .yaxis span.under {
+	transform: translateY(1px);
+}
+.fchart.phone.inside .plotrow .yaxis span.zero {
+	display: none;
+}
+.fchart.phone .controls {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+.fchart.phone .controls .seg {
+	flex: 1 1 auto;
+	display: flex;
+}
+.fchart.phone .controls .seg button {
+	flex: 1 1 0;
+	min-width: 0;
+	padding: 9px 4px;
+}
+.fchart.phone .tltoggle {
+	flex: 0 0 44px;
+	height: 44px;
+	padding: 0;
+	justify-content: center;
+	border-radius: 50%;
+}
+.fchart.phone .tltoggle span {
+	display: none;
+}
+/* --- The strip (LensStrip.svelte) and its caption --- */
+.fchart .tl {
+	display: grid;
+	gap: 6px;
+	min-width: 0;
+}
+.fchart .tltoggle svg {
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 2.1;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+.fchart .scap {
+	margin: 0;
+	text-align: center;
+	font-size: var(--fs-xs);
+	color: var(--text-3);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+/* Phones: the strip and the reading show the days and their snow; this is read aloud. */
+.fchart.phone:not(.fullscreen) .scap {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	clip-path: inset(50%);
+}
+.fchart.phone .tl {
+	position: relative;
+}
+.fchart .scap strong {
+	font-weight: 600;
+	color: var(--text-2);
+}
+.fchart .controls {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+.fchart:not(.phone):not(.embedded) .controls {
+	order: 1;
+	justify-content: center;
+	flex-wrap: wrap;
+}
+.fchart:not(.phone):not(.embedded) .legend {
+	order: 2;
+}
+.fchart .tltoggle {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 34px;
+	padding: 0 13px;
+	border: 0;
+	border-radius: 999px;
+	background: var(--surface-2);
+	color: var(--text-2);
+	font-size: var(--fs-sm);
+	font-weight: 500;
+	cursor: pointer;
+	transition:
+		background-color var(--ease),
+		box-shadow var(--ease);
+}
+/* A switch, not a choice: on is tinted with the accent, so it doesn't look like a second
+   chosen range beside the range control's raised one. */
+.fchart .tltoggle[aria-pressed='true'] {
+	background: var(--accent-soft);
+	color: var(--accent-ink);
+}
+/* The stretch held and dragged out, edge to edge. */
+.fchart .held {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	box-sizing: border-box;
+	border-inline: 1.5px solid var(--accent);
+	background: color-mix(in srgb, var(--accent) 20%, transparent);
+	pointer-events: none;
+}
+@media (max-width: 640px) {
+	.fchart {
+		--chrome: 521px;
+		--gut-l: 30px;
+		--gut-r: 30px;
+		--plot-h: clamp(
+			260px,
+			calc(
+				100svh - var(--chrome) - var(--alert-h, 0px) - env(safe-area-inset-top) -
+					env(safe-area-inset-bottom)
+			),
+			420px
+		);
+	}
+	.fchart.embedded {
+		--plot-h: 240px;
+	}
+}
