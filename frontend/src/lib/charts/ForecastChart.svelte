@@ -13,16 +13,15 @@
 	import { contours } from 'd3-contour';
 	import { curveCatmullRomClosed, line as d3line } from 'd3-shape';
 	import { glide } from '../glide';
+	import './chart.css';
 	import { untrack } from 'svelte';
-	import { modal } from '../modal';
-	import { pop } from '../motion';
 	import { portal } from '../portal';
 	import ForecastChart from './ForecastChart.svelte';
 	import type { BandOut, SkyOut } from '../types.gen';
 	import { cloudAt, skyIndex } from '../visibility';
 	import { converters, elevation, speed, type UnitSystem } from '../units';
 	import { compass } from '../conditions';
-	import { dateOf, hourLabel, hourOf, monthDay, weekday } from '../time';
+	import { dateOf, hourOf } from '../time';
 	import {
 		availableRanges,
 		buildSteps,
@@ -49,8 +48,42 @@
 	import { cardTitle, drawForecastCard, spanWords } from '../share/forecastCard';
 	import { viewport } from '../viewport.svelte';
 	import { prefs } from '../prefs.svelte';
+	import {
+		COVER_AXIS,
+		coverBand,
+		linePath,
+		nightPath,
+		nightsShown,
+		rainBars,
+		rainBox,
+		rangeBand,
+		RATIO_AXIS,
+		ratioLines,
+		ratioWord,
+		snowBars,
+		ZONES
+	} from './marks';
+	import {
+		certaintyAt,
+		dayEdges,
+		dayName,
+		LESS_CERTAIN_H,
+		RESOLUTION,
+		ROUGH_TREND_H,
+		shortNames,
+		stepWhen,
+		stretchWhen,
+		stripDaysOf,
+		textCtx,
+		windowLimits,
+		windowWhen
+	} from './frame';
 	import { plotGestures } from './plotgestures';
-	import LensStrip, { type StripBin, type StripDay } from './LensStrip.svelte';
+	import ChartControls from './ChartControls.svelte';
+	import DayRow from './DayRow.svelte';
+	import FullChart from './FullChart.svelte';
+	import { FullView } from './fullview.svelte';
+	import LensStrip, { type StripBin } from './LensStrip.svelte';
 	import { metricDrag } from './metricdrag';
 
 	interface Props {
@@ -231,13 +264,6 @@
 	const s = $derived<Step | undefined>(steps[hv]);
 
 	const per: Record<number, string> = { 1: 'per hour', 3: 'per 3 h', 6: 'per 6 h', 12: 'per 12 h' };
-	const resolution: Record<number, string> = {
-		1: 'Hourly',
-		3: 'Every 3 hours',
-		6: 'Every 6 hours',
-		12: 'Day and night'
-	};
-
 	const elevs = $derived(bands.map((b) => ({ label: b.label, m: b.elev_m })));
 	const toPct = (yy: number) => `${((yy / H) * 100).toFixed(2)}%`;
 
@@ -441,32 +467,19 @@
 	const rainMax = $derived(Math.max(units === 'imperial' ? 0.1 : 2.5, ...axSteps.map(rainIn)));
 	const rainH = (st: Step) => Math.max(3, (rainIn(st) / rainMax) * RAIN_H);
 	const showRain = $derived(metric === 'precip' || metric === 'slr' || overlay === 'precip');
-	const rainBox = (_st: Step, k: number) => {
-		const rw = W * 0.5;
-		return { x: k * W + (W - rw) / 2, rw };
-	};
 	const rainMarks = $derived(
 		showRain
 			? steps
 					.map((st, k) => ({ st, k }))
 					.filter(({ st }) => rainOnly(st))
 					.map(({ st, k }) => ({
-						left: `${(((rainBox(st, k).x + rainBox(st, k).rw / 2) / 1000) * 100).toFixed(2)}%`,
+						left: `${(((rainBox(k, W).x + rainBox(k, W).w / 2) / 1000) * 100).toFixed(2)}%`,
 						top: toPct(H - rainH(st)),
 						label: rainIn(st).toFixed(c.waterDigits)
 					}))
 			: []
 	);
 	const hasWetbulb = $derived(steps.some((st) => st.wetbulb !== null));
-	// Snow ratio zones (the backend's bands: 8, 11, 14 and 17 to 1).
-	const ZONES = [
-		{ lo: 4, hi: 9.5, name: 'Heavy & wet', cls: 'z-wet' },
-		{ lo: 9.5, hi: 12.5, name: 'Average', cls: 'z-avg' },
-		{ lo: 12.5, hi: 15.5, name: 'Light', cls: 'z-light' },
-		{ lo: 15.5, hi: 20, name: 'Dry powder', cls: 'z-dry' }
-	];
-	const slrWord = (v: number) =>
-		v < 9.5 ? 'heavy & wet' : v < 12.5 ? 'average' : v < 15.5 ? 'light' : 'dry powder';
 	const yP = (v: number) => H - (v / pAx.max) * (H - 4);
 	const cumAxis = $derived(axes[1]);
 	const yCum = (v: number) => H - (v / cumAxis.max) * (H - 4);
@@ -504,8 +517,8 @@
 				for (const v of [c.height(st.flLo), c.height(st.flHi), c.height(st.fl)])
 					if (v !== null) e.push(v);
 			axis = niceAxis(Math.min(...vals, ...e) * 0.9, Math.max(...vals, ...e) * 1.05, 4);
-		} else if (metric === 'slr') axis = { min: 4, max: 20, ticks: [5, 8, 11, 14, 17, 20] };
-		else axis = { min: 0, max: 100, ticks: [0, 25, 50, 75, 100] };
+		} else if (metric === 'slr') axis = RATIO_AXIS;
+		else axis = COVER_AXIS;
 		return { val, axis };
 	});
 	const y = (v: number) => H - ((v - view.axis.min) / (view.axis.max - view.axis.min)) * H;
@@ -552,7 +565,7 @@
 		else if (m === 'cloud') axis = cloudAxis(n);
 		// The snow ratio keeps its own view's scale (its zones' edges): ratios read as
 		// themselves, not fitted to the left's gridlines.
-		else if (m === 'slr') axis = { min: 4, max: 20, ticks: [5, 8, 11, 14, 17, 20] };
+		else if (m === 'slr') axis = RATIO_AXIS;
 		else {
 			// The snow level: its elevations in view too (its guides), as on its own chart.
 			const e = [...vals, ...elevs.map((x) => c.height(x.m) ?? 0)];
@@ -704,165 +717,76 @@
 	const isZero = (label: string, yy: number) => yy > H - 2 && /^0(%| ?ft)?$/.test(label);
 	const grid = $derived(yticks.map((t) => `M0 ${t.y.toFixed(1)}H1000`).join(''));
 
-	const linePath = (f: (st: Step) => number | null, yf: (v: number) => number) => {
-		let p = '';
-		let pen = false;
-		steps.forEach((st, k) => {
-			const v = f(st);
-			if (v === null) {
-				pen = false;
-				return;
-			}
-			p += `${pen ? 'L' : 'M'}${(k * W + W / 2).toFixed(1)} ${yf(v).toFixed(1)}`;
-			pen = true;
-		});
-		return p;
-	};
-
 	const paths = $derived.by(() => {
-		const bars: Record<string, string> = { snow: '', heavy: '', mix: '', rain: '' };
+		// Snow per step as bars (by kind), on whichever scale snow is on; mixed steps show
+		// their snow part, and their rain is a rain mark.
+		const snowY = metric === 'precip' ? yP : ov?.m === 'precip' ? yOv : null;
+		const bars = snowY ? snowBars(steps, snowIn, snowY, W, H) : { snow: '', heavy: '', mix: '' };
+		const rain = showRain ? rainBars(steps, (st) => (rainOnly(st) ? rainH(st) : null), W, H) : '';
 		let line = '';
 		let line2 = '';
-		let band = '';
-		const clouds: string[] = [];
 		let faint = '';
-		const zones: { y: number; h: number; cls: string }[] = [];
-		// The second metric's mark, on the right-hand scale.
-		let ovLine = '';
-		/** Snow per step as bars (by kind) on a scale; mixed steps show their snow part. */
-		const snowBars = (yf: (v: number) => number) => {
-			const bw = W * 0.72;
-			steps.forEach((st, k) => {
-				const v = snowIn(st);
-				const kind = st.kind === 'rain' || st.kind === 'none' ? null : st.kind;
-				if (!kind || H - yf(v) < 0.3) return;
-				const x = k * W + W * 0.14;
-				bars[kind] +=
-					`M${x.toFixed(2)} ${yf(v).toFixed(1)}h${bw.toFixed(2)}V${H}h-${bw.toFixed(2)}z`;
-			});
-		};
-		/** The snow ratio: solid where snow is falling, faint where it is dry. */
-		const slrLines = (yf: (v: number) => number) => {
-			let solid = '';
-			let dry = '';
-			const at = (k: number) =>
-				`${(k * W + W / 2).toFixed(1)} ${yf(steps[k].slr as number).toFixed(1)}`;
-			for (let k = 1; k < steps.length; k++) {
-				if (steps[k - 1].slr === null || steps[k].slr === null) continue;
-				const seg = `M${at(k - 1)}L${at(k)}`;
-				if (steps[k - 1].snow > 0.05 || steps[k].snow > 0.05) solid += seg;
-				else dry += seg;
-			}
-			return [solid, dry];
-		};
-		if (ov) {
-			if (ov.m === 'precip') snowBars(yOv);
-			// One line, the ratio as it would fall (a gap where it is too warm): the snow bars
-			// and the main metric say where it snows.
-			else ovLine = linePath(ov.val, yOv);
-		}
+		// The second metric's line, on the right-hand scale: one line, the ratio as it would
+		// fall (a gap where it is too warm); the snow bars and the main metric say where it snows.
+		const ovLine = ov && ov.m !== 'precip' ? linePath(steps, ov.val, yOv, W) : '';
 		// The ratio's zones, on whichever scale has the guides (fainter as a second metric's).
-		if (guideMetric === 'slr')
-			for (const z of ZONES)
-				zones.push({
-					y: yGuide(z.hi),
-					h: yGuide(z.lo) - yGuide(z.hi),
-					cls: guideSide === 'right' ? `${z.cls} ov` : z.cls
-				});
-		if (showRain) {
-			// Rain: short solid marks on their own small scale, never on the snow axis.
-			steps.forEach((st, k) => {
-				if (!rainOnly(st)) return;
-				const hh = rainH(st);
-				const { x, rw } = rainBox(st, k);
-				bars.rain += `M${x.toFixed(2)} ${(H - hh).toFixed(1)}h${rw.toFixed(2)}V${H}h-${rw.toFixed(2)}z`;
-			});
-		}
+		const zones =
+			guideMetric === 'slr'
+				? ZONES.map((z) => ({
+						y: yGuide(z.hi),
+						h: yGuide(z.lo) - yGuide(z.hi),
+						cls: guideSide === 'right' ? `${z.cls} ov` : z.cls
+					}))
+				: [];
+		const clouds =
+			metric === 'cloud' && steps.length
+				? LANES.map((l) => coverBand(steps, (st) => st[l.key], l.y0, l.h, W))
+				: [];
 		if (metric === 'precip') {
-			// Snow only: mixed steps show their snow part; their rain is a rain mark.
-			snowBars(yP);
 			// The running total, unless a second metric has the right-hand scale.
-			if (!ov) line = linePath((st) => c.snow(st.cum), yCum);
+			if (!ov) line = linePath(steps, (st) => c.snow(st.cum), yCum, W);
 		} else if (metric === 'slr') {
 			// Solid where snow is falling, faint where it is dry (the ratio if it snowed).
-			[line, faint] = slrLines(y);
-		} else if (metric === 'cloud') {
-			for (const l of LANES) {
-				const mid = l.y0 + l.h / 2;
-				const half = (st: Step) => ((st[l.key] ?? 0) / 100) * (l.h / 2 - 2);
-				const pts = steps.map((st, k) => ({ x: k * W + W / 2, h: half(st) }));
-				if (!pts.length) continue;
-				const first = pts[0];
-				const last = pts[pts.length - 1];
-				const top = [{ x: 0, h: first.h }, ...pts, { x: 1000, h: last.h }];
-				clouds.push(
-					top
-						.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)} ${(mid - p.h).toFixed(1)}`)
-						.join('') +
-						[...top]
-							.reverse()
-							.map((p) => `L${p.x.toFixed(1)} ${(mid + p.h).toFixed(1)}`)
-							.join('') +
-						'Z'
-				);
-			}
-		} else {
-			line = linePath(view.val, y);
+			({ solid: line, dry: faint } = ratioLines(steps, y, W));
+		} else if (metric !== 'cloud') {
+			line = linePath(steps, view.val, y, W);
 			// The dashed second line gives way to a second metric.
-			if (!ov) {
-				if (metric === 'wind') line2 = linePath((st) => c.speed(st.gust), y);
-				if (metric === 'fl') line2 = linePath((st) => c.height(st.fl), y);
-				if (metric === 'temp') line2 = linePath((st) => c.temp(st.wetbulb), y);
-			}
+			const second = {
+				wind: (st: Step) => c.speed(st.gust),
+				fl: (st: Step) => c.height(st.fl),
+				temp: (st: Step) => c.temp(st.wetbulb)
+			}[metric];
+			if (!ov) line2 = linePath(steps, second, y, W);
 		}
 		// Model spread as a soft band behind the line.
-		const spread =
+		const band =
 			metric === 'temp'
-				? (st: Step) => [c.temp(st.tempLo), c.temp(st.tempHi)]
+				? rangeBand(
+						steps,
+						(st) => c.temp(st.tempLo),
+						(st) => c.temp(st.tempHi),
+						y,
+						W
+					)
 				: metric === 'fl'
-					? (st: Step) => [c.height(st.flLo), c.height(st.flHi)]
-					: null;
-		if (spread) {
-			const ok = steps
-				.map((st, k) => ({ x: k * W + W / 2, r: spread(st) }))
-				.filter((p) => p.r[0] !== null && p.r[1] !== null);
-			if (ok.length > 1)
-				band =
-					ok
-						.map((p, k) => `${k ? 'L' : 'M'}${p.x.toFixed(1)} ${y(p.r[1] as number).toFixed(1)}`)
-						.join('') +
-					[...ok]
-						.reverse()
-						.map((p) => `L${p.x.toFixed(1)} ${y(p.r[0] as number).toFixed(1)}`)
-						.join('') +
-					'Z';
-		}
-		return { bars, line, line2, band, clouds, faint, zones, ovLine };
+					? rangeBand(
+							steps,
+							(st) => c.height(st.flLo),
+							(st) => c.height(st.flHi),
+							y,
+							W
+						)
+					: '';
+		return { bars, rain, line, line2, band, clouds, faint, zones, ovLine };
 	});
 
-	// Night shading helps on the 1 and 3 day views, where bars are hours. On 5 and 10 days
-	// each bar is already a 6 or 12 hour block, and shading every other one just makes stripes.
-	const showNight = $derived(SH < 6);
-	const shade = $derived(
-		steps
-			.filter(() => showNight)
-			.map((st, k) =>
-				st.night ? `M${(k * W).toFixed(2)} 0h${W.toFixed(2)}v${H}h-${W.toFixed(2)}z` : ''
-			)
-			.join('')
-	);
+	const showNight = $derived(nightsShown(SH));
+	const shade = $derived(nightPath(steps, W, H));
 	const span = $derived(N * SH);
 	const i0 = $derived(steps[0]?.i0 ?? 0);
 	const pos = (i: number) => (i - i0) / span;
-	// Day boundaries, as fractions of the width. The plot and the date axis draw them at the
-	// same spots, so a day reads as one column top to bottom.
-	const dayEdges = $derived.by(() => {
-		const out: number[] = [];
-		for (let i = i0 + 1; i < i0 + span; i++)
-			if (hourly.t[i] && hourOf(hourly.t[i]) === 0) out.push(pos(i));
-		return out;
-	});
-	const midnights = $derived(dayEdges.map((f) => `M${(f * 1000).toFixed(1)} 0V${H}`).join(''));
+	const edges = $derived(dayEdges(hourly.t, i0, span));
+	const midnights = $derived(edges.map((f) => `M${(f * 1000).toFixed(1)} 0V${H}`).join(''));
 	// Reference lines (freezing; this location's elevations) and their labels. Each label
 	// tries its full name, then a short name, then the elevation alone, and keeps the longest
 	// that fits beside its line (just above or below it) in a spot the data line stays clear
@@ -891,7 +815,6 @@
 		}));
 	});
 	const LABEL_H = 15; // px
-	let measureCtx: CanvasRenderingContext2D | null = null;
 	// Canvas measures in a fallback face until the web fonts load: measure again then.
 	let fontsIn = $state(false);
 	$effect(() => {
@@ -902,9 +825,7 @@
 	});
 	/** Width (px) of a label: name in the UI font, elevation in bold numerals, plus padding. */
 	const labelW = (name: string, elev: string) => {
-		if (!measureCtx && typeof document !== 'undefined')
-			measureCtx = document.createElement('canvas').getContext('2d');
-		const m = measureCtx;
+		const m = textCtx();
 		const fallback = 12 + name.length * 5.6 + elev.length * 6.2;
 		if (!m) return fallback;
 		m.font = '500 10px Inter, system-ui, sans-serif';
@@ -913,17 +834,6 @@
 		const b = elev ? m.measureText(elev).width : 0;
 		return Math.ceil(a + b + (name && elev ? 4 : 0) + 12);
 	};
-	/** "Rainy Pass trailhead" → "Rainy Pass": as few leading words as keep names apart. */
-	const shortNames = (names: string[]) =>
-		names.map((n) => {
-			const words = n.split(/\s+/);
-			for (let k = 1; k < words.length; k++) {
-				const short = words.slice(0, k).join(' ');
-				const clash = names.some((o) => o !== n && o.split(/\s+/).slice(0, k).join(' ') === short);
-				if (!clash && short.length >= 4) return short;
-			}
-			return n;
-		});
 	/** Room a label leaves at the plot's ends: for the scales' numbers when they're inside. */
 	const EDGE_IN = 38;
 	const edgeL = $derived(inside ? EDGE_IN : 4);
@@ -1108,23 +1018,14 @@
 	// short tick (the snapshot's `less_certain_from`: 120 and 240 hours from its first
 	// hour). No words on the plot: the readout says it when the period read is in a zone,
 	// and the key row names the shade.
-	const conf = $derived.by(() => {
-		const p = pos(H0 + 120);
+	const veil = (h: number) => {
+		const p = pos(H0 + h);
 		return p > 0 && p < 1 ? { left: `${(p * 100).toFixed(2)}%` } : null;
-	});
-	const conf2 = $derived.by(() => {
-		const p = pos(H0 + 240);
-		return p > 0 && p < 1 ? { left: `${(p * 100).toFixed(2)}%` } : null;
-	});
+	};
+	const conf = $derived(veil(LESS_CERTAIN_H));
+	const conf2 = $derived(veil(ROUGH_TREND_H));
 	/** "Less certain" or "Rough trend" for a forecast step that far out, else null. */
-	const zoneOf = (st: Step): string | null =>
-		st.i0 < H0
-			? null
-			: st.i0 - H0 >= 240
-				? 'Rough trend'
-				: st.i0 - H0 >= 120
-					? 'Less certain'
-					: null;
+	const zoneOf = (st: Step) => certaintyAt(st.i0 - H0);
 	// The past: a light veil up to now, with its tick and word, as the zones above.
 	const pastZone = $derived.by(() => {
 		if (!past) return null;
@@ -1133,92 +1034,6 @@
 		return { width: `${(p * 100).toFixed(2)}%`, roomy: p * plotW > 50 };
 	});
 
-	// The day row under the plot: each day's name at its left edge, held at the plot's
-	// edge while the day runs on past it (as the strip slides), and dropped rather than
-	// overlap its neighbour. Every name in the row takes the same form, the longest that
-	// fits a whole day: "Thu 3", "Th 3", "T 3" or "3". On one day, hours fill in between.
-	const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-	const textW = (str: string, font: string, perChar: number) => {
-		if (!str) return 0;
-		if (!measureCtx && typeof document !== 'undefined')
-			measureCtx = document.createElement('canvas').getContext('2d');
-		if (!measureCtx) return str.length * perChar;
-		measureCtx.font = font;
-		return measureCtx.measureText(str).width;
-	};
-	// Placed once per range and width; which day is current is marked apart (below), so a
-	// hover doesn't measure every label again.
-	const xplaced = $derived.by(() => {
-		const out: { key: string; x: number; a: string; b: string; day: boolean }[] = [];
-		const t = hourly.t;
-		if (!(plotW > 0) || !t.length) return out;
-		void fontsIn;
-		const size = 12; // as .xaxis span
-		const wB = (str: string) =>
-			textW(str, `600 ${size}px Inter, system-ui, sans-serif`, size * 0.62);
-		const wR = (str: string) =>
-			textW(str, `400 ${size}px Inter, system-ui, sans-serif`, size * 0.56);
-		const px = (i: number) => pos(i) * plotW;
-		// The days in view, each from its first hour to the next day's.
-		const spans: { d: string; a: number; b: number }[] = [];
-		for (let i = i0; i < i0 + span && i < t.length; i++) {
-			const d = dateOf(t[i]);
-			const at = spans[spans.length - 1];
-			if (at && at.d === d) at.b = i + 1;
-			else spans.push({ d, a: i, b: i + 1 });
-		}
-		const dayPx = (24 / span) * plotW;
-		// How many letters of the weekday: 3, 2, 1 or none; the widest day and date decide.
-		const letters = [3, 2, 1, 0].find(
-			(n) =>
-				n === 0 || Math.max(...WEEKDAYS.map((w) => wB(w.slice(0, n)))) + wR(' 28') + 12 <= dayPx
-		)!;
-		const form = (d: string): [string, string] =>
-			letters
-				? [weekday(d).slice(0, letters), ` ${Number(d.slice(8))}`]
-				: ['', String(Number(d.slice(8)))];
-		const placed: { x: number; w: number }[] = [];
-		const fits = (x: number, w: number) =>
-			x >= 0 && x + w <= plotW + 0.5 && placed.every((p) => x + w + 6 <= p.x || x >= p.x + p.w + 6);
-		const todayDate = dateOf(band.hourly.t[0] ?? '');
-		for (const sp of spans) {
-			const [a, b] = sp.d === todayDate && !past && letters === 3 ? ['Today', ''] : form(sp.d);
-			const w = wB(a) + wR(b);
-			const x0 = px(sp.a);
-			const x1 = px(sp.b);
-			const x = Math.min(Math.max(x0 + 5, 0), x1 - w - 5);
-			if (!fits(x, w)) continue;
-			placed.push({ x, w });
-			out.push({ key: sp.d, x, a, b, day: true });
-		}
-		// One day: the hours between, every 3 hours where they fit, else every 6.
-		if (span <= 30) {
-			const every = (3 / span) * plotW >= wR('10 AM') + 14 ? 3 : 6;
-			for (let i = i0 + 1; i < i0 + span && i < t.length; i++) {
-				const hr = hourOf(t[i]);
-				if (hr === 0 || hr % every) continue;
-				const lab = hourLabel(t[i]);
-				const w = wR(lab);
-				const x = px(i) - w / 2;
-				if (!fits(x, w)) continue;
-				placed.push({ x, w });
-				out.push({ key: t[i], x, a: '', b: lab, day: false });
-			}
-		}
-		return out;
-	});
-	const xlabels = $derived.by(() => {
-		const curDate = s ? dateOf(s.t) : '';
-		return xplaced.map((l) => ({ ...l, cur: l.day && l.key === curDate }));
-	});
-
-	const when = (st: Step) => {
-		const d = `${weekday(dateOf(st.t))} ${monthDay(dateOf(st.t))}`;
-		if (st.hours === 1) return `${d} · ${hourLabel(st.t)}`;
-		if (st.hours === 12) return `${d} · ${st.night ? 'night, 6 PM–6 AM' : 'day, 6 AM–6 PM'}`;
-		const end = hourly.t[st.i0 + st.hours];
-		return `${d} · ${hourLabel(st.t)}–${end ? hourLabel(end) : ''}`;
-	};
 	const zone = (m: number | null) => {
 		if (m === null || !elevs.length) return '';
 		const lo = elevs[0].m;
@@ -1325,7 +1140,7 @@
 						? 'too warm for snow'
 						: s.slr === null
 							? 'no snow at this temperature'
-							: `${slrWord(s.slr)}${s.snow > 0.05 ? '' : ' (if it snows)'}`
+							: `${ratioWord(s.slr)}${s.snow > 0.05 ? '' : ' (if it snows)'}`
 			}
 		];
 	};
@@ -1405,27 +1220,12 @@
 			);
 		return band.periods.filter((p) => p.date === date).reduce((a, p) => a + (p.snow_cm ?? 0), 0);
 	}
-	const stripDays = $derived.by<StripDay[]>(() => {
-		const t = hourly.t;
-		const out: StripDay[] = [];
-		t.forEach((x, i) => {
-			if (i > 0 && dateOf(x) === dateOf(t[i - 1])) return;
-			const d = dateOf(x);
-			const prev = out[out.length - 1];
-			const a = i === 0 ? 0 : i + lead;
-			if (prev) prev.b = a;
+	const stripDays = $derived(
+		stripDaysOf(hourly.t, past ? null : today, (d) => {
 			const cm = daySnow(d);
-			out.push({
-				a,
-				b: stripEnd,
-				letter: weekday(d).slice(0, 1),
-				num: String(Number(d.slice(8))),
-				amount: cm >= 0.25 ? (c.snow(cm) ?? 0).toFixed(c.snowDigits) : '',
-				today: d === today && !past
-			});
-		});
-		return out;
-	});
+			return cm >= 0.25 ? (c.snow(cm) ?? 0).toFixed(c.snowDigits) : '';
+		})
+	);
 	/** 6-hour bins of the forecast's snow (rain alone as a stub), from today's midnight. */
 	const stripBins = $derived.by<StripBin[]>(() => {
 		const h = hourly;
@@ -1447,18 +1247,7 @@
 			kind: sn < 0.05 ? 'rain' : rn * 10 > sn * 0.25 ? 'mix' : 'snow'
 		}));
 	});
-	/** Whole days for a window this many hours long, up to the longest the data fills. */
-	const daysFor = (hrs: number) => Math.max(1, Math.min(maxR, Math.round(hrs / 24)));
-	/** Every step at each step size, for where a window of each size may start and end. */
-	const stepsBySize = $derived(
-		new Map([1, 3, 5, 10].map((r) => [stepHours(r), buildSteps(hourly, r, true)]))
-	);
-	function stripBounds(hrs: number): [number, number] {
-		const all = stepsBySize.get(stepHours(daysFor(hrs))) ?? [];
-		if (!all.length) return [lead, stripEnd];
-		const last = all[all.length - 1];
-		return [all[0].i0 + lead, last.i0 + last.hours + lead];
-	}
+	const limits = $derived(windowLimits(hourly, maxR));
 	const stripView = $derived.by(() => {
 		const last = steps[steps.length - 1];
 		return last
@@ -1468,8 +1257,8 @@
 	/** The strip moved the window: the chart follows, and the period read keeps its place. */
 	function fromStrip(a: number, hrs: number) {
 		const f = steps.length ? (hv + 0.5) / steps.length : 0.25;
-		const [lo, hi] = stripBounds(hrs);
-		range = hrs >= hi - lo - 12 ? maxR : daysFor(hrs);
+		const [lo, hi] = limits.bounds(hrs);
+		range = hrs >= hi - lo - 12 ? maxR : limits.daysFor(hrs);
 		const i = Math.round(a - lead);
 		const t = hourly.t;
 		// The forecast's window at its start, the past view's at its end: back to "now".
@@ -1495,14 +1284,14 @@
 	function pinchMove(scale: number, f0: number, f1: number) {
 		if (!pinchFrom) return;
 		const w = pinchWindow(pinchFrom, scale, f0, f1, maxR * 24);
-		pinched = { a: clampWindow(w.a, w.s, stripBounds(w.s)), s: w.s };
+		pinched = { a: clampWindow(w.a, w.s, limits.bounds(w.s)), s: w.s };
 		fromStrip(pinched.a, pinched.s);
 	}
 	/** Fingers up: whole days, from a midnight, as the strip settles. */
 	function pinchEnd() {
 		if (pinched) {
-			const hrs = daysFor(pinched.s) * 24;
-			const lim = stripBounds(hrs);
+			const hrs = limits.daysFor(pinched.s) * 24;
+			const lim = limits.bounds(hrs);
 			const mids = stripDays.map((d) => d.a);
 			fromStrip(nearest(clampWindow(pinched.a, hrs, lim), windowStarts(lim, mids, hrs)), hrs);
 		}
@@ -1511,17 +1300,6 @@
 
 	/** The days shown before one was tapped, for the tap back. */
 	let back = $state<{ range: Range; startMs: number | null; hoverT: string | null } | null>(null);
-	/** Each day's column under the plot. */
-	const dayCols = $derived.by(() => {
-		const out: { d: string; i: number; a: number; b: number }[] = [];
-		for (let i = i0; i < i0 + span && i < hourly.t.length; i++) {
-			const d = dateOf(hourly.t[i]);
-			const at = out[out.length - 1];
-			if (at?.d === d) at.b = pos(i + 1);
-			else out.push({ d, i, a: pos(i), b: pos(i + 1) });
-		}
-		return out;
-	});
 	/** One day is showing, and it's this one. */
 	const dayShown = $derived(R === 1 && steps.length ? dateOf(steps[0].t) : null);
 	function tapDay(d: string) {
@@ -1564,11 +1342,9 @@
 		if (!sum) return null;
 		const first = steps[sum.a];
 		const last = steps[sum.b];
-		const endT = hourly.t[last.i0 + last.hours];
-		const at = (t: string) => `${weekday(dateOf(t))} ${hourLabel(t)}`;
 		const rain = (c.water(sum.rain * 10) ?? 0).toFixed(c.waterDigits);
 		return {
-			when: `${at(first.t)} – ${endT ? at(endT) : weekday(dateOf(last.t))}`,
+			when: stretchWhen(first, last, hourly.t),
 			value: `${(c.snow(sum.snow) ?? 0).toFixed(c.snowDigits)} ${c.snowUnit}`,
 			note: `snow in ${sum.hours} h${Number(rain) > 0 ? ` · ${rain} ${c.waterUnit} rain` : ''}`
 		};
@@ -1576,26 +1352,13 @@
 
 	/** Under the strip: the days shown, their snow and the size of each bar. */
 	const caption = $derived.by(() => {
-		const first = steps[0];
-		const last = steps[steps.length - 1];
-		if (!first || !last) return null;
-		const endT = hourly.t[last.i0 + last.hours];
-		const d0 = dateOf(first.t);
-		const d1 = SH === 12 ? dateOf(last.t) : dateOf(hourly.t[last.i0 + last.hours - 1] ?? last.t);
-		const name = (d: string) => `${weekday(d)} ${monthDay(d)}`;
-		const whole = SH === 12 || (hourOf(first.t) === 0 && (!endT || hourOf(endT) === 0));
-		const label = whole
-			? d0 === d1
-				? name(d0)
-				: `${name(d0)} – ${name(d1)}`
-			: `${name(d0)}, ${hourLabel(first.t)} – ${endT ? `${weekday(dateOf(endT))} ${hourLabel(endT)}` : name(d1)}`;
+		const label = windowWhen(steps, hourly.t);
+		if (!label) return null;
 		const total = (c.snow(steps.reduce((sum, st) => sum + st.snow, 0)) ?? 0).toFixed(c.snowDigits);
 		return { label, rest: `${total} ${c.snowUnit} · ${SH === 1 ? 'hourly' : `${SH}-hour`} bars` };
 	});
 	const stripText = $derived(
-		steps[0]
-			? `From ${weekday(dateOf(steps[0].t))} ${monthDay(dateOf(steps[0].t))}, ${R} ${R === 1 ? 'day' : 'days'}`
-			: ''
+		steps[0] ? `From ${dayName(dateOf(steps[0].t))}, ${R} ${R === 1 ? 'day' : 'days'}` : ''
 	);
 	let plotEl = $state<HTMLElement | null>(null);
 	// Full screen, the timeline is always there (it's how you move through the days); in
@@ -1604,54 +1367,10 @@
 		!embedded && (fullscreen ? !lane || tlonly : prefs.showTimeline === 'on')
 	);
 
-	// ---- Full window (phones and tablets) ------------------------------------------------
-	// The same chart over the whole window, where a finger can scrub without scrolling the
-	// page. A CSS overlay, not the Fullscreen API (which iPhones don't offer for elements);
-	// it asks for landscape where the browser allows it.
-	let expanded = $state(false);
+	// ---- Full window (phones and tablets): FullChart.svelte ------------------------------
+	const full = new FullView();
 	const canExpand = $derived(!viewport.desktop && !embedded && !fullscreen);
-	/** Full screen: the one chart, or every lane stacked ("All"). */
-	let fsView = $state<'chart' | 'all'>('chart');
 	const ALL_LANES: Metric[] = ['precip', 'temp', 'wind', 'cloud', 'fl', 'slr'];
-	/** A phone on its side: the lanes three across, two down. */
-	let sideways = $state(false);
-	$effect(() => {
-		if (!expanded || typeof matchMedia === 'undefined') return;
-		const mq = matchMedia('(orientation: landscape)');
-		sideways = mq.matches;
-		const on = (e: MediaQueryListEvent) => (sideways = e.matches);
-		mq.addEventListener('change', on);
-		return () => mq.removeEventListener('change', on);
-	});
-	/** The browser's own full screen was entered (Android); iPhones get the overlay only. */
-	let nativeFull = false;
-	function openFull() {
-		expanded = true;
-		// Inside the tap, as browsers require; where it isn't offered, the overlay alone.
-		const root = document.documentElement;
-		if (root.requestFullscreen && !document.fullscreenElement)
-			root.requestFullscreen({ navigationUI: 'hide' }).then(
-				() => (nativeFull = true),
-				() => {}
-			);
-	}
-	function closeFull() {
-		expanded = false;
-		if (nativeFull && document.fullscreenElement) void document.exitFullscreen().catch(() => {});
-		nativeFull = false;
-	}
-	// Leaving the browser's full screen (its own gesture or key) closes the view too.
-	$effect(() => {
-		if (!expanded) return;
-		const off = () => {
-			if (nativeFull && !document.fullscreenElement) {
-				nativeFull = false;
-				expanded = false;
-			}
-		};
-		document.addEventListener('fullscreenchange', off);
-		return () => document.removeEventListener('fullscreenchange', off);
-	});
 
 	// The day the table's pointer is on, shaded across the plot.
 	const shadeRect = $derived.by(() => {
@@ -1746,17 +1465,17 @@
 
 {#snippet readoutRow()}
 	<div class="readout">
-		<span class="faint">{resolution[SH]}</span>
+		<span class="faint">{RESOLUTION[SH]}</span>
 		{#if s}<strong
 				>{sumRead
 					? `${sumRead.when} · ${sumRead.value} ${sumRead.note}`
-					: when(s)}{#if certainty}<span class="zchip">{certainty}</span>{/if}</strong
+					: stepWhen(s, hourly.t)}{#if certainty}<span class="zchip">{certainty}</span>{/if}</strong
 			>{/if}
 	</div>
 {/snippet}
 
 <div
-	class="fc"
+	class="fchart fc"
 	class:phone
 	class:inside
 	class:embedded
@@ -1769,7 +1488,8 @@
 	{#if phone && s && reading}
 		<div class="mread">
 			<div class="mwhen">
-				{sumRead?.when ?? when(s)}{#if certainty}<span class="zchip">{certainty}</span>{/if}
+				{sumRead?.when ?? stepWhen(s, hourly.t)}{#if certainty}<span class="zchip">{certainty}</span
+					>{/if}
 			</div>
 			<div class="mmain">
 				<span class="mbig num">{sumRead?.value ?? reading.value}</span>
@@ -1786,7 +1506,7 @@
 	{#if lane && s && reading}
 		<div class="lanehead">
 			<span class="lname"><i style:background={reading.color}></i>{reading.label}</span>
-			{#if first}<span class="ltime">{when(s)}</span>{/if}
+			{#if first}<span class="ltime">{stepWhen(s, hourly.t)}</span>{/if}
 			<strong class="lval num">{reading.value}</strong>
 		</div>
 	{/if}
@@ -1797,7 +1517,7 @@
 			{#if canExpand}
 				<button
 					class="expand"
-					onclick={openFull}
+					onclick={full.enter}
 					aria-label="Full screen chart"
 					title="Full screen"
 				>
@@ -1835,32 +1555,13 @@
 				/>
 			{/if}
 		</div>
-		<div class="controls">
-			<div class="seg" role="group" use:glide aria-label="Time range">
-				{#each ranges as r (r)}
-					<!-- Five ranges (to 15 days, milestone 4B) fit a phone only as "15d". -->
-					<button
-						aria-pressed={R === r}
-						aria-label="{r} {r === 1 ? 'day' : 'days'}"
-						onclick={() => pickRange(r)}
-						>{phone ? `${r}d` : `${r} ${r === 1 ? 'day' : 'days'}`}</button
-					>
-				{/each}
-			</div>
-			<button
-				class="tltoggle"
-				hidden={fullscreen}
-				aria-pressed={showTimeline}
-				aria-label={showTimeline ? 'Hide the timeline' : 'Show the timeline'}
-				title={showTimeline ? 'Hide the timeline' : 'Show the timeline'}
-				onclick={() => prefs.setShowTimeline(!showTimeline)}
-			>
-				<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"
-					><path d="M3 18h18M6 18v-4M10 18V9M14 18v-6M18 18V7" /></svg
-				>
-				<span>Timeline</span>
-			</button>
-		</div>
+		<ChartControls
+			{ranges}
+			range={R}
+			onrange={pickRange}
+			timeline={showTimeline}
+			hideTimeline={fullscreen}
+		/>
 	</div>
 	{#if embedded || fullscreen}{@render readoutRow()}{/if}
 
@@ -1971,7 +1672,9 @@
 			aria-valuemin={0}
 			aria-valuemax={N - 1}
 			aria-valuenow={hv}
-			aria-valuetext={s ? `${when(s)}: ${cards.find((k) => k.id === metric)?.value ?? ''}` : ''}
+			aria-valuetext={s
+				? `${stepWhen(s, hourly.t)}: ${cards.find((k) => k.id === metric)?.value ?? ''}`
+				: ''}
 			onpointerleave={() => onhoverdate?.(null)}
 			onclick={() => !phone && s && s.i0 >= H0 && onpick?.(s.t)}
 			onkeydown={onkey}
@@ -2021,7 +1724,7 @@
 				<path d={paths.bars.snow} class="b-snow" />
 				<path d={paths.bars.heavy} class="b-heavy" />
 				<path d={paths.bars.mix} class="b-mix" />
-				<path d={paths.bars.rain} class="b-rain" />
+				<path d={paths.rain} class="b-rain" />
 				{#if ov}
 					<path d={paths.ovLine} class="ovline" style:stroke={ov.color} />
 				{/if}
@@ -2120,34 +1823,17 @@
 			{/if}
 		</div>
 	</div>
-	<!-- The date axis sits in the same row layout as the plot (the same scale columns either
-	     side), so every date lines up with the bars above it. -->
-	<div class="xaxis">
-		<div class="yaxis left xspace"></div>
-		<div
-			class="xticks"
-			role={canZoom ? 'group' : undefined}
-			aria-label={canZoom ? 'Days' : undefined}
-		>
-			{#if canZoom}
-				{#each dayCols as d (d.d)}<button
-						class="daybtn"
-						aria-label="{weekday(d.d)} {monthDay(d.d)}"
-						aria-pressed={d.d === dayShown}
-						style:left="{(d.a * 100).toFixed(2)}%"
-						style:width="{((d.b - d.a) * 100).toFixed(2)}%"
-						onclick={() => tapDay(d.d)}
-					></button>{/each}
-			{/if}
-			{#each dayEdges as f (f)}<i class="xtick" style:left="{(f * 100).toFixed(2)}%"></i>{/each}
-			{#each xlabels as x (x.key)}
-				<span style:left="{x.x.toFixed(1)}px" class:cur={x.cur}
-					>{#if x.a}<b>{x.a}</b>{/if}{x.b}</span
-				>
-			{/each}
-		</div>
-		<div class="yaxis right xspace"></div>
-	</div>
+	<DayRow
+		t={hourly.t}
+		{i0}
+		{span}
+		{plotW}
+		{edges}
+		today={past ? null : today}
+		current={s ? dateOf(s.t) : null}
+		shown={dayShown}
+		ontap={canZoom ? tapDay : undefined}
+	/>
 	{#if showTimeline && steps.length}
 		<div class="tl">
 			<LensStrip
@@ -2157,7 +1843,7 @@
 				bins={stripBins}
 				days={stripDays}
 				view={stripView}
-				bounds={stripBounds}
+				bounds={limits.bounds}
 				plot={tlonly ? null : plotEl}
 				showAmounts={!phone || fullscreen}
 				valuetext={stripText}
@@ -2231,25 +1917,18 @@
 		</div>{/if}
 {/if}
 
-{#if expanded}
-	<div class="fsx" use:portal use:modal={{ onclose: closeFull }} transition:pop={{ scale: 0.97 }}>
-		<header class="fsbar">
-			<button class="fsclose" onclick={closeFull} aria-label="Close the full screen chart">✕</button
-			>
-			<div class="fstitle">
-				<strong>{pastDays ? 'Past days' : 'Forecast'}</strong>
-				{#if place || band.label}<span>{[place?.name, band.label].filter(Boolean).join(' · ')}</span
-					>{/if}
-			</div>
-		</header>
-		<div
-			class="fsbody"
-			class:all={fsView === 'all'}
-			class:sideways
-			role="dialog"
-			aria-label="Forecast chart, full screen"
-		>
-			{#if fsView === 'chart'}
+{#if full.open}
+	<FullChart
+		title={pastDays ? 'Past days' : 'Forecast'}
+		sub={[place?.name, band.label].filter(Boolean).join(' · ')}
+		label="Forecast chart, full screen"
+		{full}
+		{ranges}
+		range={R}
+		onrange={pickRange}
+	>
+		{#snippet children(view, sideways)}
+			{#if view === 'chart'}
 				<ForecastChart
 					{band}
 					{bands}
@@ -2295,55 +1974,11 @@
 					tlonly
 				/>
 			{/if}
-		</div>
-		<!-- Under the thumb: the range and the view. -->
-		<footer class="fsfoot">
-			<div class="seg fsrange" role="group" use:glide aria-label="Time range">
-				{#each ranges as r (r)}
-					<button aria-pressed={R === r} onclick={() => pickRange(r)}>{r}d</button>
-				{/each}
-			</div>
-			<div class="seg" role="group" use:glide aria-label="View">
-				<button aria-pressed={fsView === 'chart'} onclick={() => (fsView = 'chart')}>Chart</button>
-				<button
-					aria-pressed={fsView === 'all'}
-					onclick={() => (fsView = 'all')}
-					title="Every measure, stacked on one time axis">All</button
-				>
-			</div>
-		</footer>
-	</div>
+		{/snippet}
+	</FullChart>
 {/if}
 
 <style>
-	.fc {
-		display: grid;
-		gap: 14px;
-		min-width: 0;
-		/* From the window's height, so the chart and its timeline fit without a scroll, and
-		   the same whatever is shown. --chrome: everything else from the top of the page to
-		   the strip's foot; --alert-h: the page's alert row, when it has one. */
-		--chrome: 558px;
-		--plot-h: clamp(300px, calc(100svh - var(--chrome) - var(--alert-h, 0px)), 460px);
-		/* The scale columns either side of the plot: numbers only, so narrow. */
-		--gut-l: 40px;
-		/* Wide enough for any second metric's numbers ("12.5k", "-10°"), so the plot keeps
-		   its width whatever is on the right. */
-		--gut-r: 34px;
-	}
-	.fc:not(.phone):not(.fullscreen):not(.embedded) {
-		gap: 10px;
-	}
-	/* Tablets: a second row of metric cards, and the tab bar over the page's foot. */
-	@media (min-width: 641px) and (max-width: 1099px) {
-		.fc {
-			--chrome: 720px;
-		}
-	}
-	/* In a popup, a fixed height. */
-	.fc.embedded {
-		--plot-h: 280px;
-	}
 	.expand {
 		display: grid;
 		place-items: center;
@@ -2362,146 +1997,9 @@
 		stroke-linecap: round;
 		stroke-linejoin: round;
 	}
-
-	/* ---- Full screen: the whole window, nothing to scroll -------------------------------
-	   A bar (close, place), then the chart, whose plot takes the height left up to a
-	   point; the metric cards are one row of chips, the timeline is always there; the
-	   range and the view at the foot, under the thumb. */
-	.fsx {
-		position: fixed;
-		inset: 0;
-		z-index: 3000;
-		display: flex;
-		flex-direction: column;
-		height: 100dvh;
-		/* Clear of the notch and the rounded corners, whether or not the phone reports them.
-		   On a tall screen the controls at the foot sit higher, nearer the thumb. */
-		padding: calc(env(safe-area-inset-top) + 14px) calc(env(safe-area-inset-right) + 6px)
-			calc(env(safe-area-inset-bottom) + clamp(20px, 100dvh - 700px, 32px))
-			calc(env(safe-area-inset-left) + 6px);
-		background: var(--surface);
-		color: var(--text);
-	}
-	.fsbar {
-		flex: none;
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		padding: 6px 10px 12px;
-		border-bottom: 1px solid var(--border);
-	}
-	/* The range and the view, big enough to hit with a thumb. */
-	.fsfoot {
-		flex: none;
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		padding: 12px 10px 0;
-		border-top: 1px solid var(--border);
-	}
-	.fsfoot .fsrange {
-		flex: 1;
-	}
-	.fsfoot .seg button {
-		height: 44px;
-		padding: 0 14px;
-		font-size: var(--fs-sm);
-	}
-	.fsfoot .fsrange button {
-		flex: 1;
-	}
-	.fsclose {
-		flex: none;
-		width: 36px;
-		height: 36px;
-		border: 0;
-		border-radius: 999px;
-		background: var(--surface-2);
-		color: var(--text);
-		font-size: var(--fs-md);
-		cursor: pointer;
-	}
-	.fstitle {
-		flex: 1;
-		min-width: 0;
-		display: grid;
-		line-height: 1.2;
-	}
-	.fstitle strong {
-		font-family: var(--font-num);
-		font-size: var(--fs-md);
-	}
-	.fstitle span {
-		font-size: var(--fs-2xs);
-		color: var(--text-2);
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	/* A phone on its side: little height, so the range and view go up beside the title. */
-	@media (orientation: landscape) and (max-height: 500px) {
-		.fsx {
-			display: grid;
-			grid-template-columns: minmax(0, 1fr) auto;
-			grid-template-rows: auto minmax(0, 1fr);
-			padding-top: calc(env(safe-area-inset-top) + 8px);
-			padding-bottom: calc(env(safe-area-inset-bottom) + 10px);
-		}
-		.fsbar {
-			grid-row: 1;
-			grid-column: 1;
-		}
-		.fsfoot {
-			grid-row: 1;
-			grid-column: 2;
-			padding: 6px 10px 12px;
-			border-top: 0;
-			border-bottom: 1px solid var(--border);
-		}
-		.fsfoot .seg button {
-			height: 34px;
-			font-size: var(--fs-xs);
-		}
-		.fsbody {
-			grid-row: 2;
-			grid-column: 1 / -1;
-		}
-	}
-	.fsbody {
-		flex: 1;
-		min-height: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-		padding: 8px 12px 10px;
-		overflow: hidden;
-	}
-	.fc.fullscreen {
-		flex: 1 1 0;
-		min-height: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
-	}
 	.fc.fullscreen .top,
 	.fc.fullscreen .legend {
 		display: none;
-	}
-	.fc.fullscreen .plotrow {
-		flex: 1 1 auto;
-		min-height: 60px;
-	}
-	/* The one chart takes the height left over by the controls, which are big enough to
-	   hit easily, up to a point on the tallest screens. */
-	.fc.fullscreen:not(.lane) .plotrow {
-		max-height: 400px;
-	}
-	.fc.fullscreen .plot,
-	.fc.fullscreen .plotrow .yaxis {
-		height: auto;
-	}
-	.fc.fullscreen .plot {
-		touch-action: none;
 	}
 	/* The metric cards as one row of chips. */
 	.fc.fullscreen .cards {
@@ -2551,38 +2049,10 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
-	/* "All": every lane stacked on one time axis, each with its value at the time read;
-	   sideways, two by two. The timeline once, across the foot. */
-	.fsbody.all {
-		gap: 4px;
-	}
-	.fsbody.all.sideways {
-		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-		grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) auto;
-		column-gap: 14px;
-	}
-	.fsbody.all.sideways > :global(.fc.tlonly) {
-		grid-column: 1 / -1;
-	}
-	.fc.tlonly {
-		flex: none;
-	}
-	.fc.tlonly > :not(.tl) {
-		display: none !important;
-	}
-	.fc.lane {
-		gap: 2px;
-	}
 	.fc.lane .mread,
 	.fc.lane .readout,
-	.fc.lane .cards,
-	.fc.lane .key,
-	.fc.lane:not(.last) .xaxis {
+	.fc.lane .cards {
 		display: none;
-	}
-	.fc.lane .plotrow {
-		min-height: 40px;
 	}
 	.lanehead {
 		display: flex;
@@ -2758,49 +2228,6 @@
 		color: var(--text-3);
 		overflow: hidden;
 	}
-	/* The key row above the plot: what's drawn and its units, so the axes carry only
-	   numbers. It lines up with the plot and never changes size as the window moves. */
-	.key {
-		display: flex;
-		flex-wrap: nowrap;
-		overflow: hidden;
-		gap: 2px 14px;
-		padding-left: calc(var(--gut-l) + 8px);
-		font-size: var(--fs-2xs);
-		font-weight: 500;
-		line-height: 16px;
-		color: var(--text-2);
-		white-space: nowrap;
-		margin-bottom: -4px;
-		/* The same height for every metric (the cloud's view switch is the tallest item), so
-		   the plot never moves as you switch. */
-		height: 28px;
-		align-items: center;
-	}
-	.key span {
-		display: inline-flex;
-		align-items: center;
-		gap: 5px;
-	}
-	.ksw {
-		flex: none;
-		width: 13px;
-		height: 10px;
-		border-radius: 2px;
-	}
-	.k-bar {
-		width: 8px;
-		background: var(--snow);
-	}
-	.k-line {
-		height: 3px;
-		background: var(--text);
-	}
-	.k-dash {
-		height: 0;
-		border-top: 2px dashed var(--text-2);
-		border-radius: 0;
-	}
 	.k-temp {
 		background: var(--temp);
 	}
@@ -2826,27 +2253,6 @@
 	.k-dense {
 		width: 22px;
 		background: linear-gradient(90deg, rgb(var(--cloud) / 0.12), rgb(var(--cloud) / 0.7));
-	}
-	.k-veil {
-		background: color-mix(in srgb, var(--surface) 70%, transparent);
-		box-shadow: inset 0 0 0 1px var(--border);
-	}
-	/* "Less certain" beside the time read, when the period is that far out. */
-	.zchip {
-		display: inline-block;
-		margin-left: 7px;
-		padding: 0 7px;
-		border-radius: 999px;
-		background: color-mix(in srgb, var(--text) 13%, transparent);
-		color: var(--text);
-		font-size: var(--fs-2xs);
-		font-weight: 600;
-		line-height: 16px;
-		vertical-align: 1px;
-	}
-	.plotrow {
-		display: flex;
-		gap: 8px;
 	}
 	/* A card held over the plot: the plot and the right-hand scale, outlined in its colour. */
 	.plot.dropping {
@@ -2922,24 +2328,6 @@
 		border-radius: 3px;
 		background: var(--mc);
 	}
-	.yaxis {
-		position: relative;
-		width: var(--gut-l);
-		height: var(--plot-h);
-		flex-shrink: 0;
-		font-size: var(--fs-2xs);
-		color: var(--text-3);
-		font-variant-numeric: tabular-nums;
-	}
-	.yaxis span {
-		position: absolute;
-		transform: translateY(-50%);
-		white-space: nowrap;
-	}
-	.yaxis.left span {
-		right: 0;
-		text-align: right;
-	}
 	.yaxis .brk {
 		position: absolute;
 		right: -5px;
@@ -2949,65 +2337,8 @@
 		background: var(--surface);
 		transform: translateY(-50%) skewY(-25deg);
 	}
-	.yaxis.right {
-		width: var(--gut-r);
-		color: var(--text-2);
-	}
 	.yaxis.left.tint span {
 		color: color-mix(in srgb, var(--snow) 60%, var(--text-2));
-	}
-	.plot {
-		position: relative;
-		flex: 1;
-		min-width: 0;
-		height: var(--plot-h);
-		border-bottom: 1px solid var(--border);
-		cursor: crosshair;
-		touch-action: pan-y;
-		/* Held and dragged across: no text selection or long-press menu. */
-		user-select: none;
-		-webkit-user-select: none;
-		-webkit-touch-callout: none;
-		/* Keep labels and the hover dot inside the plot so the page never scrolls sideways. */
-		overflow: clip;
-		overflow-clip-margin: 8px;
-	}
-	.plot svg {
-		position: absolute;
-		inset: 0;
-		width: 100%;
-		height: 100%;
-		display: block;
-	}
-	.plot path {
-		vector-effect: non-scaling-stroke;
-	}
-	.night {
-		fill: var(--night);
-	}
-	/* Guide lines stay quiet: one faint colour, so the data is what you read. */
-	.grid {
-		fill: none;
-		stroke: var(--grid);
-	}
-	.midnight {
-		fill: none;
-		stroke: var(--grid);
-	}
-	.b-snow {
-		fill: var(--snow);
-	}
-	.b-heavy {
-		fill: var(--snow-heavy);
-	}
-	.b-mix {
-		fill: var(--mix);
-	}
-	.b-rain {
-		fill: var(--rain);
-	}
-	.line2.m-temp {
-		stroke-dasharray: 2 4;
 	}
 	.rainlbl {
 		position: absolute;
@@ -3034,22 +2365,6 @@
 		white-space: nowrap;
 		pointer-events: none;
 	}
-	/* Snow ratio zones: deeper blue for drier snow. */
-	.zone {
-		stroke: none;
-	}
-	.z-wet {
-		fill: color-mix(in srgb, var(--mix) 12%, transparent);
-	}
-	.z-avg {
-		fill: color-mix(in srgb, var(--snow) 8%, transparent);
-	}
-	.z-light {
-		fill: color-mix(in srgb, var(--snow) 16%, transparent);
-	}
-	.z-dry {
-		fill: color-mix(in srgb, var(--snow) 26%, transparent);
-	}
 	/* A second metric's zones: quieter, behind the chart's own marks. */
 	.zone.ov {
 		opacity: 0.55;
@@ -3065,80 +2380,16 @@
 			color-mix(in srgb, var(--snow) 62%, var(--surface)) 75%
 		);
 	}
-	.z-wet-sw {
-		background: color-mix(in srgb, var(--mix) 30%, var(--surface));
-	}
-	.z-avg-sw {
-		background: color-mix(in srgb, var(--snow) 22%, var(--surface));
-	}
-	.z-light-sw {
-		background: color-mix(in srgb, var(--snow) 40%, var(--surface));
-	}
-	.z-dry-sw {
-		background: color-mix(in srgb, var(--snow) 62%, var(--surface));
-	}
-	.zonename {
-		position: absolute;
-		right: 8px;
-		transform: translateY(-50%);
-		font-size: var(--fs-2xs);
-		font-weight: 600;
-		color: var(--text-2);
-		pointer-events: none;
-	}
-	.m-slr {
-		stroke: var(--ratio);
-	}
-	.line.faint {
-		stroke-width: 1.5;
-		stroke-dasharray: 3 4;
-		opacity: 0.6;
-	}
-	.dot.m-slr {
-		border-color: var(--ratio);
-	}
 	@media (max-width: 899px) {
 		.rainlbl {
 			display: none;
 		}
-	}
-	.line,
-	.line2 {
-		fill: none;
-		stroke-width: 2.5;
-		stroke-linejoin: round;
-	}
-	.line2 {
-		stroke-width: 2;
-		stroke-dasharray: 6 5;
-	}
-	/* Model spread: soft, no outline. */
-	.band {
-		stroke: none;
-		fill-opacity: 0.1;
-	}
-	.band.b-temp {
-		fill: var(--temp);
-	}
-	.band.b-fl {
-		fill: var(--level);
-	}
-	.band-sw.b-temp {
-		background: color-mix(in srgb, var(--temp) 16%, transparent);
-	}
-	.band-sw.b-fl {
-		background: color-mix(in srgb, var(--level) 16%, transparent);
 	}
 	.yaxis span small {
 		display: block;
 		font-size: var(--fs-3xs);
 		font-weight: 400;
 		color: var(--text-3);
-	}
-	.cloudband {
-		fill: rgb(var(--cloud) / 0.75);
-		stroke: rgb(var(--cloud));
-		stroke-width: 1;
 	}
 	.grid.lanegrid {
 		stroke-dasharray: 3 4;
@@ -3175,16 +2426,6 @@
 	.banddot.faint {
 		opacity: 0.35;
 	}
-	/* The shared segmented control, sized to the key row (buttons 24 px tall). */
-	.key .viewseg {
-		padding: 2px;
-	}
-	.key .viewseg button {
-		min-height: 24px;
-		padding: 0 10px;
-		font-size: var(--fs-2xs);
-		font-weight: 600;
-	}
 	.yaxis span.lane {
 		font-weight: 600;
 		color: var(--text-2);
@@ -3192,43 +2433,6 @@
 	.area {
 		fill-opacity: 0.18;
 		stroke: none;
-	}
-	.m-precip {
-		stroke: var(--text);
-	}
-	.m-temp {
-		stroke: var(--temp);
-	}
-	.m-wind {
-		stroke: var(--wind);
-	}
-	.m-cloud {
-		stroke: rgb(var(--cloud));
-		fill: rgb(var(--cloud));
-	}
-	.line.m-cloud,
-	.line2.m-cloud {
-		fill: none;
-	}
-	.m-fl {
-		stroke: var(--level);
-	}
-	.conf {
-		position: absolute;
-		top: 0;
-		bottom: 0;
-		right: 0;
-		background: color-mix(in srgb, var(--surface) 45%, transparent);
-		pointer-events: none;
-	}
-	/* The cloud keeps one shade across the days: only the tick. */
-	.conf.bare {
-		background: none;
-	}
-	/* From 10 days out a second veil stacks on the first: deeper, as the forecast is
-	   only a rough trend there. */
-	.conf2 {
-		background: color-mix(in srgb, var(--surface) 35%, transparent);
 	}
 	/* The past days: a light veil up to now, its tick at now and its word, as the zones. */
 	.pastveil {
@@ -3256,23 +2460,6 @@
 		color: var(--text-2);
 		white-space: nowrap;
 	}
-	/* A short tick marks where "less certain" starts, instead of a full-height line. */
-	.conf::before {
-		content: '';
-		position: absolute;
-		top: 0;
-		left: 0;
-		height: 12px;
-		border-left: 1.5px solid var(--text-2);
-	}
-	/* Quiet guide lines, so the data line stays the thing you read. */
-	.ref {
-		position: absolute;
-		left: 0;
-		right: 0;
-		border-top: 1px dashed color-mix(in srgb, var(--text-2) 55%, transparent);
-		pointer-events: none;
-	}
 	.reflbl {
 		position: absolute;
 		height: 15px;
@@ -3297,133 +2484,6 @@
 	.reflbl b {
 		font-weight: 600;
 		color: var(--text);
-	}
-	/* The cursor glides from bar to bar as a finger or the pointer reads the chart. */
-	.cursor {
-		position: absolute;
-		top: 0;
-		bottom: 0;
-		border-left: 1.5px solid var(--text);
-		pointer-events: none;
-		transition: left 90ms ease-out;
-	}
-	.dot {
-		position: absolute;
-		width: 12px;
-		height: 12px;
-		margin: -6px 0 0 -6px;
-		border-radius: 50%;
-		background: var(--surface);
-		border: 3px solid;
-		border-color: var(--text);
-		pointer-events: none;
-		transition:
-			left 90ms ease-out,
-			top 90ms ease-out;
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.cursor,
-		.dot {
-			transition: none;
-		}
-	}
-	.dot.m-temp {
-		border-color: var(--temp);
-	}
-	.dot.m-wind {
-		border-color: var(--wind);
-	}
-	.dot.m-cloud {
-		border-color: rgb(var(--cloud));
-		background: var(--surface);
-	}
-	.dot.m-fl {
-		border-color: var(--level);
-	}
-	.xaxis {
-		display: flex;
-		gap: 8px;
-		height: 20px;
-		margin-top: -6px;
-	}
-	.yaxis.xspace {
-		height: auto;
-	}
-	.xticks {
-		position: relative;
-		flex: 1;
-		min-width: 0;
-	}
-	/* Each day's column under the plot shows that day alone; again, the days before. It
-	   reaches down over the funnel, for a finger. */
-	.daybtn {
-		position: absolute;
-		z-index: 1;
-		top: 0;
-		height: 38px;
-		padding: 0;
-		border: 0;
-		border-radius: 8px;
-		background: none;
-		cursor: pointer;
-		-webkit-tap-highlight-color: transparent;
-	}
-	.daybtn::before {
-		content: '';
-		position: absolute;
-		inset: 2px 1px auto;
-		height: 18px;
-		border-radius: 6px;
-		transition: background-color var(--ease);
-	}
-	.daybtn:active::before,
-	.daybtn[aria-pressed='true']::before {
-		background: color-mix(in srgb, var(--accent) 13%, transparent);
-	}
-	@media (hover: hover) {
-		.daybtn:hover::before {
-			background: color-mix(in srgb, var(--accent) 18%, transparent);
-		}
-	}
-	/* A short tick under each day boundary, continuing the plot's midnight lines. */
-	.xtick {
-		position: absolute;
-		top: 0;
-		width: 1px;
-		height: 6px;
-		background: var(--border);
-	}
-	/* One line per day: its name held at its left edge (left is set in px). */
-	.xaxis span {
-		position: absolute;
-		top: 4px;
-		font-size: 12px;
-		line-height: 14px;
-		color: var(--text-3);
-		white-space: nowrap;
-		pointer-events: none;
-	}
-	.xaxis b {
-		font-weight: 600;
-		color: var(--text);
-	}
-	.xaxis span.cur b {
-		color: var(--accent-ink);
-	}
-	.legend {
-		height: 18px;
-		display: flex;
-		flex-wrap: nowrap;
-		overflow: hidden;
-		white-space: nowrap;
-		gap: 6px 16px;
-		font-size: var(--fs-2xs);
-		color: var(--text-3);
-	}
-	.legend span {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
 	}
 	.sw {
 		width: 10px;
@@ -3454,10 +2514,6 @@
 		border-radius: 0;
 		border-top: 1px dashed var(--text-2);
 	}
-	/* --- Phones: the reading on top, the plot, then the controls under the thumb. --- */
-	.fc.phone {
-		gap: 8px;
-	}
 	.fc.phone .mread {
 		order: 1;
 	}
@@ -3470,81 +2526,14 @@
 	.fc.phone.fullscreen .cards {
 		order: 9;
 	}
-	.fc.phone .key {
-		order: 3;
-		font-size: var(--fs-2xs);
-	}
-	.fc.phone .plotrow {
-		order: 4;
-	}
-	.fc.phone .xaxis {
-		order: 5;
-	}
-	.fc.phone .tl {
-		order: 6;
-	}
 	.fc.phone .top {
 		order: 7;
 		flex-wrap: nowrap;
 		flex-direction: row-reverse;
 	}
-	.fc.phone .legend {
-		order: 8;
-		padding-left: calc(var(--gut-l) + 8px);
-	}
-	/* The scales' numbers inside the plot, each standing on its line, so the plot has the
-	   card's full width. */
-	.fc.phone.inside {
-		--gut-l: 0px;
-		--gut-r: 0px;
-	}
-	.fc.phone.inside .plotrow,
-	.fc.phone.inside .xaxis {
-		position: relative;
-		gap: 0;
-	}
-	.fc.phone.inside .key,
-	.fc.phone.inside .legend {
-		padding-left: 4px;
-	}
-	.fc.phone.inside .plotrow .yaxis {
-		position: absolute;
-		z-index: 2;
-		top: 0;
-		bottom: 0;
-		left: 0;
-		width: 0;
-		height: auto;
-		pointer-events: none;
-		text-shadow:
-			0 0 2px var(--surface),
-			0 0 3px var(--surface),
-			0 0 5px var(--surface);
-	}
-	.fc.phone.inside .plotrow .yaxis.right {
-		left: auto;
-		right: 0;
-	}
-	.fc.phone.inside .plotrow .yaxis span {
-		left: 4px;
-		right: auto;
-		font-weight: 600;
-		line-height: 14px;
-		transform: translateY(-100%);
-	}
 	/* Over the bars as well as beside them: nearer the text's own colour. */
 	.fc.phone.inside .plotrow .yaxis.left.tint span {
 		color: color-mix(in srgb, var(--snow) 35%, var(--text));
-	}
-	.fc.phone.inside .plotrow .yaxis.right span {
-		left: auto;
-		right: 4px;
-	}
-	.fc.phone.inside .plotrow .yaxis span.under {
-		transform: translateY(1px);
-	}
-	.fc.phone.inside .plotrow .yaxis span.zero {
-		display: none;
 	}
 	.fc.phone.inside .plotrow .yaxis .brk {
 		left: -5px;
@@ -3553,20 +2542,6 @@
 	.fc.phone.inside .zonename.off {
 		right: 40px;
 	}
-	.fc.phone .controls {
-		flex: 1 1 auto;
-		min-width: 0;
-	}
-	.fc.phone .tltoggle {
-		flex: 0 0 44px;
-		height: 44px;
-		padding: 0;
-		justify-content: center;
-		border-radius: 50%;
-	}
-	.fc.phone .tltoggle span {
-		display: none;
-	}
 	.fc.phone .readout,
 	.fc.phone .top h2,
 	.fc.embedded .top {
@@ -3574,15 +2549,6 @@
 	}
 	.fc.phone .titlerow {
 		flex: 0 0 auto;
-	}
-	.fc.phone .top .seg {
-		flex: 1 1 auto;
-		display: flex;
-	}
-	.fc.phone .top .seg button {
-		flex: 1 1 0;
-		min-width: 0;
-		padding: 9px 4px;
 	}
 	/* Six across: a bar in the metric's colour, a word and its number. */
 	.fc.phone:not(.fullscreen) .mcard {
@@ -3668,47 +2634,6 @@
 		color: var(--text-3);
 		margin-left: 4px;
 	}
-	/* --- The strip (LensStrip.svelte) and its caption --- */
-	.tl {
-		display: grid;
-		gap: 6px;
-		min-width: 0;
-	}
-	.tltoggle svg {
-		fill: none;
-		stroke: currentColor;
-		stroke-width: 2.1;
-		stroke-linecap: round;
-		stroke-linejoin: round;
-	}
-	.scap {
-		margin: 0;
-		text-align: center;
-		font-size: var(--fs-xs);
-		color: var(--text-3);
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	/* Phones: the strip and the reading show the days and their snow; this is read aloud. */
-	.fc.phone:not(.fullscreen) .scap {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		clip-path: inset(50%);
-	}
-	.fc.phone .tl {
-		position: relative;
-	}
-	.scap strong {
-		font-weight: 600;
-		color: var(--text-2);
-	}
-	.controls {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-	}
 	/* Desktops and tablets: the title and Share on top; the range and the timeline switch
 	   under the plot and the timeline, where the pointer already is (as on phones). */
 	.fc:not(.phone):not(.embedded) .top {
@@ -3717,47 +2642,6 @@
 	/* Full screen, the bar above has the range: not the chart's own. */
 	.fc.fullscreen:not(.phone):not(.embedded) .top {
 		display: none;
-	}
-	.fc:not(.phone):not(.embedded) .controls {
-		order: 1;
-		justify-content: center;
-		flex-wrap: wrap;
-	}
-	.fc:not(.phone):not(.embedded) .legend {
-		order: 2;
-	}
-	.tltoggle {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		min-height: 34px;
-		padding: 0 13px;
-		border: 0;
-		border-radius: 999px;
-		background: var(--surface-2);
-		color: var(--text-2);
-		font-size: var(--fs-sm);
-		font-weight: 500;
-		cursor: pointer;
-		transition:
-			background-color var(--ease),
-			box-shadow var(--ease);
-	}
-	/* A switch, not a choice: on is tinted with the accent, so it doesn't look like a second
-	   chosen range beside the range control's raised one. */
-	.tltoggle[aria-pressed='true'] {
-		background: var(--accent-soft);
-		color: var(--accent-ink);
-	}
-	/* The stretch held and dragged out, edge to edge. */
-	.held {
-		position: absolute;
-		top: 0;
-		bottom: 0;
-		box-sizing: border-box;
-		border-inline: 1.5px solid var(--accent);
-		background: color-mix(in srgb, var(--accent) 20%, transparent);
-		pointer-events: none;
 	}
 	.dayshade {
 		position: absolute;
@@ -3776,22 +2660,6 @@
 		/* Too narrow for the detail line; the period sheet has it. */
 		.msub {
 			display: none;
-		}
-		.fc {
-			--chrome: 521px;
-			--gut-l: 30px;
-			--gut-r: 30px;
-			--plot-h: clamp(
-				260px,
-				calc(
-					100svh - var(--chrome) - var(--alert-h, 0px) - env(safe-area-inset-top) -
-						env(safe-area-inset-bottom)
-				),
-				420px
-			);
-		}
-		.fc.embedded {
-			--plot-h: 240px;
 		}
 		/* Cloud's lanes keep just their names here. */
 		.yaxis span small {
