@@ -5,7 +5,10 @@ from pathlib import Path
 
 import pytest
 
+from snowwatch.locations import service
+from snowwatch.models import Band, Location
 from snowwatch.store.db import connect, migrate, table_names
+from tests.helpers import seed
 
 EXPECTED = {
     "locations",
@@ -54,10 +57,38 @@ def test_migrate_creates_every_table_once(tmp_path: Path) -> None:
         "014_calibration",
         "015_past_check",
         "016_push_briefing",
+        "017_revelstoke_point",
     ]
     assert table_names(conn) >= EXPECTED
     assert not table_names(conn) & {"alerts", "obs_hourly", "push_log"}
     assert migrate(conn) == []
+
+
+def test_revelstoke_moves_to_the_resort_unless_it_was_edited(tmp_path: Path) -> None:
+    new = seed()["revelstoke"]
+    old = [b.model_copy(update={"lat": 51.0, "lon": -118.16}) for b in new.bands]
+    edited = [*old[:2], old[2].model_copy(update={"lat": 50.95})]
+
+    def after(bands: list[Band] | None, name: str) -> tuple[Location | None, int]:
+        """The location once a database from before the migration has it."""
+        conn = connect(tmp_path / f"{name}.sqlite")
+        migrate(conn)
+        if bands is not None:
+            loc = new.model_copy(update={"bands": bands})
+            service.upsert_location(conn, loc, max_locations=25, by="owner")
+        with conn:
+            conn.execute("DELETE FROM schema_migrations WHERE version = '017_revelstoke_point'")
+            if bands is not None:
+                conn.execute("INSERT INTO ensemble_cache VALUES ('revelstoke', 'gefs', 'x', 'x')")
+        assert migrate(conn) == ["017_revelstoke_point"]
+        left = conn.execute("SELECT count(*) FROM ensemble_cache").fetchone()[0]
+        return service.get_location(conn, "revelstoke"), left
+
+    moved, ensembles = after(old, "old")
+    assert moved is not None and moved.bands == new.bands and ensembles == 0
+    kept, ensembles = after(edited, "edited")
+    assert kept is not None and kept.bands == edited and ensembles == 1
+    assert after(None, "gone") == (None, 0)
 
 
 def test_wal_mode_and_foreign_keys(tmp_path: Path) -> None:

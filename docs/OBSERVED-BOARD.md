@@ -48,11 +48,8 @@ I can get an idea of what conditions will be like at a resort or backcountry sit
 | Snoqualmie | Alpental's middle 1,326 m and base 945 m, the pass 917 m | Olallie Meadows (5.8 km), East Shed (8.6 km) | Alpental's summit, else Dodge Ridge |
 | Rainy Pass | Rainy Pass 1,487 m | Washington Pass (5.9 km), Swamp Creek (6.9 km) | above Washington Pass (6.5 km) |
 | Sunshine | the village, 2,213 m | none | none |
-| Revelstoke | none | Mount Revelstoke 1,850 m, across the valley; the airport | none |
+| Revelstoke | none | Mount Revelstoke 1,850 m (8.1 km), across the valley; the airport (3.2 km) | none |
 | Whistler | none: Roundhouse's daily record had 1 of the last 10 days | Callaghan Creek (13.9 km) and Valley | none |
-
-Revelstoke's distances are from the location's own point (51.0, −118.16), which is about
-5 km north-west of the resort.
 
 ## How a reading becomes a number (`backend/snowwatch/wx/newsnow.py`)
 

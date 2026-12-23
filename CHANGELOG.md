@@ -320,6 +320,9 @@ Notable changes to Snow Watch. The format follows
   far side, which while the globe flattened showed through as a smeared second globe.
 
 ### Fixed
+- **Revelstoke's forecast is for the resort.** Its three heights shared one point on a valley
+  slope 5 km away; now each is where that height is on the resort. A database made before
+  this moves by itself, unless the location was edited.
 - **The map's Avalanche controls name the right zone from the start.** Until the map had
   drawn they looked it up at a fixed spot, so on a slow phone the zone came late.
 - **A spot's page no longer moves as its forecast arrives.** Its loading shape has the
