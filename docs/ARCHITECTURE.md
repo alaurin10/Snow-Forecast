@@ -89,9 +89,10 @@ frontend/src/
               recentSpots.ts (the last 10 spots, in the browser)
               backcountry/ confidence/ observed/ manage/ share/ + small helpers
               railui.svelte.ts (the desktop rail folded or open over the full-window map)
-              compare.ts (Compare: lining up several locations' steps on one timeline, day
-              cells, the comparison's edits, its URL and the groups kept in the browser);
-              charts/CompareChart, components/CompareTimeline, CompareAdd, CompareGroups
+              compare.ts (Compare: lining up several locations' steps on one timeline, the
+              board's rows, the scales, the comparison's edits, its URL and the groups kept
+              in the browser); charts/CompareChart (Together or Stacked),
+              components/CompareBoard, CompareAdd, CompareGroups
               charts/marks.ts (bars, lines, ranges and shading), frame.ts (days, their names
               and the window), chart.css, DayRow, ChartControls and FullChart: a chart's
               look and parts, for every .fchart

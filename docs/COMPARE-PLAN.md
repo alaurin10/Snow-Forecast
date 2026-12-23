@@ -641,3 +641,27 @@ app. What changed, and why:
   named on the plot, so the row under the controls was empty on most views.
 - **Ahead of the timeline**: a card whose location's clock is an hour or more off the
   timeline's says so with a small chip ("+1 h"), not a note.
+
+## Built: one board, and the forecast's own chart (Dec)
+
+Owner request (22 Dec 2026): Compare felt thin and hard to use, and its chart didn't match
+the forecast's. What changed, and why:
+
+- **One board** (`CompareBoard.svelte`, `boardRows`) replaces the cards, the metric switch
+  and `CompareSummary`: locations down, the six metrics across, always four rows. Reading
+  was split over three places, one of them under the chart. Its scope is the days in view,
+  a time, or a held stretch, named on the line above it; the best is bold only over a
+  span, and only where better is plain (most snow, lightest gusts, least cloud).
+- **Shared parts, not a copy**: `CompareChart` is built from the forecast chart's
+  `marks.ts`, `frame.ts`, `chart.css`, `DayRow`, `ChartControls` and `FullChart`, with its
+  gestures, so the two can't drift apart again.
+- **Together or Stacked** (`view` in the URL and in groups; left out means together).
+  Together draws bars side by side in the locations' colours on the left scale and totals
+  on the right. Stacked gives each location a pane in the forecast's own marks and colours,
+  all on one scale. Both take the same height, so switching moves nothing.
+- **Picking a location draws its detail** (bars by kind, the models' range, sustained wind,
+  the freezing level). The scales always allow for it, so picking never rescales. The
+  picked location's link opens its forecast at the same elevation.
+- **The header**: the group's name is the title; Save, Locations and Share sit beside it.
+  Copy link is in the Share sheet. The Locations button under the chart is gone.
+- **The snow total switch** left the key row for Together/Stacked; it stays in Settings.
