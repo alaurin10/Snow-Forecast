@@ -283,7 +283,7 @@
 		type Target
 	} from '../map/here';
 	import { glacierGrid, glacierStats, type GlacierInfo } from '../map/glacier';
-	import { TAP_WAIT_MS, TapGate, whenCaughtUp } from '../map/taps';
+	import { TapGate, whenCaughtUp, whenOneTap } from '../map/taps';
 	/** A press this long on a touch screen opens the full forecast there. */
 	const LONG_PRESS_MS = 600;
 	/** The spot panel open this long on a point starts its full forecast. */
@@ -1173,7 +1173,7 @@
 	// ---- Taps: what's under one, as the map panel's targets ---------------------------
 	/** Taps on a touch screen, told from double taps and other gestures (../map/taps.ts). */
 	const taps = new TapGate();
-	let pendingTap: ReturnType<typeof setTimeout> | undefined;
+	let pendingTap: (() => void) | undefined;
 	function tapMap(pt: { x: number; y: number }, ll: { lat: number; lng: number }) {
 		if (!map) return;
 		const at = { lat: ll.lat, lon: ll.lng };
@@ -3430,7 +3430,7 @@
 			// it was never a tap. Pans and pinches never count as taps. A mouse click acts at
 			// once.
 			const dropTap = () => {
-				clearTimeout(pendingTap);
+				pendingTap?.();
 				pendingTap = undefined;
 			};
 			const fingers = (e: MapTouchEvent) => e.originalEvent.touches.length;
@@ -3499,10 +3499,10 @@
 				if (verdict === 'now') return onTap(e);
 				dropTap();
 				if (verdict === 'drop') return;
-				pendingTap = setTimeout(() => {
+				pendingTap = whenOneTap(() => {
 					pendingTap = undefined;
 					onTap(e);
-				}, TAP_WAIT_MS);
+				});
 			});
 			// The peaks' dot, made here (the style has no sprite); asked for again if a
 			// style change drops it.
@@ -3552,7 +3552,7 @@
 		});
 		return () => {
 			cancelled = true;
-			clearTimeout(pendingTap);
+			pendingTap?.();
 			loc?.stop();
 			loc = null;
 			ready = false;
