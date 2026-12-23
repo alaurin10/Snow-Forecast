@@ -1,7 +1,7 @@
 // The shared frame and marks (frame.ts, marks.ts): days, their names, the words for a
 // time, and the paths the forecast chart and Compare both draw.
 import { describe, expect, it } from 'vitest';
-import { buildSteps, type Step } from './forecast';
+import type { Step } from './forecast';
 import {
 	certaintyAt,
 	dayColumns,
