@@ -100,7 +100,14 @@ def test_rain_is_what_the_gauge_caught_in_warm_air() -> None:
     water: list[float | None] = [2.0, 2.0, 2.0, 0.0, None, 2.0]
     temp: list[float | None] = [3.0, -2.0, 3.0, None, 3.0, None]
     new: list[float | None] = [0.0, 1.0, 2.0, 0.0, 0.0, 0.0]
-    assert newsnow.rain(water, temp, new) == [2.0, 0.0, 0.0, 0.0, None, None]
+    # The last hour has no temperature of its own: the one an hour before says.
+    assert newsnow.rain(water, temp, new) == [2.0, 0.0, 0.0, 0.0, None, 2.0]
+
+
+def test_a_temperature_stands_in_for_the_next_three_hours() -> None:
+    dry: list[float | None] = [0.0] * 6
+    got = newsnow.rain([1.0] * 6, [None, 3.0, None, None, None, None], dry)
+    assert got == [None, 1.0, 1.0, 1.0, 1.0, None]
 
 
 def lay(sid: str) -> tuple[list[SnowLayer], float]:

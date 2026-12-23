@@ -92,10 +92,11 @@
   country: CA
   tz: America/Vancouver
   bands:
-    - {band: base, label: Base, lat: 51.0, lon: -118.16, elev_m: 512}
-    - {band: mid, label: Mid-mountain, lat: 51.0, lon: -118.16, elev_m: 1500}
-    - {band: summit, label: Summit, lat: 51.0, lon: -118.16, elev_m: 2225}
-  snotel: "2A06P:BC:ASWS"  # BC snow pillow: Mount Revelstoke, 5 km
+    # Each where that height is on the resort: the gondola's base, up its line, the top.
+    - {band: base, label: Base, lat: 50.9583, lon: -118.1632, elev_m: 512}
+    - {band: mid, label: Mid-mountain, lat: 50.9647, lon: -118.1317, elev_m: 1500}
+    - {band: summit, label: Summit, lat: 50.96, lon: -118.085, elev_m: 2225}
+  snotel: "2A06P:BC:ASWS"  # BC snow pillow: Mount Revelstoke, 8 km, across the valley
   avy: {provider: avcan}
   links:
     Radar (ECCC): https://weather.gc.ca/radar/index_e.html?id=CASSR

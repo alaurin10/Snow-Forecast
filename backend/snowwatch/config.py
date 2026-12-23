@@ -112,6 +112,9 @@ class MapConfig(BaseModel):
     weather_stations: bool = Field(
         True, validation_alias=AliasChoices("weather_stations", "resort_stations")
     )
+    # What the ski areas' and avalanche centers' own gauges catch (wx/madis.py), about
+    # 95 MB a day. NOAA asks to be told before it's put on a web page, so off until then.
+    base_gauges: bool = False
     obs_minutes: int = Field(60, ge=15)
     obs_days: int = Field(14, ge=1, le=30)
     # Observations and their photos from NWAC's observations page (snowwatch/nwac_obs.py),
