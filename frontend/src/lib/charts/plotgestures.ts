@@ -3,7 +3,7 @@
 // it then drags out a stretch to total. Two fingers pinch the days shown. A mouse drags
 // out a stretch once it has moved a few pixels with the button down, and a trackpad pinch
 // (which browsers send as a wheel with ctrl) zooms.
-import { HOLD_MS } from './metricdrag';
+import { heldFirst, TOUCH_SLOP, whenHeld, type Touched } from './hold';
 
 export interface PlotGestureOpts {
 	/** Off: reading only (the "All" view's lanes). */
@@ -24,19 +24,19 @@ export interface PlotGestureOpts {
 	onpinchend: () => void;
 }
 
-/** How far a mouse moves before it drags, and how far a held finger may wander (px). */
+/** How far a mouse moves before it drags (px). */
 const MOUSE_SLOP = 5;
-const TOUCH_SLOP = 8;
 /** A trackpad pinch has no end of its own: this long without a wheel (ms). */
 const WHEEL_REST = 180;
 
 export function plotGestures(node: HTMLElement, initial: PlotGestureOpts) {
 	let opts = initial;
 	// --- One finger or the mouse ---
-	let press: { id: number; touch: boolean; x: number; y: number } | null = null;
+	let press: (Touched & { id: number; touch: boolean }) | null = null;
 	let lastX = 0;
 	let mode: 'idle' | 'read' | 'scroll' | 'stretch' | 'pinch' = 'idle';
-	let timer: ReturnType<typeof setTimeout> | null = null;
+	/** Calls off the hold being waited for. */
+	let hold: (() => void) | null = null;
 	let swallow = false;
 	// --- Two fingers ---
 	let pinch: { d: number; f: number } | null = null;
@@ -49,11 +49,11 @@ export function plotGestures(node: HTMLElement, initial: PlotGestureOpts) {
 		return Math.max(0, Math.min(1, (x - r.left) / Math.max(1, r.width)));
 	};
 	const unhold = () => {
-		if (timer) clearTimeout(timer);
-		timer = null;
+		hold?.();
+		hold = null;
 	};
 	const beginStretch = () => {
-		timer = null;
+		unhold();
 		if (!press) return;
 		mode = 'stretch';
 		if (press.touch) navigator.vibrate?.(8);
@@ -63,7 +63,7 @@ export function plotGestures(node: HTMLElement, initial: PlotGestureOpts) {
 	const down = (e: PointerEvent) => {
 		if (!e.isPrimary || e.button !== 0) return;
 		const touch = e.pointerType !== 'mouse';
-		press = { id: e.pointerId, touch, x: e.clientX, y: e.clientY };
+		press = { id: e.pointerId, touch, x: e.clientX, y: e.clientY, t: e.timeStamp };
 		lastX = e.clientX;
 		mode = 'idle';
 		swallow = false;
@@ -72,7 +72,7 @@ export function plotGestures(node: HTMLElement, initial: PlotGestureOpts) {
 		// A mouse can leave the plot with its button down: keep hearing it.
 		if (!touch && opts.enabled) node.setPointerCapture?.(e.pointerId);
 		unhold();
-		if (touch && opts.enabled) timer = setTimeout(beginStretch, HOLD_MS);
+		if (touch && opts.enabled) hold = whenHeld(beginStretch);
 	};
 	const move = (e: PointerEvent) => {
 		if (mode === 'pinch') return;
@@ -86,7 +86,10 @@ export function plotGestures(node: HTMLElement, initial: PlotGestureOpts) {
 		const dx = lastX - press.x;
 		if (mode === 'stretch') return opts.onstretch(press.x, lastX);
 		if (press.touch) {
-			if (Math.hypot(dx, e.clientY - press.y) > TOUCH_SLOP) unhold();
+			if (hold && Math.hypot(dx, e.clientY - press.y) > TOUCH_SLOP) {
+				if (heldFirst(press, e)) return beginStretch();
+				unhold();
+			}
 			if (mode !== 'scroll') opts.onread(lastX);
 		} else if (!opts.enabled) opts.onread(lastX);
 		else if (Math.abs(dx) > MOUSE_SLOP) beginStretch();

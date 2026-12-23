@@ -189,6 +189,71 @@ test.describe('fingers', () => {
 		await expect(read(page)).toContainText('chance');
 	});
 
+	/** A finger down on the plot, then sliding from `wait` ms on, while the page is frozen: it
+	 *  only gets to the slide after the hold's timer has come due. Made in the page, so the
+	 *  timing is exact. */
+	const slideWhileBusy = (page: Page, wait: number) =>
+		page.locator('.fc .plot').evaluate(async (el, wait) => {
+			const r = el.getBoundingClientRect();
+			const x0 = Math.round(r.left + r.width * 0.3);
+			const clientY = Math.round(r.top + 90);
+			const at = (kind: 'down' | 'move' | 'up', clientX: number) => {
+				const init = { bubbles: true, cancelable: true };
+				const t = [new Touch({ identifier: 1, target: el, clientX, clientY })];
+				const on = kind === 'up' ? [] : t;
+				return [
+					new PointerEvent('pointer' + kind, {
+						...init,
+						pointerId: 9,
+						pointerType: 'touch',
+						isPrimary: true,
+						button: kind === 'move' ? -1 : 0,
+						clientX,
+						clientY
+					}),
+					new TouchEvent({ down: 'touchstart', move: 'touchmove', up: 'touchend' }[kind], {
+						...init,
+						touches: on,
+						targetTouches: on,
+						changedTouches: t
+					})
+				];
+			};
+			const freeze = (ms: number) => {
+				const end = performance.now() + ms;
+				while (performance.now() < end);
+			};
+			for (const e of at('down', x0)) el.dispatchEvent(e);
+			freeze(wait);
+			// Stamped now, handled later.
+			const queued: Event[] = [];
+			for (let i = 1; i <= 8; i++) {
+				queued.push(...at('move', x0 + i * 14));
+				freeze(10);
+			}
+			queued.push(...at('up', x0 + 8 * 14));
+			freeze(400);
+			// Just behind the hold's timer (a wait of 0 would run ahead of it).
+			await new Promise((q) => setTimeout(q, 30));
+			for (const e of queued) el.dispatchEvent(e);
+		}, wait);
+
+	test('a slide on a busy page only reads', async ({ page }) => {
+		await open(page);
+		const was = await read(page).textContent();
+		await slideWhileBusy(page, 60);
+		await page.waitForTimeout(1200);
+		await expect(page.locator('.fc .held')).toHaveCount(0);
+		await expect(read(page)).not.toHaveText(was!);
+	});
+
+	test('a hold on a busy page still totals', async ({ page }) => {
+		await open(page);
+		await slideWhileBusy(page, 340);
+		await expect(page.locator('.fc .held')).toBeVisible();
+		await expect(read(page)).toContainText('snow in');
+	});
+
 	test('sliding at once reads; up and down scrolls the page', async ({ page }) => {
 		await open(page);
 		const cdp = await page.context().newCDPSession(page);
