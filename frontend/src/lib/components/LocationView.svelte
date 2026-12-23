@@ -940,6 +940,7 @@
 				{band}
 				onband={spot ? undefined : setBand}
 				{nearby}
+				waiting={nearbyLoad === 'loading'}
 				{units}
 				spot={!!spot}
 			/>

@@ -70,6 +70,35 @@ json.dump({
     "stations": [st("E2E1", "Test ridge", 48.530, True), st("E2E2", "Test base", 48.542, False)],
 }, open(sys.argv[1], "w"))
 PY
+# And Crystal's, over the Observed tab's five days (its past is 31 Oct to 4 Nov, over the
+# end of daylight time): the summit measures everything, the base no wind.
+python3 - "$data/stations/resort-days.json" <<'PY'
+import json, math, sys
+N = 121
+def st(sid, name, lat, elev, base, wind):
+    temp = [None if i % 11 == 3 else round(base + 4 * math.sin(i / 24 * 6.283), 1) for i in range(N)]
+    blow = [round(30 + 20 * math.sin(i / 15)) if wind else None for i in range(N)]
+    return {
+        "id": sid, "name": name, "network": "Northwest Avalanche Center", "lat": lat, "lon": -121.48,
+        "elev_m": elev, "tz": "America/Los_Angeles", "obs_time": "2026-11-04T17:00+00:00",
+        "temp_c": base, "humidity": 91, "wind_kmh": 30 if wind else None,
+        "gust_kmh": 55 if wind else None, "wind_dir": 225 if wind else None,
+        "hourly": {
+            "temp_c": temp, "humidity": [70 + i % 30 for i in range(N)], "wind_kmh": blow,
+            "gust_kmh": [None if v is None else v + 20 for v in blow],
+            "wind_dir": [270 if wind else None] * N,
+        },
+        "url": f"https://www.weather.gov/wrh/timeseries?site={sid}",
+    }
+json.dump({
+    "generated_at": "2026-11-04T18:00:00+00:00", "hours_from": "2026-10-30T18:00+00:00", "errors": [],
+    "stations": [
+        st("E2E3", "Crystal Summit", 46.94, 2082, -8.0, True),
+        st("E2E4", "Crystal - Campbell Basin", 46.93, 1811, -5.0, False),
+        st("E2E5", "Crystal Base", 46.935, 1384, -1.0, False),
+    ],
+}, open(sys.argv[1], "w"))
+PY
 cat >"$data/avalanche/observations.geojson" <<'JSON'
 {"type":"FeatureCollection","generated_at":"2026-11-04T18:00:00+00:00","days":14,"errors":[],"features":[{"type":"Feature","geometry":{"type":"Point","coordinates":[-117.1,51.3]},"properties":{"id":"c8bc99e4-1b77-11f1-9993-0a58a9feac02","title":"Whumpfing at treeline","time":"2026-11-03T19:00+00:00","region":"Purcells","kinds":["snowpack","quick"],"images":1,"url":"https://avalanche.ca/mountain-information-network/submissions/c8bc99e4-1b77-11f1-9993-0a58a9feac02"}}]}
 JSON

@@ -50,7 +50,7 @@ const SECTIONS: [string, string, string][] = [
 	['whistler', 'Observed', 'By elevation'],
 	['rainy', 'Backcountry', 'Touring weather'],
 	['rainy', 'Confidence', 'Day by day'],
-	['crystal', 'Observed', 'Stations']
+	['crystal', 'Observed', 'Snow stations']
 ];
 for (const [loc, tab, heading] of SECTIONS) {
 	test(`${loc} → ${tab} draws without errors or sideways scrolling`, async ({ page }) => {

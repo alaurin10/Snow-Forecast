@@ -184,7 +184,7 @@
 {#if cards.length}
 	<section class="card st" aria-labelledby="st-h">
 		<div class="head">
-			<h2 id="st-h">Stations</h2>
+			<h2 id="st-h">Snow stations</h2>
 			<div class="seg" role="group" aria-label="Station view" use:glide>
 				<button aria-pressed={view === 'snow'} onclick={() => (view = 'snow')}>Snow</button>
 				<button aria-pressed={view === 'temp'} onclick={() => (view = 'temp')}>Temp</button>

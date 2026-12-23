@@ -384,7 +384,7 @@ describe('observed tab', () => {
 		const headings = [...container.querySelectorAll('h2')].map((h) => h.textContent?.trim());
 		// No past in this snapshot: no chart and no table; the forecast checks are on the
 		// Confidence tab now.
-		expect(headings).toEqual(['Stations']);
+		expect(headings).toEqual(['Snow stations']);
 		const names = [...container.querySelectorAll('.sc .nm')].map((n) => n.textContent?.trim());
 		// Morse Lake once (the snow station, also in the nearby list), then nearest first.
 		expect(names).toEqual(['Morse Lake', 'Unsurveyed', 'High Camp', 'Low Flat']);
@@ -417,7 +417,7 @@ describe('observed tab', () => {
 			units: 'metric',
 			width: 380
 		});
-		expect(none.queryByRole('heading', { name: 'Stations' })).toBeNull();
+		expect(none.queryByRole('heading', { name: 'Snow stations' })).toBeNull();
 	});
 });
 

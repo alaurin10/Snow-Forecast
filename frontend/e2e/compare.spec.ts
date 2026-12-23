@@ -182,7 +182,8 @@ test('every metric draws on a phone without sideways scrolling', async ({ page }
 	const before = (await page.locator('.reads').boundingBox())!.height;
 	await page.goto('/compare?loc=crystal', { waitUntil: 'networkidle' });
 	await expect(page.locator('.plot path.line')).toHaveCount(1);
-	expect((await page.locator('.reads').boundingBox())!.height).toBe(before);
+	// (Not to the last digit: a box's height is worked out from where it sits.)
+	expect((await page.locator('.reads').boundingBox())!.height).toBeCloseTo(before, 1);
 	expect(problems).toEqual([]);
 });
 
@@ -399,7 +400,7 @@ test('the Timeline button hides the timeline, leaving the chart its height', asy
 	await toggle.click();
 	await expect(page.locator('.lens')).toHaveCount(0);
 	await settle(page);
-	expect((await plot.boundingBox())!.height).toBe(h);
+	expect((await plot.boundingBox())!.height).toBeCloseTo(h, 1);
 	// The forecast chart shares the setting.
 	expect(await page.evaluate(() => localStorage.getItem('sw.showTimeline'))).toBe('off');
 	await page.getByRole('button', { name: 'Show the timeline' }).click();

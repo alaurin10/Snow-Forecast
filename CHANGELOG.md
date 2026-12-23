@@ -12,6 +12,13 @@ Notable changes to Snow Watch. The format follows
   Tap a day's name under the plot for that day hour by hour, and again for the days there
   were. Hold and drag across the plot (with a mouse, press and drag) to total the snow in
   that stretch; a tap or Escape puts it away. Shift with the arrow keys does the same.
+- **Mountain weather on the Observed tab.** The weather stations on the mountain (up to
+  four, from top to bottom) on one chart of the last five days: temperature, wind, gusts
+  or humidity, a line per station. Under it, a row per station with each day's high and
+  low, or strongest wind and where it blew from, under that day of the chart. Point at an
+  hour to read every station then; point at a row, or tap it, to pick out its line. An
+  anemometer that has read nothing but 0 for a day (iced up) shows as missing, here and on
+  the map. The tab's **Stations** section is now **Snow stations**.
 - **Ski areas' own weather stations on the map.** The Stations layer now also has some
   220 stations run by resorts and avalanche centers across the western US: Crystal's
   base, Green Valley, Campbell Basin and summit, Alpental, Stevens, Baker, Alta,
@@ -296,6 +303,7 @@ Notable changes to Snow Watch. The format follows
   far side, which while the globe flattened showed through as a smeared second globe.
 
 ### Fixed
+- The map panel no longer drops 2 px when its numbers replace their loading bars.
 - **The forecast chart's share image shows the chart as it is set.** It drew the first
   days from now whatever the chart showed; it now draws the window picked on the
   timeline (titled with its dates), with the snow total for that window, and the far

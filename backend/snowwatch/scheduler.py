@@ -543,6 +543,7 @@ class Worker:
             with self._fetcher() as fetcher:
                 out = resort_stations.refresh(
                     self.settings.resort_stations_path,
+                    self.settings.resort_days_path,
                     self.settings.resort_sites_path,
                     fetcher,
                     self._map_box(),
