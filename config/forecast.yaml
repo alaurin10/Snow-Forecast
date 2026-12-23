@@ -236,9 +236,11 @@ map:
   sat_wide_km: 36        # a 30 m view this far round each location (72 km square); 0: off
   # Snow stations (SNOTEL and BC snow pillows) and Avalanche Canada field reports.
   stations_minutes: 60   # depth and 24-hour change at every station in the box
-  # Ski areas' and avalanche centers' weather stations (temperature and wind), from NOAA's
-  # public API, hourly: about 230 small requests. false: off.
-  resort_stations: true
+  # Weather stations, hourly: the ski areas' and avalanche centers' own and those near a
+  # ski area or a location (NOAA, about 1,000 small requests), western Canada's
+  # (Environment Canada, about 200) and the snow stations' temperature, precipitation and
+  # wind. false: off.
+  weather_stations: true
   obs_minutes: 60        # Mountain Information Network reports
   obs_days: 14           # how far back reports go (at most 30)
   # NWAC's observations page (photos for the Webcams tab, reports on the map), read in a

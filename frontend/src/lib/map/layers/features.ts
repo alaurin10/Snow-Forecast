@@ -1,4 +1,4 @@
-// Snow stations, field reports and ATES ratings on the map: one GeoJSON source each,
+// Weather and snow stations, field reports and ATES ratings on the map: one GeoJSON source each,
 // added when first switched on and shown or hidden after that.
 import type {
 	ExpressionSpecification,
@@ -9,12 +9,11 @@ import type {
 import { ATES } from '../features';
 import { GEOJSON_ZOOM } from '../style';
 
-export const STATION_LAYERS = ['stations', 'station-labels'];
-export const RESORT_LAYERS = ['resort-stations', 'resort-station-labels'];
+export const STATION_LAYERS = ['stations', 'station-arrows', 'station-labels'];
 export const REPORT_LAYERS = ['reports'];
 export const ATES_LAYERS = ['ates-fill', 'ates-line'];
 /** Layers a tap opens something for: a station's or a report's sheet. */
-export const TAP_LAYERS = ['stations', 'resort-stations', 'reports'];
+export const TAP_LAYERS = ['stations', 'station-arrows', 'reports'];
 
 const vis = (on: boolean) => (on ? 'visible' : 'none') as 'visible' | 'none';
 
@@ -39,24 +38,86 @@ function show(map: MlMap, ids: string[], on: boolean) {
 	for (const id of ids) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', vis(on));
 }
 
-/** Station dots coloured by depth, labelled with the last 24 hours' new snow. */
+/** Wind as an arrow (the style has no sprite: made here, asked for by the map when it first
+ *  needs it), pointing up, to be turned the way the wind goes. */
+export const WIND_ARROW = 'sw-wind-arrow';
+export function windArrow(): { width: number; height: number; data: Uint8Array } {
+	const size = 48;
+	// Point, right barb, notch, left barb.
+	const p = [
+		[24, 7],
+		[37, 39],
+		[24, 32],
+		[11, 39]
+	];
+	const data = new Uint8Array(size * size * 4);
+	for (let y = 0; y < size; y++) {
+		for (let x = 0; x < size; x++) {
+			let inside = false;
+			let near = Infinity;
+			for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
+				const [ax, ay] = p[i];
+				const [bx, by] = p[j];
+				const [px, py] = [x + 0.5, y + 0.5];
+				if (ay > py !== by > py && px < ((bx - ax) * (py - ay)) / (by - ay) + ax) inside = !inside;
+				const [dx, dy] = [bx - ax, by - ay];
+				const f = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)));
+				near = Math.min(near, Math.hypot(px - ax - f * dx, py - ay - f * dy));
+			}
+			// MapLibre's SDF edge is at 192; outward it fades for the halo.
+			const v = 192 + (inside ? near : -near) * 24;
+			data[(y * size + x) * 4 + 3] = Math.max(0, Math.min(255, Math.round(v)));
+		}
+	}
+	return { width: size, height: size, data };
+}
+
+/** Weather and snow stations: dots (arrows for wind) in the colour of what they read, with
+ *  the number beside them. A mountain's own come in from far out and win their place. */
 export function setStations(
 	map: MlMap,
 	data: GeoJSON.FeatureCollection | null,
 	on: boolean,
+	dark: boolean,
 	halo: string
 ) {
+	if (data && !map.hasImage(WIND_ARROW))
+		map.addImage(WIND_ARROW, windArrow(), { sdf: true, pixelRatio: 2 });
 	if (data && source(map, 'stations', data)) {
+		const close: ExpressionSpecification = ['>=', ['zoom'], ['get', 'zoom']];
 		map.addLayer({
 			id: 'stations',
 			type: 'circle',
 			source: 'stations',
 			minzoom: 5,
+			filter: ['all', close, ['!', ['get', 'arrow']]],
+			layout: { 'circle-sort-key': ['-', ['get', 'rank']] },
 			paint: {
 				'circle-radius': ['interpolate', ['linear'], ['zoom'], 5, 3.5, 10, 6.5],
 				'circle-color': ['get', 'color'],
-				'circle-stroke-color': ['case', ['get', 'fresh'], '#ffffff', 'rgba(255,255,255,0.7)'],
-				'circle-stroke-width': ['case', ['get', 'fresh'], 2.2, 1.2]
+				'circle-stroke-color': '#1b2433',
+				'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 5, 1, 10, 1.8]
+			}
+		});
+		map.addLayer({
+			id: 'station-arrows',
+			type: 'symbol',
+			source: 'stations',
+			minzoom: 5,
+			filter: ['all', close, ['get', 'arrow']],
+			layout: {
+				'icon-image': WIND_ARROW,
+				'icon-size': ['interpolate', ['linear'], ['zoom'], 5, 0.62, 10, 1.05],
+				'icon-rotate': ['get', 'to'],
+				'icon-rotation-alignment': 'map',
+				'icon-allow-overlap': true,
+				'icon-ignore-placement': true,
+				'symbol-sort-key': ['-', ['get', 'rank']]
+			},
+			paint: {
+				'icon-color': ['get', 'color'],
+				'icon-halo-color': '#1b2433',
+				'icon-halo-width': 1.5
 			}
 		});
 		map.addLayer({
@@ -64,66 +125,23 @@ export function setStations(
 			type: 'symbol',
 			source: 'stations',
 			minzoom: 7,
-			filter: ['!=', ['get', 'label'], ''],
+			filter: close,
 			layout: {
 				'text-field': ['get', 'label'],
 				'text-font': ['Open Sans Semibold'],
-				'text-size': 11.5,
-				'text-anchor': 'left',
-				'text-offset': [0.75, 0],
-				'text-optional': true
-			},
-			paint: { 'text-color': '#1f4fb0', 'text-halo-color': halo, 'text-halo-width': 1.6 }
-		});
-	}
-	if (map.getLayer('station-labels'))
-		map.setPaintProperty('station-labels', 'text-halo-color', halo);
-	show(map, STATION_LAYERS, on);
-}
-
-/** Ski areas' and avalanche centers' weather stations: dots in their temperature's colour
- *  with a dark ring (a snow station's is white), and the temperature beside them. */
-export function setResortStations(
-	map: MlMap,
-	data: GeoJSON.FeatureCollection | null,
-	on: boolean,
-	dark: boolean,
-	halo: string
-) {
-	if (data && source(map, 'resort-stations', data)) {
-		map.addLayer({
-			id: 'resort-stations',
-			type: 'circle',
-			source: 'resort-stations',
-			minzoom: 5,
-			paint: {
-				'circle-radius': ['interpolate', ['linear'], ['zoom'], 5, 3, 10, 6],
-				'circle-color': ['get', 'color'],
-				'circle-stroke-color': '#1b2433',
-				'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 5, 1.2, 10, 1.8]
-			}
-		});
-		map.addLayer({
-			id: 'resort-station-labels',
-			type: 'symbol',
-			source: 'resort-stations',
-			minzoom: 8.5,
-			filter: ['!=', ['get', 'label'], ''],
-			layout: {
-				'text-field': ['get', 'label'],
-				'text-font': ['Open Sans Semibold'],
-				'text-size': 12.5,
+				'text-size': ['interpolate', ['linear'], ['zoom'], 7, 11.5, 11, 13.5],
 				'text-variable-anchor': ['left', 'right', 'bottom', 'top'],
-				'text-radial-offset': 0.75
+				'text-radial-offset': 0.8,
+				'symbol-sort-key': ['get', 'rank']
 			},
-			paint: { 'text-halo-width': 1.6 }
+			paint: { 'text-halo-width': 1.8 }
 		});
 	}
-	if (map.getLayer('resort-station-labels')) {
-		map.setPaintProperty('resort-station-labels', 'text-color', dark ? '#f2f5fa' : '#1b2433');
-		map.setPaintProperty('resort-station-labels', 'text-halo-color', halo);
+	if (map.getLayer('station-labels')) {
+		map.setPaintProperty('station-labels', 'text-color', dark ? '#f2f5fa' : '#1b2433');
+		map.setPaintProperty('station-labels', 'text-halo-color', halo);
 	}
-	show(map, RESORT_LAYERS, on);
+	show(map, STATION_LAYERS, on);
 }
 
 /** Field reports as rings in the colour of their most telling kind. */

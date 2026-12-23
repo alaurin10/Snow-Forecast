@@ -1,67 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import type { AtesOut, MapStation, ObsOut, StationsOut } from '../types.gen';
+import type { AtesOut, ObsOut } from '../types.gen';
 import {
 	ago,
 	ATES,
 	atesGeojson,
 	depthColor,
 	DEPTH_STEPS,
-	networkName,
-	newSnowLabel,
 	REPORT_KINDS,
 	reportColor,
-	reportsGeojson,
-	sparkline,
-	stationsGeojson
+	reportsGeojson
 } from './features';
 import { hereItems, skiLines, type Hit } from './here';
 
-const station = (over: Partial<MapStation> = {}): MapStation => ({
-	id: '908:WA:SNTL',
-	name: 'Olallie Meadows',
-	network: 'snotel',
-	lat: 47.37,
-	lon: -121.44,
-	elev_m: 1222,
-	obs_time: '2026-11-12T17:00+00:00',
-	depth_cm: 40,
-	change24_cm: 15,
-	daily: [],
-	...over
-});
-
-describe('snow stations', () => {
-	it('colours depth and labels new snow in the viewer’s units', () => {
+describe('snow depth and ages', () => {
+	it('colours depth from bare to deep', () => {
 		expect(depthColor(0)).toBe(DEPTH_STEPS[0].color);
 		expect(depthColor(40)).toBe(DEPTH_STEPS[2].color);
 		expect(depthColor(250)).toBe(DEPTH_STEPS[4].color);
 		expect(depthColor(null)).toBe('#8a8f98');
-		expect(newSnowLabel(15.2, 'metric')).toBe('+15');
-		expect(newSnowLabel(15.2, 'imperial')).toBe('+6');
-		expect(newSnowLabel(0.5, 'metric')).toBe('');
-		expect(newSnowLabel(-3, 'metric')).toBe('');
-	});
-
-	it('builds the map’s points', () => {
-		const d: StationsOut = {
-			generated_at: 'x',
-			stations: [station(), station({ change24_cm: null, network: 'bc' })]
-		};
-		const fc = stationsGeojson(d, 'metric');
-		expect(fc.features[0].properties).toMatchObject({ i: 0, label: '+15', fresh: true });
-		expect(fc.features[1].properties).toMatchObject({ i: 1, label: '', fresh: false });
-		expect(fc.features[0].geometry).toEqual({ type: 'Point', coordinates: [-121.44, 47.37] });
-		expect(networkName(d.stations[1])).toMatch(/BC River Forecast Centre/);
-	});
-
-	it('draws a week as a sparkline, with gaps for missing days', () => {
-		const days = [10, 12, null, 20, 30].map((v) => ({ depth_cm: v }));
-		const { d, max } = sparkline(days, 100, 40);
-		expect(max).toBe(30);
-		expect(d.match(/M/g)).toHaveLength(2);
-		expect(d.startsWith('M0.0,26.7L25.0,24.0')).toBe(true);
-		expect(d.endsWith('L100.0,0.0')).toBe(true);
-		expect(sparkline([{ depth_cm: 5 }], 100, 40).d).toBe('');
 	});
 
 	it('says how old a reading is', () => {

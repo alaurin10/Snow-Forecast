@@ -39,66 +39,18 @@ echo '{"type":"FeatureCollection","generated_at":null,"features":[]}' >"$data/av
 # without asking the network for tiles.
 mkdir -p "$data/sat"
 echo '{"generated_at":null,"viirs_date":null,"locations":[]}' >"$data/sat/index.json"
-# Two snow stations, one field report and one ATES file, so the map's feature layers load
+# Two snow stations (the Observed tab's), one field report and one ATES file, so the map's feature layers load
 # (the worker fetches the real ones hourly). The second station, east of Rainy Pass, and a
 # glacier south of it (the OpenStreetMap file) are there to be tapped (e2e/mappanel.spec.ts).
 mkdir -p "$data/stations" "$data/overlays"
 cat >"$data/stations/stations.json" <<'JSON'
 {"generated_at":"2026-11-04T18:00:00+00:00","errors":[],"stations":[{"id":"908:WA:SNTL","name":"Olallie Meadows","network":"snotel","lat":47.37,"lon":-121.44,"elev_m":1222,"obs_time":"2026-11-04T17:00+00:00","depth_cm":40.6,"change24_cm":15.2,"daily":[{"date":"2026-11-01","depth_cm":10.2},{"date":"2026-11-02","depth_cm":20.3},{"date":"2026-11-03","depth_cm":25.4}],"url":"https://wcc.sc.egov.usda.gov/nwcc/site?sitenum=908"},{"id":"e2e:WA:SNTL","name":"Rainy Pass test station","network":"snotel","lat":48.518,"lon":-120.715,"elev_m":1480,"obs_time":"2026-11-04T17:00+00:00","depth_cm":20.3,"change24_cm":5.1,"daily":[],"url":null}]}
 JSON
-# Two weather stations north of the pass (clear of the glacier), one with no anemometer.
-python3 - "$data/stations/resort.json" <<'PY'
-import json, sys
-def st(sid, name, lat, wind):
-    hours = range(49)
-    return {
-        "id": sid, "name": name, "network": "Northwest Avalanche Center", "lat": lat, "lon": -120.75,
-        "elev_m": 1900, "tz": "America/Los_Angeles", "obs_time": "2026-11-04T17:00+00:00",
-        "temp_c": -4.4, "humidity": 91, "wind_kmh": 30 if wind else None,
-        "gust_kmh": 55 if wind else None, "wind_dir": 225 if wind else None,
-        "hourly": {
-            "temp_c": [None if i % 9 == 4 else round(-10 + i / 8, 1) for i in hours],
-            "humidity": [90 for _ in hours],
-            "wind_kmh": [20 + i % 7 if wind else None for i in hours],
-            "gust_kmh": [40 + i % 11 if wind else None for i in hours],
-            "wind_dir": [270 if wind else None for _ in hours],
-        },
-        "url": f"https://www.weather.gov/wrh/timeseries?site={sid}",
-    }
-json.dump({
-    "generated_at": "2026-11-04T18:00:00+00:00", "hours_from": "2026-11-02T18:00+00:00", "errors": [],
-    "stations": [st("E2E1", "Test ridge", 48.530, True), st("E2E2", "Test base", 48.542, False)],
-}, open(sys.argv[1], "w"))
-PY
-# And Crystal's, over the Observed tab's five days (its past is 31 Oct to 4 Nov, over the
-# end of daylight time): the summit measures everything, the base no wind.
-python3 - "$data/stations/resort-days.json" <<'PY'
-import json, math, sys
-N = 121
-def st(sid, name, lat, elev, base, wind):
-    temp = [None if i % 11 == 3 else round(base + 4 * math.sin(i / 24 * 6.283), 1) for i in range(N)]
-    blow = [round(30 + 20 * math.sin(i / 15)) if wind else None for i in range(N)]
-    return {
-        "id": sid, "name": name, "network": "Northwest Avalanche Center", "lat": lat, "lon": -121.48,
-        "elev_m": elev, "tz": "America/Los_Angeles", "obs_time": "2026-11-04T17:00+00:00",
-        "temp_c": base, "humidity": 91, "wind_kmh": 30 if wind else None,
-        "gust_kmh": 55 if wind else None, "wind_dir": 225 if wind else None,
-        "hourly": {
-            "temp_c": temp, "humidity": [70 + i % 30 for i in range(N)], "wind_kmh": blow,
-            "gust_kmh": [None if v is None else v + 20 for v in blow],
-            "wind_dir": [270 if wind else None] * N,
-        },
-        "url": f"https://www.weather.gov/wrh/timeseries?site={sid}",
-    }
-json.dump({
-    "generated_at": "2026-11-04T18:00:00+00:00", "hours_from": "2026-10-30T18:00+00:00", "errors": [],
-    "stations": [
-        st("E2E3", "Crystal Summit", 46.94, 2082, -8.0, True),
-        st("E2E4", "Crystal - Campbell Basin", 46.93, 1811, -5.0, False),
-        st("E2E5", "Crystal Base", 46.935, 1384, -1.0, False),
-    ],
-}, open(sys.argv[1], "w"))
-PY
+# The weather stations, as the worker writes them (two files a source). Round Rainy Pass: the
+# snow station east of it, and two north of it (clear of the glacier), one with no
+# anemometer. And Crystal's, over the Observed tab's five days (its past is 31 Oct to 4 Nov,
+# over the end of daylight time): the summit measures everything, the base no wind.
+uv run --frozen python "$here/stations_fixture.py" "$data/stations/weather"
 cat >"$data/avalanche/observations.geojson" <<'JSON'
 {"type":"FeatureCollection","generated_at":"2026-11-04T18:00:00+00:00","days":14,"errors":[],"features":[{"type":"Feature","geometry":{"type":"Point","coordinates":[-117.1,51.3]},"properties":{"id":"c8bc99e4-1b77-11f1-9993-0a58a9feac02","title":"Whumpfing at treeline","time":"2026-11-03T19:00+00:00","region":"Purcells","kinds":["snowpack","quick"],"images":1,"url":"https://avalanche.ca/mountain-information-network/submissions/c8bc99e4-1b77-11f1-9993-0a58a9feac02"}}]}
 JSON

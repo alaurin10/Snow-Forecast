@@ -22,21 +22,24 @@ Notable changes to Snow Watch. The format follows
   Tap a day's name under the plot for that day hour by hour, and again for the days there
   were. Hold and drag across the plot (with a mouse, press and drag) to total the snow in
   that stretch; a tap or Escape puts it away. Shift with the arrow keys does the same.
-- **Mountain weather on the Observed tab.** The weather stations on the mountain (up to
-  four, from top to bottom) on one chart of the last five days: temperature, wind, gusts
+- **Mountain weather on the Observed tab.** The weather stations on the mountain, or the
+  nearest ones when it has none (up to four, from top to bottom) on one chart of the last five days: temperature, wind, gusts
   or humidity, a line per station. Under it, a row per station with each day's high and
   low, or strongest wind and where it blew from, under that day of the chart. Point at an
   hour to read every station then; point at a row, or tap it, to pick out its line. An
   anemometer that has read nothing but 0 for a day (iced up) shows as missing, here and on
   the map. The tab's **Stations** section is now **Snow stations**.
-- **Ski areas' own weather stations on the map.** The Stations layer now also has some
-  220 stations run by resorts and avalanche centers across the western US: Crystal's
-  base, Green Valley, Campbell Basin and summit, Alpental, Stevens, Baker, Alta,
-  Snowbird, Jackson Hole, Mammoth, Palisades and more. Each is a dot in its
-  temperature's colour with a dark ring, with the temperature beside it zoomed in. Tap
-  one for its temperature, humidity, wind and gusts now, and the last 48 hours as plots:
-  point anywhere on them to read that hour. The readings come through NOAA's public API,
-  which has no snow depth from these stations.
+- **Weather stations all over the map.** The Stations layer now has every station that
+  reports hourly near a ski area or a saved location across the West: ski areas' and
+  avalanche centers' own, the SNOTEL sites and BC's snow pillows with their weather as well
+  as their snow, NOAA's airports and road and fire-weather stations, Environment Canada's,
+  Parks Canada's and BC's highway stations. Whistler, Revelstoke, Banff, Mt. Bachelor and
+  Ruby Mountain, which had none, have some now. **Stations** in the Layers sheet picks what
+  they show: temperature, wind (an arrow the way it blows), snow depth or new snow.
+- **One station card, with a chart you can read.** Tap any station for the same six tiles
+  (temperature, wind, humidity, snow depth, precipitation, snow water) and one large chart
+  of the tile picked, over two days or five, with the days banded and named, the highest and
+  lowest numbered, and the freezing line. Point at an hour to read it in the tiles.
 - **A widget endpoint.** `GET /api/widget/{id}`: one location's headline snow, each
   band as it is now (temperature, wind, gusts, cloud) and a week of day and night snow
   and ski days, in a few KB, for a Home Screen widget.

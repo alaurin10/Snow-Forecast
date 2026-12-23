@@ -18,7 +18,6 @@ from snowwatch import (
     modelwatch,
     observations,
     pastcheck,
-    resort_stations,
     spots,
     stations,
 )
@@ -80,6 +79,8 @@ from snowwatch.sources.openmeteo import SOURCE
 from snowwatch.store import repo
 from snowwatch.store.db import connect
 from snowwatch.verify import VerificationOut, headline_source, verification
+from snowwatch.wx.model import near as near_mountain
+from snowwatch.wx.store import on_one_clock, read_stations, store
 
 log = logging.getLogger("snowwatch.api")
 
@@ -145,7 +146,6 @@ NEARBY_AREA_REPORTS = 16  # the Backcountry tab's recent observations
 NEAR_KM = 20.0
 # The map's station and report files as last read: path → (file time, parsed).
 _stations_cache: dict[str, tuple[float, stations.StationsOut | None]] = {}
-_resort_cache: dict[str, tuple[float, resort_stations.ResortStationsOut | None]] = {}
 _obs_cache: dict[str, tuple[float, observations.ObsOut | None]] = {}
 
 # Decoded snapshots, by location: (run_id, snapshot). A newer run replaces the entry.
@@ -438,7 +438,9 @@ def nearby_at(
         ),
         key=lambda x: x.distance_km,
     )
-    resort = _cached(_resort_cache, settings.resort_days_path, resort_stations.read)
+    wx_dir = settings.weather_stations_dir
+    away = {s.id: d for s, d in near_mountain(store.stations(wx_dir), lat, lon)}
+    resort_from, resort = on_one_clock(read_stations(wx_dir, list(away)))
     obs = observations.merge(
         _cached(_obs_cache, settings.obs_path, observations.read),
         _cached(_obs_cache, settings.nwac_obs_path, observations.read),
@@ -465,11 +467,8 @@ def nearby_at(
         radius_km=NEARBY_KM,
         stations_at=st.generated_at if st else None,
         stations=near[:NEARBY_STATIONS],
-        resort=[
-            NearbyResort(station=s, distance_km=d)
-            for s, d in resort_stations.near(resort.stations if resort else [], lat, lon)
-        ],
-        resort_from=resort.hours_from if resort else None,
+        resort=[NearbyResort(station=s, distance_km=away[s.id]) for s in resort],
+        resort_from=resort_from,
         reports_at=obs.generated_at if obs else None,
         reports_days=obs.days if obs else None,
         reports=reports[:NEARBY_REPORTS],
@@ -520,7 +519,6 @@ def make_router() -> APIRouter:
     _snapshots.clear()  # a new app may point at a different database
     _zones_cache.clear()
     _stations_cache.clear()
-    _resort_cache.clear()
     _obs_cache.clear()
     _zone_docs_cache.clear()
     # The multi-location responses, rebuilt when a snapshot, location or bulletin changes.

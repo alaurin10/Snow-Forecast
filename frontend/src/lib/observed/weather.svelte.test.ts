@@ -31,6 +31,7 @@ function near(name: string, elev_m: number, over: object = {}, hourly: object = 
 			id: name,
 			name,
 			network: 'Northwest Avalanche Center',
+			kind: 'mountain',
 			lat: 46.9,
 			lon: -121.5,
 			elev_m,

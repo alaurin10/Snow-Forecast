@@ -314,9 +314,9 @@ def cmd_map(args: argparse.Namespace, settings: Settings) -> int:
     """Redraw one part of the map's pictures now (`all` is the same as `precip`; `layers` is
     snow level, wind, snow on the ground, observed snowfall, clouds, temperature and
     pressure), look for new satellite scenes (`sat`), or fetch the snow stations
-    (`stations`), the resorts' weather stations (`resort`), Avalanche Canada's field
-    reports (`obs`), NWAC's observations (`nwac`) or GEFS's pressure outlook past 16 days
-    (`outlook`)."""
+    (`stations`), a source's weather stations (`noaa-stations`, `canada-stations`,
+    `snow-weather`), Avalanche Canada's field reports (`obs`), NWAC's observations (`nwac`)
+    or GEFS's pressure outlook past 16 days (`outlook`)."""
     from snowwatch.scheduler import Worker
 
     w = Worker(settings, get_forecast_config())
@@ -328,7 +328,9 @@ def cmd_map(args: argparse.Namespace, settings: Settings) -> int:
         "layers": w.weather_layers,
         "sat": w.satellite,
         "stations": w.snow_stations,
-        "resort": w.resort_stations,
+        "noaa-stations": w.noaa_stations,
+        "canada-stations": w.canada_stations,
+        "snow-weather": w.snow_weather,
         "obs": w.observations,
         "nwac": w.nwac_observations,
         "outlook": w.pressure_outlook,
@@ -680,7 +682,9 @@ def build_parser() -> argparse.ArgumentParser:
             "layers",
             "sat",
             "stations",
-            "resort",
+            "noaa-stations",
+            "canada-stations",
+            "snow-weather",
             "obs",
             "nwac",
             "outlook",

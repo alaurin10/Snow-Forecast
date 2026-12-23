@@ -23,7 +23,8 @@ snow stations measured, and the official avalanche rating.
   days, and a board of every metric for each location over those days. Save a set as a group (kept in your
   browser) to open it again later.
 - **Overview, calendar and map**: where and when the snow is, storm cycles, a
-  radar and forecast precipitation map with ski runs and 3D terrain, and forecast
+  radar and forecast precipitation map with ski runs, 3D terrain and what some 2,500
+  weather and snow stations read now (tap one for its last five days), and forecast
   snow level, wind, temperature (adjusted to the height of the terrain) and sea-level
   pressure (the whole world, with labelled isobars and highs and lows, to about 2
   months) layers. The wind shows gusts near the ground, or the wind low, mid and high

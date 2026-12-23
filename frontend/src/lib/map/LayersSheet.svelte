@@ -20,6 +20,7 @@
 		type MapOverlay,
 		type MapWeather
 	} from '../prefs.svelte';
+	import { STATION_METRICS } from './stations';
 	import { swipeClose } from '../swipeclose';
 	import { panel } from '../motion';
 
@@ -204,8 +205,8 @@
 		{
 			id: 'stations',
 			label: 'Stations',
-			name: 'Snow and weather stations',
-			about: 'Snow stations: depth and new snow. Resort stations: temperature and wind.'
+			name: 'Weather and snow stations',
+			about: 'Weather and snow stations: tap one for its last five days.'
 		},
 		{
 			id: 'zones',
@@ -452,6 +453,19 @@
 					)}
 				{/each}
 			</div>
+			<!-- What the stations say. Always here, so switching them on moves nothing. -->
+			<div class="shead metric" class:off={!prefs.mapFeatures.has('stations')}>
+				<h4 class="eyebrow">Stations</h4>
+				<div class="seg shade" role="group" use:glide aria-label="Stations show">
+					{#each STATION_METRICS as m (m.id)}
+						<button
+							aria-pressed={prefs.mapStation === m.id}
+							disabled={!prefs.mapFeatures.has('stations')}
+							onclick={() => prefs.setMapStation(m.id)}>{m.label}</button
+						>
+					{/each}
+				</div>
+			</div>
 			{#if info.show}
 				<p class="about">
 					{shownFeatures || 'Nothing extra is shown.'} Zoomed out the map is a globe, and flat from a
@@ -580,6 +594,9 @@
 		font-size: var(--fs-2xs);
 		padding: 2px 8px;
 	}
+	.metric.off .seg {
+		opacity: 0.5;
+	}
 	.about {
 		margin: 0 2px;
 		font-size: var(--fs-2xs);
@@ -648,6 +665,15 @@
 		}
 		.body :global(.mp-tiles button > span) {
 			font-size: var(--fs-xs);
+		}
+	}
+	/* A small phone (375 x 667): the stations' row too, without scrolling. */
+	@media (max-width: 1099px) and (max-height: 720px) {
+		.body {
+			gap: 6px;
+		}
+		.body :global(.mp-tiles button) {
+			height: 31px;
 		}
 	}
 	/* The narrowest phones: three across, so every word fits its tile. */

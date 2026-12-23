@@ -21,8 +21,9 @@ export interface ApiTypes {
 	map_clouds: MapCloudsOut;
 	map_concern: ConcernOut;
 	map_point: PointOut;
-	map_resort_stations: ResortStationsOut;
+	map_station_days: StationDaysOut;
 	map_stations: StationsOut;
+	map_weather_stations: StationsNowOut;
 	map_wind: MapWindOut;
 	me: Me;
 	meta: MetaOut;
@@ -766,48 +767,59 @@ export interface PointTotal {
 	window: number;
 }
 /**
+ * One station's last five days.
+ *
  * This interface was referenced by `ApiTypes`'s JSON-Schema
- * via the `definition` "ResortStationsOut".
+ * via the `definition` "StationDaysOut".
  */
-export interface ResortStationsOut {
-	errors?: string[];
-	generated_at: string;
+export interface StationDaysOut {
 	hours_from: string;
-	stations: ResortStation[];
+	station: WeatherStation;
 }
 /**
+ * A station with its last five days.
+ *
  * This interface was referenced by `ApiTypes`'s JSON-Schema
- * via the `definition` "ResortStation".
+ * via the `definition` "WeatherStation".
  */
-export interface ResortStation {
-	elev_m: number | null;
-	gust_kmh: number | null;
-	hourly: ResortHours;
-	humidity: number | null;
+export interface WeatherStation {
+	depth_cm?: number | null;
+	elev_m?: number | null;
+	gust_kmh?: number | null;
+	hourly: StationSeries;
+	humidity?: number | null;
 	id: string;
+	kind: 'mountain' | 'snow' | 'weather' | 'road' | 'home';
 	lat: number;
 	lon: number;
 	name: string;
 	network: string;
+	new24_cm?: number | null;
 	obs_time: string;
-	temp_c: number | null;
+	precip24_mm?: number | null;
+	swe_mm?: number | null;
+	temp_c?: number | null;
 	tz: string;
-	url: string;
-	wind_dir: number | null;
-	wind_kmh: number | null;
+	url?: string | null;
+	wind_dir?: number | null;
+	wind_kmh?: number | null;
 }
 /**
- * One of each an hour from the file's `hours_from` on; null where it sent nothing.
+ * One of each an hour from the file's `hours_from` on, null where it sent nothing; the
+ * whole list null for what it doesn't measure.
  *
  * This interface was referenced by `ApiTypes`'s JSON-Schema
- * via the `definition` "ResortHours".
+ * via the `definition` "StationSeries".
  */
-export interface ResortHours {
-	gust_kmh: (number | null)[];
-	humidity: (number | null)[];
-	temp_c: (number | null)[];
-	wind_dir: (number | null)[];
-	wind_kmh: (number | null)[];
+export interface StationSeries {
+	depth_cm?: (number | null)[] | null;
+	gust_kmh?: (number | null)[] | null;
+	humidity?: (number | null)[] | null;
+	precip_mm?: (number | null)[] | null;
+	swe_mm?: (number | null)[] | null;
+	temp_c?: (number | null)[] | null;
+	wind_dir?: (number | null)[] | null;
+	wind_kmh?: (number | null)[] | null;
 }
 /**
  * This interface was referenced by `ApiTypes`'s JSON-Schema
@@ -842,6 +854,41 @@ export interface MapStation {
 export interface StationDay {
 	date: string;
 	depth_cm: number | null;
+}
+/**
+ * This interface was referenced by `ApiTypes`'s JSON-Schema
+ * via the `definition` "StationsNowOut".
+ */
+export interface StationsNowOut {
+	errors?: string[];
+	generated_at: string;
+	stations: StationNow[];
+}
+/**
+ * A station as the map draws it: each value its newest reading, null when that's too
+ * old to be now (or it doesn't measure it).
+ *
+ * This interface was referenced by `ApiTypes`'s JSON-Schema
+ * via the `definition` "StationNow".
+ */
+export interface StationNow {
+	depth_cm?: number | null;
+	elev_m?: number | null;
+	gust_kmh?: number | null;
+	humidity?: number | null;
+	id: string;
+	kind: 'mountain' | 'snow' | 'weather' | 'road' | 'home';
+	lat: number;
+	lon: number;
+	name: string;
+	network: string;
+	new24_cm?: number | null;
+	obs_time: string;
+	precip24_mm?: number | null;
+	swe_mm?: number | null;
+	temp_c?: number | null;
+	wind_dir?: number | null;
+	wind_kmh?: number | null;
 }
 /**
  * Wind and new snow per location for the map's wind-effect layer.
@@ -1000,7 +1047,7 @@ export interface ObsSign {
  */
 export interface NearbyResort {
 	distance_km: number;
-	station: ResortStation;
+	station: WeatherStation;
 }
 /**
  * This interface was referenced by `ApiTypes`'s JSON-Schema

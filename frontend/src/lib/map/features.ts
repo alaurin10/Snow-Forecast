@@ -1,9 +1,7 @@
-// The map's point and area features from the server: snow stations (SNOTEL and BC snow
-// pillows), Avalanche Canada's field reports, and the ATES ratings the owner supplied.
+// The map's point and area features from the server: Avalanche Canada's field reports and
+// the ATES ratings the owner supplied (stations: ./stations.ts), and snow depth's colours.
 // Pure functions: GeoJSON for the map, and words for the sheets.
-import type { AtesOut, MapStation, ObsOut, StationsOut } from '../types.gen';
-import type { UnitSystem } from '../units';
-import { cmToIn } from '../units';
+import type { AtesOut, ObsOut } from '../types.gen';
 
 // ---- Snow stations -----------------------------------------------------------------
 
@@ -23,34 +21,6 @@ export function depthColor(cm: number | null | undefined): string {
 	return c;
 }
 
-/** "+12" (cm or in) for a station's new snow in 24 hours; '' when it hasn't snowed. */
-export function newSnowLabel(cm: number | null | undefined, units: UnitSystem): string {
-	if (cm == null || cm < 1) return '';
-	return units === 'imperial' ? `+${Math.round(cmToIn(cm))}` : `+${Math.round(cm)}`;
-}
-
-export function stationsGeojson(d: StationsOut, units: UnitSystem): GeoJSON.FeatureCollection {
-	return {
-		type: 'FeatureCollection',
-		features: d.stations.map((s, i) => ({
-			type: 'Feature',
-			id: i,
-			properties: {
-				i,
-				color: depthColor(s.depth_cm),
-				label: newSnowLabel(s.change24_cm, units),
-				fresh: (s.change24_cm ?? 0) >= 1
-			},
-			geometry: { type: 'Point', coordinates: [s.lon, s.lat] }
-		}))
-	};
-}
-
-/** Where a station's numbers come from. */
-export function networkName(s: MapStation): string {
-	return s.network === 'bc' ? 'BC River Forecast Centre snow pillow' : 'NRCS SNOTEL';
-}
-
 /** "3 h ago", "2 days ago": how old a reading or report is. */
 export function ago(iso: string | null | undefined, now = Date.now()): string {
 	if (!iso) return '';
@@ -60,32 +30,6 @@ export function ago(iso: string | null | undefined, now = Date.now()): string {
 	if (h < 1) return 'within the hour';
 	if (h < 36) return `${Math.round(h)} h ago`;
 	return `${Math.round(h / 24)} days ago`;
-}
-
-/** The week's daily depths as sparkline points in a w × h box (null days leave gaps). */
-export function sparkline(
-	days: { depth_cm: number | null }[],
-	w: number,
-	h: number
-): { d: string; max: number } {
-	const vals = days.map((d) => d.depth_cm);
-	const got = vals.filter((v): v is number => v != null);
-	if (got.length < 2) return { d: '', max: got[0] ?? 0 };
-	const max = Math.max(10, ...got);
-	const step = w / Math.max(1, vals.length - 1);
-	let d = '';
-	let pen = false;
-	vals.forEach((v, i) => {
-		if (v == null) {
-			pen = false;
-			return;
-		}
-		const x = (i * step).toFixed(1);
-		const y = (h - (v / max) * h).toFixed(1);
-		d += `${pen ? 'L' : 'M'}${x},${y}`;
-		pen = true;
-	});
-	return { d, max };
 }
 
 // ---- Field reports -----------------------------------------------------------------

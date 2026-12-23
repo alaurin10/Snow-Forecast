@@ -1,8 +1,8 @@
-// The Observed tab's weather stations on the mountain: ski areas' and avalanche centers'
-// own (/nearby's `resort`), on the tab's five days. Their hourly readings are laid on the
+// The Observed tab's weather stations on the mountain: its own first, else the
+// closest to it (/nearby's `resort`), on the tab's five days. Their hourly readings are laid on the
 // same hour slots, so every station shares one chart and its days line up with the table
 // under it. Pure functions.
-import type { NearbyResort, ResortStation } from '../types.gen';
+import type { NearbyResort } from '../types.gen';
 import { dateOf } from '../time';
 import { compass } from '../conditions';
 import { addDays, DAYS } from './week';
@@ -30,6 +30,8 @@ export interface Line {
 	name: string;
 	full: string;
 	elev_m: number | null;
+	/** From the location. */
+	km: number;
 	/** One an hour from the first day's midnight, on the location's clock. */
 	v: Record<View, Values>;
 	dir: Values;
@@ -85,26 +87,29 @@ export function weatherLines(
 	dates: string[],
 	place: string
 ): Line[] {
-	return near.map(({ station: s }: { station: ResortStation }) => {
-		const slots = slotsOf(from, s.hourly.temp_c.length, s.tz, dates);
+	return near.map(({ station: s, distance_km: km }) => {
+		const h = s.hourly;
+		const n = Math.max(...Object.values(h).map((v) => v?.length ?? 0), 0);
+		const slots = slotsOf(from, n, s.tz, dates);
 		return {
 			id: s.id,
 			name: shortName(s.name, place),
 			full: s.name,
-			elev_m: s.elev_m,
+			elev_m: s.elev_m ?? null,
+			km,
 			v: {
-				temp: lay(s.hourly.temp_c, slots),
-				wind: lay(s.hourly.wind_kmh, slots),
-				gust: lay(s.hourly.gust_kmh, slots),
-				humidity: lay(s.hourly.humidity, slots)
+				temp: lay(h.temp_c ?? [], slots),
+				wind: lay(h.wind_kmh ?? [], slots),
+				gust: lay(h.gust_kmh ?? [], slots),
+				humidity: lay(h.humidity ?? [], slots)
 			},
-			dir: lay(s.hourly.wind_dir, slots),
+			dir: lay(h.wind_dir ?? [], slots),
 			now: {
-				temp: s[FIELD.temp],
-				wind: s[FIELD.wind],
-				gust: s[FIELD.gust],
-				humidity: s[FIELD.humidity],
-				dir: s.wind_dir
+				temp: s[FIELD.temp] ?? null,
+				wind: s[FIELD.wind] ?? null,
+				gust: s[FIELD.gust] ?? null,
+				humidity: s[FIELD.humidity] ?? null,
+				dir: s.wind_dir ?? null
 			}
 		};
 	});
