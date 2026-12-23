@@ -119,6 +119,7 @@ Notable changes to Snow Watch. The format follows
   (heavy, mixed and rain, gusts, night, less certain), which were at the foot of the
   chart, under the timeline. What the plot already labels is no longer named twice. The
   smaller charts on Confidence and Observed have the same marks and type, over their plots.
+  The forecast's and Compare's share images have the same legend.
 - **Avalanche and Concern are one map layer.** Start zones are now coloured with each
   problem's likelihood and size as well, so a day that lists every aspect still shows
   detail. The controls keep one size whatever they show, and the danger zones come on with

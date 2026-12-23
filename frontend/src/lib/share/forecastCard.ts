@@ -1,5 +1,5 @@
 // Share image of the forecast chart as it is set up in the app: the chosen metric,
-// range and elevation. Headline numbers on top, the chart, then its legend.
+// range and elevation. Headline numbers on top, then the chart under its legend.
 import type { BandOut } from '../types.gen';
 import { converters, elevation, type UnitSystem } from '../units';
 import { compass } from '../conditions';
@@ -14,17 +14,19 @@ import {
 	type Range,
 	type Step
 } from '../charts/forecast';
+import { lessCertain, NIGHT, type KeyMark, type KeyName } from '../charts/key';
 import {
+	barMarks,
+	chartLegend,
 	ellipsize,
 	fillRound,
 	font,
 	frame,
-	legend,
 	madeAt,
 	statRow,
 	text,
+	type ChartLegend,
 	type Ctx,
-	type LegendItem,
 	type Palette,
 	type Rect,
 	type Shape,
@@ -58,8 +60,6 @@ export const METRIC_NAME: Record<Metric, string> = {
 	fl: 'Snow level',
 	slr: 'Snow ratio'
 };
-
-const PER: Record<number, string> = { 1: 'per hour', 3: 'per 3 h', 6: 'per 6 h', 12: 'per 12 h' };
 
 /** "Fri" for a whole-day step range, "Fri 6 AM" for shorter steps. */
 function when(st: Step): string {
@@ -152,16 +152,7 @@ export function drawForecastCard(ctx: Ctx, shape: Shape, d: ForecastShare, p: Pa
 		? [...stats(d, steps, p).slice(0, 2), stats({ ...d, metric: ov }, steps, p)[0]]
 		: stats(d, steps, p);
 	const used = statRow(ctx, r, row, p);
-	const legendH = legend(
-		ctx,
-		r,
-		[
-			...legendItems(d, p).filter((i) => stepHours(d.range) < 6 || i.label !== 'Night'),
-			...(veils(d, steps).length ? [{ label: 'Less certain', color: p.text3, alpha: 0.3 }] : [])
-		],
-		p
-	);
-	const chart = { x: r.x, y: r.y + used + 20, w: r.w, h: r.h - used - 20 - legendH - 18 };
+	const chart = { x: r.x, y: r.y + used + 20, w: r.w, h: r.h - used - 20 };
 	drawChart(ctx, chart, d, steps, p);
 }
 
@@ -306,125 +297,75 @@ function stats(d: ForecastShare, steps: Step[], p: Palette): Stat[] {
 const slrWord = (v: number) =>
 	v < 9.5 ? 'heavy & wet' : v < 12.5 ? 'average' : v < 15.5 ? 'light' : 'dry powder';
 
-function legendItems(d: ForecastShare, p: Palette): LegendItem[] {
-	const ov = second(d);
-	const guidesRight = ov === 'slr' || ov === 'fl' || ov === 'temp';
-	const night: LegendItem = {
-		label: 'Night',
-		color: p.dark ? '#000000' : p.text,
-		alpha: p.dark ? 0.5 : 0.12
+/** A metric as its scale names it. */
+function nameOf(m: Metric, d: ForecastShare, p: Palette): KeyName {
+	const c = converters(d.units);
+	const names: Record<Metric, { name: string; unit?: string }> = {
+		precip: { name: 'Snow', unit: c.snowUnit },
+		temp: { name: 'Temp', unit: c.tempUnit },
+		wind: { name: 'Wind', unit: c.speedUnit },
+		cloud: { name: 'Cloud', unit: '%' },
+		fl: { name: 'Snow level', unit: c.heightUnit },
+		slr: { name: 'Snow ratio' }
 	};
-	if (!ov) return [...ownItems(d, d.metric, p, true), night];
-	// The chart's marks without their second lines (the app hides them too) and, when the
-	// second metric brings guides, without the chart's own.
-	const main = ownItems(d, d.metric, p, !guidesRight).filter(
-		(i) => !['Running total', 'Gusts', 'Freezing level'].includes(i.label)
-	);
-	const extra: LegendItem[] =
-		ov === 'precip'
-			? [
-					{ label: 'Snow', color: p.snow },
-					{ label: 'Mixed', color: p.mix },
-					{ label: 'Rain', color: p.rain }
-				].filter((i) => !main.some((m) => m.label.startsWith(i.label)))
-			: [{ label: METRIC_NAME[ov], color: colorOf(ov, p), line: 'solid' }];
-	return [...main, ...extra, ...guideItems(ov, p), night];
+	return { kind: m === 'precip' ? 'bar' : 'line', color: colorOf(m, p), ...names[m] };
 }
 
-/** The guides a metric brings: the freezing line, the elevations, the ratio's zones. */
-function guideItems(m: Metric, p: Palette): LegendItem[] {
-	if (m === 'temp') return [{ label: 'Freezing', color: p.text2, line: 'dashed' }];
-	if (m === 'fl') return [{ label: 'This location’s elevations', color: p.text2, line: 'dashed' }];
-	if (m === 'slr') return [{ label: 'Wet to dry snow', color: p.snow, alpha: 0.2 }];
-	return [];
-}
-
-/** A metric's own key: its marks and, with `guides`, its reference lines. */
-function ownItems(d: ForecastShare, m: Metric, p: Palette, guides: boolean): LegendItem[] {
-	const c = converters(d.units);
-	const g = guides && m !== 'slr' ? guideItems(m, p) : [];
-	switch (m) {
-		case 'precip':
-			return [
-				{ label: 'Snow', color: p.snow },
-				{
-					label: `Heavy: ${c.snowUnit === 'in' ? '6 in' : '15 cm'} or more in ${stepHours(d.range)} ${stepHours(d.range) === 1 ? 'hour' : 'hours'}`,
-					color: p.heavy
-				},
-				{ label: 'Mixed', color: p.mix },
-				{ label: `Rain (${c.waterUnit} of water)`, color: p.rain },
-				{ label: 'Running total', color: p.text, line: 'solid' }
-			];
-		case 'temp':
-			return [
-				{
-					label: stepHours(d.range) === 12 ? 'Highs and lows' : 'Temperature',
-					color: p.temp,
-					line: 'solid'
-				},
-				{ label: 'Range across models', color: p.temp, alpha: 0.2 },
-				...g
-			];
-		case 'wind':
-			return [
-				{ label: 'Sustained wind', color: p.wind, line: 'solid' },
-				{ label: 'Gusts', color: p.wind, line: 'dashed' }
-			];
-		case 'cloud':
-			return [{ label: 'Cloud cover', color: p.cloud, alpha: 0.6 }];
-		case 'fl':
-			return [
-				{ label: 'Snow level', color: p.level, line: 'solid' },
-				{ label: 'Freezing level', color: p.level, line: 'dashed' },
-				{ label: 'Range across models', color: p.level, alpha: 0.2 },
-				...g
-			];
-		default:
-			return [
-				{ label: 'Snow ratio while snowing', color: p.ratio, line: 'solid' },
-				{ label: 'If it snowed', color: p.ratio, line: 'dashed', alpha: 0.5 }
-			];
-	}
-}
-
-/** A metric's axis title. */
-function unitWord(m: Metric, d: ForecastShare): string {
-	const c = converters(d.units);
+/** The legend as the app's: each scale's metric over it, then the marks the plot doesn't
+ *  label itself (it does the freezing line and the elevations). */
+function keyOf(d: ForecastShare, steps: Step[], p: Palette): ChartLegend {
+	const m = d.metric;
+	const ov = second(d);
+	const color = colorOf(m, p);
+	const range: KeyMark = { kind: 'band', color, label: 'Range' };
+	// A dashed second line gives way to a second metric.
+	const own: Record<Metric, KeyMark[]> = {
+		precip: barMarks(p),
+		temp: [range],
+		wind: ov ? [] : [{ kind: 'dash', color, label: 'Gusts' }],
+		cloud: [],
+		fl: ov ? [range] : [range, { kind: 'dash', color, label: 'Freezing' }],
+		slr: [{ kind: 'dash', color, label: 'If it snowed' }]
+	};
+	const zones = ov === 'slr' || (m === 'slr' && ov !== 'temp' && ov !== 'fl');
 	return {
-		precip: `Snow ${PER[stepHours(d.range)]} (${c.snowUnit})`,
-		temp: `Temperature (${c.tempUnit})`,
-		wind: `Wind (${c.speedUnit})`,
-		cloud: 'Cloud cover (%)',
-		fl: `Snow level (${c.heightUnit})`,
-		slr: 'Snow-to-liquid ratio'
-	}[m];
+		left: { ...nameOf(m, d, p), ...(m === 'cloud' ? { kind: 'bar' } : {}) },
+		right: ov
+			? nameOf(ov, d, p)
+			: m === 'precip'
+				? { kind: 'line', color: p.text, name: 'Total', unit: converters(d.units).snowUnit }
+				: null,
+		marks: [
+			...own[m],
+			...(ov === 'precip' ? barMarks(p) : []),
+			...(zones ? [{ kind: 'zones', label: 'Wet–dry' } as const] : [])
+		],
+		shades: [
+			...(veils(d, steps).length ? [lessCertain(color)] : []),
+			...(stepHours(d.range) < 6 ? [NIGHT] : [])
+		]
+	};
 }
 
-/** The chart itself: axes, night shading, day labels and the metric's marks; a second
+/** The chart itself: its legend, axes, night shading, day labels and the metric's marks; a second
  *  metric on its own right-hand scale, as on the app's chart. */
 function drawChart(ctx: Ctx, r: Rect, d: ForecastShare, steps: Step[], p: Palette): void {
 	const c = converters(d.units);
 	const N = steps.length;
 	const ov = second(d);
 	const precip = d.metric === 'precip';
-	const titleH = 34;
+	const keyH = chartLegend(ctx, r, keyOf(d, steps, p), p);
 	const left = 88;
 	const right = ov ? 76 : precip ? 64 : 12;
 	const bottom = 62;
 	const plot = {
 		x: r.x + left,
-		y: r.y + titleH + 10,
+		y: r.y + keyH,
 		w: r.w - left - right,
-		h: r.h - titleH - 10 - bottom
+		h: r.h - keyH - bottom
 	};
 	const colW = plot.w / N;
 	const xAt = (k: number) => plot.x + (k + 0.5) * colW;
-
-	// Axis titles.
-	font(ctx, 21, 600);
-	text(ctx, unitWord(d.metric, d), r.x, r.y + 22, p.text2);
-	if (ov) text(ctx, unitWord(ov, d), r.x + r.w, r.y + 22, colorOf(ov, p), 'right');
-	else if (precip) text(ctx, `Total (${c.snowUnit})`, r.x + r.w, r.y + 22, p.text2, 'right');
 
 	// Scale.
 	const val = valueOf(d.metric, d.units);

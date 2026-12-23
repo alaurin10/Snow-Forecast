@@ -13,7 +13,7 @@ const P = new Proxy({} as Palette, { get: (_t, k) => (k === 'dark' ? false : Str
 
 /** A stand-in 2D context: records the text drawn and each stroke's colour and points. */
 function fakeCtx() {
-	const texts: { s: string; color: string }[] = [];
+	const texts: { s: string; color: string; x: number; y: number }[] = [];
 	const strokes: { color: string; points: number; dashed: boolean }[] = [];
 	let points = 0;
 	let dash: number[] = [];
@@ -22,7 +22,9 @@ function fakeCtx() {
 		get(t, k: string) {
 			if (k in t) return t[k];
 			if (k === 'measureText') return (s: string) => ({ width: s.length * 10 });
-			if (k === 'fillText') return (s: string) => texts.push({ s, color: String(t.fillStyle) });
+			if (k === 'fillText')
+				return (s: string, x: number, y: number) =>
+					texts.push({ s, color: String(t.fillStyle), x, y });
 			if (k === 'setLineDash') return (d: number[]) => (dash = d);
 			if (k === 'beginPath') return () => (points = 0);
 			if (k === 'moveTo' || k === 'lineTo') return () => points++;
@@ -64,7 +66,7 @@ const COLOR: Record<Metric, string> = {
 	fl: 'level',
 	slr: 'ratio'
 };
-/** The guides' dashed reference lines (and their swatch in the key). */
+/** The guides' dashed reference lines. */
 const guides = (strokes: { color: string; dashed: boolean }[]) =>
 	strokes.filter((s) => s.color === 'text2' && s.dashed).length;
 const METRICS: Metric[] = ['precip', 'temp', 'wind', 'cloud', 'fl', 'slr'];
@@ -79,42 +81,40 @@ describe('the forecast share image', () => {
 
 	it('with snow alone: the running total on the right', () => {
 		const { all, strokes } = draw('precip');
-		expect(all).toContain('Total (cm)');
-		expect(all).toContain('Running total');
+		for (const w of ['Snow', 'Total', 'cm', 'Heavy', 'Mixed', 'Rain']) expect(all).toContain(w);
 		expect(strokes.some((s) => s.color === 'temp')).toBe(false);
 	});
 
 	it('puts a second metric on the right in place of the snow total', () => {
 		const { all, texts, strokes } = draw('precip', 'temp');
-		expect(all).not.toContain('Total (cm)');
-		expect(all).not.toContain('Running total');
-		expect(texts.find((t) => t.s === 'Temperature (°C)')?.color).toBe('temp');
+		expect(all).not.toContain('Total');
+		// Each scale's metric over it: snow on the left, temperature on the right.
+		const at = (s: string) => texts.find((t) => t.s === s)!;
+		expect(at('Temp').y).toBe(at('Snow').y);
+		expect(at('Temp').x).toBeGreaterThan(at('Snow').x + 500);
+		expect(all).toContain('°C');
 		// Its line, and its scale's ticks in its colour.
 		expect(strokes.some((s) => s.color === 'temp' && !s.dashed && s.points > 10)).toBe(true);
 		const right = texts.filter((t) => t.color === 'temp' && /^-?\d+°$/.test(t.s));
 		expect(right.length).toBeGreaterThanOrEqual(3);
-		// A figure for it, and it in the key with its freezing line.
+		// A figure for it, and its freezing line, named on the plot.
 		expect(all).toContain('Warmest');
-		expect(all).toContain('Temperature');
-		expect(all).toContain('Freezing');
-		expect(guides(strokes)).toBe(1 + 1);
+		expect(all).toContain('0°C');
+		expect(guides(strokes)).toBe(1);
 	});
 
 	it('brings the second metric’s guides, and the chart’s own step aside', () => {
 		// Temperature with the snow level: the elevations, not the freezing line.
 		const t = draw('temp', 'fl');
 		expect(t.all.some((s) => /^Peak 2,180 m$/.test(s))).toBe(true);
-		expect(guides(t.strokes)).toBe(3 + 1);
-		expect(t.all).toContain('This location’s elevations');
-		expect(t.all).not.toContain('Freezing');
+		expect(guides(t.strokes)).toBe(3);
 		// Snow with the ratio: its zones in the key, its ticks on the right.
 		const r = draw('precip', 'slr');
-		expect(r.all).toContain('Wet to dry snow');
+		expect(r.all).toContain('Wet–dry');
 		for (const k of ['5:1', '11:1', '20:1']) expect(r.all).toContain(k);
 		// Snow with wind: no guides at all.
 		const w = draw('precip', 'wind');
-		expect(w.all).not.toContain('Freezing');
-		expect(w.all).not.toContain('Wet to dry snow');
+		expect(w.all).not.toContain('Wet–dry');
 		expect(guides(w.strokes)).toBe(0);
 	});
 
@@ -133,10 +133,31 @@ describe('the forecast share image', () => {
 			}
 	});
 
+	it('names the marks on one line over the plot, none over another', () => {
+		const words = ['Heavy', 'Mixed', 'Rain', 'Range', 'Gusts', 'Freezing', 'If it snowed'];
+		for (const m of METRICS)
+			for (const o of [null, ...METRICS])
+				for (const range of [3, 15] as const) {
+					if (o === m) continue;
+					const f = fakeCtx();
+					drawForecastCard(f.ctx, 'portrait', { ...share(m, o), range }, P);
+					const y = f.texts.find((t) => t.s === 'Less certain' || t.s === 'Night')?.y;
+					const line = f.texts
+						.filter(
+							(t) => t.y === y && [...words, 'Wet–dry', 'Night', 'Less certain'].includes(t.s)
+						)
+						.sort((a, b) => a.x - b.x);
+					// Room for each word (10 px a letter) and the next mark.
+					line.forEach((t, i) => {
+						if (i) expect(t.x - line[i - 1].x).toBeGreaterThan(line[i - 1].s.length * 10 + 40);
+					});
+				}
+	});
+
 	it('shows the snow level as the chart does, the freezing level dashed', () => {
 		const { all, strokes } = draw('fl');
 		expect(all).toContain('SNOW LEVEL · NEXT 7 DAYS');
-		expect(all).toContain('Freezing level');
+		expect(all).toContain('Freezing');
 		expect(strokes.some((s) => s.color === 'level' && s.dashed)).toBe(true);
 	});
 });

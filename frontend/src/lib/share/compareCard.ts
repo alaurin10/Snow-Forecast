@@ -24,12 +24,16 @@ import {
 import type { Step } from '../charts/forecast';
 import { converters, elevation, type UnitSystem } from '../units';
 import { dateOf, hourOf, monthDay, weekday } from '../time';
+import { NIGHT, type KeyMark, type KeyName } from '../charts/key';
 import {
+	barMarks,
+	chartLegend,
 	font,
 	frame,
 	madeAt,
 	statRow,
 	text,
+	type ChartLegend,
 	type Ctx,
 	type Palette,
 	type Rect,
@@ -132,6 +136,54 @@ interface Pane {
 	lines: { slot: number; track: Track }[];
 }
 
+/** The legend as the app's: each scale's metric over it, then the plot's other marks
+ *  (`holds`: the lift-hold gust is on the scale).
+ *  Together, a mark is grey: its colours are the locations'. */
+function keyOf(d: CompareShare, steps: Step[], holds: boolean, p: Palette): ChartLegend {
+	const m = d.cmp.metric;
+	const c = converters(d.units);
+	const stacked = d.cmp.view === 'stacked';
+	/** Every mark of a location is drawn: its own plot, or it is picked. */
+	const whole =
+		stacked || chartLines(d.timeline, d.cmp).some(({ track }) => track.id === d.selected);
+	const inked = stacked || (m === 'snow' && whole);
+	const names: Record<CompareMetric, KeyName> = {
+		snow: { kind: 'bar', color: p.snow, name: 'Snow', unit: c.snowUnit },
+		temp: { kind: 'line', color: p.temp, name: 'Temp', unit: c.tempUnit },
+		wind: { kind: 'line', color: p.wind, name: 'Gusts', unit: c.speedUnit },
+		cloud: stacked
+			? { kind: 'bar', color: p.cloud, name: 'Cloud' }
+			: { kind: 'line', color: p.cloud, name: 'Cloud', unit: '%' },
+		fl: { kind: 'line', color: p.level, name: 'Level', unit: c.heightUnit },
+		slr: { kind: 'line', color: p.ratio, name: 'Ratio' }
+	};
+	const color = inked ? names[m].color : undefined;
+	const marks: Record<CompareMetric, KeyMark[]> = {
+		snow: whole ? barMarks(p) : [],
+		temp: [{ kind: 'ref', label: 'Freezing' }],
+		wind: [
+			...(whole ? [{ kind: 'dash', color, label: 'Wind' } as const] : []),
+			// Together, the line has its words on it.
+			...(stacked && holds ? [{ kind: 'ref', label: 'Lift holds' } as const] : [])
+		],
+		cloud: [],
+		fl: [
+			...(whole ? [{ kind: 'dash', color, label: 'Freezing' } as const] : []),
+			{ kind: stacked ? 'ref' : 'tick', label: 'Elevations' }
+		],
+		slr: [{ kind: 'zones', label: 'Wet–dry' }]
+	};
+	return {
+		left: { ...names[m], color },
+		right:
+			m === 'snow'
+				? { kind: 'line', color: stacked ? p.text : undefined, name: 'Total', unit: c.snowUnit }
+				: null,
+		marks: marks[m],
+		shades: (steps[0]?.hours ?? 12) < 6 ? [NIGHT] : []
+	};
+}
+
 function drawChart(ctx: Ctx, r: Rect, d: CompareShare, steps: Step[], p: Palette): void {
 	const m = d.cmp.metric;
 	const c = converters(d.units);
@@ -141,18 +193,6 @@ function drawChart(ctx: Ctx, r: Rect, d: CompareShare, steps: Step[], p: Palette
 	const layers = stacked && m === 'cloud';
 	const total = d.total ?? 'run';
 	const N = steps.length;
-	const titleH = 34;
-	const left = 104;
-	const right = m === 'snow' ? 74 : 18;
-	const bottom = 62;
-	const plot = {
-		x: r.x + left,
-		y: r.y + titleH + 10,
-		w: r.w - left - right,
-		h: r.h - titleH - 10 - bottom
-	};
-	const colW = plot.w / N;
-	const xAt = (k: number) => plot.x + (k + 0.5) * colW;
 	const axes = chartAxes(
 		lines.map((l) => l.track),
 		m,
@@ -160,6 +200,20 @@ function drawChart(ctx: Ctx, r: Rect, d: CompareShare, steps: Step[], p: Palette
 		d.units,
 		total
 	);
+	const hold = c.speed(LIFT_HOLD_KMH) ?? 0;
+	const holds = hold <= axes.left.max;
+	const keyH = chartLegend(ctx, r, keyOf(d, steps, holds, p), p);
+	const left = 104;
+	const right = m === 'snow' ? 74 : 18;
+	const bottom = 62;
+	const plot = {
+		x: r.x + left,
+		y: r.y + keyH,
+		w: r.w - left - right,
+		h: r.h - keyH - bottom
+	};
+	const colW = plot.w / N;
+	const xAt = (k: number) => plot.x + (k + 0.5) * colW;
 	// One plot for them all, or one each on the same scale.
 	const GAP = 26;
 	const paneH = stacked ? (plot.h - GAP * (lines.length - 1)) / lines.length : plot.h;
@@ -173,19 +227,6 @@ function drawChart(ctx: Ctx, r: Rect, d: CompareShare, steps: Step[], p: Palette
 		const by = Math.max(1, Math.ceil(30 / (paneH / Math.max(1, a.ticks.length - 1))));
 		return a.ticks.filter((_, k) => k % by === 0);
 	};
-
-	// Axis title, as on screen: the right-hand scale's too.
-	font(ctx, 21, 600);
-	const title = {
-		snow: `Snow (${c.snowUnit})`,
-		temp: `Temperature (${c.tempUnit})`,
-		wind: `Wind gusts (${c.speedUnit})`,
-		cloud: layers ? 'Cloud cover' : 'Cloud cover (%)',
-		fl: `Snow level (${c.heightUnit})`,
-		slr: 'Snow ratio'
-	}[m];
-	text(ctx, title, r.x, r.y + 22, p.text2);
-	if (axes.right) text(ctx, `Total (${c.snowUnit})`, r.x + r.w, r.y + 22, p.text2, 'right');
 
 	// Night shading (1 and 3 days, as in the app) and the lines between days.
 	ctx.fillStyle = p.night;
@@ -249,10 +290,7 @@ function drawChart(ctx: Ctx, r: Rect, d: CompareShare, steps: Step[], p: Palette
 			text(ctx, label, plot.x + 8, y(v) - 10, p.text2);
 		};
 		if (m === 'temp') ref(c.freezing, `${c.freezing}°`);
-		if (m === 'wind') {
-			const hold = c.speed(LIFT_HOLD_KMH) ?? 0;
-			if (hold <= axes.left.max) ref(hold, 'Lift holds likely');
-		}
+		if (m === 'wind' && holds) ref(hold, 'Lift holds likely');
 		// The snow level: its own elevation across a plot of its own; else each one's, a tick.
 		if (m === 'fl')
 			for (const { slot, track } of q.lines) {
