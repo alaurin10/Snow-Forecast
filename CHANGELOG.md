@@ -123,6 +123,11 @@ Notable changes to Snow Watch. The format follows
 
 ### Changed
 
+- **One popup window everywhere.** Alerts, a day hour by hour, a period's details, storms,
+  sharing, Compare's lists, jump to a location, and the map's About, Offline maps and
+  avalanche warning all open as the same card in the middle of the screen, a little low,
+  instead of from its foot or its side. Tap off it, or swipe down, and it drops away. The
+  map's tapped spot, Layers and pins have the same look, and "Remove?" asks in it too.
 - **The likely range fits the forecast.** It always takes in the total it is shown with, and
   an ensemble whose grid misses the mountain (the Canadian one had no snow at Hurricane
   Ridge in a storm) is left out of it.

@@ -1,14 +1,11 @@
 <!-- Preview of a share image with its shape (3:4 or 4:3) and any extra options, then
      Share (the phone's share sheet: Messages, AirDrop, Save Image…), Save or Copy. The
      image is made before the Share tap because iOS only opens the share sheet straight
-     from a tap. A bottom sheet on phones, a centred dialog on wider screens. -->
+     from a tap. -->
 <script lang="ts">
 	import { glide } from '../glide';
-	import { modal } from '../modal';
-	import { portal } from '../portal';
-	import { scrim, sheet } from '../motion';
-	import { swipeClose } from '../swipeclose';
 	import type { Snippet } from 'svelte';
+	import Popup from '../components/Popup.svelte';
 	import { ensureFonts, toBlob, type Shape } from './canvas';
 
 	interface Props {
@@ -42,7 +39,6 @@
 		}
 	};
 
-	let sheetEl = $state<HTMLElement>();
 	let fontsReady = $state(false);
 	let file = $state<File | null>(null);
 	let url = $state<string | null>(null);
@@ -124,153 +120,63 @@
 	}
 </script>
 
-<div class="modal" use:portal use:modal={{ onclose }}>
-	<div class="scrim" role="presentation" onclick={onclose} transition:scrim></div>
-	<div
-		class="sheet"
-		bind:this={sheetEl}
-		transition:sheet={{ wide: '(min-width: 768px)' }}
-		use:swipeClose={{ onclose, scroller: () => sheetEl, media: '(max-width: 767px)' }}
-		role="dialog"
-		aria-modal="true"
-		aria-labelledby="share-title"
-		tabindex="-1"
-	>
-		<header>
-			<h3 id="share-title">{title}</h3>
-			<button class="close" onclick={onclose} aria-label="Close">✕</button>
-		</header>
-
-		<div class="controls">
-			<div class="seg" role="group" use:glide aria-label="Image shape">
-				<button aria-pressed={shape === 'portrait'} onclick={() => setShape('portrait')}
-					>Portrait 3:4</button
-				>
-				<button aria-pressed={shape === 'landscape'} onclick={() => setShape('landscape')}
-					>Landscape 4:3</button
-				>
-			</div>
-			{#if options}{@render options()}{/if}
-		</div>
-
-		<div class="preview" class:landscape={shape === 'landscape'}>
-			{#if error}
-				<p class="muted">Couldn't make the image: {error}</p>
-			{:else if url}
-				<!-- Each new image (another shape, more days) fades in over the last. -->
-				{#key url}<img src={url} alt="What will be shared" />{/key}
-			{:else}
-				<p class="muted">Making the image…</p>
-			{/if}
-		</div>
-
-		<div class="actions">
-			{#if canShareFiles}
-				<button class="btn primary big" onclick={share} disabled={!file}>
-					<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
-						><path d="M12 3v12M7 8l5-5 5 5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" /></svg
-					>
-					Share
-				</button>
-			{/if}
-			<button class="btn big" class:primary={!canShareFiles} onclick={save} disabled={!file}
-				>Save image</button
+<Popup {title} {onclose}>
+	<div class="controls">
+		<div class="seg" role="group" use:glide aria-label="Image shape">
+			<button aria-pressed={shape === 'portrait'} onclick={() => setShape('portrait')}
+				>Portrait 3:4</button
 			>
-			{#if canCopy}
-				<button class="btn big" onclick={copy} disabled={!file}>Copy</button>
-			{/if}
+			<button aria-pressed={shape === 'landscape'} onclick={() => setShape('landscape')}
+				>Landscape 4:3</button
+			>
 		</div>
-		{#if note}<p class="note muted" role="status">{note}</p>{/if}
+		{#if options}{@render options()}{/if}
 	</div>
-</div>
+
+	<div class="preview">
+		{#if error}
+			<p class="muted">Couldn't make the image: {error}</p>
+		{:else if url}
+			<!-- Each new image (another shape, more days) fades in over the last. -->
+			{#key url}<img src={url} alt="What will be shared" />{/key}
+		{:else}
+			<p class="muted">Making the image…</p>
+		{/if}
+	</div>
+
+	<div class="actions">
+		{#if canShareFiles}
+			<button class="btn primary big" onclick={share} disabled={!file}>
+				<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
+					><path d="M12 3v12M7 8l5-5 5 5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" /></svg
+				>
+				Share
+			</button>
+		{/if}
+		<button class="btn big" class:primary={!canShareFiles} onclick={save} disabled={!file}
+			>Save image</button
+		>
+		{#if canCopy}
+			<button class="btn big" onclick={copy} disabled={!file}>Copy</button>
+		{/if}
+	</div>
+	<p class="note muted" role="status">{note ?? ''}</p>
+</Popup>
 
 <style>
-	.modal {
-		display: contents;
-	}
-	.scrim {
-		position: fixed;
-		inset: 0;
-		background: rgb(0 0 0 / 0.4);
-		z-index: 40;
-	}
-	.sheet {
-		position: fixed;
-		z-index: 41;
-		left: 0;
-		right: 0;
-		bottom: 0;
-		max-height: 92dvh;
-		overflow-y: auto;
-		display: grid;
-		gap: 12px;
-		padding: 14px 16px calc(18px + env(safe-area-inset-bottom));
-		background: var(--surface);
-		color: var(--text);
-		border: 1px solid var(--border);
-		border-radius: var(--radius) var(--radius) 0 0;
-		box-shadow: 0 -8px 30px rgb(0 0 0 / 0.2);
-		overscroll-behavior: contain;
-	}
-	@media (max-width: 767px) {
-		.sheet {
-			padding-top: 24px;
-		}
-		/* A handle: it can be pulled down. */
-		.sheet::before {
-			content: '';
-			position: absolute;
-			top: 8px;
-			left: 50%;
-			width: 36px;
-			height: 4px;
-			margin-left: -18px;
-			border-radius: 2px;
-			background: var(--border);
-		}
-	}
-	@media (min-width: 768px) {
-		.sheet {
-			left: 50%;
-			right: auto;
-			top: 50%;
-			bottom: auto;
-			width: min(560px, calc(100vw - 48px));
-			max-height: calc(100dvh - 48px);
-			transform: translate(-50%, -50%);
-			border-radius: var(--radius);
-			padding: 18px 20px 20px;
-		}
-	}
-	header {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		gap: 12px;
-	}
-	h3 {
-		margin: 0;
-		font-size: var(--fs-md);
-	}
-	.close {
-		border: 1px solid var(--border);
-		background: var(--surface-2);
-		border-radius: 999px;
-		width: 34px;
-		height: 34px;
-		flex-shrink: 0;
-		cursor: pointer;
-	}
 	.controls {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 8px;
 		align-items: center;
 	}
+	/* As tall as a portrait image, whichever shape it holds, so switching moves nothing. */
 	.preview {
 		display: grid;
+		grid-template-rows: minmax(0, 1fr);
 		place-items: center;
-		min-height: 200px;
+		box-sizing: border-box;
+		height: min(52dvh, calc((min(100vw, 560px) - 70px) * 4 / 3 + 20px));
 		background: var(--surface-2);
 		border-radius: 14px;
 		padding: 10px;
@@ -279,7 +185,7 @@
 		animation: img-in 280ms var(--ease-out) backwards;
 		display: block;
 		max-width: 100%;
-		max-height: 52dvh;
+		max-height: 100%;
 		border-radius: 10px;
 		box-shadow: 0 4px 18px rgb(0 0 0 / 0.15);
 	}
@@ -288,9 +194,6 @@
 			opacity: 0;
 			transform: scale(0.97);
 		}
-	}
-	.preview.landscape img {
-		max-height: 40dvh;
 	}
 	.actions {
 		display: flex;
@@ -313,8 +216,10 @@
 		stroke-linecap: round;
 		stroke-linejoin: round;
 	}
+	/* Its line is always there, so what it says moves nothing. */
 	.note {
-		margin: 0;
+		margin: -4px 0 -8px;
+		min-height: 1.5em;
 		font-size: var(--fs-sm);
 	}
 </style>

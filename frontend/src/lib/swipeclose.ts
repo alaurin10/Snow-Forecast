@@ -1,22 +1,18 @@
-// A sheet at the foot of the screen that a swipe down puts away (phones and tablets):
-// from anywhere on it, once its content is scrolled to the top (or always, from its
-// header). It follows the finger, and goes if pulled far enough or flicked; otherwise
+// A popup or a panel that a swipe down puts away: from anywhere on it, once what's under the
+// finger is scrolled to the top (or always, from its header). It follows the finger, and goes if pulled far enough or flicked; otherwise
 // it springs back. A sideways or upward swipe is left alone (it scrolls, or taps).
 
 export interface SwipeCloseOptions {
 	onclose: () => void;
-	/** The part of the sheet that scrolls, if any: a swipe down there only closes the
-	 *  sheet once it's at the top. */
-	scroller?: () => HTMLElement | null | undefined;
-	/** Only where this media query matches (the sheet layout). */
+	/** Only where this media query matches (the panel's layout). */
 	media?: string;
 }
 
-/** How far (px) or how fast (px/ms) a pull must be to put the sheet away. */
+/** How far (px) or how fast (px/ms) a pull must be to put the popup away. */
 export const CLOSE_DISTANCE = 72;
 export const CLOSE_SPEED = 0.5;
 
-/** Whether a pull of `dy` px over `ms` milliseconds puts the sheet away. */
+/** Whether a pull of `dy` px over `ms` milliseconds puts the popup away. */
 export function pullCloses(dy: number, ms: number, height: number): boolean {
 	if (dy <= 0) return false;
 	return (
@@ -35,6 +31,13 @@ export function swipeClose(node: HTMLElement, opts: SwipeCloseOptions) {
 		node.style.transform = '';
 	};
 
+	/** Nothing from here up to the popup is scrolled down (a list in it, or its content). */
+	const atTop = (from: Element | null) => {
+		for (let el = from; el && el !== node; el = el.parentElement)
+			if (el.scrollTop > 0) return false;
+		return true;
+	};
+
 	const start = (e: TouchEvent) => {
 		if (e.touches.length !== 1 || !enabled()) return void (g = null);
 		const t = e.touches[0];
@@ -47,10 +50,8 @@ export function swipeClose(node: HTMLElement, opts: SwipeCloseOptions) {
 		const dy = t.clientY - g.y0;
 		if (g.mode === 'wait') {
 			if (Math.hypot(dx, dy) < 6) return;
-			const sc = o.scroller?.();
-			const inHeader = !!(e.target as Element | null)?.closest?.('header');
-			const atTop = !sc || !sc.contains(e.target as Node) || sc.scrollTop <= 0;
-			g.mode = dy > 0 && Math.abs(dy) > Math.abs(dx) && (inHeader || atTop) ? 'pull' : 'off';
+			const down = dy > 0 && Math.abs(dy) > Math.abs(dx);
+			g.mode = down && atTop(e.target as Element) ? 'pull' : 'off';
 			if (g.mode === 'off') return;
 			node.style.transition = '';
 		}
@@ -64,9 +65,11 @@ export function swipeClose(node: HTMLElement, opts: SwipeCloseOptions) {
 		g = null;
 		if (mode !== 'pull') return;
 		if (pullCloses(dy, e.timeStamp - t0, node.offsetHeight)) {
-			node.style.transition = 'transform 160ms ease-in';
-			node.style.transform = `translateY(${node.offsetHeight + 24}px)`;
-			setTimeout(() => o.onclose(), 140);
+			// Off the foot of the screen, from wherever the finger left it.
+			const left = window.innerHeight - node.getBoundingClientRect().top;
+			node.style.transition = 'transform 180ms ease-in';
+			node.style.transform = `translateY(${dy + left + 24}px)`;
+			setTimeout(() => o.onclose(), 160);
 		} else reset(true);
 	};
 	const cancel = () => {

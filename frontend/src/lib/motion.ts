@@ -1,4 +1,4 @@
-// Motion for the app's moving parts: popups, sheets, menus, toasts, lists and numbers.
+// Motion for the app's moving parts: popups, panels, menus, toasts, lists and numbers.
 //
 // Every transition here asks `still()` first and takes no time when the device asks for
 // less motion or Settings → Motion is Off. That has to happen here: Svelte runs its
@@ -72,7 +72,7 @@ export function rise(
 	};
 }
 
-/** Grow out of where it was opened from (menus, popovers, dialogs): set `origin`. */
+/** Grow out of where it was opened from (menus, popovers): set `origin`. */
 export function pop(
 	node: Element,
 	{
@@ -97,62 +97,31 @@ export function pop(
 	};
 }
 
-/**
- * A popup that's a bottom sheet on small screens and a dialog on wider ones: up from the
- * bottom edge as a sheet; as a dialog, a small grow (`wideFrom: 'center'`, with `base` its
- * centring transform) or in from the right edge (`'right'`, a drawer). `wide` is the
- * media query for the dialog layout. A sheet a swipe has already pulled away (swipeclose.ts
- * leaves it moved off) just goes: playing its way out again would jump it back first.
- */
-export function sheet(
+/** The app's popup windows and the map's panels: up into place with a fade, and dropped off
+ *  the foot of the screen on the way out, from wherever they are. One a swipe has already
+ *  carried off (swipeclose.ts leaves it moved) just goes: playing its way out again would
+ *  jump it back first. */
+export function popup(
 	node: Element,
-	{
-		wide = '(min-width: 641px)',
-		wideFrom = 'center',
-		base = 'translate(-50%, -50%)',
-		duration = 360,
-		delay = 0
-	}: {
-		wide?: string;
-		wideFrom?: 'center' | 'right';
-		base?: string;
-		duration?: number;
-		delay?: number;
-	} = {},
+	{ y = 36, duration = 320 }: { y?: number; duration?: number } = {},
 	opts?: { direction?: 'in' | 'out' | 'both' }
 ): TransitionConfig {
 	if (still() || swiped(node, opts)) return { duration: 0 };
-	const leaving = out(opts);
-	const isWide = matchMedia(wide).matches;
-	if (isWide && wideFrom === 'center')
-		return pop(node, { base, scale: 0.95, y: 8, duration: 260, delay }, opts);
+	if (out(opts)) {
+		const fall = window.innerHeight - node.getBoundingClientRect().top + 24;
+		return {
+			duration: 240,
+			// Slowly at first, then faster: it falls.
+			easing: (t) => 1 - (1 - t) * (1 - t),
+			css: (_t, u) => `transform: translateY(${(u * fall).toFixed(1)}px)`
+		};
+	}
 	return {
-		delay,
-		duration: leaving ? 220 : duration,
+		duration,
 		easing: easeOut,
-		// A drawer starts beyond its margin too, so none of it shows at first.
-		css: (_t, u) =>
-			isWide
-				? `transform: translateX(calc(${(u * 100).toFixed(3)}% + ${(u * 24).toFixed(1)}px))`
-				: `transform: translateY(${(u * 100).toFixed(3)}%)`
+		css: (t, u) =>
+			`opacity: ${Math.min(1, t * 1.4)}; transform: translateY(${(u * y).toFixed(2)}px) scale(${(0.97 + 0.03 * t).toFixed(4)})`
 	};
-}
-
-/** A floating panel: grows out of the button that opened it where `wide` matches (set
- *  `origin`), rises into place elsewhere. */
-export function panel(
-	node: Element,
-	{
-		wide = '(min-width: 1100px)',
-		origin = 'top left',
-		y = 28
-	}: { wide?: string; origin?: string; y?: number } = {},
-	opts?: { direction?: 'in' | 'out' | 'both' }
-): TransitionConfig {
-	if (still() || swiped(node, opts)) return { duration: 0 };
-	return matchMedia(wide).matches
-		? pop(node, { origin, scale: 0.94 }, opts)
-		: rise(node, { y, duration: 320 }, opts);
 }
 
 /**

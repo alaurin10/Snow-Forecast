@@ -7,7 +7,7 @@
   so nothing moves); "None" comes first. Each section's (i) says, in one line, what the
   chosen option is; the long version is in the map's About panel.
 
-  On phones and tablets it's a sheet at the foot of the map: a swipe down anywhere on it,
+  On phones and tablets it's a panel at the foot of the map: a swipe down anywhere on it,
   a tap on the map above it, or the Layers button (beside the tab bar, under the thumb)
   puts it away, as well as its ✕.
 -->
@@ -22,7 +22,7 @@
 	} from '../prefs.svelte';
 	import { STATION_METRICS } from './stations';
 	import { swipeClose } from '../swipeclose';
-	import { panel } from '../motion';
+	import { popup } from '../motion';
 
 	interface Props {
 		/** Slope and aspect need the terrain worker (missing on old browsers). */
@@ -261,7 +261,6 @@
 		}
 	]);
 	const SHADES = ['off', 'light', 'strong'] as const;
-	let body = $state<HTMLElement>();
 
 	/** Which sections' (i) lines are open. */
 	let info = $state<Record<string, boolean>>({});
@@ -310,23 +309,23 @@
 {/snippet}
 
 <div
-	class="sheet"
+	class="sheet popcard"
 	role="dialog"
 	aria-label="Map layers"
 	id="map-layers"
-	use:swipeClose={{ onclose, scroller: () => body, media: '(max-width: 1099px)' }}
-	transition:panel
+	use:swipeClose={{ onclose, media: '(max-width: 1099px)' }}
+	transition:popup
 >
-	<header>
-		<span class="grab" aria-hidden="true"></span>
-		<div class="names">
+	<header class="pophead">
+		<span class="popgrab" aria-hidden="true"></span>
+		<div class="popnames">
 			<span class="eyebrow">Map</span>
-			<strong class="title">Layers</strong>
+			<strong class="poptitle">Layers</strong>
 		</div>
-		<button class="hbtn" onclick={onclose} aria-label="Close">✕</button>
+		<button class="popx" onclick={onclose} aria-label="Close">✕</button>
 	</header>
 
-	<div class="body" bind:this={body}>
+	<div class="body popbody">
 		<section aria-label="Base map">
 			<div class="shead">
 				<h4 class="eyebrow">Base map</h4>
@@ -484,7 +483,7 @@
 </div>
 
 <style>
-	/* Desktop: beside the map's buttons, the same panel as the tap panel's. */
+	/* Desktop: beside the map's buttons, in the popups' look (theme.css). */
 	.sheet {
 		position: absolute;
 		top: 10px;
@@ -493,59 +492,10 @@
 		width: 368px;
 		max-height: calc(100% - 20px);
 		z-index: 1002;
-		display: flex;
-		flex-direction: column;
-		border-radius: 16px;
-		border: 1px solid var(--glass-border);
-		background: color-mix(in srgb, var(--surface) 94%, transparent);
-		box-shadow: var(--glass-shadow);
-		backdrop-filter: var(--blur-glass);
-		color: var(--text);
 		font-size: var(--fs-sm);
-		overflow: hidden;
 	}
-	header {
-		position: relative;
-		flex: none;
-		display: flex;
-		align-items: center;
-		gap: 4px;
-		padding: 10px 8px 8px 14px;
-		border-bottom: 1px solid var(--border);
-	}
-	.grab {
-		display: none;
-	}
-	.names {
-		flex: 1;
-		min-width: 0;
-		display: grid;
-		gap: 1px;
-	}
-	.names .eyebrow {
+	.popnames .eyebrow {
 		font-size: var(--fs-2xs);
-	}
-	.title {
-		font-family: var(--font-num);
-		font-size: var(--fs-lg);
-		font-weight: 700;
-		letter-spacing: -0.01em;
-	}
-	.hbtn {
-		flex: none;
-		display: grid;
-		place-items: center;
-		width: 32px;
-		height: 32px;
-		border: 0;
-		border-radius: 10px;
-		background: transparent;
-		color: var(--text-2);
-		font-size: var(--fs-sm);
-		cursor: pointer;
-	}
-	.hbtn:hover {
-		background: var(--hover);
 	}
 	.i svg {
 		fill: none;
@@ -555,11 +505,6 @@
 		stroke-linejoin: round;
 	}
 	.body {
-		flex: 1 1 auto;
-		min-height: 0;
-		overflow-y: auto;
-		overscroll-behavior: contain;
-		padding: 10px 12px 12px;
 		display: grid;
 		align-content: start;
 		gap: 12px;
@@ -629,7 +574,7 @@
 		color: var(--accent-ink);
 	}
 
-	/* Phones and tablets: a sheet over the foot of the map, above the tab bar, sized to
+	/* Phones and tablets: over the foot of the map, above the tab bar, sized to
 	   fit everything without scrolling on a small phone. */
 	@media (max-width: 1099px) {
 		.sheet {
@@ -641,30 +586,13 @@
 			max-width: 560px;
 			margin: 0 auto;
 			max-height: calc(100% - 84px - env(safe-area-inset-bottom) - 10px);
-			border-radius: 18px;
-		}
-		header {
-			padding-top: 14px;
-			padding-bottom: 6px;
-		}
-		/* A handle that says the sheet can be swiped down. */
-		.grab {
-			display: block;
-			position: absolute;
-			top: 5px;
-			left: 50%;
-			width: 36px;
-			height: 4px;
-			margin-left: -18px;
-			border-radius: 2px;
-			background: var(--text-3);
-			opacity: 0.45;
 		}
 		/* Room for three rows of Weather and three of Show (ATES and Names both offered)
 		   on a 375 x 667 phone. */
 		.body {
 			gap: 8px;
 			padding-top: 8px;
+			padding-bottom: 12px;
 		}
 		.body :global(.mp-tiles button) {
 			height: 34px;
@@ -678,6 +606,12 @@
 	@media (max-width: 1099px) and (max-height: 720px) {
 		.body {
 			gap: 6px;
+			padding-top: 6px;
+			padding-bottom: 8px;
+		}
+		.pophead {
+			padding-top: 14px;
+			padding-bottom: 6px;
 		}
 		.body :global(.mp-tiles button) {
 			height: 31px;

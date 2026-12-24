@@ -7,7 +7,7 @@
 	import { monthDay, weekday } from '../time';
 	import type { OverviewRow } from '../types.gen';
 	import { converters, snow, snowNum, type UnitSystem } from '../units';
-	import Sheet from './Sheet.svelte';
+	import Popup from './Popup.svelte';
 
 	interface Props {
 		cycle: StormCycle;
@@ -44,11 +44,10 @@
 	const shown = (cm: number) => Number(snowNum(cm, units)) > 0;
 </script>
 
-<Sheet
+<Popup
 	title={when}
 	sub="Storm · {cycle.locations.length}
 	{cycle.locations.length === 1 ? 'location' : 'locations'} · snow per day, {c.snowUnit}"
-	width={560}
 	{onclose}
 >
 	<div class="scroll">
@@ -75,7 +74,7 @@
 		</div>
 	</div>
 	<p class="hint">Pick a day for its details.</p>
-</Sheet>
+</Popup>
 
 <style>
 	.scroll {

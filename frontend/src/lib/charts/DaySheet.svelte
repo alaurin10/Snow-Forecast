@@ -5,7 +5,7 @@
 	import type { UnitSystem } from '../units';
 	import { monthDay, weekday } from '../time';
 	import ForecastChart from './ForecastChart.svelte';
-	import Sheet from '../components/Sheet.svelte';
+	import Popup from '../components/Popup.svelte';
 
 	interface Props {
 		band: BandOut;
@@ -23,11 +23,6 @@
 	let { band, bands, units, date, start, onclose, sky = null, skyBands }: Props = $props();
 </script>
 
-<Sheet
-	title="{weekday(date)} {monthDay(date)}, hour by hour"
-	sub={band.label}
-	width={780}
-	{onclose}
->
+<Popup title="{weekday(date)} {monthDay(date)}, hour by hour" sub={band.label} wide {onclose}>
 	<ForecastChart {band} {bands} {units} range={1} {start} embedded {sky} {skyBands} />
-</Sheet>
+</Popup>

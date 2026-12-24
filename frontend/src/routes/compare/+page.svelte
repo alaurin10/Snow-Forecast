@@ -50,7 +50,7 @@
 		type Group
 	} from '../../lib/compare';
 	import ErrorNote from '../../lib/components/ErrorNote.svelte';
-	import Sheet from '../../lib/components/Sheet.svelte';
+	import Popup from '../../lib/components/Popup.svelte';
 	import CompareChart from '../../lib/charts/CompareChart.svelte';
 	import CompareAdd, { type AddItem } from '../../lib/components/CompareAdd.svelte';
 	import CompareGroups from '../../lib/components/CompareGroups.svelte';
@@ -495,7 +495,7 @@
 {/if}
 
 {#if adding}
-	<Sheet title="Locations" sub="Up to {MAX_LOCS}" onclose={() => (adding = false)}>
+	<Popup title="Locations" sub="Up to {MAX_LOCS}" onclose={() => (adding = false)}>
 		<CompareAdd
 			items={addItems}
 			picked={cmp.locs}
@@ -504,11 +504,11 @@
 			rank={addRank}
 		/>
 		<button class="btn done" onclick={() => (adding = false)}>Done</button>
-	</Sheet>
+	</Popup>
 {/if}
 
 {#if groupsOpen}
-	<Sheet title="Groups" width={480} onclose={() => (groupsOpen = false)}>
+	<Popup title="Groups" onclose={() => (groupsOpen = false)}>
 		<CompareGroups
 			groups={prefs.compareGroups}
 			current={group?.name ?? null}
@@ -519,11 +519,11 @@
 			onmove={(name, by) => prefs.setCompareGroups(moveGroup(prefs.compareGroups, name, by))}
 			ondelete={deleteOne}
 		/>
-	</Sheet>
+	</Popup>
 {/if}
 
 {#if saving}
-	<Sheet title="Save as group" width={420} onclose={() => (saving = false)}>
+	<Popup title="Save as group" onclose={() => (saving = false)}>
 		<form class="saveform" onsubmit={doSave}>
 			<label for="group-name">Name</label>
 			<!-- svelte-ignore a11y_autofocus -->
@@ -535,11 +535,13 @@
 				aria-invalid={saveErr ? 'true' : undefined}
 				autofocus
 			/>
-			{#if saveErr}<p class="err" role="alert">{saveErr}</p>{/if}
-			<p class="faint">This browser only</p>
+			<!-- One line, whichever it says, so an error moves nothing. -->
+			<p class={saveErr ? 'err' : 'faint'} role={saveErr ? 'alert' : undefined}>
+				{saveErr ?? 'This browser only'}
+			</p>
 			<button class="btn" type="submit">Save</button>
 		</form>
-	</Sheet>
+	</Popup>
 {/if}
 
 {#if note}

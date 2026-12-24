@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Save the map around each forecast location for use with no signal.
 	import { onMount } from 'svelte';
-	import { pop } from '../motion';
+	import Popup from './Popup.svelte';
 	import {
 		available,
 		downloadArea,
@@ -98,18 +98,7 @@
 	);
 </script>
 
-<svelte:window onkeydown={(e) => e.key === 'Escape' && onclose()} />
-
-<div
-	class="offline"
-	role="dialog"
-	aria-label="Offline maps"
-	transition:pop={{ origin: 'top left', scale: 0.95 }}
->
-	<div class="head">
-		<strong>Offline maps</strong>
-		<button class="close" onclick={onclose}>Close</button>
-	</div>
+<Popup title="Offline maps" {onclose}>
 	{#if !ok}
 		<p>This browser can't save maps. On iPhone, use Safari or the app on your home screen.</p>
 	{:else}
@@ -141,21 +130,22 @@
 					{:else}
 						<button class="act" disabled={!!busy} onclick={() => save(p)}>Save</button>
 					{/if}
-					{#if busy === p.id}
-						<div
-							class="bar"
-							role="progressbar"
-							aria-valuenow={pct}
-							aria-valuemin={0}
-							aria-valuemax={100}
-						>
-							<span style:width="{pct}%"></span>
-						</div>
-					{/if}
+					<!-- Its place is kept, so a save that starts or ends moves nothing. -->
+					<div class="bar" class:idle={busy !== p.id}>
+						{#if busy === p.id}
+							<span
+								style:width="{pct}%"
+								role="progressbar"
+								aria-label="Saving {p.name}"
+								aria-valuenow={pct}
+								aria-valuemin={0}
+								aria-valuemax={100}
+							></span>
+						{/if}
+					</div>
 				</li>
 			{/each}
 		</ul>
-		{#if error}<p class="err">{error}</p>{/if}
 		<div class="foot">
 			<span class="faint">
 				{#if used != null}On this device: {formatBytes(used)}{#if free != null}, {formatBytes(free)} free{/if}{/if}
@@ -164,29 +154,17 @@
 				<button class="act" disabled={!!busy} onclick={saveAll}>Save all</button>
 			{/if}
 		</div>
-		<p class="faint">Keep this page open while it saves. Updating only fetches what's missing.</p>
+		<p class="last" class:faint={!error} class:err={!!error} role="status">
+			{error ?? "Keep this page open while it saves. Updating only fetches what's missing."}
+		</p>
 	{/if}
-</div>
+</Popup>
 
 <style>
-	.offline {
-		position: absolute;
-		top: 112px;
-		left: calc(var(--map-inset, 0px) + 54px);
-		right: 10px;
-		max-width: 380px;
-		max-height: calc(100% - 130px);
-		overflow-y: auto;
-		z-index: 1001;
-		padding: 12px 14px;
-		border-radius: 14px;
-		background: var(--surface);
-		border: 1px solid var(--border);
-		box-shadow: var(--glass-shadow);
+	p,
+	ul,
+	.foot {
 		font-size: var(--fs-xs);
-		color: var(--text);
-		display: grid;
-		gap: 8px;
 	}
 	p {
 		margin: 0;
@@ -194,7 +172,6 @@
 	.faint {
 		color: var(--text-2);
 	}
-	.head,
 	.foot {
 		display: flex;
 		align-items: center;
@@ -233,6 +210,9 @@
 		background: var(--border);
 		overflow: hidden;
 	}
+	.bar.idle {
+		visibility: hidden;
+	}
 	.bar span {
 		display: block;
 		height: 100%;
@@ -257,13 +237,9 @@
 		opacity: 0.45;
 		cursor: default;
 	}
-	.close {
-		border: 0;
-		background: transparent;
-		color: var(--accent);
-		font-weight: 600;
-		cursor: pointer;
-		padding: 2px 4px;
+	/* Two lines, whichever it says. */
+	.last {
+		min-height: 3em;
 	}
 	.err {
 		color: var(--warn-ink, var(--warn));

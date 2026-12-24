@@ -31,6 +31,15 @@ describe('modal', () => {
 		expect(document.activeElement).toBe(opener);
 	});
 
+	it('focuses the control marked for it', async () => {
+		const { node } = page();
+		document.getElementById('b')!.setAttribute('data-autofocus', '');
+		const b = modal(node, { onclose: () => {} });
+		await Promise.resolve();
+		expect(document.activeElement?.id).toBe('b');
+		b.destroy();
+	});
+
 	it('only the topmost popup closes on Escape', () => {
 		const { node } = page();
 		const second = document.createElement('div');
