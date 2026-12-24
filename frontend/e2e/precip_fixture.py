@@ -196,7 +196,8 @@ def temperature(out: Path, region, now: int) -> dict[str, list[dict]]:
     """The air at -10 °C every 3 hours for a day, blue, and beyond the region (`widetemp`)
     at 20 °C, red (layers.py). The ocean west of a straight coast at COAST_LON, over the
     region and round the world: 16 °C, yellow (`sst`, `widesst`), 3 °C below the usual two
-    days before, blue (`sstanom`, `widesstanom`; seatemp.py)."""
+    days before, blue (`sstanom`, `widesstanom`; seatemp.py). And the coast itself, where
+    the air's ends (`coast`, `widecoast`)."""
     r = Renderer(out, None)  # type: ignore[arg-type]
     air = np.full((region.height, region.width), -10, np.float32)
     data = totaldata.encode_temp(air, air, 0.0)
@@ -218,6 +219,8 @@ def temperature(out: Path, region, now: int) -> dict[str, list[dict]]:
         ("widesst", "sw", wide, 16, totaldata.temp_codes, day, "geopolar"),
         ("sstanom", "sa", fine, -3, anomaly, day - 172800, "crw"),
         ("widesstanom", "sx", wide, -3, anomaly, day - 172800, "crw"),
+        ("coast", "co", fine, 0, totaldata.temp_codes, day, "geopolar"),
+        ("widecoast", "cw", wide, 0, totaldata.temp_codes, day, "geopolar"),
     ):
         lons, _ = box.lonlats()
         sea = np.repeat((lons < COAST_LON)[None].astype(np.float32), box.height, axis=0)

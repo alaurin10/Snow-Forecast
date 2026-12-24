@@ -71,6 +71,7 @@
 		layerLabel,
 		posAt as markPosAt,
 		layerSource,
+		coastRef,
 		seaRef,
 		wideAir,
 		mapPressureDigits,
@@ -2455,7 +2456,10 @@
 			elevation: analysis ? elevationTile : undefined,
 			onChange: fieldChanged
 		});
-		if (kind === 'temp') fieldLayer.setWide(wideAir(tl, sc.t0));
+		if (kind === 'temp') {
+			fieldLayer.setSea(coastRef(tl));
+			fieldLayer.setWide(wideAir(tl, sc.t0));
+		}
 		fieldLayer.setSteps(
 			list.map((f, i) => ({ file: f.data!, url: dataUrl(f), hours: sc.hours[i] }))
 		);
