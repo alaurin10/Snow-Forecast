@@ -282,7 +282,12 @@ older than `STALE_AFTER_H` (12 h).
 - **Hourly series add up to the bars**: the hourly shape comes from the model
   median and is scaled so each period sums to its consensus.
 - **Ensembles**: running totals per system (GEFS, ECMWF ENS, GEPS); the pooled
-  10–90% band stops where the shortest system ends, so no percentile line dips.
+  10–90% band stops where the shortest system ends, so no percentile line dips. The
+  likely range is fitted to the forecast it is shown with (`analysis/ensemble.py`): a
+  system whose grid misses the mountain (nearly every member under half of every model's
+  5-day snow) is left out, the rest are scaled to average the consensus of the periods
+  around, and the range always takes in the forecast. The consensus past the models and
+  the scorecard's ensemble rows keep every member as it came.
 - **Snow depth**: the pipeline works in snow water and turns it into depth once,
   with the headline method (`depth_method` in `config/forecast.yaml`, `slr` since
   Nov 2026): each period's snow water × a ratio from the median temperature of its
@@ -294,7 +299,7 @@ older than `STALE_AFTER_H` (12 h).
   past 24 h, the Backcountry storm and loading rose, Plan-a-day, the ski-day rating,
   flags and so push alerts, the overview and Calendar. The snapshot keeps the 7:1
   figures as `*_raw` (and the ratio ones as `*_slr`). The map's snow totals use the same
-  ratio bands, so the map and the location pages agree.
+  ratio bands where the model has no ratio of its own (NBM's `SNOWLR` leads in the US).
 - **Trend and scorecard**: every run stores the consensus both ways in
   `forecast_daily` (`cons` at 7:1, `cons_slr` temperature-based); the trend reads the
   headline one, so changing `depth_method` shows no step, and the scorecard scores
