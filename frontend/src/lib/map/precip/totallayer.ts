@@ -12,10 +12,12 @@
 // Flat, MapLibre calls `render`: zoomed out the box is drawn in one go (on the globe
 // through MapLibre's projection: ./globe.ts), zoomed in tile by
 // tile (each with its own elevation). With 3D terrain it calls `renderToTerrainTile` once
-// for each terrain tile. With the sea's temperature or the air's round the world (setSea,
-// setWide) the box is the world's instead, and the map may go round it. All work in the
+// for each terrain tile. With the air's temperature or the sea's round the world (setWide,
+// setSea) the box is the world's instead, and the map may go round it. All work in the
 // map's WebGL context happens inside MapLibre's calls to us; what arrives from the workers
 // waits in a queue until the next one.
+//
+// The ocean's temperature (a sea scale) is one day's: no steps, only what setSea gives.
 import type { CustomLayerInterface, CustomRenderMethodInput, Map as MlMap } from 'maplibre-gl';
 import { FrameLoader, frameWorker, type Want, type WorkerLike } from './loader';
 import type { StepPlanes } from './steps';
@@ -336,7 +338,7 @@ export class TotalLayer {
 		this.changed();
 	}
 
-	/** The sea's temperature, for a scale that has one (`{}`: none, the air's throughout). */
+	/** The sea, for a sea scale: all it draws. */
 	setSea(sea: SeaRef) {
 		this.sea = sea;
 		for (const [key, t] of this.seaTex) {
@@ -546,6 +548,14 @@ export class TotalLayer {
 
 	/** The pair to draw: exact when both are on hand, else the nearest step there is. */
 	private bracket(): Pair | null {
+		if (this.opts.scale?.sea) {
+			if (!this.gfx || !this.seaTex.size) return null;
+			// All there is to come, but what isn't coming.
+			const exact = [this.sea.fine, this.sea.wide].every(
+				(s) => !s || this.seaTex.has(s.file) || this.loader.failing(s.file)
+			);
+			return { a: null, b: this.gfx.blank(), f: 0, exact };
+		}
 		return pairOf(this.hours, this.steps, this.tex, this.opts.fromNothing ?? true);
 	}
 

@@ -16,18 +16,22 @@
 // The Snow level layer too (LEVEL_SCALE): its codes are the height above the snow level,
 // exact along the same straight line, coloured as rain, mix or snow.
 //
-// The temperature's scale also has a sea (`sea`): the water's temperature over the box and,
-// coarser, round the world (SeaTex; backend maps/seatemp.py), in the same codes and colours.
-// Each pixel is one or the other, so the quad then covers the world: the sea's temperature
-// where it's water, the air's on land. The shore is the land's outline zoomed out and,
-// zoomed in, where the ground stands at sea level.
+// Beyond the box the temperature is a coarser model's round the world (`WideDraw`; backend
+// layers.py, `wide_temperature`), the box's own fading into it towards its edge, so the quad
+// then covers the world. Its steps have their own times, and one band, at sea level: a
+// pixel's elevation is taken off it here.
 //
-// Beyond the box the air's is a coarser model's round the world (`WideDraw`; backend
-// layers.py, `wide_temperature`), the box's own fading into it towards its edge. Its steps
-// have their own times, and one band, at sea level: a pixel's elevation is taken off it here.
+// The Ocean temperature layer has no steps: its scales (`sea`) draw one day's sea, over the
+// box and, coarser, round the world (SeaTex; backend maps/seatemp.py), and nothing on land.
+// The shore is the land's outline zoomed out and, zoomed in, where the ground stands at sea
+// level.
 import { TOTAL, type RampStep } from '../../radar';
-import { LAPSE_C_PER_M, snowlineKind, TEMP } from '../weather';
+import type { MapOcean } from '../../prefs.svelte';
+import { rampColor } from '../longrange';
+import { LAPSE_C_PER_M, OCEAN_RAMPS, snowlineKind, TEMP } from '../weather';
 import {
+	ANOM_MIN,
+	ANOM_STEP,
 	CM_CODES,
 	CM_MAX,
 	CM_MIN,
@@ -60,12 +64,13 @@ export interface StepScale {
 	lut: () => Uint8Array;
 	/** The code from which colours show. */
 	first: number;
-	/** The sea has numbers of its own, in the same codes, and so has the world beyond the
-	 *  box (the temperature). */
+	/** The world beyond the box has numbers of its own, in the same codes (the temperature). */
+	wide?: boolean;
+	/** One day's sea, with no steps (the ocean's temperature). */
 	sea?: boolean;
 }
 
-/** The sea's part of the shader: its textures (red: the code, green: how near the sea) and
+/** The sea's shader: its textures (red: the code, green: how near the sea) and
  *  what decides a pixel is water. */
 const SEA_HEAD = `
 uniform sampler2D u_sea;       // over the box
@@ -125,6 +130,58 @@ void main() {
 	gl_Position = ${place};
 }`;
 
+/** One day's sea. */
+const SEA_MAIN = `
+void main() {
+	bool inside = all(greaterThanEqual(v_box, vec2(0.0))) && all(lessThanEqual(v_box, vec2(1.0)));
+	vec2 sea = seaAt(inside, u_adjust, u_adjust > 0.0 ? elevation(v_elev) : 0.0);
+	float alpha = sea.y * u_opacity;
+	if (alpha <= 0.0) discard;
+	o_color = vec4(texture(u_lut, vec2((sea.x + 0.5) / 256.0, 0.5)).rgb * alpha, alpha);
+}`;
+
+/** The steps either side of the slider's time, mixed. */
+const stepsMain = (scale: StepScale) => `
+void main() {
+	bool inside = all(greaterThanEqual(v_box, vec2(0.0))) && all(lessThanEqual(v_box, vec2(1.0)));
+	${scale.wide ? '' : 'if (!inside) discard;'}
+	float elev = 0.0;
+	float areaA = cm(texture(u_area_a, v_box * u_aspan_a).r * 255.0) * u_scale_a;
+	float areaB = cm(texture(u_area_b, v_box * u_aspan_b).r * 255.0);
+	float snow = mix(areaA, areaB, u_mix);
+	if (u_adjust > 0.0) {
+		elev = elevation(v_elev);
+		// A step without bands keeps its plain total.
+		float a = u_bandk.x > 0.0 ? band(u_bands_a, v_box * u_bspan_a, u_bandk.x, elev) * u_scale_a : areaA;
+		float b = u_bandk.y > 0.0 ? band(u_bands_b, v_box * u_bspan_b, u_bandk.y, elev) : areaB;
+		snow = mix(snow, mix(a, b, u_mix), u_adjust);
+	}
+	float cover = inside ? 1.0 : 0.0;
+	${
+		scale.wide
+			? `vec2 at = u_air_place.xy + v_box * u_air_place.zw;
+	if (u_air_on > 0.0 && at.y >= 0.0 && at.y <= 1.0) {
+		float air = cm(mix(texture(u_air_a, at).r, texture(u_air_b, at).r, u_air_mix) * 255.0);
+		if (u_adjust > 0.0) {
+			vec3 low = vec3(at * u_air_span, 0.5);
+			float sl = cm(mix(texture(u_air0_a, low).r, texture(u_air0_b, low).r, u_air_mix) * 255.0);
+			air = mix(air, sl - LAPSE * max(elev, 0.0), u_adjust);
+		}
+		vec2 in_ = min(v_box, 1.0 - v_box) / FADE;
+		snow = mix(air, snow, smoothstep(0.0, 1.0, min(in_.x, in_.y)));
+		cover = 1.0;
+	}`
+			: ''
+	}
+	float c = code(snow);
+	float e = max(fwidth(c) * 0.75, 0.05);
+	float alpha = smoothstep(u_first - e, u_first + e, c) * u_opacity;
+	vec4 lc = texture(u_lut, vec2((max(c, u_first) + 0.5) / 256.0, 0.5));
+	alpha *= lc.a * cover;  // a colour may be lighter than the layer (the snow level's rain)
+	if (alpha <= 0.0) discard;
+	o_color = vec4(lc.rgb * alpha, alpha);  // premultiplied, as the map blends
+}`;
+
 const frag = (scale: StepScale) => `#version 300 es
 precision highp float;
 precision highp sampler3D;
@@ -148,7 +205,7 @@ uniform float u_adjust;   // 0: the plain total, 1: the snow at each pixel's ele
 uniform float u_opacity;
 uniform float u_first;    // the code where the colours start
 out vec4 o_color;
-${scale.sea ? SEA_HEAD + AIR_HEAD : ''}
+${scale.wide ? AIR_HEAD : ''}${scale.sea ? SEA_HEAD : ''}
 
 float cm(float code) {
 	${scale.amount}
@@ -176,54 +233,7 @@ float band(sampler3D tex, vec2 uv, float k, float elev) {
 	return cm(texture(tex, vec3(uv, (w + 0.5) / k)).r * 255.0);
 }
 
-void main() {
-	bool inside = all(greaterThanEqual(v_box, vec2(0.0))) && all(lessThanEqual(v_box, vec2(1.0)));
-	${scale.sea ? '' : 'if (!inside) discard;'}
-	float elev = 0.0;
-	float areaA = cm(texture(u_area_a, v_box * u_aspan_a).r * 255.0) * u_scale_a;
-	float areaB = cm(texture(u_area_b, v_box * u_aspan_b).r * 255.0);
-	float snow = mix(areaA, areaB, u_mix);
-	if (u_adjust > 0.0) {
-		elev = elevation(v_elev);
-		// A step without bands keeps its plain total.
-		float a = u_bandk.x > 0.0 ? band(u_bands_a, v_box * u_bspan_a, u_bandk.x, elev) * u_scale_a : areaA;
-		float b = u_bandk.y > 0.0 ? band(u_bands_b, v_box * u_bspan_b, u_bandk.y, elev) : areaB;
-		snow = mix(snow, mix(a, b, u_mix), u_adjust);
-	}
-	float cover = inside ? 1.0 : 0.0;
-	${
-		scale.sea
-			? `vec2 at = u_air_place.xy + v_box * u_air_place.zw;
-	if (u_air_on > 0.0 && at.y >= 0.0 && at.y <= 1.0) {
-		float air = cm(mix(texture(u_air_a, at).r, texture(u_air_b, at).r, u_air_mix) * 255.0);
-		if (u_adjust > 0.0) {
-			vec3 low = vec3(at * u_air_span, 0.5);
-			float sl = cm(mix(texture(u_air0_a, low).r, texture(u_air0_b, low).r, u_air_mix) * 255.0);
-			air = mix(air, sl - LAPSE * max(elev, 0.0), u_adjust);
-		}
-		vec2 in_ = min(v_box, 1.0 - v_box) / FADE;
-		snow = mix(air, snow, smoothstep(0.0, 1.0, min(in_.x, in_.y)));
-		cover = 1.0;
-	}`
-			: ''
-	}
-	float c = code(snow);
-	float e = max(fwidth(c) * 0.75, 0.05);
-	float alpha = smoothstep(u_first - e, u_first + e, c) * u_opacity;
-	${scale.sea ? '' : 'if (alpha <= 0.0) discard;'}
-	vec4 lc = texture(u_lut, vec2((max(c, u_first) + 0.5) / 256.0, 0.5));
-	alpha *= lc.a;  // a colour may be lighter than the layer (the snow level's rain)
-	vec4 color = vec4(lc.rgb * alpha, alpha);  // premultiplied, as the map blends
-	${
-		scale.sea
-			? `vec2 sea = seaAt(inside, u_adjust, elev);
-	vec4 wet = vec4(texture(u_lut, vec2((sea.x + 0.5) / 256.0, 0.5)).rgb * u_opacity, u_opacity);
-	color = mix(color * cover, wet, sea.y);`
-			: ''
-	}
-	if (color.a <= 0.0) discard;
-	o_color = color;
-}`;
+${scale.sea ? SEA_MAIN : stepsMain(scale)}`;
 
 /** Each code's colour on the snow total's steps (from TOTAL; nothing below the first). */
 export function totalLut(): Uint8Array {
@@ -291,7 +301,28 @@ export const TEMP_SCALE: StepScale = {
 	code: `return clamp(1.0 + (a - ${T_MIN_GLSL}) / ${T_STEP_GLSL}, 1.0, 255.0);`,
 	lut: tempLut,
 	first: 0.5,
+	wide: true
+};
+
+/** Each code's colour on a sea scale: `color` at the °C it stands for. */
+function seaLut(min: number, step: number, ramp: [number, string][]): Uint8Array {
+	const out = new Uint8Array(256 * 4);
+	for (let c = 1; c < 256; c++)
+		out.set([...hexRgb(rampColor(ramp, min + (c - 1) * step)), 255], c * 4);
+	return out;
+}
+const seaScale = (lut: () => Uint8Array): StepScale => ({
+	amount: 'return code;',
+	code: 'return a;',
+	lut,
+	first: 0.5,
 	sea: true
+});
+
+/** The ocean's temperature, and how far it is from the usual. */
+export const OCEAN_SCALES: Record<MapOcean, StepScale> = {
+	actual: seaScale(() => seaLut(TEMP_MIN, TEMP_STEP, OCEAN_RAMPS.actual)),
+	anomaly: seaScale(() => seaLut(ANOM_MIN, ANOM_STEP, OCEAN_RAMPS.anomaly))
 };
 
 /** Each snow level code's colour: rain, mix or snow by the height above the snow level
@@ -331,7 +362,7 @@ export interface SeaTex {
 	tex: WebGLTexture;
 }
 
-/** The sea under a step: what is on hand, and the world's grid in the box's uv. */
+/** The sea to draw: what is on hand, and the world's grid in the box's uv. */
 export interface SeaDraw {
 	fine: SeaTex | null;
 	wide: SeaTex | null;
@@ -361,9 +392,9 @@ export interface Draw {
 	/** 0: the plain total, 1: the snow at each pixel's elevation. */
 	adjust: number;
 	opacity: number;
-	/** The sea's temperature, for a scale that has one. */
+	/** The sea, for a sea scale. */
 	sea?: SeaDraw;
-	/** The air beyond the box, for the same scale. */
+	/** The numbers beyond the box, for a scale that has them. */
 	wide?: WideDraw;
 	/** Drawn on the globe (the matrix is then unused): ./globe.ts. */
 	globe?: GlobeFrame;
@@ -554,6 +585,21 @@ export class TotalGl {
 		return this.tex2d(this.gl.RGBA8, size, size, this.gl.RGBA, rgba, this.gl.NEAREST);
 	}
 
+	/** A step with nothing in it, to draw a sea scale with. */
+	blank(): StepTex {
+		return {
+			area: this.none2d,
+			bands: this.none3d,
+			areaWidth: 1,
+			areaHeight: 1,
+			bandWidth: 1,
+			bandHeight: 1,
+			bandCount: 0,
+			bandM: 0,
+			bytes: 0
+		};
+	}
+
 	/** The sea's planes as one texture, or null if they aren't the sea's. */
 	uploadSea(p: StepPlanes): SeaTex | null {
 		const n = p.area.length;
@@ -619,6 +665,8 @@ export class TotalGl {
 			bind(7, gl.TEXTURE_2D, wide?.tex ?? this.none2d, u.u_sea_wide);
 			gl.uniform4f(u.u_sea_place, ...place);
 			gl.uniform2f(u.u_sea_on, fine ? 1 : 0, wide ? 1 : 0);
+		}
+		if (this.scale.wide) {
 			const air = d.wide;
 			bind(8, gl.TEXTURE_2D, air?.a.area ?? this.none2d, u.u_air_a);
 			bind(9, gl.TEXTURE_2D, air?.b.area ?? this.none2d, u.u_air_b);

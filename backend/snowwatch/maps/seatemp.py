@@ -1,22 +1,24 @@
-"""The sea's temperature under the map's Temperature layer: the land shows the air's, the
-sea the water's, on one scale of colours.
+"""The map's Ocean temperature layer: the sea's temperature, and how far it is from usual.
 
-One daily analysis (sources/geopolar.py), twice, as the wind aloft: `sst`, fine over the
-region (half its pixels, ~3 km), and `widesst`, coarse round the world (0.2°), which the map
-shows beyond the region. The sea changes little in a day, so the newest analysis stands
-under every hour of the layer's forecast, as weather models themselves take it.
+Two daily analyses (sources/geopolar.py), each drawn twice, as the wind aloft: fine over the
+region (half its pixels, ~3 km), and coarse round the world (0.2°), which the map shows
+beyond the region. The temperature is `sst` and `widesst`; against the usual, `sstanom` and
+`widesstanom`. Their newest days differ, and either may be missing without the other.
 
 Each is a file of numbers for the map (totaldata.encode_sea): the temperature, carried on
 over the coast a little way (`fill`), and how near the sea each pixel is (`shore`), from the
 land's outline (config/land.geojson). The map cuts one against the other: along that
 outline zoomed out, and zoomed in where the ground stands at sea level, so the water ends at
-the real shore. Far from any water with a value (the heads of long inlets, lakes) there is
-no sea temperature, and the air's stays.
+the real shore. Far from any water with a value (the heads of long inlets, lakes) nothing is
+drawn.
 """
 
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -28,7 +30,23 @@ from snowwatch.maps.sources import geopolar, gfs
 if TYPE_CHECKING:
     from snowwatch.maps.render import LayerFrame, Renderer
 
-FINE, WIDE = "sst", "widesst"  # the index's layers
+
+@dataclass(frozen=True)
+class View:
+    """One of the layer's two views: its grid, its layers in the index, its files'
+    prefixes, and how its numbers are coded."""
+
+    data: geopolar.Dataset
+    fine: str
+    wide: str
+    prefixes: tuple[str, str]
+    codes: Callable[[np.ndarray], np.ndarray]
+
+
+VIEWS = (
+    View(geopolar.SST, "sst", "widesst", ("ss", "sw"), totaldata.temp_codes),
+    View(geopolar.ANOMALY, "sstanom", "widesstanom", ("sa", "sx"), totaldata.anomaly_codes),
+)
 DRAWING = 1  # in each frame's key: change it to draw them again
 WIDE_BOX = (-80.0, -180.0, 85.0, 180.0)
 WIDE_WIDTH = 1800  # 0.2° a pixel
@@ -105,12 +123,21 @@ def planes(
 def draw(
     r: Renderer, region: Region, old: dict[str, list[LayerFrame]]
 ) -> dict[str, list[LayerFrame]]:
-    """The newest analysis on both boxes; one that didn't come is left out, so the map
-    keeps what it has until that is too old (then an empty list)."""
+    """Each view's newest analysis on both boxes; one that didn't come is left out, so the
+    map keeps what it has until that is too old (then an empty list)."""
+    # Side by side: the server can take minutes over each.
+    with ThreadPoolExecutor(len(VIEWS)) as pool:
+        drawn = list(pool.map(lambda view: _draw_view(r, region, old, view), VIEWS))
+    return {name: frames for views in drawn for name, frames in views.items()}
+
+
+def _draw_view(
+    r: Renderer, region: Region, old: dict[str, list[LayerFrame]], view: View
+) -> dict[str, list[LayerFrame]]:
     from snowwatch.maps.render import LayerFrame
 
     now = int(r.now())
-    t = geopolar.latest(r.net)
+    t = geopolar.latest(r.net, view.data)
     fine = Region(
         region.x0,
         region.y0,
@@ -122,8 +149,14 @@ def draw(
     (south, west), (north, east) = region.bounds
     m = MARGIN_DEG
     jobs: list[tuple[str, Region, tuple[float, float, float, float], int, int]] = [
-        (FINE, fine, (south - m, west - m, north + m, east + m), 1, FILL_FINE),
-        (WIDE, box_region(*WIDE_BOX, WIDE_WIDTH), (-90, -180, 90, 180), WIDE_EVERY, FILL_WIDE),
+        (view.fine, fine, (south - m, west - m, north + m, east + m), 1, FILL_FINE),
+        (
+            view.wide,
+            box_region(*WIDE_BOX, WIDE_WIDTH),
+            (-90, -180, 90, 180),
+            WIDE_EVERY,
+            FILL_WIDE,
+        ),
     ]
 
     def one(
@@ -134,17 +167,17 @@ def draw(
         for f in old.get(name, []):
             if f.key == key and (r.dir / f.file).exists():
                 return f
-        got = geopolar.fetch(r.net, t, ask, every)
+        got = geopolar.fetch(r.net, t, ask, every, view.data)
         if got is None or not np.isfinite(got[0]).any():
             return None
-        temp, sea = planes(*got, box, land.cover(r.land, box), passes, name == WIDE)
-        data = totaldata.encode_sea(temp, shore(sea))
-        prefix = "ss" if name == FINE else "sw"
+        temp, sea = planes(*got, box, land.cover(r.land, box), passes, name == view.wide)
+        data = totaldata.encode_sea(temp, shore(sea), view.codes)
+        prefix = view.prefixes[name == view.wide]
         file = f"{prefix}{t}-{hashlib.sha1(data).hexdigest()[:12]}.{totaldata.EXT}"
         r._store(file, data)
         r._write_probe(file, np.stack([temp, sea]).astype(np.float16))
-        frame = LayerFrame(t, file, key, "observed", src={"north": "geopolar"}, data=file)
-        frame.runs = {"geopolar": t}
+        frame = LayerFrame(t, file, key, "observed", src={"north": view.data.source}, data=file)
+        frame.runs = {view.data.source: t}
         frame.bounds, frame.size = box.bounds, [box.width, box.height]
         return frame
 

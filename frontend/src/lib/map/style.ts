@@ -91,7 +91,7 @@ export const LONG_RANGE_OPACITY: ExpressionSpecification = [
 	12,
 	0
 ];
-/** Temperature: a field like the snow level, but adjusted to the terrain zoomed in, so it
+/** Temperature, the air's and the ocean's: a field like the snow level, but adjusted to the terrain zoomed in, so it
  *  stays (lighter) however far in. */
 export const TEMP_OPACITY: ExpressionSpecification = [
 	'interpolate',
@@ -137,7 +137,7 @@ export function weatherOpacity(w: string): ExpressionSpecification {
 	if (w === 'radar') return PRECIP_OPACITY;
 	if (w === 'clouds') return CLOUD_OPACITY;
 	if (w === 'totals' || w === 'snowfall') return TOTAL_OPACITY;
-	if (w === 'temp') return TEMP_OPACITY;
+	if (w === 'temp' || w === 'ocean') return TEMP_OPACITY;
 	if (w === 'pressure') return PRESSURE_OPACITY;
 	if (w === 'longrange') return LONG_RANGE_OPACITY;
 	return FIELD_OPACITY;

@@ -6,15 +6,16 @@ bands of rain and snow that drift east; snow totals for a few windows to 16 days
 snow over a wider area the longer the window; and clouds: a satellite picture, then
 forecast cloud cover with its heights (a deck over the Cascades, based at 1,500 m with
 its top at 2,500 m); the snow level every 3 hours as rain, mix or snow, on a made-up
-ground (the real one needs the network); the temperature, cold air over the land and warm
-water off a made-up coast, and hot air beyond the region; and the sea-level pressure (a low drifting
-east, with its isobars and probes) every 6 hours for two days, then GEFS's average; and
-the wind at ridge level (700 hPa) under a westerly jet: the region's fine pictures every
-3 hours for 12 hours, under them the world's coarse ones every 6 hours for two days,
-each with its vectors for the arrows; gusts at 10 m every 3 hours for 12 hours, blowing
-the jet's way at a third of its speed, with their vectors too; and ECMWF's weeks ahead (the Long range layer): a
-made-up EC46 run kept where the worker keeps it, so a tap reads it too, and its Snow and
-Pattern pictures. Written fresh each run (no binaries in git).
+ground (the real one needs the network); the temperature, cold air over the region and
+warm air beyond it; warm water off a made-up coast, cooler than usual; and the sea-level
+pressure (a low drifting east, with its isobars and probes) every 6 hours for two days,
+then GEFS's average; and the wind at ridge level (700 hPa) under a westerly jet: the
+region's fine pictures every 3 hours for 12 hours, under them the world's coarse ones
+every 6 hours for two days, each with its vectors for the arrows; gusts at 10 m every 3
+hours for 12 hours, blowing the jet's way at a third of its speed, with their vectors
+too; and ECMWF's weeks ahead (the Long range layer): a made-up EC46 run kept where the
+worker keeps it, so a tap reads it too, and its Snow and Pattern pictures. Written fresh
+each run (no binaries in git).
 
     uv run --frozen python ../frontend/e2e/precip_fixture.py <data>/precip
 """
@@ -192,10 +193,10 @@ WIDE_AIR_C = 20.0
 
 
 def temperature(out: Path, region, now: int) -> dict[str, list[dict]]:
-    """The air at -10 °C every 3 hours for a day, and the sea at 16 °C west of a straight
-    coast at COAST_LON over the region (`sst`) and round the world (`widesst`): blue land,
-    orange water; beyond the region the air (`widetemp`) at 20 °C, red (layers.py,
-    seatemp.py)."""
+    """The air at -10 °C every 3 hours for a day, blue, and beyond the region (`widetemp`)
+    at 20 °C, red (layers.py). The ocean west of a straight coast at COAST_LON, over the
+    region and round the world: 16 °C, yellow (`sst`, `widesst`), 3 °C below the usual two
+    days before, blue (`sstanom`, `widesstanom`; seatemp.py)."""
     r = Renderer(out, None)  # type: ignore[arg-type]
     air = np.full((region.height, region.width), -10, np.float32)
     data = totaldata.encode_temp(air, air, 0.0)
@@ -211,14 +212,20 @@ def temperature(out: Path, region, now: int) -> dict[str, list[dict]]:
     fine = dataclasses.replace(region, width=region.width // 2, height=region.height // 2)
     wide = box_region(*seatemp.WIDE_BOX, seatemp.WIDE_WIDTH // 4)
     day = now // 86400 * 86400 - 43200
-    for layer, prefix, box in (("sst", "ss", fine), ("widesst", "sw", wide)):
+    anomaly = totaldata.anomaly_codes
+    for layer, prefix, box, value, codes, t, src in (
+        ("sst", "ss", fine, 16, totaldata.temp_codes, day, "geopolar"),
+        ("widesst", "sw", wide, 16, totaldata.temp_codes, day, "geopolar"),
+        ("sstanom", "sa", fine, -3, anomaly, day - 172800, "crw"),
+        ("widesstanom", "sx", wide, -3, anomaly, day - 172800, "crw"),
+    ):
         lons, _ = box.lonlats()
         sea = np.repeat((lons < COAST_LON)[None].astype(np.float32), box.height, axis=0)
-        c = np.full(sea.shape, 16, np.float32)
-        name = r._save_numbers(totaldata.encode_sea(c, seatemp.shore(sea)), f"{prefix}{day}")
+        c = np.full(sea.shape, value, np.float32)
+        name = r._save_numbers(totaldata.encode_sea(c, seatemp.shore(sea), codes), f"{prefix}{t}")
         r._write_probe(name, np.stack([c, sea]).astype(np.float16))
-        frame = {"t": day, "file": name, "key": name, "kind": "observed", "data": name}
-        frame |= {"src": {"north": "geopolar"}, "runs": {"geopolar": day}}
+        frame = {"t": t, "file": name, "key": name, "kind": "observed", "data": name}
+        frame |= {"src": {"north": src}, "runs": {src: t}}
         out_[layer] = [frame | {"bounds": box.bounds, "size": [box.width, box.height]}]
     small = box_region(*seatemp.WIDE_BOX, layers.WIDE_TEMP_WIDTH // 4)
     warm = np.full((small.height, small.width), WIDE_AIR_C, np.float32)

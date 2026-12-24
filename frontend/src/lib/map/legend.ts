@@ -2,13 +2,16 @@
  * The map's keys: the steps the bottom panel's one-line key draws (Timeline.svelte), and
  * the long range's full key, which pops up from it (LegendCard.svelte).
  */
-import type { MapLongRange, MapWeather, MapWind } from '../prefs.svelte';
+import type { MapLongRange, MapOcean, MapWeather, MapWind } from '../prefs.svelte';
 import { TOTAL, totalTick, type RampStep } from '../radar';
 import type { UnitSystem } from '../units';
 import { longLegend, type LegendRow } from './longrange';
 import {
+	anomalyTick,
 	DEPTH,
 	depthTick,
+	OCEAN,
+	OCEAN_ANOMALY,
 	PRESSURE,
 	pressureMapUnit,
 	pressureTick,
@@ -28,7 +31,12 @@ export interface CellsKey {
 }
 
 /** The steps of the layers drawn in cells, or null for the others. */
-export function cellsKey(weather: MapWeather, units: UnitSystem, wind: MapWind): CellsKey | null {
+export function cellsKey(
+	weather: MapWeather,
+	units: UnitSystem,
+	wind: MapWind,
+	ocean: MapOcean = 'actual'
+): CellsKey | null {
 	const imp = units === 'imperial';
 	if (weather === 'totals' || weather === 'snowfall')
 		return { steps: TOTAL, tick: (v) => totalTick(v, units), unit: imp ? 'in' : 'cm' };
@@ -43,6 +51,13 @@ export function cellsKey(weather: MapWeather, units: UnitSystem, wind: MapWind):
 		};
 	if (weather === 'temp')
 		return { steps: TEMP, tick: (v) => tempTick(v, units), unit: imp ? '°F' : '°C' };
+	if (weather === 'ocean')
+		return {
+			...(ocean === 'anomaly'
+				? { steps: OCEAN_ANOMALY, tick: (v: number) => anomalyTick(v, units) }
+				: { steps: OCEAN, tick: (v: number) => tempTick(v, units) }),
+			unit: imp ? '°F' : '°C'
+		};
 	if (weather === 'pressure') {
 		const unit = pressureMapUnit(units);
 		return { steps: PRESSURE, tick: (v) => pressureTick(v, unit), unit };

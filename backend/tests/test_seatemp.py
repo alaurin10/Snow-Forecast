@@ -1,4 +1,4 @@
-"""The sea's temperature under the map's Temperature layer (maps/seatemp.py)."""
+"""The map's Ocean temperature layer (maps/seatemp.py)."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ import pytest
 
 from snowwatch.analysis.backcountry import BackcountryConfig
 from snowwatch.maps import layers, point, seatemp, totaldata
-from snowwatch.maps.geomet import Net, iso_ts
+from snowwatch.maps.geomet import Net, iso_ts, ts_iso
 from snowwatch.maps.region import box_region
 from snowwatch.maps.render import Renderer
 from snowwatch.maps.sources import geopolar
@@ -26,39 +26,52 @@ REGION = box_region(40, -130, 50, -110, 200)
 COAST = -124.0
 
 
-class Erddap(Net):
-    """The analysis server: 12 °C west of COAST, land east of it."""
+ANOM_DAY = DAY - 2 * 86400
 
-    def __init__(self, broken: tuple[str, ...] = (), land: float = -327.68) -> None:
-        self.broken = broken  # "time", "fine" or "wide": no answer
-        self.land = land
+
+class Erddap(Net):
+    """The analyses' server: 12 °C west of COAST, 1.5 °C above the usual (served from the
+    north, as the real one), land east of it."""
+
+    def __init__(
+        self, broken: tuple[str, ...] = (), land: float = -327.68, water: float | None = None
+    ) -> None:
+        # "time", "fine" or "wide": no answer ("anom time" … for the anomaly's)
+        self.broken = broken
+        self.land, self.water = land, water
         self.asked: list[str] = []
 
     def get(self, url: str, params: Any = None, tries: int = 3, timeout: float = 20) -> Any:
-        if not url.startswith(geopolar.BASE):
+        data = next((d for d in (geopolar.SST, geopolar.ANOMALY) if url.startswith(d.base)), None)
+        if data is None:
             return None
+        anom = data is geopolar.ANOMALY
         url = unquote(url)
         what = "time" if ".csv" in url else "wide" if ":4:" in url else "fine"
+        step = {"wide": 2.0, "fine": 0.2}.get(what, 0.0)
+        what = f"anom {what}" if anom else what
+        day = ts_iso(ANOM_DAY if anom else DAY)
         self.asked.append(what)
         if what in self.broken:
             return None
-        if what == "time":
-            return resp("time\nUTC\n2026-12-21T12:00:00Z\n")
-        assert "[(2026-12-21T12:00:00Z)]" in url
+        if not step:
+            return resp(f"time\nUTC\n{day}\n")
+        assert f"[({day})]" in url
         spans = re.findall(r"\[\((-?[\d.]+)\):(\d+):\((-?[\d.]+)\)\]", url)
         # Steps of 0.2° do for a test, and of 2° for the world.
-        step = 2.0 if what == "wide" else 0.2
-        (south, _, north), (west, _, east) = spans
-        lats = np.arange(float(south), float(north), step)
+        (first, _, last), (west, _, east) = spans
+        assert (float(first) > float(last)) == anom
+        lats = np.arange(float(first), float(last), -step if anom else step)
         lons = np.arange(float(west), float(east), step)
-        c = np.where(lons < COAST, 12.0, self.land) * np.ones((lats.size, 1))
+        water = self.water or (1.5 if anom else 12.0)
+        c = np.where(lons < COAST, water, self.land) * np.ones((lats.size, 1))
         body = write(
             {"time": 1, "latitude": lats.size, "longitude": lons.size},
             {
-                "time": (("time",), np.array([float(DAY)]), {}),
+                "time": (("time",), np.array([float(iso_ts(day))]), {}),
                 "latitude": (("latitude",), lats.astype(np.float32), {}),
                 "longitude": (("longitude",), lons.astype(np.float32), {}),
-                "analysed_sst": (("time", "latitude", "longitude"), c[None], {"units": "C"}),
+                data.var: (("time", "latitude", "longitude"), c[None], {"units": "C"}),
             },
         )
         return resp(content=body)
@@ -104,8 +117,29 @@ def test_the_sea_is_drawn_over_the_box_and_the_world(tmp_path: Path) -> None:
 
     # Nothing newer: only the time is asked for, and the pictures stay.
     again = drawn(tmp_path, net, land=outline(tmp_path))
-    assert net.asked == ["time", "fine", "wide", "time"]
+    first = ["time", "fine", "wide", "anom time", "anom fine", "anom wide"]
+    assert sorted(net.asked) == sorted([*first, "time", "anom time"])
     assert again["layers"] == ix["layers"]
+
+
+def test_the_sea_is_drawn_against_the_usual_too(tmp_path: Path) -> None:
+    ix = drawn(tmp_path, Erddap(), land=outline(tmp_path))
+    (fine,), (wide,) = (ix["layers"][k]["frames"] for k in ("sstanom", "widesstanom"))
+    # By its own newest day, over the same boxes.
+    assert fine["t"] == wide["t"] == ANOM_DAY and fine["runs"] == {"crw": ANOM_DAY}
+    assert fine["bounds"] == ix["layers"]["sst"]["frames"][0]["bounds"]
+    assert wide["size"] == ix["layers"]["widesst"]["frames"][0]["size"]
+    assert any("Coral Reef Watch" in a for a in ix["attribution"])
+    step = totaldata.decode((tmp_path / "precip" / fine["data"]).read_bytes())
+    assert step is not None
+    # 1.5 °C above: 30 codes over the usual's 128, up to the same coast.
+    at_sea = step.bands[0] / 255 >= totaldata.SHORE_AT
+    assert at_sea.any() and (step.area[at_sea] == 158).all()
+
+
+def test_the_anomalys_codes() -> None:
+    c = np.array([-20, -6.35, -0.05, 0, 0.05, 6.35, 20, np.nan], np.float32)
+    assert totaldata.anomaly_codes(c).tolist() == [1, 1, 127, 128, 129, 255, 255, 0]
 
 
 def test_without_the_lands_outline_the_analysis_draws_its_own_coast(tmp_path: Path) -> None:
@@ -118,11 +152,25 @@ def test_without_the_lands_outline_the_analysis_draws_its_own_coast(tmp_path: Pa
     assert at_sea[lons < COAST - 0.3].all() and not at_sea[lons > COAST + 0.3].any()
 
 
-@pytest.mark.parametrize("broken", ["time", "fine", "wide"])
-def test_a_grid_that_doesnt_come_keeps_the_one_there_is(tmp_path: Path, broken: str) -> None:
+LAYERS = {"sst", "widesst", "sstanom", "widesstanom"}
+
+
+@pytest.mark.parametrize(
+    ("broken", "missing"),
+    [
+        ("time", {"sst", "widesst"}),
+        ("fine", {"sst"}),
+        ("wide", {"widesst"}),
+        ("anom time", {"sstanom", "widesstanom"}),
+        ("anom fine", {"sstanom"}),
+        ("anom wide", {"widesstanom"}),
+    ],
+)
+def test_a_grid_that_doesnt_come_keeps_the_one_there_is(
+    tmp_path: Path, broken: str, missing: set[str]
+) -> None:
     ix = drawn(tmp_path, Erddap(broken=(broken,)))
-    missing = {"time": {"sst", "widesst"}, "fine": {"sst"}, "wide": {"widesst"}}[broken]
-    assert {"sst", "widesst"} - set(ix["layers"]) == missing
+    assert LAYERS - set(ix["layers"]) == missing
     full = drawn(tmp_path, Erddap())
     kept = drawn(tmp_path, Erddap(broken=(broken,)))
     assert kept["layers"] == full["layers"]
@@ -131,7 +179,7 @@ def test_a_grid_that_doesnt_come_keeps_the_one_there_is(tmp_path: Path, broken: 
 def test_an_analysis_too_old_goes(tmp_path: Path) -> None:
     drawn(tmp_path, Erddap())
     late = drawn(tmp_path, Erddap(), now=DAY + seatemp.MAX_AGE_S + 3600)
-    assert late["layers"]["sst"]["frames"] == late["layers"]["widesst"]["frames"] == []
+    assert [late["layers"][k]["frames"] for k in sorted(LAYERS)] == [[]] * 4
 
 
 def test_an_unreadable_or_empty_answer_draws_nothing(
@@ -149,8 +197,7 @@ def test_an_unreadable_or_empty_answer_draws_nothing(
 
     assert geopolar.latest(NoTime()) is None
     # All land, or all nonsense: no sea.
-    monkeypatch.setattr(geopolar, "VALID_C", (20.0, 45.0))
-    assert drawn(tmp_path, Erddap())["layers"] == {}
+    assert drawn(tmp_path, Erddap(land=99.0, water=99.0))["layers"] == {}
 
 
 def test_a_tap_reads_the_sea_over_the_box_and_beyond(tmp_path: Path) -> None:
@@ -160,11 +207,20 @@ def test_a_tap_reads_the_sea_over_the_box_and_beyond(tmp_path: Path) -> None:
         folder = tmp_path / "precip"
         return point.probe(ix, folder, tmp_path, lat, lon, NOW, BackcountryConfig()).sea
 
-    assert at(45, -127) == point.PointSea(t=DAY, c=12, water=True)
-    assert at(10, -150) == point.PointSea(t=DAY, c=12, water=True)  # beyond the box
+    sea = point.PointSea(t=DAY, c=12, water=True, anom_t=ANOM_DAY, anom_c=1.5)
+    assert at(45, -127) == sea
+    assert at(10, -150) == sea  # beyond the box
     beach = at(45, -124.05)  # land by the outline, but beside the water
     assert beach is not None and not beach.water
     assert at(45, -115) is None
+
+    # Without the anomaly (ice, or not drawn yet), the temperature alone.
+    (tmp_path / "other").mkdir()
+    ix = drawn(tmp_path / "other", Erddap(broken=("anom time",)), land=outline(tmp_path))
+    got = point.probe(
+        ix, tmp_path / "other" / "precip", tmp_path, 45, -127, NOW, BackcountryConfig()
+    ).sea
+    assert got == point.PointSea(t=DAY, c=12, water=True)
 
 
 def test_the_temperature_is_carried_past_the_coast_and_round_the_world() -> None:
@@ -191,7 +247,7 @@ def test_the_layers_job_draws_the_sea_and_outlives_it(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     r = Renderer(tmp_path / "precip", Erddap(), now=lambda: NOW)
-    assert {"sst", "widesst"} <= set(layers.draw(r, REGION))
+    assert set(layers.draw(r, REGION)) >= LAYERS
 
     def boom(*a: Any) -> Any:
         raise RuntimeError("no")

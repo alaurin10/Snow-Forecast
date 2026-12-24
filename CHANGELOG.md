@@ -7,20 +7,23 @@ Notable changes to Snow Watch. The format follows
 ## [Unreleased]
 
 ### Added
+
 - **Air temperature round the world.** The map's Temperature layer now colours the land
   everywhere, not only western North America: every 3 hours to 3½ days, then every 6 hours
   to 16 days, from NOAA's GFS. Zoomed in, each spot is at its own elevation, up to the
-  highest peaks. The finer forecast for the West stays on top and fades into it. A tap
-  anywhere gives the temperature and its range over the next 3 days.
+  highest peaks. Over the sea it is the air's too. The finer forecast for the West stays on
+  top and fades into it. A tap anywhere gives the temperature and its range over the next
+  3 days.
 - **Rain at the resorts' bases, switched off for now.** Crystal's, Alpental's and Snoqualmie
   Pass's own gauges can show on the Observed tab and the map. NOAA asks to be told first:
   docs/OBSERVED-BOARD.md has the note to send and the setting (`map.base_gauges`).
-- **The sea's temperature on the map.** The Temperature layer now shows the water's
-  temperature over the sea and the air's over the land, in the same colours: along the
-  coast, up the inlets and round the world. It is NOAA's daily analysis of the
+- **Ocean temperature on the map.** A weather layer of its own, round the world and up the
+  inlets, with nothing over the land. **Actual** is NOAA's daily analysis of the
   geostationary satellites (GOES-East and West, Himawari and Meteosat) with the polar ones,
-  every 5 km with no gaps under cloud, about two days behind. Tap the water for its
-  temperature and the day it's for.
+  every 5 km with no gaps under cloud, about two days behind. **vs average** is how far the
+  sea is from the day's average over 1991–2020 (NOAA Coral Reef Watch), blue cooler and red
+  warmer, so an El Niño or a marine heatwave stands out. Tap the water for both and the day
+  each is for.
 - **Avalanche runouts on the map.** The Avalanche layer now shows where slides could run
   below today's start zones, at two strengths: the smallest and the largest size the
   bulletin lists. Tap a spot to see whether a start zone could reach it, with the problem,
@@ -119,6 +122,7 @@ Notable changes to Snow Watch. The format follows
     heavy or blowing snow), and a summit above the clouds leads the reasons.
 
 ### Changed
+
 - **One legend, at the plot, on every chart.** On the forecast, Past days and Compare
   charts, each metric is named over its own scale: the chart's on the left, the snow total
   or a second metric on the right. Right under them, one line names the other marks
@@ -345,6 +349,7 @@ Notable changes to Snow Watch. The format follows
   `data/past`, `data/ground` and `data/stations/stations.json` can be deleted.
 
 ### Fixed
+
 - **Revelstoke's forecast is for the resort.** Its three heights shared one point on a valley
   slope 5 km away; now each is where that height is on the resort. A database made before
   this moves by itself, unless the location was edited.
@@ -493,6 +498,7 @@ Notable changes to Snow Watch. The format follows
   date like a location's strip, instead of "T.. T.. Fr S..".
 
 ### Changed
+
 - **Map: the wind moves.** Fine white lines drift with the wind over its colours all the
   time, the timeline paused or playing, as the Weather app draws it: the colours say how
   strong it blows, the lines which way, moving faster where it's stronger. Thin, with a
@@ -520,6 +526,7 @@ Notable changes to Snow Watch. The format follows
   box (a wider one would cost ~3,400 calls a day).
 
 ### Changed
+
 - **A full disk pool on the host can't take the site down unseen again.** On 5 Dec 2026
   the home mini PC's Proxmox thin pool filled up (two VMs given 124 GB on a 54 GB pool,
   a week of Docker build cache on top) and froze both VMs, the tunnel's included. The
@@ -719,6 +726,7 @@ Notable changes to Snow Watch. The format follows
   grid no longer gets stuck there; its dates stay pinned at the top of the screen.
 
 ### Added
+
 - **Map: the Long range layer's months from six seasonal models, not one.** The
   Temp, Precip and Pattern months now show ECMWF's SEAS5 and NOAA's North American
   Multi-Model Ensemble together (in December: NOAA's CFSv2, Environment Canada's CanESM5
@@ -1046,6 +1054,7 @@ Notable changes to Snow Watch. The format follows
   order". New endpoint: `GET /api/compare`, every location's next 10 days at each band.
 
 ### Changed
+
 - **Rain and snow are split by each elevation's wet-bulb** (milestone 3c, with the
   self-hosted server). Last winter at Crystal, Snoqualmie and Rainy Pass SNOTEL, the
   models' own split put 16 points too little of the precipitation into snow (about
@@ -1053,7 +1062,7 @@ Notable changes to Snow Watch. The format follows
   below 0 °C and rain from 1 °C with a guard for warm air aloft, was within 4. Snow
   totals near the snow line rise accordingly. The scorecard still scores the models'
   own split ("Consensus (models' own rain/snow split)"). `backend/scripts/
-  backtest_split.py` re-runs the comparison for any stations and season.
+backtest_split.py` re-runs the comparison for any stations and season.
 - **The self-hosted server's cache defaults to 10 GB (was 30 GB).** It's reserved on disk
   in full when the server starts, and 30 GB filled a 60 GB disk; ~27 MB per location was
   measured, so 10 GB is plenty for 50. DEPLOYMENT.md now says to check free space first.
@@ -1089,6 +1098,7 @@ Notable changes to Snow Watch. The format follows
   photo, not only the small arrows.
 
 ### Fixed
+
 - **The freezing level (and the snow level from it) is one height for the location.** It
   was found again at every band, and for models without a freezing level of their own
   (ECMWF, GEM) the column started at that band's temperature: at a band above the
@@ -1115,7 +1125,7 @@ Notable changes to Snow Watch. The format follows
   glibc to two memory pools (`MALLOC_ARENA_MAX=2`), and the worker releases freed memory
   after every scheduled job.
 - **Field photos follow the location more closely.** The Webcams tab shows the photos
-  *near* the location first (within 20 km, and closer to it than to any other location,
+  _near_ the location first (within 20 km, and closer to it than to any other location,
   so Crystal gets Silver Basin and a Paradise location gets Paradise), then, folded, the
   others from the same avalanche zone within 60 km. Photos from other zones are no longer
   shown there (the Observed tab still lists every report within 60 km).
@@ -1132,16 +1142,17 @@ Notable changes to Snow Watch. The format follows
   the chart say the same): a free card offers **Add location**, and **Locations** beside
   the time opens the list to add or take one out.
 - **The snow total switch sits under Compare's chart** when it shows snow with the
-  timeline: *From now* or *Timeline window* (the Settings switch, renamed from "From the
+  timeline: _From now_ or _Timeline window_ (the Settings switch, renamed from "From the
   first day shown").
 - **Snow totals add up the same way on the forecast and Compare charts**, set in Settings
-  → Snow total on charts: *From now* (the default, a running total, so lines keep their
-  place as you move along the timeline) or *From the first day shown* (starting at zero
+  → Snow total on charts: _From now_ (the default, a running total, so lines keep their
+  place as you move along the timeline) or _From the first day shown_ (starting at zero
   where the chart starts, so each line ends at its total for those days).
 - **Compare has a Timeline button**, as the forecast chart does, sharing its setting;
   the chart keeps its height with the timeline shown or hidden.
 
 ### Changed
+
 - **Compare's day range and a timeline sit right under the chart.** The 1 / 3 / 5 / 10
   day buttons follow the chart directly, with a timeline above them as on a location's
   forecast: one column per day with a small bar of each drawn location's snow in its
@@ -1159,11 +1170,13 @@ Notable changes to Snow Watch. The format follows
   there, then the selection shows again; a click selects, as a tap does.
 
 ### Added
+
 - **Share on Compare**: an image of the comparison as it's shown, the metric, band and
   days in view, each drawn location's number for those days in its colour, the chart at
   the same scale, and the selected location picked out.
 
 ### Added
+
 - **Compare**, a new page and the third tab: the locations you choose on one chart, to see
   where conditions look best. Nothing is picked for you: tick up to 8 locations, then
   Compare. Up to 4 are drawn as solid lines, one per location in its own colour, each
@@ -1183,6 +1196,7 @@ Notable changes to Snow Watch. The format follows
   `docs/COMPARE-PLAN.md`.
 
 ### Changed
+
 - **The tabs and the rail are in one order**: Overview · Map · Compare · Calendar ·
   Settings (the rail had Calendar before Map). The phone tab bar's icons-only width grows
   from 220 to 248 px for the fifth tab, and the map's buttons stay centred beside it.
@@ -1198,6 +1212,7 @@ Notable changes to Snow Watch. The format follows
   nearest the slider first); browsers without WebGL 2 keep the pictures.
 
 ### Added
+
 - **Temperature on the map**, in the Weather choices beside Snow level: the forecast 2 m
   temperature every 3 hours to 3½ days, then every 6 hours to 10 days, drawn over the whole
   box so it shows zoomed out like the snow level. It is adjusted to the terrain: each
@@ -1336,6 +1351,7 @@ Notable changes to Snow Watch. The format follows
   and summaries lead with it; the mid band's scores stay alongside.
 
 ### Fixed
+
 - **Measured snow was a day early**: SNOTEL dates each daily depth by the day it ends
   (its 14 Nov depth is the reading at midnight going into the 15th), but the scorecard
   and the Observed tab took it as the day's opening reading. So each day's measured new
@@ -1349,6 +1365,7 @@ Notable changes to Snow Watch. The format follows
   from the one source.
 
 ### Changed
+
 - **Recent satellite shows every location's views at once**, so neighbouring areas that
   touch or overlap read as one (the nearest location's on top, and 10 m always over
   30 m). The controls and the dated outlines are still for the nearest location.
@@ -1437,6 +1454,7 @@ Notable changes to Snow Watch. The format follows
   peaks about 70 MB higher (MRMS is read straight from its PNG, not the 200 MB grid).
 
 ### Fixed
+
 - **Snow total: a new window shows at once in 3D.** Choosing another window (7 days to
   10 days) used to leave the map blank, or showing the old window, until it was moved:
   the map took the new window's tiles for the old ones' drape. Each window is now a layer
@@ -1470,6 +1488,7 @@ Notable changes to Snow Watch. The format follows
     of ~0.04 mm/h washed the West green).
 
 ### Changed
+
 - **Smoother radar on the map.** Precipitation is now drawn the way the best weather apps
   draw it: storms with smooth, sharp outlines and colour running continuously inside, at
   any zoom, rather than six flat steps stretched into blurred pixels:
@@ -1730,6 +1749,7 @@ Notable changes to Snow Watch. The format follows
   every 30, snow totals hourly. Its memory limit is now 1.5 GB.
 
 ### Added
+
 - **The map's memory is measured on every change.** A new browser test (`e2e/perf.spec.ts`)
   opens the map on the phone profile with radar playing, pans and zooms with the slope
   overlay on, then turns on 3D, and records each browser process's memory, the JS heap,
@@ -1828,6 +1848,7 @@ Notable changes to Snow Watch. The format follows
   `docs/MAP-PLAN.md`.
 
 ### Fixed
+
 - **The Calendar no longer fails with "Something went wrong"** when a location storms
   twice inside another location's longer storm: a storm cycle now lists each location
   once, with its storms' totals added together. The error page now shows what failed,
@@ -1848,6 +1869,7 @@ The first release prepared as a product: no third-party login, safe to expose
 publicly, and documented for anyone who wants to run it.
 
 ### Changed
+
 - The **More** tab is now **Settings** (with a gear icon); old `/more` links
   redirect there.
 - **Owner password instead of Cloudflare Access.** Forecasts are public and
@@ -1862,6 +1884,7 @@ publicly, and documented for anyone who wants to run it.
   models").
 
 ### Added
+
 - A Version card in Settings: the app's version, the server's version and
   build, and a "Reload to update" button when the two differ.
 - About page: data sources and licences, a forecast and avalanche disclaimer, a
@@ -1880,10 +1903,12 @@ publicly, and documented for anyone who wants to run it.
   docs.
 
 ### Security
+
 - MapLibre GL JS upgraded from 5.x to 6.17 for a critical sanitizer-bypass XSS
   advisory (GHSA-jrc7-96c5-q579).
 
 ### Fixed
+
 - Push subscriptions could point anywhere, making the server send requests to
   any address; only browser push services are accepted now.
 - Links from upstream data or old rows could be `javascript:` addresses.
@@ -1901,5 +1926,6 @@ publicly, and documented for anyone who wants to run it.
 - The owner's contact email was sent to every upstream service, not just NWS.
 
 ### Removed
+
 - The prototype (`docs/reference/`, `sources/prototype.py`, the parity test).
 - Unused components and the write-only `alerts` and `obs_hourly` tables.

@@ -115,7 +115,7 @@ describe('Inspector', () => {
 
 	it("gives the sea's temperature on the water, in and beyond the map's box", () => {
 		const empty = { depth: null, gust: [], observed: [], rates: [], ridge: [], roses: [] };
-		const at = (inside: boolean, water: boolean) =>
+		const at = (inside: boolean, water: boolean, anom_c: number | null = 1.5) =>
 			({
 				...empty,
 				inside,
@@ -126,7 +126,13 @@ describe('Inspector', () => {
 				min_wind_kmh: 0,
 				snow_level: [],
 				totals: [],
-				sea: { t: Date.UTC(2026, 11, 21, 12) / 1000, c: 12, water }
+				sea: {
+					t: Date.UTC(2026, 11, 21, 12) / 1000,
+					c: 12,
+					water,
+					anom_t: Date.UTC(2026, 11, 19, 12) / 1000,
+					anom_c
+				}
 			}) as unknown as PointOut;
 		const text = (point: PointOut, spot: typeof facts | null) => {
 			const { container, unmount } = render(Inspector, {
@@ -146,6 +152,8 @@ describe('Inspector', () => {
 		const row = /Sea temperature\s*12\s*°C?\s*· Dec 21/;
 		expect(text(at(true, true), water)).toMatch(row);
 		expect(text(at(false, true), water)).toMatch(row);
+		expect(text(at(true, true), water)).toMatch(/Sea vs average\s*\+1\.5°C\s*· Dec 19/);
+		expect(text(at(true, true, null), water)).not.toContain('Sea vs average');
 		// The ground's height decides; with none, the coast's outline.
 		expect(text(at(true, false), water)).toMatch(row);
 		expect(text(at(true, true), facts)).not.toContain('Sea temperature');

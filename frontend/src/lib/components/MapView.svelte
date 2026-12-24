@@ -56,7 +56,13 @@
 		ZoneFeature,
 		ZonesOut
 	} from '../types.gen';
-	import { prefs, type MapBase, type MapOverlay, type MapWeather } from '../prefs.svelte';
+	import {
+		prefs,
+		type MapBase,
+		type MapOcean,
+		type MapOverlay,
+		type MapWeather
+	} from '../prefs.svelte';
 	import { tick, untrack } from 'svelte';
 	import {
 		freezingHeightAt,
@@ -184,7 +190,7 @@
 		setupTerrain
 	} from '../map/layers/terrain';
 	import { TotalLayer } from '../map/precip/totallayer';
-	import { LEVEL_SCALE, TEMP_SCALE } from '../map/precip/totalgl';
+	import { LEVEL_SCALE, OCEAN_SCALES, TEMP_SCALE } from '../map/precip/totalgl';
 	import { CloudLayer } from '../map/precip/cloudlayer';
 	import { Clouds3dLayer } from '../map/clouds3d/layer';
 	import type { CloudSite } from '../map/clouds3d/puffs';
@@ -1803,6 +1809,7 @@
 		{ id: 'totals', label: 'Snow total', name: 'Snow total' },
 		{ id: 'snowlevel', label: 'Snow level', name: 'Snow level' },
 		{ id: 'temp', label: 'Temp', name: 'Temperature' },
+		{ id: 'ocean', label: 'Ocean temp', name: 'Ocean temperature' },
 		{ id: 'clouds', label: 'Clouds', name: 'Clouds' },
 		{ id: 'depth', label: 'Depth', name: 'Snow depth', gap: true },
 		{ id: 'snowfall', label: 'Observed', name: 'Observed snow' },
@@ -1898,7 +1905,9 @@
 	let ready_ = $state<Set<string>>(new Set());
 
 	/** What the chosen layer shows: a loop of frames, or pictures picked by window. */
-	const view = $derived(weatherView(timeline, weather, prefs.mapWind, prefs.mapLongRange));
+	const view = $derived(
+		weatherView(timeline, weather, prefs.mapWind, prefs.mapLongRange, prefs.mapOcean)
+	);
 	const looping = $derived(view.mode === 'loop');
 	const frames = $derived(view.frames);
 	const count = $derived(frames.length);
@@ -1974,8 +1983,21 @@
 			fieldTick++;
 		});
 	}
+	// ---- The ocean's temperature, drawn the same way: one day's, no slider -----------------
+	const glOcean = $derived(glOk && weather === 'ocean' && on && !!pick);
+	let oceanLayer: TotalLayer | null = null;
+	/** Which view `oceanLayer` draws (each has its own scale). */
+	let oceanLayerFor: MapOcean | null = null;
+	let oceanTick = $state(0);
+	function oceanChanged() {
+		queueMicrotask(() => oceanTick++);
+	}
 	const waiting = $derived.by(() => {
 		if (glRadar) return radarWaiting;
+		if (glOcean) {
+			void oceanTick;
+			return !!oceanLayer?.waiting;
+		}
 		if (glCloud) {
 			void cloudTick;
 			return !!cloudLayer?.waiting;
@@ -2233,16 +2255,15 @@
 		}
 		return p;
 	}
-	/** The temperature is on show with the sea's or the air's round the world. */
+	/** The temperature or the ocean's is on show round the world. */
 	const tempRound = $derived(
-		weather === 'temp' &&
-			glField &&
-			!!timeline &&
-			(!!seaRef(timeline).wide || !!wideAir(timeline, 0))
+		!!timeline &&
+			((weather === 'temp' && glField && !!wideAir(timeline, 0)) ||
+				(glOcean && !!seaRef(timeline, prefs.mapOcean).wide))
 	);
-	// The pressure layer, the wind aloft and the temperature cover the world: the map goes
-	// round it, so the Pacific can sit in the middle rather than at an edge. Every other
-	// layer covers the West, so the map stops at the world's edges as before.
+	// The pressure layer, the wind aloft, the temperature and the ocean's cover the world:
+	// the map goes round it, so the Pacific can sit in the middle rather than at an edge.
+	// Every other layer covers the West, so the map stops at the world's edges as before.
 	$effect(() => {
 		const round = (weather === 'pressure' || !!aloft || tempRound) && on;
 		if (!ready || !map) return;
@@ -2434,14 +2455,39 @@
 			elevation: analysis ? elevationTile : undefined,
 			onChange: fieldChanged
 		});
-		if (kind === 'temp') {
-			fieldLayer.setSea(seaRef(tl));
-			fieldLayer.setWide(wideAir(tl, sc.t0));
-		}
+		if (kind === 'temp') fieldLayer.setWide(wideAir(tl, sc.t0));
 		fieldLayer.setSteps(
 			list.map((f, i) => ({ file: f.data!, url: dataUrl(f), hours: sc.hours[i] }))
 		);
 		fieldLayer.setPosition(untrack(() => fieldHours));
+	});
+	$effect(() => {
+		const use = glOcean;
+		const tl = timeline;
+		const kind = prefs.mapOcean;
+		if (!ready || !map || !tl) return;
+		if (!use || (oceanLayer && oceanLayerFor !== kind)) {
+			oceanLayer?.remove();
+			oceanLayer = null;
+			oceanLayerFor = null;
+			if (!use) return;
+		}
+		const o = weatherOpacity('ocean');
+		oceanLayerFor = kind;
+		oceanLayer ??= new TotalLayer(map, {
+			id: 'ocean-temperature',
+			scale: OCEAN_SCALES[kind],
+			bounds: tl.bounds,
+			width: tl.width,
+			height: tl.height,
+			beforeId: PRECIP_BEFORE,
+			opacity: (z) => opacityAt(o, z),
+			maxzoom: goneAt(o),
+			// Zoomed in, the shore is where the ground stands at sea level.
+			elevation: analysis ? elevationTile : undefined,
+			onChange: oceanChanged
+		});
+		oceanLayer.setSea(seaRef(tl, kind));
 	});
 	$effect(() => {
 		const h = fieldHours;
@@ -2829,8 +2875,8 @@
 			shown = null;
 			return;
 		}
-		if (glRadar || glTotals || glField || glCloud) {
-			// The radar, snow total, temperature or cloud layer draws it; the pictures stand
+		if (glRadar || glTotals || glField || glCloud || weather === 'ocean') {
+			// The radar, snow total, temperature, ocean or cloud layer draws it; the pictures stand
 			// empty.
 			++showToken;
 			if (overlay?.showing) overlay.draw(null, null, 0);
@@ -2998,7 +3044,7 @@
 			const tl = await loadTimeline();
 			loadError = null;
 			if (wideAsked) void loadWide().then((w) => (wide = w ?? wide));
-			const next = weatherView(tl, weather, prefs.mapWind, prefs.mapLongRange);
+			const next = weatherView(tl, weather, prefs.mapWind, prefs.mapLongRange, prefs.mapOcean);
 			timeline = tl;
 			store.keepOnly([...tl.frames, ...tl.totals, ...Object.values(tl.layers).flat()]);
 			// Keep the viewer's place if that time still exists; otherwise go to "now".
@@ -3340,12 +3386,13 @@
 				maxTileCacheSize: phone ? 60 : 160,
 				attributionControl: false,
 				scrollZoom: radar,
-				// Round the world under the pressure layer, the temperature and the wind
+				// Round the world under the pressure layer, the temperatures and the wind
 				// aloft (the effect below); from the start, so the view kept from last time
 				// isn't held inside one world's edges.
 				renderWorldCopies:
 					weather === 'pressure' ||
 					weather === 'temp' ||
+					weather === 'ocean' ||
 					(weather === 'wind' && !!windLevel(prefs.mapWind)),
 				fadeDuration: 150
 			});
@@ -3622,6 +3669,8 @@
 			wideLayer = null;
 			totalLayer?.remove();
 			totalLayer = null;
+			oceanLayer?.remove();
+			oceanLayer = null;
 			fieldLayer?.remove();
 			fieldLayer = null;
 			cloudLayer?.remove();
@@ -3879,8 +3928,7 @@
 						current,
 						units,
 						prefs.mapLongRange,
-						timeline?.enso ?? null,
-						timeline?.layers.sst?.at(-1)?.t ?? null
+						timeline?.enso ?? null
 					)
 				: (pick?.sources ?? '')
 	);
