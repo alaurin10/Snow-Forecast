@@ -209,6 +209,11 @@ map:
   wide_region: [15, -170, 72, -50]
   wide_width: 1800       # pixels; about 4-7 km a pixel
   wide_minutes: 12
+  # Radar round the world, beneath both: RainViewer's (free for personal use, with
+  # credit), with GFS where no radar reaches and as the forecast to 16 days. About 60 MB
+  # of GFS a run, four runs a day. false: off.
+  world_radar: true
+  world_minutes: 10
   forecast_minutes: 30   # forecast frames (hourly to 48 h, then 3- and 6-hourly to 10 days)
   totals_minutes: 60     # snow totals (12 h to 10 days)
   layers_minutes: 30     # snow level, wind, snow on the ground, observed snowfall, clouds

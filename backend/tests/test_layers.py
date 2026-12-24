@@ -654,7 +654,7 @@ def test_point_beyond_the_box_reads_the_wide_radar(tmp_path: Path) -> None:
     }
     assert np.load(wide_dir / "probe" / f"{snowy}.npy").shape == shape
     bc = BackcountryConfig()
-    anchorage = point.probe(index, out, totals_dir, 61.2, -149.9, NOW, bc, (wide, wide_dir))
+    anchorage = point.probe(index, out, totals_dir, 61.2, -149.9, NOW, bc, [(wide, wide_dir)])
     assert not anchorage.inside and anchorage.wide
     assert [(x.kind, x.type, x.low) for x in anchorage.rates] == [
         ("radar", "snow", 1.0),
@@ -662,11 +662,11 @@ def test_point_beyond_the_box_reads_the_wide_radar(tmp_path: Path) -> None:
     ]
     assert anchorage.totals == [] and anchorage.snow_level == []
     # A few hundred km away it's dry, not the patch's snow (a coarse probe would smear it).
-    fairbanks = point.probe(index, out, totals_dir, 64.8, -147.7, NOW, bc, (wide, wide_dir))
+    fairbanks = point.probe(index, out, totals_dir, 64.8, -147.7, NOW, bc, [(wide, wide_dir)])
     assert fairbanks.wide and all(x.type is None for x in fairbanks.rates)
     # Inside the box the box's own frames answer; beyond both, nothing.
-    assert point.probe(index, out, totals_dir, 49.0, -118.0, NOW, bc, (wide, wide_dir)).inside
-    gone = point.probe(index, out, totals_dir, 5.0, 100.0, NOW, bc, (wide, wide_dir))
+    assert point.probe(index, out, totals_dir, 49.0, -118.0, NOW, bc, [(wide, wide_dir)]).inside
+    gone = point.probe(index, out, totals_dir, 5.0, 100.0, NOW, bc, [(wide, wide_dir)])
     assert not gone.inside and not gone.wide and gone.rates == []
 
 

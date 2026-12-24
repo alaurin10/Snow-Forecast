@@ -90,7 +90,7 @@ def msl_hpa(
     if it's missing."""
     pattern = [rf":PRMSL:mean sea level:{fhour} hour fcst:"]
     (raw,) = grib.fetch_messages(net, file_url(run, fhour, "0p50"), pattern, cache_dir)
-    got = _decode(raw)
+    got = decode(raw)
     if got is None:
         return None
     values, lats, lons = got
@@ -123,7 +123,7 @@ def wind_fields(
     raw = grib.fetch_messages(net, file_url(run, fhour, WIND_RES), patterns)
     out: dict[int, tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]] = {}
     for i, hpa in enumerate(levels):
-        u, v = _decode(raw[2 * i]), _decode(raw[2 * i + 1])
+        u, v = decode(raw[2 * i]), decode(raw[2 * i + 1])
         if u is None or v is None or u[0].shape != v[0].shape:
             continue
         out[hpa] = (u[0], v[0], u[1], u[2])
@@ -193,7 +193,7 @@ def regrid(values: np.ndarray, lats: np.ndarray, lons: np.ndarray, region: Regio
     return out
 
 
-def _decode(raw: bytes | None) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:
+def decode(raw: bytes | None) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:
     """A message's values and its latitudes and longitudes, or None if it's missing,
     unreadable or not on a regular lat/lon grid."""
     if raw is None:
@@ -212,7 +212,7 @@ def _decode(raw: bytes | None) -> tuple[np.ndarray, np.ndarray, np.ndarray] | No
 
 def on_region(raw: bytes | None, region: Region) -> np.ndarray | None:
     """One GFS message on the region's grid, or None if it's missing or unreadable."""
-    got = _decode(raw)
+    got = decode(raw)
     return None if got is None else regrid(*got, region)
 
 

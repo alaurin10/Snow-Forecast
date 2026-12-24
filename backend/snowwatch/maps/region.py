@@ -155,10 +155,16 @@ class ImageGetter(Protocol):
 
 
 def stitch(
-    net: ImageGetter, template: str, region: Region, z: int = TILE_ZOOM
+    net: ImageGetter,
+    template: str,
+    region: Region,
+    z: int = TILE_ZOOM,
+    size: int = 256,
+    whole: bool = False,
 ) -> np.ndarray | None:
-    """XYZ tiles covering the region, resampled onto its pixel grid. None if none came."""
-    world_px = 256 * 2**z
+    """XYZ tiles (`size` pixels square) covering the region, resampled onto its pixel
+    grid. None if none came or, asked for `whole`, if any is missing."""
+    world_px = size * 2**z
 
     def px(x: float) -> float:
         return float((x + WORLD) / (2 * WORLD) * world_px)
@@ -168,9 +174,9 @@ def stitch(
 
     gx0, gx1 = px(region.x0), px(region.x1)
     gy0, gy1 = py(region.y1), py(region.y0)
-    tx0, tx1 = int(gx0 // 256), int((gx1 - 1) // 256)
-    ty0, ty1 = int(gy0 // 256), int((gy1 - 1) // 256)
-    mosaic = np.zeros(((ty1 - ty0 + 1) * 256, (tx1 - tx0 + 1) * 256, 4), np.uint8)
+    tx0, tx1 = int(gx0 // size), int((gx1 - 1) // size)
+    ty0, ty1 = int(gy0 // size), int((gy1 - 1) // size)
+    mosaic = np.zeros(((ty1 - ty0 + 1) * size, (tx1 - tx0 + 1) * size, 4), np.uint8)
     coords = [(x, y) for y in range(ty0, ty1 + 1) for x in range(tx0, tx1 + 1)]
 
     def one(c: tuple[int, int]) -> tuple[tuple[int, int], np.ndarray | None]:
@@ -185,20 +191,19 @@ def stitch(
     got = 0
     with ThreadPoolExecutor(6) as pool:
         for (x, y), img in pool.map(one, coords):
-            if img is None or img.shape[:2] != (256, 256):
+            if img is None or img.shape[:2] != (size, size):
                 continue
             got += 1
-            mosaic[(y - ty0) * 256 : (y - ty0 + 1) * 256, (x - tx0) * 256 : (x - tx0 + 1) * 256] = (
-                img
-            )
-    if not got:
+            top, left = (y - ty0) * size, (x - tx0) * size
+            mosaic[top : top + size, left : left + size] = img
+    if not got or (whole and got < len(coords)):
         return None
     # Nearest-neighbour sample: both grids are Web Mercator, so the mapping is linear.
-    cols = (gx0 + (np.arange(region.width) + 0.5) * (gx1 - gx0) / region.width - tx0 * 256).astype(
+    cols = (gx0 + (np.arange(region.width) + 0.5) * (gx1 - gx0) / region.width - tx0 * size).astype(
         int
     )
     rows = (
-        gy0 + (np.arange(region.height) + 0.5) * (gy1 - gy0) / region.height - ty0 * 256
+        gy0 + (np.arange(region.height) + 0.5) * (gy1 - gy0) / region.height - ty0 * size
     ).astype(int)
     cols = np.clip(cols, 0, mosaic.shape[1] - 1)
     rows = np.clip(rows, 0, mosaic.shape[0] - 1)

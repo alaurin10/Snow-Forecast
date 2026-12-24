@@ -68,7 +68,8 @@ class Worker:
         # The map's pictures are separate files: they don't wait for runs. Each map job
         # skips a turn if its previous one is still going.
         self.map_locks = {
-            name: threading.Lock() for name in ("radar", "forecast", "totals", "layers", "wide")
+            name: threading.Lock()
+            for name in ("radar", "forecast", "totals", "layers", "wide", "world")
         }
         # A map job asked for while the same one is drawing (new long-range data while the
         # layers draw): the one drawing goes round once more when it's done, rather than
@@ -414,6 +415,7 @@ class Worker:
         from snowwatch.maps.point import PROBE_STEP
         from snowwatch.maps.region import box_region, region_for
         from snowwatch.maps.render import Renderer
+        from snowwatch.maps.world import world_region
 
         try:
             conn = connect(self.settings.database)
@@ -426,6 +428,13 @@ class Worker:
                     return
                 region = box_region(*self.cfg.map.wide_region, self.cfg.map.wide_width)
                 out_dir, work_dir = out_dir / "wide", work_dir / "wide"
+            if name == "world":
+                region = world_region()
+                out_dir, work_dir = out_dir / "world", work_dir / "world"
+                if not self.cfg.map.world_radar:
+                    # Switched off: the last frames would show for ever.
+                    (out_dir / "index.json").unlink(missing_ok=True)
+                    return
             probe_step = 1 if name == "wide" else PROBE_STEP
             headers = {"User-Agent": self.settings.user_agent}
             with httpx.Client(headers=headers, follow_redirects=True) as client:
@@ -448,6 +457,7 @@ class Worker:
                 job = {
                     "radar": r.radar,
                     "wide": r.radar,
+                    "world": r.world,
                     "forecast": r.forecast,
                     "totals": r.snow_totals,
                     "layers": r.layers,
@@ -474,6 +484,10 @@ class Worker:
     def wide_radar(self) -> None:
         """Radar and nowcast over most of North America, coarser (beyond the box)."""
         self._map_job("wide")
+
+    def world_radar(self) -> None:
+        """Radar round the world, with GFS where there's none and as its forecast."""
+        self._map_job("world")
 
     def forecast_frames(self) -> None:
         """Forecast frames to 10 days (new model runs hourly or slower)."""
@@ -892,6 +906,7 @@ HEAVY_JOBS = frozenset(
     {
         "radar",
         "wide_radar",
+        "world_radar",
         "forecast_frames",
         "totals_fields",
         "weather_layers",
@@ -1019,6 +1034,7 @@ def build_scheduler(worker: Worker, times: HeavyTimes | None = None) -> Blocking
     for job, minutes, name, delay in (
         (worker.radar, mc.radar_minutes, "radar", 0),
         (worker.wide_radar, mc.wide_minutes, "wide_radar", 3),
+        (worker.world_radar, mc.world_minutes, "world_radar", 5),
         (worker.forecast_frames, mc.forecast_minutes, "forecast_frames", 0),
         (worker.totals_fields, mc.totals_minutes, "totals_fields", 0),
         (worker.weather_layers, mc.layers_minutes, "weather_layers", 0),

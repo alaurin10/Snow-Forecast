@@ -6,7 +6,8 @@ render.py) and the snow totals as numbers (`data/maps/totals/<window>h.npy`, eve
 
 - the precipitation timeline as a typed rate band per frame (palette index → type and the
   band's bounds in mm of water an hour), from radar through the forecast; outside the box,
-  radar and the nowcast from the wide loop (`data/precip/wide/`, docs/RADAR-PLAN.md M6);
+  radar and the nowcast from the wide loop (`data/precip/wide/`, docs/RADAR-PLAN.md M6),
+  and beyond that radar from the world's (`data/precip/world/`, M8);
 - snow totals per window, and per elevation from the terrain-adjusted grids
   (`data/maps/totals/bins-<id>.npy`, see bins.py), snow level, gusts and the ridge-level
   wind with its direction through the forecast, the wind aloft at three heights (fine
@@ -24,6 +25,7 @@ import contextlib
 import functools
 import json
 import math
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, Literal
 
@@ -146,7 +148,8 @@ class PointOut(BaseModel):
     lat: float
     lon: float
     inside: bool  # within the box the pictures cover
-    # Outside it but within the wide radar loop: `rates` holds its radar and nowcast only.
+    # Outside it but within a coarser radar loop (the wide one, or the world's): `rates`
+    # holds its radar and nowcast only.
     wide: bool = False
     generated: str | None
     totals: list[PointTotal]
@@ -268,6 +271,29 @@ def _rates(index: dict[str, Any], probes: Probes) -> list[PointRate]:
     return out
 
 
+def _beyond(
+    loops: Sequence[tuple[dict[str, Any], Path]], lat: float, lon: float
+) -> list[PointRate]:
+    """Radar and nowcast beyond the box, as the map shows them: the finest loop's that
+    reaches the point; or a coarser one's where the forecast filled it in for want of a
+    radar (the map draws that beneath the finer loop, whose own frames are empty there)."""
+    best: list[PointRate] | None = None
+    for loop, folder in loops:
+        at = pixel(loop, lat, lon)
+        if at is None:
+            continue
+        probes = Probes(folder, *at, int(loop.get("height", 0)))
+        rates = [r for r in _rates(loop, probes) if r.kind != "forecast"]
+        last = next((r for r in reversed(rates) if r.kind == "radar"), None)
+        if best is None:
+            best = rates
+        elif last is not None and last.filled:
+            return rates
+        if last is not None and last.type:
+            break
+    return best or []
+
+
 # The wind aloft's heights and their layers in the index: the fine pictures over the box
 # and the coarse ones over the world (layers.LEVELS).
 ALOFT = ((850, "wind850", "wide850"), (700, "ridge", "wide700"), (250, "wind250", "wide250"))
@@ -379,10 +405,11 @@ def probe(
     lon: float,
     now: float,
     bc: BackcountryConfig,
-    wide: tuple[dict[str, Any], Path] | None = None,
+    beyond: Sequence[tuple[dict[str, Any], Path]] = (),
 ) -> PointOut:
-    """Everything the map knows at a point. `wide` is the wide radar loop's index and
-    folder, read for a point outside the box."""
+    """Everything the map knows at a point. `beyond` is the coarser radar loops' indexes
+    and folders, finest first (the wide one, the world's), read for a point outside the
+    box."""
     out = PointOut(
         lat=lat,
         lon=lon,
@@ -407,12 +434,8 @@ def probe(
     px = pixel(index, lat, lon)
     if px is None:
         out.temp = _temps(index, precip_dir, "widetemp", lat, lon)
-        wide_px = pixel(wide[0], lat, lon) if wide is not None else None
-        if wide is not None and wide_px is not None:
-            # Beyond the box: what the wide loop's radar and nowcast say.
-            out.wide = True
-            probes = Probes(wide[1], *wide_px, int(wide[0].get("height", 0)))
-            out.rates = [r for r in _rates(wide[0], probes) if r.kind != "forecast"]
+        out.rates = _beyond(beyond, lat, lon)
+        out.wide = any(pixel(loop, lat, lon) is not None for loop, _ in beyond)
         return out
     out.inside = True
     row, col = px
