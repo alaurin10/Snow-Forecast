@@ -328,7 +328,7 @@ Under the card, a one-line link: "Every location, snow only: Calendar".
   list as Add, below) right there. The chart appears once one location is added. Nothing
   is ticked for you.
 - **"+ Add location"** at the foot of the rows opens that list in a sheet
-  (`Sheet.svelte`: a bottom sheet on phones, a popover on desktop): every location in
+  (`Popup.svelte`, the app's one popup window): every location in
   "my order" with its region, kind and its 5-day snow at mid (from the overview rows the
   layout already loads), tick boxes, and a search box once there are more than 8
   locations. Locations without a forecast are listed but can't be ticked ("No forecast
@@ -467,7 +467,7 @@ foot of snow with a lift-closing wind), and the app's rule is facts, not verdict
 | `lib/compare.ts`, `lib/compare.test.ts` | New: the data logic in 5 (pure, unit tested) |
 | `lib/charts/CompareChart.svelte` | New: readout, plot and the one-line-per-location metrics. Reuses `niceAxis`, `RANGES`, `STEP`, the night shading and the crosshair handling from `ForecastChart.svelte`. Factor the shared pieces (axis, night bands, pointer-to-step, keyboard) into `lib/charts/` helpers rather than copying them; `ForecastChart` stays as it is apart from using them |
 | `lib/components/CompareRows.svelte` | New: the location rows (line toggles, day cells, summary column, window capsule, sort, Edit) |
-| `lib/components/CompareAdd.svelte` | New: the Add list, in a sheet and inline for the empty state (built on `Sheet.svelte`; the toggle list is like `share/LocationPicker.svelte`) |
+| `lib/components/CompareAdd.svelte` | New: the Add list, in a sheet and inline for the empty state (built on `Popup.svelte`; the toggle list is like `share/LocationPicker.svelte`) |
 | `lib/components/CompareGroups.svelte` | New: the group menu sheet (open, new, rename, reorder, delete with undo) and "Save as group" |
 | `lib/prefs.svelte.ts` | `compareGroups`, `compareOpen` (saved per device, checked when read) |
 | `lib/theme.css` | `--cmp4` (light and dark) |

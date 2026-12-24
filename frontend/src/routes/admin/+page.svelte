@@ -29,6 +29,7 @@
 	import MapPicker, { type PinBand, type Pins } from '../../lib/manage/MapPicker.svelte';
 	import LocationForm from '../../lib/manage/LocationForm.svelte';
 	import OwnerLogin from '../../lib/manage/OwnerLogin.svelte';
+	import Confirm from '../../lib/components/Confirm.svelte';
 	import AtesFiles from '../../lib/manage/AtesFiles.svelte';
 	import type {
 		BudgetOut,
@@ -318,9 +319,11 @@
 			void follow(job.id, loc.name, loc.id);
 		});
 
+	/** The location whose Remove was pressed, while it's asked about. */
+	let asking = $state.raw<Location | null>(null);
 	const archive = (loc: Location) =>
 		act(async () => {
-			if (!confirm(`Remove ${loc.name}? Its history is kept and it can be added again.`)) return;
+			asking = null;
 			await archiveLocation(loc.id);
 			await load();
 		});
@@ -608,12 +611,23 @@
 					>
 					{#if l.active}<button class="btn small" onclick={() => refreshNow(l)}>Refresh now</button
 						>{/if}
-					<button class="btn small" onclick={() => archive(l)}>Remove</button>
+					<button class="btn small" onclick={() => (asking = l)}>Remove</button>
 				</div>
 			</li>
 		{/each}
 	</ul>
 	<AtesFiles />
+{/if}
+
+{#if asking}
+	{@const loc = asking}
+	<Confirm
+		title="Remove {loc.name}?"
+		text="Its history is kept and it can be added again."
+		action="Remove"
+		onaccept={() => archive(loc)}
+		oncancel={() => (asking = null)}
+	/>
 {/if}
 
 <style>

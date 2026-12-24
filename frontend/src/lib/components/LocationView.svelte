@@ -58,7 +58,7 @@
 	import { hourIndex, sceneIcon } from '../sky';
 	import { luminance, skyPaint } from '../skypaint';
 	import { colorMode } from '../mode.svelte';
-	import Sheet from './Sheet.svelte';
+	import Popup from './Popup.svelte';
 	import WxIcon from './WxIcon.svelte';
 	import DayList from './DayList.svelte';
 	import DaySheet from '../charts/DaySheet.svelte';
@@ -947,7 +947,7 @@
 	</div>
 
 	{#if alertsOpen && alertLead}
-		<Sheet title={alerts.length > 1 ? 'Alerts' : 'Alert'} onclose={() => (alertsOpen = false)}>
+		<Popup title={alerts.length > 1 ? 'Alerts' : 'Alert'} onclose={() => (alertsOpen = false)}>
 			<ul class="alerts">
 				{#each alerts as a, i (i)}
 					<li>
@@ -960,7 +960,7 @@
 					</li>
 				{/each}
 			</ul>
-		</Sheet>
+		</Popup>
 	{/if}
 	{#if hourlyDay}
 		<DaySheet

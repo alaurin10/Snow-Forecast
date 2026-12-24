@@ -123,6 +123,11 @@ Notable changes to Snow Watch. The format follows
 
 ### Changed
 
+- **One popup window everywhere.** Alerts, a day hour by hour, a period's details, storms,
+  sharing, Compare's lists, jump to a location, and the map's About, Offline maps and
+  avalanche warning all open as the same card in the middle of the screen, a little low,
+  instead of from its foot or its side. Tap off it, or swipe down, and it drops away. The
+  map's tapped spot, Layers and pins have the same look, and "Remove?" asks in it too.
 - **The map's buttons stay open beside a short menu.** On phones and tablets, Locate, 3D and
   More fold into one button only when the open control would cover them, so they stay put
   beside Base's few types.
