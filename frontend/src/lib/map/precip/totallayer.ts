@@ -338,7 +338,7 @@ export class TotalLayer {
 		this.changed();
 	}
 
-	/** The sea, for a sea scale: all it draws. */
+	/** The sea: all a sea scale draws, and what the temperature leaves out (`{}`: nothing). */
 	setSea(sea: SeaRef) {
 		this.sea = sea;
 		for (const [key, t] of this.seaTex) {
@@ -397,6 +397,12 @@ export class TotalLayer {
 
 	private isSea(key: string): boolean {
 		return key === this.sea.fine?.file || key === this.sea.wide?.file;
+	}
+
+	private seaReady(): boolean {
+		return [this.sea.fine, this.sea.wide].every(
+			(s) => !s || this.seaTex.has(s.file) || this.loader.failing(s.file)
+		);
 	}
 
 	private seaDraw(): SeaDraw | undefined {
@@ -550,12 +556,10 @@ export class TotalLayer {
 	private bracket(): Pair | null {
 		if (this.opts.scale?.sea) {
 			if (!this.gfx || !this.seaTex.size) return null;
-			// All there is to come, but what isn't coming.
-			const exact = [this.sea.fine, this.sea.wide].every(
-				(s) => !s || this.seaTex.has(s.file) || this.loader.failing(s.file)
-			);
-			return { a: null, b: this.gfx.blank(), f: 0, exact };
+			return { a: null, b: this.gfx.blank(), f: 0, exact: this.seaReady() };
 		}
+		// The land's temperature waits for the coast it ends at.
+		if (!this.seaReady()) return null;
 		return pairOf(this.hours, this.steps, this.tex, this.opts.fromNothing ?? true);
 	}
 

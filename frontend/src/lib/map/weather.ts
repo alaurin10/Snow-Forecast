@@ -517,14 +517,21 @@ const OCEAN_LAYERS: Record<MapOcean, [string, string]> = {
 const newest = (tl: Timeline, name: string) => tl.layers[name]?.filter((f) => f.data).at(-1);
 
 /** The ocean's temperature, or its difference from the usual: the newest day's numbers. */
-export function seaRef(tl: Timeline, view: MapOcean): SeaRef {
+export const seaRef = (tl: Timeline, view: MapOcean): SeaRef => refs(tl, OCEAN_LAYERS[view]);
+
+/** The newest of a pair of the index's layers, over the region and round the world. */
+function refs(tl: Timeline, names: [string, string]): SeaRef {
 	const url = (f: LayerFrame) => ({ file: f.data!, url: `/api/precip/${f.data}` });
-	const [fine, wide] = OCEAN_LAYERS[view].map((name) => newest(tl, name));
+	const [fine, wide] = names.map((name) => newest(tl, name));
 	return {
 		...(fine ? { fine: url(fine) } : {}),
 		...(wide?.bounds ? { wide: { ...url(wide), bounds: wide.bounds } } : {})
 	};
 }
+
+/** Where the sea is (backend maps/seatemp.py, `draw_coast`), which the Temperature layer
+ *  leaves out; empty until the server draws it. */
+export const coastRef = (tl: Timeline): SeaRef => refs(tl, ['coast', 'widecoast']);
 
 /** The air's temperature round the world under the box's (backend layers.py,
  *  `wide_temperature`), at hours from `t0`; null until the server draws it. */

@@ -11,6 +11,9 @@ land's outline (config/land.geojson). The map cuts one against the other: along 
 outline zoomed out, and zoomed in where the ground stands at sea level, so the water ends at
 the real shore. Far from any water with a value (the heads of long inlets, lakes) nothing is
 drawn.
+
+The Temperature layer is the land's alone, cut at the same shore: `coast` and `widecoast`
+(`draw_coast`) are such files with only the outline in them, so it needs no satellite.
 """
 
 from __future__ import annotations
@@ -120,6 +123,48 @@ def planes(
     return temp, np.where(np.isfinite(temp), sea, 0).astype(np.float32)
 
 
+def _boxes(region: Region) -> tuple[Region, Region]:
+    """The region at half its pixels, and the world."""
+    fine = Region(
+        region.x0,
+        region.y0,
+        region.x1,
+        region.y1,
+        max(2, region.width // 2),
+        max(2, region.height // 2),
+    )
+    return fine, box_region(*WIDE_BOX, WIDE_WIDTH)
+
+
+def draw_coast(
+    r: Renderer, region: Region, old: dict[str, list[LayerFrame]]
+) -> dict[str, list[LayerFrame]]:
+    """Where the sea is on both boxes, by the land's outline: drawn once, then kept.
+    Without the outline, none."""
+    from snowwatch.maps.render import LayerFrame
+
+    out: dict[str, list[LayerFrame]] = {}
+    if r.land is None or not r.land.exists():
+        return out
+    outline = hashlib.sha1(r.land.read_bytes()).hexdigest()[:12]
+    for name, prefix, box in zip(("coast", "widecoast"), ("co", "cw"), _boxes(region), strict=True):
+        key = f"{name}@{DRAWING}|{outline}|{box.key}"
+        kept = [f for f in old.get(name, []) if f.key == key and (r.dir / f.file).exists()]
+        if kept:
+            out[name] = kept
+            continue
+        cover = land.cover(r.land, box)
+        if cover is None:
+            continue
+        data = totaldata.encode_sea(np.zeros_like(cover), shore(1 - cover))
+        file = f"{prefix}{DRAWING}-{hashlib.sha1(data).hexdigest()[:12]}.{totaldata.EXT}"
+        r._store(file, data)
+        frame = LayerFrame(int(r.now()), file, key, "observed", data=file)
+        frame.bounds, frame.size = box.bounds, [box.width, box.height]
+        out[name] = [frame]
+    return out
+
+
 def draw(
     r: Renderer, region: Region, old: dict[str, list[LayerFrame]]
 ) -> dict[str, list[LayerFrame]]:
@@ -138,25 +183,12 @@ def _draw_view(
 
     now = int(r.now())
     t = geopolar.latest(r.net, view.data)
-    fine = Region(
-        region.x0,
-        region.y0,
-        region.x1,
-        region.y1,
-        max(2, region.width // 2),
-        max(2, region.height // 2),
-    )
+    fine, world = _boxes(region)
     (south, west), (north, east) = region.bounds
     m = MARGIN_DEG
     jobs: list[tuple[str, Region, tuple[float, float, float, float], int, int]] = [
         (view.fine, fine, (south - m, west - m, north + m, east + m), 1, FILL_FINE),
-        (
-            view.wide,
-            box_region(*WIDE_BOX, WIDE_WIDTH),
-            (-90, -180, 90, 180),
-            WIDE_EVERY,
-            FILL_WIDE,
-        ),
+        (view.wide, world, (-90, -180, 90, 180), WIDE_EVERY, FILL_WIDE),
     ]
 
     def one(

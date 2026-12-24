@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { levelLut, tempColor, tempLut } from './precip/totalgl';
 import { LEVEL_MIN, LEVEL_STEP } from './precip/steps';
 import {
+	coastRef,
 	freezingHeightAt,
 	hoursAt,
 	snowlineKind,
@@ -40,6 +41,20 @@ describe('temperature layer', () => {
 		expect(layerSource('temp', 'gust', v.frames[0] as Frame)).toMatch(
 			/Canadian HRDPS in Canada, NOAA's National Blend of Models in the US.*6\.5 °C a kilometre/
 		);
+	});
+
+	it('ends at the coast, once the server has drawn it', () => {
+		const bounds = [
+			[-80, -180],
+			[85, 180]
+		];
+		const at = (name: string) => ({ t: 1, file: `${name}.bin`, data: `${name}.bin`, bounds });
+		const layers = { coast: [at('co')], widecoast: [at('cw')], sst: [at('ss')] };
+		expect(coastRef({ layers } as unknown as Timeline)).toEqual({
+			fine: { file: 'co.bin', url: '/api/precip/co.bin' },
+			wide: { file: 'cw.bin', url: '/api/precip/cw.bin', bounds }
+		});
+		expect(coastRef({ layers: {} } as unknown as Timeline)).toEqual({});
 	});
 
 	it('lays the air round the world under it, at hours of its own', () => {

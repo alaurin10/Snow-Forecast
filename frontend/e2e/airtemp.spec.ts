@@ -9,16 +9,30 @@ async function open(page: Page, view: { lng: number; lat: number; zoom: number }
 	await expect(page.getByRole('slider', { name: 'Time' })).toBeVisible({ timeout: 30_000 });
 }
 
-test('the temperature is the air’s over the sea as over the land', async ({ page }) => {
-	const errors: string[] = [];
-	page.on('pageerror', (e) => errors.push(String(e)));
-	// Across the coast, inside the region: as cold on either side.
-	await open(page, { lng: -124, lat: 46, zoom: 5 });
-	const { width } = page.viewportSize()!;
-	for (const x of [width / 2 - 130, width / 2 + 190])
-		await expect.poll(() => warmth(page, x, 250), { timeout: 30_000 }).toBeLessThan(-40);
-	expect(errors).toEqual([]);
-});
+// Across the made-up coast at 124° W: over the region (cold), and south of it (hot).
+for (const [where, lat, sign] of [
+	['over the region', 46, -1],
+	['beyond it', 18, 1]
+] as const) {
+	test(`the temperature is the land’s alone, ${where}`, async ({ page }) => {
+		const errors: string[] = [];
+		page.on('pageerror', (e) => errors.push(String(e)));
+		await open(page, { lng: -124, lat, zoom: 5 });
+		const { width } = page.viewportSize()!;
+		const [west, east] = [width / 2 - 130, width / 2 + 190];
+		const land = async () => sign * (await warmth(page, east, 250));
+		await expect.poll(land, { timeout: 30_000 }).toBeGreaterThan(40);
+		// The sea is the bare map, as with no weather on.
+		const sea = await warmth(page, west, 250);
+		await page
+			.getByRole('group', { name: 'Weather type' })
+			.getByRole('button', { name: 'No weather layer' })
+			.click();
+		await expect.poll(land).toBeLessThan(40);
+		expect(Math.abs((await warmth(page, west, 250)) - sea)).toBeLessThan(4);
+		expect(errors).toEqual([]);
+	});
+}
 
 test('the land beyond the region has its temperature too, and a tap reads it', async ({ page }) => {
 	const errors: string[] = [];

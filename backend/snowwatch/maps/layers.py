@@ -27,6 +27,8 @@
   widesst    together: fine over the box and coarse over the world (seatemp.py)
   sstanom    the same against the usual (1991–2020)
   widesstanom
+  coast      where the sea is, which the map leaves out of the temperature (seatemp.py)
+  widecoast
   pressure   the sea-level pressure with isobars every 4 hPa: GFS every 3 h to 84 h, then
              every 6 h to 16 days; then GEFS's ensemble average every 12 h to ~35 days
   longsnow   the long range, from the files the worker keeps (longrange.py): a picture a
@@ -290,6 +292,10 @@ def draw(r: Renderer, region: Region) -> dict[str, list[LayerFrame]]:
             out[name] = got[name]
         elif had:
             log.warning("map layer %s: nothing new; keeping %d pictures", name, len(had))
+    try:
+        out |= seatemp.draw_coast(r, region, old)
+    except Exception:
+        log.exception("map layer coast failed")
     # The sea's temperature: its two boxes come one by one from a slow server, so last.
     try:
         out |= seatemp.draw(r, region, old)

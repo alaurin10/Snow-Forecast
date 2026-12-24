@@ -11,7 +11,7 @@ Notable changes to Snow Watch. The format follows
 - **Air temperature round the world.** The map's Temperature layer now colours the land
   everywhere, not only western North America: every 3 hours to 3½ days, then every 6 hours
   to 16 days, from NOAA's GFS. Zoomed in, each spot is at its own elevation, up to the
-  highest peaks. Over the sea it is the air's too. The finer forecast for the West stays on
+  highest peaks. It is the land's alone, down to the shore. The finer forecast for the West stays on
   top and fades into it. A tap anywhere gives the temperature and its range over the next
   3 days.
 - **Rain at the resorts' bases, switched off for now.** Crystal's, Alpental's and Snoqualmie

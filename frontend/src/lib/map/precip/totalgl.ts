@@ -19,7 +19,7 @@
 // Beyond the box the temperature is a coarser model's round the world (`WideDraw`; backend
 // layers.py, `wide_temperature`), the box's own fading into it towards its edge, so the quad
 // then covers the world. Its steps have their own times, and one band, at sea level: a
-// pixel's elevation is taken off it here.
+// pixel's elevation is taken off it here. It ends at the shore, where the ocean's begins.
 //
 // The Ocean temperature layer has no steps: its scales (`sea`) draw one day's sea, over the
 // box and, coarser, round the world (SeaTex; backend maps/seatemp.py), and nothing on land.
@@ -64,7 +64,8 @@ export interface StepScale {
 	lut: () => Uint8Array;
 	/** The code from which colours show. */
 	first: number;
-	/** The world beyond the box has numbers of its own, in the same codes (the temperature). */
+	/** The world beyond the box has numbers of its own, in the same codes, and the sea is left
+	 *  out (the temperature). */
 	wide?: boolean;
 	/** One day's sea, with no steps (the ocean's temperature). */
 	sea?: boolean;
@@ -170,7 +171,8 @@ void main() {
 		vec2 in_ = min(v_box, 1.0 - v_box) / FADE;
 		snow = mix(air, snow, smoothstep(0.0, 1.0, min(in_.x, in_.y)));
 		cover = 1.0;
-	}`
+	}
+	cover *= 1.0 - seaAt(inside, u_adjust, elev).y;`
 			: ''
 	}
 	float c = code(snow);
@@ -205,7 +207,7 @@ uniform float u_adjust;   // 0: the plain total, 1: the snow at each pixel's ele
 uniform float u_opacity;
 uniform float u_first;    // the code where the colours start
 out vec4 o_color;
-${scale.wide ? AIR_HEAD : ''}${scale.sea ? SEA_HEAD : ''}
+${scale.wide ? AIR_HEAD : ''}${scale.wide || scale.sea ? SEA_HEAD : ''}
 
 float cm(float code) {
 	${scale.amount}
@@ -392,7 +394,7 @@ export interface Draw {
 	/** 0: the plain total, 1: the snow at each pixel's elevation. */
 	adjust: number;
 	opacity: number;
-	/** The sea, for a sea scale. */
+	/** The sea, for a scale that draws it or leaves it out. */
 	sea?: SeaDraw;
 	/** The numbers beyond the box, for a scale that has them. */
 	wide?: WideDraw;
@@ -659,7 +661,7 @@ export class TotalGl {
 		bind(3, gl.TEXTURE_3D, b.bands, u.u_bands_b);
 		bind(4, gl.TEXTURE_2D, d.elev?.tex ?? this.none2d, u.u_elev);
 		bind(5, gl.TEXTURE_2D, this.lut, u.u_lut);
-		if (this.scale.sea) {
+		if (this.scale.sea || this.scale.wide) {
 			const { fine = null, wide = null, place = [0, 0, 1, 1] as const } = d.sea ?? {};
 			bind(6, gl.TEXTURE_2D, fine?.tex ?? this.none2d, u.u_sea);
 			bind(7, gl.TEXTURE_2D, wide?.tex ?? this.none2d, u.u_sea_wide);

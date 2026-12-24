@@ -10,13 +10,16 @@ from urllib.parse import unquote
 
 import numpy as np
 import pytest
+from fastapi.testclient import TestClient
 
 from snowwatch.analysis.backcountry import BackcountryConfig
+from snowwatch.api.app import create_app
 from snowwatch.maps import layers, point, seatemp, totaldata
 from snowwatch.maps.geomet import Net, iso_ts, ts_iso
 from snowwatch.maps.region import box_region
 from snowwatch.maps.render import Renderer
 from snowwatch.maps.sources import geopolar
+from snowwatch.settings import Settings
 from tests.netcdf_writer import write
 from tests.test_forecast_maps import resp
 
@@ -241,6 +244,32 @@ def test_the_shore_is_a_distance_in_pixels() -> None:
     assert d.tolist() == [-0.5, -0.5, -0.25, 0.75, 1.75, 2.75, 3.75, 4, 4]
     codes = totaldata.shore_codes(np.array([-0.5, 0, totaldata.SHORE_REACH]))
     assert codes.tolist() == [255, round(255 * totaldata.SHORE_AT), 0]
+
+
+def test_the_coast_is_drawn_once_with_no_satellite(tmp_path: Path, settings: Settings) -> None:
+    net = Erddap()
+    r = Renderer(settings.precip_dir, net, now=lambda: NOW, land=outline(tmp_path))
+    ix = r._commit(REGION, set(), None, None, seatemp.draw_coast(r, REGION, {}))
+    (fine,), (wide,) = (ix["layers"][k]["frames"] for k in ("coast", "widecoast"))
+    assert net.asked == []
+    assert fine["bounds"] == ix["bounds"] and wide["size"][0] == seatemp.WIDE_WIDTH
+    step = totaldata.decode((settings.precip_dir / fine["data"]).read_bytes())
+    assert step is not None
+    at_sea = step.bands[0][step.area.shape[0] // 2] / 255 >= totaldata.SHORE_AT
+    lons = np.linspace(-130, -110, 201)[1::2]
+    assert at_sea[lons < -124.3].all() and not at_sea[lons > -124.1].any()
+
+    client = TestClient(create_app(settings))
+    for frame in (fine, wide):  # the map can have them
+        assert client.get(f"/api/precip/{frame['data']}").status_code == 200
+
+    # A week on, the same files.
+    later = Renderer(settings.precip_dir, net, now=lambda: NOW + 7 * 86400, land=r.land)
+    old = later._layers_of(later._read(), REGION)
+    assert seatemp.draw_coast(later, REGION, old) == {k: old[k] for k in ("coast", "widecoast")}
+    # Without the outline there is none.
+    bare = Renderer(settings.precip_dir, net, now=lambda: NOW)
+    assert seatemp.draw_coast(bare, REGION, old) == {}
 
 
 def test_the_layers_job_draws_the_sea_and_outlives_it(
