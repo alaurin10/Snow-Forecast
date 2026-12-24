@@ -384,6 +384,72 @@ test('phones: the buttons stay on Layers even beside a long row of tabs', async 
 	}
 });
 
+test('phones: the buttons stay open beside a control that leaves them clear', async ({
+	page
+}, info) => {
+	test.skip(info.project.name !== 'phone', 'the buttons move on phones');
+	// Several widths, every control opened at each.
+	test.slow();
+	await page.addInitScript(() => {
+		localStorage.setItem('sw.mapBase', 'satellite');
+		localStorage.setItem('sw.mapOverlay', 'none');
+		localStorage.setItem('sw.mapWeather', 'off');
+		localStorage.setItem('sw.dockOpen', 'none');
+	});
+	await page.setViewportSize({ width: 390, height: 800 });
+	await page.goto('/map', { waitUntil: 'networkidle' });
+	const tabsRow = page.getByRole('group', { name: 'Map controls' });
+	const tab = (name: string) => tabsRow.getByRole('button', { name: new RegExp(`^${name}: `) });
+	const locate = page.getByRole('button', { name: 'Your location' });
+	const three = page.getByRole('button', { name: '3D terrain' });
+	const more = page.getByRole('button', { name: 'More map tools' });
+	const fold = page.getByRole('button', { name: 'Map buttons' });
+	const places = async () => [
+		await locate.boundingBox(),
+		await three.boundingBox(),
+		await more.boundingBox()
+	];
+	for (const width of [320, 360, 390, 430]) {
+		await page.setViewportSize({ width, height: 800 });
+		await settle(page);
+		const before = await places();
+		// Base's few types: the column stays just where it was, clear of them.
+		await tab('Base').click();
+		const types = page.getByRole('group', { name: 'Base map type' });
+		await expect(types).toBeVisible();
+		await settle(page);
+		await expect(fold).toHaveCount(0);
+		expect(await places(), `${width}px`).toEqual(before);
+		const tb = (await types.boundingBox())!;
+		expect(tb.x + tb.width).toBeLessThanOrEqual(before[0]!.x);
+		// And they take taps, the control's row not in the way.
+		await more.click();
+		await expect(page.getByRole('group', { name: 'More map tools' })).toBeVisible();
+		await more.click();
+		await three.click({ trial: true });
+		await locate.click({ trial: true });
+		// The long rows would cover it: it folds, and comes back with Base.
+		for (const name of ['Terrain', 'Weather']) {
+			await tab(name).click();
+			await expect(fold).toBeVisible();
+			await expect(locate).toBeHidden();
+			await tab('Base').click();
+			await expect(fold).toHaveCount(0);
+			await expect(locate).toBeVisible();
+		}
+		await tab('Base').click();
+		await expect(types).toHaveCount(0);
+	}
+	// Recent's dates make Base a card as wide as the dock: folded.
+	await tab('Base').click();
+	await page
+		.getByRole('group', { name: 'Base map type' })
+		.getByRole('button', { name: /recent/i })
+		.click();
+	await expect(fold).toBeVisible();
+	await expect(locate).toBeHidden();
+});
+
 test('phones: the row of tabs never moves or passes over the buttons as a choice changes', async ({
 	page
 }, info) => {

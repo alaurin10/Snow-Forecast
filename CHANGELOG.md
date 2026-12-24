@@ -123,6 +123,9 @@ Notable changes to Snow Watch. The format follows
 
 ### Changed
 
+- **The map's buttons stay open beside a short menu.** On phones and tablets, Locate, 3D and
+  More fold into one button only when the open control would cover them, so they stay put
+  beside Base's few types.
 - **One legend, at the plot, on every chart.** On the forecast, Past days and Compare
   charts, each metric is named over its own scale: the chart's on the left, the snow total
   or a second metric on the right. Right under them, one line names the other marks

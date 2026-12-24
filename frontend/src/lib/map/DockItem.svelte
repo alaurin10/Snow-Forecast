@@ -8,17 +8,19 @@
 	import { lift } from '../motion';
 
 	interface Props {
+		/** The control's tab, to find it by (MapView measures the open one). */
+		id: string;
 		open: boolean;
 		/** Touched while open (so it stays the one open). */
 		ontouch: () => void;
 		children: Snippet;
 	}
 
-	let { open, ontouch, children }: Props = $props();
+	let { id, open, ontouch, children }: Props = $props();
 </script>
 
 {#if open}
-	<div class="item" onpointerdown={ontouch} role="presentation" transition:lift>
+	<div class="item" data-dock={id} onpointerdown={ontouch} role="presentation" transition:lift>
 		{@render children()}
 	</div>
 {/if}

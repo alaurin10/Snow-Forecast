@@ -33,6 +33,13 @@ export interface TabSlot {
 	slotted: boolean;
 }
 
+/** Whether an open control this wide (centred in the dock) would cover the buttons' column. */
+export function coversTools(
+	i: Pick<TabSlotInput, 'dockLeft' | 'dockRight' | 'layersLeft' | 'width'>
+) {
+	return (i.dockLeft + i.dockRight + i.width) / 2 > i.layersLeft - SLOT_GAP;
+}
+
 export function placeTabs(i: TabSlotInput): TabSlot {
 	const right = i.layersLeft - SLOT_GAP;
 	const centre = (i.dockLeft + i.dockRight) / 2;
