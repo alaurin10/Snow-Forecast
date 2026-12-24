@@ -21,6 +21,8 @@
              cloud cover to 10 days (HRDPS, RDPS, GDPS in Canada, NBM in the US)
   temp       the 2 m temperature to 10 days, every 3 h then every 6 h (the same models as
              the forecast cloud cover), moved from each model's ground to the real one
+  widetemp   the same round the world from GFS at 0.25°, every 3 h to 84 h then every 6 h to
+             16 days: the map lays the box's fine numbers over it
   sst        the sea's temperature for the same layer, daily, from the geostationary and
   widesst    polar satellites together: fine over the box and coarse over the world
              (seatemp.py)
@@ -180,6 +182,9 @@ GROUND_RANGE = (-500.0, 9000.0)
 TEMP_RANGE_C = (-80.0, 60.0)
 KELVIN = 273.15
 TEMP_DRAWING = 2  # in each temperature frame's key: change it to draw them again
+# The temperature round the world, on the sea's box (seatemp.WIDE_BOX).
+WIDE_TEMP_WIDTH = 1440  # pixels across it: GFS's own 0.25°
+WIDE_TEMP_DRAWING = 1  # in each of its frames' keys: change it to draw them again
 RIDGE_SPEED = "RDPS_10km_WindSpeed_700mb"  # m/s
 RIDGE_DIR = "RDPS_10km_WindDir_700mb"  # degrees, where the wind blows from
 CALDAS = "CaLDAS-NSRPS_2.5km_SnowDepth"  # metres
@@ -253,6 +258,7 @@ def draw(r: Renderer, region: Region) -> dict[str, list[LayerFrame]]:
         ("snowfall", lambda: snowfall(r, region, old.get("snowfall", []))),
         ("clouds", lambda: clouds(r, region, old.get("clouds", []))),
         ("temp", lambda: temperature(r, region, old.get("temp", []))),
+        ("widetemp", lambda: wide_temperature(r, old.get("widetemp", []))),
         ("pressure", lambda: pressure(r, region, old.get("pressure", []))),
         *(
             (name, lambda view=view, name=name: long_range(r, region, view, old.get(name, [])))
@@ -1066,6 +1072,68 @@ def temperature(r: Renderer, region: Region, old: list[LayerFrame]) -> list[Laye
 
         return go
 
+    return _parallel([job(t) for t in times])
+
+
+def wide_temperature(r: Renderer, old: list[LayerFrame]) -> list[LayerFrame] | None:
+    """The 2 m temperature round the world from GFS's newest run, taken from its ground to
+    the real one like the box's: every 3 h to 84 h, then every 6 h to 384 h. Numbers only
+    (totaldata.encode_wide_temp). Without a run the frames there are are kept, and an hour
+    that doesn't come keeps the last run's."""
+    from snowwatch.maps.render import LayerFrame, probe_sample
+
+    now = int(r.now())
+    run = gfs.latest_run(r.net, now, GFS_CYCLES)
+    if run is None:
+        return None
+    box = box_region(*seatemp.WIDE_BOX, WIDE_TEMP_WIDTH)
+    ground = region_elevation(r.net, box, r.grids_dir)
+    if ground is None:
+        return None
+    lift = ground * LAPSE_C_PER_M
+    # Its messages aren't kept on disk: each frame is drawn once a run.
+    world = Gfs(r.net, run, box)
+    prev = _reuse(r, old)
+    before = {f.t: f for f in prev.values()}
+
+    def job(t: int) -> Callable[[], LayerFrame | None]:
+        def go() -> LayerFrame | None:
+            key = f"widetemp@{WIDE_TEMP_DRAWING}|{t}|gfs:{run}|{box.key}"
+            had = prev.get(key)
+            if had is not None:
+                return had
+            c, model = world.temp_c(t), world.ground_m()
+            if c is None or model is None:
+                return before.get(t)
+            c = np.where((c >= TEMP_RANGE_C[0]) & (c <= TEMP_RANGE_C[1]), c, np.nan)
+            sea = c + model * LAPSE_C_PER_M
+            here = sea - lift
+            data = totaldata.encode_wide_temp(here, sea)
+            file = f"tw{t}-{hashlib.sha1(data).hexdigest()[:12]}.{totaldata.EXT}"
+            r._store(file, data)
+            r._write_probe(file, probe_sample(np.stack([here, sea])).astype(np.float16))
+            return LayerFrame(
+                t,
+                file,
+                key,
+                "forecast",
+                0,
+                0,
+                {"north": "gfs", "south": "gfs"},
+                {"gfs": run},
+                file,
+                bounds=box.bounds,
+                size=[box.width, box.height],
+            )
+
+        return go
+
+    times = []
+    for fhour in range(1, gfs.LAST_H + 1):
+        t = run + fhour * HOUR
+        step = STEP_H if fhour <= PRESSURE_FINE_H else CLOUD_LONG_STEP_H
+        if t > now and t % (step * HOUR) == 0:
+            times.append(t)
     return _parallel([job(t) for t in times])
 
 

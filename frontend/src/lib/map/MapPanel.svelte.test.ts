@@ -152,6 +152,41 @@ describe('Inspector', () => {
 		expect(text(at(true, true), null)).toMatch(row);
 		expect(text(at(true, false), null)).not.toContain('Sea temperature');
 	});
+
+	it("gives the air's temperature beyond the map's box, at the spot's height", () => {
+		const now = Math.floor(Date.now() / 1000);
+		const at = (h: number, sea_c: number) => ({ t: now + h * 3600, c: 3, sea_c });
+		const point = {
+			inside: false,
+			lat: 46,
+			lon: 8,
+			generated: null,
+			min_snow_cm: 0,
+			min_wind_kmh: 0,
+			depth: null,
+			gust: [],
+			observed: [],
+			rates: [],
+			ridge: [],
+			roses: [],
+			snow_level: [],
+			totals: [],
+			temp: [at(1, 13), at(24, 9), at(100, 40)],
+			temp_lapse_c_per_km: 6.5
+		} as unknown as PointOut;
+		const { getByText } = render(Inspector, {
+			lat: 46,
+			facts: { ...facts, elevation: 2000 },
+			error: null,
+			units: 'metric',
+			sunState: 'none',
+			point,
+			pointState: 'ready'
+		});
+		expect(getByText('Temperature').nextElementSibling?.textContent).toMatch(
+			/^\s*0\s*°C?\s*· [-−]4\s*°C? to 0\s*°C? in 3 days/
+		);
+	});
 });
 
 describe('Inspector on a glacier', () => {

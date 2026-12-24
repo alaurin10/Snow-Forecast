@@ -72,6 +72,11 @@ export class FrameLoader<P extends AnyPlanes = Planes> {
 		return n;
 	}
 
+	/** A frame that failed every try, resting before the next. */
+	failing(key: string): boolean {
+		return (this.failed.get(key)?.until ?? 0) > this.now() + 400 * TRIES;
+	}
+
 	private next(): Want | null {
 		const flying = new Set(this.flying.values());
 		const t = this.now();

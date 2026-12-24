@@ -220,6 +220,27 @@
 		return { c: s.c, day };
 	});
 
+	/** The temperature at the spot's own height (the layer's sea-level value brought up the
+	 *  same way), now and its range over the next three days: in the map's box and beyond. */
+	const air = $derived.by(() => {
+		const nowS = Date.now() / 1000;
+		const lapse = point?.temp_lapse_c_per_km ?? 6.5;
+		const spotM = facts ? (facts.sea ? 0 : facts.elevation) : null;
+		const here = (x: { c: number | null; sea_c: number | null }) =>
+			spotM != null && x.sea_c != null ? tempAt(x.sea_c, spotM, lapse) : x.c;
+		const temps = (point?.temp ?? []).filter((x) => x.t >= nowS - 1800);
+		const next = temps
+			.filter((x) => x.t <= nowS + 72 * 3600)
+			.map(here)
+			.filter((v): v is number => v != null);
+		return {
+			now: temps.length ? here(temps[0]) : null,
+			low: next.length ? Math.min(...next) : null,
+			high: next.length ? Math.max(...next) : null,
+			atSpot: spotM != null
+		};
+	});
+
 	/** The weather numbers worth showing at the spot, or null outside the map's box. */
 	const wx = $derived.by(() => {
 		if (!point || !point.inside) return null;
@@ -232,24 +253,11 @@
 			.map((x) => x.value!);
 		const ridge = soon(point.ridge);
 		const gust = soon(point.gust);
-		// Temperature at the spot's own height (the layer's sea-level value brought up the
-		// same way), now and its range over the next three days.
-		const lapse = point.temp_lapse_c_per_km ?? 6.5;
-		const spotTempM = facts ? (facts.sea ? 0 : facts.elevation) : null;
-		const tempHere = (x: { c: number | null; sea_c: number | null }) =>
-			spotTempM != null && x.sea_c != null ? tempAt(x.sea_c, spotTempM, lapse) : x.c;
-		const temps = point.temp ?? [];
-		const tempNow = soon(temps);
-		const tempNext = temps
-			.filter((x) => x.t >= nowS - 1800 && x.t <= nowS + 72 * 3600)
-			.map(tempHere)
-			.filter((v): v is number => v != null);
 		// Air pressure: the layer's sea-level value, taken up to the spot's height through
 		// the temperature there; and how the sea-level pressure moves over the next day.
 		const press = (point.pressure ?? []).filter((x) => x.msl != null);
 		const pNow = soon(press);
 		const pDay = pNow ? press.find((x) => x.t >= pNow.t + 24 * 3600 - 1800) : undefined;
-		const tempSpot = tempNow ? tempHere(tempNow) : null;
 		// The next 48 hourly forecast frames, each a cell in its colour.
 		const hours = point.rates.filter((r) => r.kind === 'forecast' && r.span_h <= 1).slice(0, 48);
 		const strip = hours.map((r) => ({
@@ -286,13 +294,8 @@
 			lowest: levels.length ? Math.min(...levels) : null,
 			ridge,
 			gust: gust?.value ?? null,
-			temp: tempNow ? tempHere(tempNow) : null,
-			tempLow: tempNext.length ? Math.min(...tempNext) : null,
-			tempHigh: tempNext.length ? Math.max(...tempNext) : null,
-			tempAtSpot: spotTempM != null,
 			msl: pNow?.msl ?? null,
-			pressure:
-				pNow?.msl != null && spotTempM != null ? pressureAt(pNow.msl, spotTempM, tempSpot) : null,
+			pressure: pNow?.msl != null && spotM != null ? pressureAt(pNow.msl, spotM, air.now) : null,
 			pressureDay: pNow?.msl != null && pDay?.msl != null ? pDay.msl - pNow.msl : null,
 			depth: point.depth?.cm ?? null,
 			fell: point.observed.filter((o) => o.cm != null),
@@ -382,8 +385,25 @@
 	{/if}
 {/snippet}
 
+{#snippet airRow()}
+	{#if air.now != null}
+		<div>
+			<dt title={air.atSpot ? "At this spot's height" : undefined}>Temperature</dt>
+			<dd>
+				{fmtTemp(air.now, units)}
+				{#if air.low != null && air.high != null}
+					<span class="faint"
+						>· {fmtTemp(air.low, units)} to {fmtTemp(air.high, units)} in 3 days</span
+					>
+				{/if}
+			</dd>
+		</div>
+	{/if}
+{/snippet}
+
 {#snippet farRows()}
 	{@render seaRow()}
+	{@render airRow()}
 	{#if farPressure}
 		<div>
 			<dt>Pressure</dt>
@@ -606,7 +626,7 @@
 				{@render farRows()}
 			</dl>
 			{#if !longView}{@render longRows()}{/if}{@render cpcBlock()}
-		{:else if !wx && (sea || farPressure || aloft.length)}
+		{:else if !wx && (sea || air.now != null || farPressure || aloft.length)}
 			<dl class="mp-kv">
 				{@render farRows()}
 			</dl>
@@ -670,19 +690,7 @@
 					</div>
 				{/if}
 				{@render seaRow()}
-				{#if wx.temp != null}
-					<div>
-						<dt title={wx.tempAtSpot ? "At this spot's height" : undefined}>Temperature</dt>
-						<dd>
-							{fmtTemp(wx.temp, units)}
-							{#if wx.tempLow != null && wx.tempHigh != null}
-								<span class="faint"
-									>· {fmtTemp(wx.tempLow, units)} to {fmtTemp(wx.tempHigh, units)} in 3 days</span
-								>
-							{/if}
-						</dd>
-					</div>
-				{/if}
+				{@render airRow()}
 				{#if wx.msl != null}
 					<div>
 						<dt title="At this spot's height, from the sea-level pressure and the temperature">

@@ -12,10 +12,10 @@
 // Flat, MapLibre calls `render`: zoomed out the box is drawn in one go (on the globe
 // through MapLibre's projection: ./globe.ts), zoomed in tile by
 // tile (each with its own elevation). With 3D terrain it calls `renderToTerrainTile` once
-// for each terrain tile. With the sea's temperature round the world (setSea) the box is the
-// world's instead, and the map may go round it. All work in the map's WebGL context happens
-// inside MapLibre's calls to us; what arrives from the workers waits in a queue until the
-// next one.
+// for each terrain tile. With the sea's temperature or the air's round the world (setSea,
+// setWide) the box is the world's instead, and the map may go round it. All work in the
+// map's WebGL context happens inside MapLibre's calls to us; what arrives from the workers
+// waits in a queue until the next one.
 import type { CustomLayerInterface, CustomRenderMethodInput, Map as MlMap } from 'maplibre-gl';
 import { FrameLoader, frameWorker, type Want, type WorkerLike } from './loader';
 import type { StepPlanes } from './steps';
@@ -26,7 +26,9 @@ import {
 	type SeaDraw,
 	type SeaTex,
 	type StepScale,
-	type StepTex
+	type StepTex,
+	type WideDraw,
+	BOX_FADE
 } from './totalgl';
 import { globeFrame } from './globe';
 
@@ -46,6 +48,13 @@ type Bounds = [[number, number], [number, number]];
 export interface SeaRef {
 	fine?: { file: string; url: string };
 	wide?: { file: string; url: string; bounds: Bounds };
+}
+
+/** The air's temperature round the world (backend layers.py, `wide_temperature`), under the
+ *  steps' own: its box and its steps, at hours of their own. */
+export interface WideRef {
+	bounds: Bounds;
+	steps: TotalStepRef[];
 }
 
 /** A tile's elevation (Terrarium RGBA, `size` px), or null if there is none to be had. */
@@ -90,6 +99,10 @@ const UPLOAD_BUDGET = 8_000_000;
 /** Tiles drawn flat at most (zoomed in far, a phone sees a handful). */
 const FLAT_TILES = 48;
 const TERRAIN_MS = 80;
+/** Steps round the world kept on hand behind and ahead of the slider: each is ~2 MB on the
+ *  graphics chip, twice the box's own, so not all of them at once. */
+const WIDE_BEHIND = 3;
+const WIDE_AHEAD = 12;
 
 const mercX = (lon: number) => (lon + 180) / 360;
 const mercY = (lat: number) =>
@@ -115,8 +128,9 @@ function boxOf([[south, west], [north, east]]: Bounds): Box {
 	};
 }
 
-/** Where the world's grid lies in the steps' box: box uv to its uv (x0, y0, width, height). */
-export function seaPlace(box: Bounds, wide: Bounds): [number, number, number, number] {
+/** Where a grid round the world lies in the steps' box: box uv to its uv (x0, y0, width,
+ *  height). */
+export function widePlace(box: Bounds, wide: Bounds): [number, number, number, number] {
 	const b = boxOf(box);
 	const w = boxOf(wide);
 	return [(b.x0 - w.x0) / w.dx, (b.y0 - w.y0) / w.dy, b.dx / w.dx, b.dy / w.dy];
@@ -162,6 +176,50 @@ export function bracketHours(
 	return { a: n - 1, b: n - 1, f: 0 };
 }
 
+/** The steps to have on hand of those round the world, first and last, for the slider's
+ *  place among them. */
+export function wideWindow(hours: number, steps: number[]): [number, number] {
+	const { a } = bracketHours(hours, steps, false);
+	return [Math.max(0, a - WIDE_BEHIND), Math.min(steps.length - 1, a + WIDE_AHEAD)];
+}
+
+/** A pair of steps to draw: exact when both are on hand, else the nearest there is. */
+interface Pair {
+	a: StepTex | null;
+	b: StepTex;
+	f: number;
+	exact: boolean;
+}
+
+function pairOf(
+	hours: number,
+	steps: TotalStepRef[],
+	tex: Map<string, StepTex>,
+	fromNothing: boolean
+): Pair | null {
+	const { a, b, f } = bracketHours(
+		hours,
+		steps.map((s) => s.hours),
+		fromNothing
+	);
+	if (b < 0) return null;
+	const ta = a < 0 ? null : tex.get(steps[a].file);
+	const tb = tex.get(steps[b].file);
+	if (tb && (a < 0 || ta)) return { a: a < 0 ? null : ta!, b: tb, f, exact: true };
+	// Something near, until the pair arrives.
+	let best: StepTex | null = null;
+	let bestD = Infinity;
+	steps.forEach((s, i) => {
+		const t = tex.get(s.file);
+		const d = Math.abs(i - (a < 0 ? b : a + f));
+		if (t && d < bestD) {
+			best = t;
+			bestD = d;
+		}
+	});
+	return best ? { a: best, b: best, f: 0, exact: false } : null;
+}
+
 /** The elevation tile to read for a map tile, and where the map tile sits inside it. */
 export function elevationFor(
 	z: number,
@@ -192,15 +250,26 @@ export class TotalLayer {
 	private elevNone = new Set<string>();
 	private drawn = '';
 	private box: Box;
-	/** What's drawn: the steps' box, or the world's with the sea round it. */
+	/** What's drawn: the steps' box, or the world's with the sea or the air round it. */
 	private extent: Box;
 	private sea: SeaRef = {};
 	private seaTex = new Map<string, SeaTex>();
+	private wide: WideRef | null = null;
+	private wideTex = new Map<string, StepTex>();
+	/** The files of `wide` to have on hand, near the slider. */
+	private wideNear = new Set<string>();
+	/** The view has reached beyond the box (or its fading edge): `wide` is wanted. */
+	private beyond = false;
 	private opts: TotalOptions;
 	private gone = false;
 	private lastTerrain = 0;
 	private trailing: ReturnType<typeof setTimeout> | undefined;
 	private readonly layer: CustomLayerInterface;
+	private onMove = () => {
+		if (this.beyond || !this.wide || !this.reachesBeyond()) return;
+		this.beyond = true;
+		this.rewant();
+	};
 	private onLost = () => this.forget();
 	private onRestored = () => {
 		this.attach();
@@ -218,7 +287,8 @@ export class TotalLayer {
 		this.loader = new FrameLoader<StepPlanes>(
 			opts.worker ?? frameWorker(),
 			(key, planes) => this.arrived(key, planes),
-			(key) => this.tex.has(key) || this.seaTex.has(key) || this.queue.has(key)
+			(key) =>
+				this.tex.has(key) || this.seaTex.has(key) || this.wideTex.has(key) || this.queue.has(key)
 		);
 		this.layer = {
 			id: this.id,
@@ -232,6 +302,7 @@ export class TotalLayer {
 			onRemove: () => this.forget()
 		};
 		this.attach();
+		map.on('move', this.onMove);
 		map.on('webglcontextlost', this.onLost);
 		map.on('webglcontextrestored', this.onRestored);
 	}
@@ -260,7 +331,7 @@ export class TotalLayer {
 			this.tex.delete(key);
 		}
 		for (const key of [...this.queue.keys()])
-			if (!files.has(key) && !this.isSea(key)) this.queue.delete(key);
+			if (!files.has(key) && !this.isSea(key) && !this.wideNear.has(key)) this.queue.delete(key);
 		this.rewant();
 		this.changed();
 	}
@@ -273,9 +344,53 @@ export class TotalLayer {
 			this.gfx?.freeTexture(t.tex);
 			this.seaTex.delete(key);
 		}
-		this.extent = sea.wide ? boxOf(sea.wide.bounds) : this.box;
+		this.spread();
+	}
+
+	/** The air's temperature round the world under the steps' (null: none). */
+	setWide(wide: WideRef | null) {
+		this.wide = wide?.steps.length
+			? { bounds: wide.bounds, steps: [...wide.steps].sort((a, b) => a.hours - b.hours) }
+			: null;
+		this.beyond ||= !!this.wide && this.reachesBeyond();
+		this.spread();
+	}
+
+	/** What's drawn reaches as far as what there is round the box. */
+	private spread() {
+		const bounds = this.sea.wide?.bounds ?? this.wide?.bounds;
+		this.extent = bounds ? boxOf(bounds) : this.box;
 		this.rewant();
 		this.changed(true);
+	}
+
+	/** Part of the view is beyond the box, or in the edge where it fades into the world's. */
+	private reachesBeyond(): boolean {
+		const { x0, y0, dx, dy } = this.box;
+		const b = this.map.getBounds();
+		return (
+			mercX(b.getWest()) < x0 + dx * BOX_FADE ||
+			mercX(b.getEast()) > x0 + dx * (1 - BOX_FADE) ||
+			mercY(b.getNorth()) < y0 + dy * BOX_FADE ||
+			mercY(b.getSouth()) > y0 + dy * (1 - BOX_FADE)
+		);
+	}
+
+	private widePair(): Pair | null {
+		return this.wide && this.beyond
+			? pairOf(this.hours, this.wide.steps, this.wideTex, false)
+			: null;
+	}
+
+	private wideDraw(): WideDraw | undefined {
+		const p = this.widePair();
+		if (!p) return undefined;
+		return {
+			a: p.a ?? p.b,
+			b: p.b,
+			mix: p.f,
+			place: widePlace(this.opts.bounds, this.wide!.bounds)
+		};
 	}
 
 	private isSea(key: string): boolean {
@@ -288,7 +403,7 @@ export class TotalLayer {
 		return {
 			fine: (fine && this.seaTex.get(fine.file)) ?? null,
 			wide: (wide && this.seaTex.get(wide.file)) ?? null,
-			place: wide ? seaPlace(this.opts.bounds, wide.bounds) : [0, 0, 1, 1]
+			place: wide ? widePlace(this.opts.bounds, wide.bounds) : [0, 0, 1, 1]
 		};
 	}
 
@@ -302,6 +417,7 @@ export class TotalLayer {
 			this.opts.fromNothing ?? true
 		);
 		this.loader.seek(a < 0 ? b * f : a + f);
+		if (this.windowMoved()) this.rewant();
 		this.changed();
 	}
 
@@ -323,8 +439,10 @@ export class TotalLayer {
 
 	/** The steps either side of the slider aren't on hand yet. */
 	get waiting(): boolean {
-		const p = this.bracket();
-		return !p || p.exact === false;
+		if (!this.bracket()?.exact) return true;
+		if (!this.wide || !this.beyond || this.widePair()?.exact) return false;
+		// The world's too, unless it isn't coming.
+		return ![...this.wideNear].some((key) => this.loader.failing(key));
 	}
 
 	/** What's on screen is the snow at each pixel's elevation (zoomed in, with bands). */
@@ -334,7 +452,28 @@ export class TotalLayer {
 		return !!p && p.b.bandCount > 0;
 	}
 
+	/** Which of the world's steps to have on hand now; true if that changed. */
+	private windowMoved(): boolean {
+		const steps = this.wide && this.beyond ? this.wide.steps : [];
+		const [from, to] = wideWindow(
+			this.hours,
+			steps.map((s) => s.hours)
+		);
+		const near = new Set(steps.slice(from, to + 1).map((s) => s.file));
+		if (near.size === this.wideNear.size && [...near].every((f) => this.wideNear.has(f)))
+			return false;
+		for (const key of this.wideNear) if (!near.has(key)) this.queue.delete(key);
+		this.wideNear = near;
+		for (const [key, t] of this.wideTex) {
+			if (near.has(key)) continue;
+			this.gfx?.free(t);
+			this.wideTex.delete(key);
+		}
+		return true;
+	}
+
 	private rewant() {
+		this.windowMoved();
 		const wants: Want[] = this.steps.map((s, i) => ({
 			key: s.file,
 			url: s.url,
@@ -343,6 +482,13 @@ export class TotalLayer {
 		}));
 		for (const s of [this.sea.fine, this.sea.wide])
 			if (s) wants.push({ key: s.file, url: s.url, half: false, at: 0, first: true });
+		const hours = this.steps.map((s) => s.hours);
+		for (const s of this.wide?.steps ?? []) {
+			if (!this.wideNear.has(s.file)) continue;
+			// Its place among the box's steps, so both come nearest the slider first.
+			const { a, f } = bracketHours(s.hours, hours, false);
+			wants.push({ key: s.file, url: s.url, half: false, at: Math.max(0, a) + f });
+		}
 		this.loader.want(wants);
 	}
 
@@ -374,6 +520,11 @@ export class TotalLayer {
 				spent += planes.area.length * 2;
 				continue;
 			}
+			if (this.wideNear.has(key)) {
+				this.wideTex.set(key, this.gfx.upload(planes));
+				spent += planes.area.length + planes.bands.length;
+				continue;
+			}
 			if (!this.steps.some((s) => s.file === key)) continue;
 			this.tex.set(key, this.gfx.upload(planes));
 			spent += planes.area.length + planes.bands.length;
@@ -394,32 +545,15 @@ export class TotalLayer {
 	}
 
 	/** The pair to draw: exact when both are on hand, else the nearest step there is. */
-	private bracket(): { a: StepTex | null; b: StepTex; f: number; exact: boolean } | null {
-		const hours = this.steps.map((s) => s.hours);
-		const { a, b, f } = bracketHours(this.hours, hours, this.opts.fromNothing ?? true);
-		if (b < 0) return null;
-		const ta = a < 0 ? null : this.tex.get(this.steps[a].file);
-		const tb = this.tex.get(this.steps[b].file);
-		if (tb && (a < 0 || ta)) return { a: a < 0 ? null : ta!, b: tb, f, exact: true };
-		// Something near, until the pair arrives.
-		let best: StepTex | null = null;
-		let bestD = Infinity;
-		this.steps.forEach((s, i) => {
-			const t = this.tex.get(s.file);
-			const d = Math.abs(i - (a < 0 ? b : a + f));
-			if (t && d < bestD) {
-				best = t;
-				bestD = d;
-			}
-		});
-		return best ? { a: best, b: best, f: 0, exact: false } : null;
+	private bracket(): Pair | null {
+		return pairOf(this.hours, this.steps, this.tex, this.opts.fromNothing ?? true);
 	}
 
 	private signature(): string {
 		const p = this.bracket();
 		if (!p) return '';
 		const name = (t: StepTex | null) => (t ? String(t.area) : '-');
-		return `${name(p.a)}>${name(p.b)}@${p.f.toFixed(4)}|${this.tex.size}|${this.elev.size}|${this.seaTex.size}`;
+		return `${name(p.a)}>${name(p.b)}@${p.f.toFixed(4)}|${this.tex.size}|${this.elev.size}|${this.seaTex.size}|${this.wideTex.size}`;
 	}
 
 	private changed(force = false) {
@@ -501,6 +635,7 @@ export class TotalLayer {
 		const { x0, y0, dx, dy } = this.box;
 		const opacity = this.opacity();
 		const sea = this.seaDraw();
+		const wide = this.wideDraw();
 		/** One quad, in Mercator, in the world's copy `k`. */
 		const quad = (x: number, y: number, w: number, h: number, k = 0, elev?: Draw['elev']) =>
 			this.gfx!.draw(p.a, p.b, p.f, {
@@ -510,6 +645,7 @@ export class TotalLayer {
 				adjust,
 				opacity,
 				sea,
+				wide,
 				globe: globeFrame(args, [x, y, w, h])
 			});
 		if (adjust <= 0) {
@@ -580,7 +716,8 @@ export class TotalLayer {
 			elev: adjust > 0 ? this.elevation(tile.z, tile.x, tile.y) : undefined,
 			adjust,
 			opacity: this.opacity(),
-			sea: this.seaDraw()
+			sea: this.seaDraw(),
+			wide: this.wideDraw()
 		};
 		this.gfx.draw(p.a, p.b, p.f, draw);
 	}
@@ -590,6 +727,7 @@ export class TotalLayer {
 		this.gfx = null;
 		this.tex.clear();
 		this.seaTex.clear();
+		this.wideTex.clear();
 		this.queue.clear();
 		this.elev.clear();
 		this.elevQueue.clear();
@@ -599,6 +737,7 @@ export class TotalLayer {
 	remove() {
 		this.gone = true;
 		clearTimeout(this.trailing);
+		this.map.off('move', this.onMove);
 		this.map.off('webglcontextlost', this.onLost);
 		this.map.off('webglcontextrestored', this.onRestored);
 		this.loader.dispose();
@@ -606,6 +745,7 @@ export class TotalLayer {
 		if (this.gfx && !this.gfx.gl.isContextLost()) {
 			for (const t of this.tex.values()) this.gfx.free(t);
 			for (const t of this.seaTex.values()) this.gfx.freeTexture(t.tex);
+			for (const t of this.wideTex.values()) this.gfx.free(t);
 			for (const t of this.elev.values()) this.gfx.freeTexture(t);
 			this.gfx.dispose();
 		}

@@ -12,7 +12,8 @@ import {
 	ADJUST_FROM,
 	bracketHours,
 	elevationFor,
-	seaPlace,
+	widePlace,
+	wideWindow,
 	worldsIn
 } from './totallayer';
 import { hoursAt, posAt, totalMarks, totalWords } from '../weather';
@@ -118,8 +119,8 @@ describe("the sea's grid round the world", () => {
 	];
 
 	it("is placed in the steps' box", () => {
-		expect(seaPlace(world, world)).toEqual([0, 0, 1, 1]);
-		const [x, y, w, h] = seaPlace(
+		expect(widePlace(world, world)).toEqual([0, 0, 1, 1]);
+		const [x, y, w, h] = widePlace(
 			[
 				[0, -90],
 				[80, 0]
@@ -136,5 +137,16 @@ describe("the sea's grid round the world", () => {
 		expect(worldsIn(170, 200)).toEqual([0, 1]);
 		expect(worldsIn(-200, -170)).toEqual([-1, 0]);
 		expect(worldsIn(-200, 200)).toEqual([-1, 0, 1]);
+	});
+});
+
+describe("the air's steps round the world", () => {
+	it('are kept near the slider, more of them ahead', () => {
+		const steps = Array.from({ length: 40 }, (_, i) => i * 3);
+		expect(wideWindow(0, steps)).toEqual([0, 12]);
+		expect(wideWindow(31, steps)).toEqual([7, 22]);
+		expect(wideWindow(200, steps)).toEqual([36, 39]);
+		const [from, to] = wideWindow(0, []);
+		expect(to).toBeLessThan(from);
 	});
 });
