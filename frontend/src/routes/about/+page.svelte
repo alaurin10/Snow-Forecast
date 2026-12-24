@@ -33,7 +33,7 @@
 		{
 			name: 'RainViewer',
 			href: 'https://www.rainviewer.com/',
-			what: 'Backup radar on the map',
+			what: 'Radar round the world on the map, and backup radar for North America',
 			terms: 'Free API, with credit'
 		},
 		{

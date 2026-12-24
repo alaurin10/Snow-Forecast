@@ -1,19 +1,41 @@
-"""Fallback radar: RainViewer's free mosaic (zoom 7, about 2 h of history).
+"""RainViewer's free mosaic of the world's radars (to zoom 7, a frame every 10 minutes,
+about 2 h of history): the radar beyond North America (maps/world.py), and the fallback
+when Environment Canada's returns nothing.
 
 Its published "Universal Blue" table (rainviewer.com/api/color-schemes.html) gives each
 colour's dBZ and whether it's rain or snow; we turn that into a rate on our ramps.
-Used only when Environment Canada's radar returns nothing.
+
+A third run of colours, pinks the table doesn't list, is wintry mix (probed 24 Dec 2026:
+along the rain/snow line over Ontario and Quebec). The same pixels asked for without the
+snow option carry the rain table's colour, which gives each pink's dBZ: green 163 at
+15 dBZ, 3.7 less for each dBZ more (`MIX_GREEN`). Echoes under 15 dBZ (under 0.3 mm/h, the
+table's faint browns) aren't drawn: worldwide they are mostly clutter.
+
+Free for personal and educational use, with credit and a link. 500 requests a minute.
 """
 
 from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from functools import lru_cache
 
 from snowwatch.maps.geomet import Net
-from snowwatch.maps.palette import RAIN, RGB, SNOW, hex_rgb, ramp_color
+from snowwatch.maps.palette import (
+    MIX,
+    MIX_T,
+    RAIN,
+    RAIN_T,
+    RGB,
+    SNOW,
+    SNOW_T,
+    hex_rgb,
+    ramp_color,
+)
 
 RAINVIEWER_INDEX = "https://api.rainviewer.com/public/weather-maps.json"
+# Where a radar reaches: clear there, black elsewhere.
+COVERAGE = "https://tilecache.rainviewer.com/v2/coverage/0/512/{z}/{x}/{y}/0/0_0.png"
 
 RV_RAIN_FROM = 15
 RV_RAIN = [
@@ -146,7 +168,17 @@ def snow_rate(dbz: float) -> float:
     return math.sqrt(10 ** (dbz / 10) / 180)
 
 
-def radar_recolor(r: int, g: int, b: int) -> RGB | None:
+# The wintry mix's pinks: green at RV_RAIN_FROM dBZ, and how much less for each dBZ more.
+MIX_GREEN = (163.0, 3.7)
+
+
+@lru_cache(maxsize=4096)
+def decode(r: int, g: int, b: int) -> tuple[float, int] | None:
+    """A colour's rate (mm of water an hour) and type code, or None if it isn't an echo
+    to draw."""
+    if r == 255 and g < b < 255:
+        dbz = round(RV_RAIN_FROM + (MIX_GREEN[0] - g) / MIX_GREEN[1])
+        return (rain_rate(dbz), MIX_T) if dbz >= RV_RAIN_FROM else None
     best, dist = _RV[0], math.inf
     for e in _RV:
         d = (e[0][0] - r) ** 2 + (e[0][1] - g) ** 2 + (e[0][2] - b) ** 2
@@ -155,7 +187,15 @@ def radar_recolor(r: int, g: int, b: int) -> RGB | None:
     if dist > 40 * 40 * 3:
         return None
     _, is_snow, dbz = best
-    return ramp_color(SNOW, snow_rate(dbz)) if is_snow else ramp_color(RAIN, rain_rate(dbz))
+    return (snow_rate(dbz), SNOW_T) if is_snow else (rain_rate(dbz), RAIN_T)
+
+
+def radar_recolor(r: int, g: int, b: int) -> RGB | None:
+    got = decode(r, g, b)
+    if got is None:
+        return None
+    rate, kind = got
+    return ramp_color({SNOW_T: SNOW, MIX_T: MIX}.get(kind, RAIN), rate)
 
 
 @dataclass
@@ -163,6 +203,9 @@ class RadarFrame:
     t: int
     path: str
     template: str
+    # The whole world's tiles: 512 px (a quarter of the requests for the same pixels), and
+    # not smoothed, so every colour is one of the table's.
+    world: str = ""
 
 
 def radar_frames(net: Net) -> list[RadarFrame]:
@@ -172,9 +215,13 @@ def radar_frames(net: Net) -> list[RadarFrame]:
     out = []
     for f in (ix.get("radar") or {}).get("past") or []:
         if isinstance(f.get("time"), int) and isinstance(f.get("path"), str):
+            base = f"{ix['host']}{f['path']}"
             out.append(
                 RadarFrame(
-                    f["time"], f["path"], f"{ix['host']}{f['path']}/256/{{z}}/{{x}}/{{y}}/2/1_1.png"
+                    f["time"],
+                    f["path"],
+                    f"{base}/256/{{z}}/{{x}}/{{y}}/2/1_1.png",
+                    f"{base}/512/{{z}}/{{x}}/{{y}}/2/0_1.png",
                 )
             )
     return sorted(out, key=lambda f: f.t)

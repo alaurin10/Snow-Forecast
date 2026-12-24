@@ -27,7 +27,8 @@ and the planes, each row stored as differences from the row above (smooth fields
 to a fraction that way).
 
     b"SWF1"  u16 rate width  u16 rate height  u16 type width  u16 type height
-    u8 ds    u8 type planes (2, or 3 with `filled`)    2 bytes spare     (little-endian)
+    u8 ds    u8 type planes (2, or 3 with `filled`)
+    u16 region pixels a type pixel spans (0: TYPE_DS)                    (little-endian)
 
 Nothing here goes through an image decoder: bytes in, bytes out.
 """
@@ -184,6 +185,7 @@ class DataFrame:
     mix: np.ndarray
     ds: int  # region pixels per rate pixel
     filled: np.ndarray | None = None  # share 0..255 at the type planes' size, if any
+    type_ds: int = TYPE_DS  # region pixels per type pixel
 
     def rates(self) -> np.ndarray:
         return code_rates(self.rate)
@@ -210,8 +212,15 @@ def encode(
         f = filled_plane(filled)
         if f.any():
             planes.append(f)
-    th, tw = snow.shape
-    head = HEADER.pack(MAGIC, rate.shape[1], rate.shape[0], tw, th, ds, len(planes), 0)
+    return pack(rate, planes, ds)
+
+
+def pack(rate: np.ndarray, planes: list[np.ndarray], ds: int, type_ds: int = TYPE_DS) -> bytes:
+    """A frame's file from its planes as stored: rate codes, then the snow, mix and
+    (perhaps) filled shares, 0..255."""
+    th, tw = planes[0].shape
+    spare = 0 if type_ds == TYPE_DS else type_ds
+    head = HEADER.pack(MAGIC, rate.shape[1], rate.shape[0], tw, th, ds, len(planes), spare)
     body = head + _filter(rate) + b"".join(_filter(p) for p in planes)
     # mtime 0: the same frame is the same bytes, so its name (a hash) doesn't change.
     return gzip.compress(body, 9, mtime=0)
@@ -225,7 +234,7 @@ def decode(data: bytes) -> DataFrame | None:
         return None
     if len(raw) < HEADER.size:
         return None
-    magic, w, h, tw, th, ds, planes, _ = HEADER.unpack_from(raw)
+    magic, w, h, tw, th, ds, planes, type_ds = HEADER.unpack_from(raw)
     if magic != MAGIC or planes not in (2, 3) or not ds:
         return None
     raw = raw[HEADER.size :]
@@ -238,6 +247,7 @@ def decode(data: bytes) -> DataFrame | None:
         _unfilter(raw[n + tn : n + 2 * tn], th, tw),
         ds,
         _unfilter(raw[n + 2 * tn :], th, tw) if planes == 3 else None,
+        type_ds or TYPE_DS,
     )
 
 
@@ -275,7 +285,7 @@ def mixed(a: DataFrame, b: DataFrame, f: float) -> DataFrame:
     rate = rate_codes(ra + (code_rates(b.rate) - ra) * f)
     snow = np.rint(a.snow + (b.snow.astype(np.float32) - a.snow) * f).astype(np.uint8)
     mix = np.rint(a.mix + (b.mix.astype(np.float32) - a.mix) * f).astype(np.uint8)
-    return DataFrame(rate, snow, mix, a.ds)
+    return DataFrame(rate, snow, mix, a.ds, None, a.type_ds)
 
 
 def on_grid(frame: DataFrame, height: int, width: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -284,7 +294,7 @@ def on_grid(frame: DataFrame, height: int, width: int) -> tuple[np.ndarray, np.n
     rh, rw = frame.rate.shape
     codes = _resize(frame.rate, height, width, (rh * frame.ds, rw * frame.ds))
     th, tw = frame.snow.shape
-    span = (th * TYPE_DS, tw * TYPE_DS)
+    span = (th * frame.type_ds, tw * frame.type_ds)
     snow = _resize(frame.snow, height, width, span) / 255
     mix = _resize(frame.mix, height, width, span) / 255
     return code_rates(codes), snow, mix

@@ -22,6 +22,7 @@ describe('route', () => {
 	it('keeps API answers for offline use, but not private ones or taps', () => {
 		expect(at('/api/precip')).toBe('api');
 		expect(at('/api/precip/wide')).toBe('api');
+		expect(at('/api/precip/world')).toBe('api');
 		expect(at('/api/sat')).toBe('api');
 		expect(at('/api/me')).toBe('network');
 		expect(at('/api/admin/locations')).toBe('network');
@@ -33,6 +34,7 @@ describe('route', () => {
 			'/api/precip/r1-0123456789ab.png',
 			'/api/precip/f1-0123456789ab.bin',
 			'/api/precip/wide/r1-0123456789ab.webp',
+			'/api/precip/world/c1-0123456789ab.bin',
 			'/api/sat/tiles/v/rgb/10/1/2.webp',
 			'/api/snowtiles/abc123/10/1/2.png'
 		])

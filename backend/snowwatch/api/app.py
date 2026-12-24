@@ -272,6 +272,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         """One frame of the radar beyond the box (as /api/precip/{name})."""
         return _precip_file(name, settings.precip_dir / "wide")
 
+    @app.get("/api/precip/world")
+    def precip_world_index(request: Request) -> Response:
+        """The radar round the world and its forecast (the same index format, frames as
+        numbers alone; docs/RADAR-PLAN.md M8)."""
+        return json_file(
+            settings.precip_dir / "world" / "index.json",
+            request,
+            0,
+            "world radar frames not ready yet",
+            media_type="application/json",
+            cache_control="no-cache",
+        )
+
+    @app.get("/api/precip/world/{name}")
+    def precip_world_frame(name: str) -> FileResponse:
+        """One frame of the radar round the world (as /api/precip/{name})."""
+        return _precip_file(name, settings.precip_dir / "world")
+
     @app.get("/api/precip/{name}")
     def precip_frame(name: str) -> FileResponse:
         """One file: a precipitation frame (as a picture, or as numbers), a snow total or a
@@ -330,8 +348,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             hit = (mtime, index)
             point_index["index"] = hit
         bc = app.state.forecast_config.backcountry
-        wide_dir = settings.precip_dir / "wide"
-        wide = cached_index("wide", wide_dir / "index.json")
+        # Beyond the box: the wide loop's radar, else the world's.
+        beyond = [
+            (loop, settings.precip_dir / name)
+            for name in ("wide", "world")
+            if (loop := cached_index(name, settings.precip_dir / name / "index.json")) is not None
+        ]
         now = time.time()
         out = point_probe(
             hit[1],
@@ -341,7 +363,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             lon,
             now,
             bc,
-            (wide, wide_dir) if wide is not None else None,
+            beyond,
         )
         if app.state.forecast_config.map.long_range:
             out.long_range = longrange.point(settings.longrange_dir, lat, lon, now)

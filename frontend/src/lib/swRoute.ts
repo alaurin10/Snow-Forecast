@@ -7,9 +7,9 @@ export const PRIVATE = ['/api/me', '/api/auth/', '/api/admin/', '/api/push/'];
  *  Snow-total and satellite tiles are many, and named by content: the browser's own
  *  cache keeps them a year, so copying them here only filled the API cache. */
 export const UNCACHED = ['/api/map/point', '/api/snowtiles/', '/api/sat/tiles/'];
-/** The map's frames (`/api/precip/<file>`, `/api/precip/wide/<file>`): named by content and
- *  kept a year by the browser's own cache, as above. The indexes themselves are kept. */
-const FRAME = /^\/api\/precip\/(wide\/)?[^/]+\.[a-z]+$/;
+/** The map's frames (`/api/precip/<file>`, `/api/precip/wide/<file>`, `/api/precip/world/<file>`):
+ *  named by content and kept a year by the browser's own cache, as above. The indexes themselves are kept. */
+const FRAME = /^\/api\/precip\/((wide|world)\/)?[^/]+\.[a-z]+$/;
 /** Elevation tiles: Mapterhorn, and AWS (older saved areas, and the fallback). */
 export const DEM_HOSTS: Record<string, string> = {
 	'tiles.mapterhorn.com': '/',

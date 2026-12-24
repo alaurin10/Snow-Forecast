@@ -32,7 +32,7 @@ import {
 	type WideDraw,
 	BOX_FADE
 } from './totalgl';
-import { globeFrame } from './globe';
+import { globeFrame, worldsIn } from './globe';
 
 /** One step of the slider, as the layer needs it. */
 export interface TotalStepRef {
@@ -136,14 +136,6 @@ export function widePlace(box: Bounds, wide: Bounds): [number, number, number, n
 	const b = boxOf(box);
 	const w = boxOf(wide);
 	return [(b.x0 - w.x0) / w.dx, (b.y0 - w.y0) / w.dy, b.dx / w.dx, b.dy / w.dy];
-}
-
-/** The copies of the world in view (0: the first), from its edges in degrees. */
-export function worldsIn(west: number, east: number): number[] {
-	const out = [];
-	for (let k = Math.floor((west + 180) / 360); k <= Math.floor((east + 180) / 360); k++)
-		out.push(k);
-	return out;
 }
 
 /** On the globe a box round the world is drawn in this many tiles a side: one grid over it

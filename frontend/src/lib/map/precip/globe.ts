@@ -29,6 +29,16 @@ export function globeFrame(
 
 /** Cells along each side of the grid: about 1.5° each across the radar's whole box. */
 export const GRID = 48;
+/** The same for a box right round the world: about 2.3° each. */
+export const WORLD_GRID = 160;
+
+/** The copies of the world in view (0: the first), from its edges in degrees. */
+export function worldsIn(west: number, east: number): number[] {
+	const out = [];
+	for (let k = Math.floor((west + 180) / 360); k <= Math.floor((east + 180) / 360); k++)
+		out.push(k);
+	return out;
+}
 
 /** A grid's corners (0..1 across the quad) and its triangles. */
 export function grid(n = GRID): { pos: Float32Array; index: Uint16Array } {
@@ -123,7 +133,8 @@ export class GlobeProgram<U extends string> {
 		readonly gl: WebGL2RenderingContext,
 		private vert: VertexSource,
 		private frag: string,
-		private uniforms: readonly U[]
+		private uniforms: readonly U[],
+		private cells = GRID
 	) {}
 
 	/** Ready the program and grid for this frame: projection set, the layer's own uniforms'
@@ -181,7 +192,7 @@ export class GlobeProgram<U extends string> {
 			gl.bindVertexArray(this.vao);
 			return;
 		}
-		const { pos, index } = grid();
+		const { pos, index } = grid(this.cells);
 		this.vao = gl.createVertexArray()!;
 		gl.bindVertexArray(this.vao);
 		const vb = gl.createBuffer()!;

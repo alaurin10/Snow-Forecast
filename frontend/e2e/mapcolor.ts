@@ -23,7 +23,7 @@ export async function warmth(page: Page, x: number, y: number): Promise<number> 
 /** The map on one weather layer at a view. */
 export async function openOn(
 	page: Page,
-	weather: 'temp' | 'ocean',
+	weather: 'radar' | 'temp' | 'ocean',
 	view: { lng: number; lat: number; zoom: number }
 ) {
 	await page.emulateMedia({ reducedMotion: 'reduce' });
