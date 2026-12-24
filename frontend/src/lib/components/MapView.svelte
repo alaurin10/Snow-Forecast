@@ -249,7 +249,7 @@
 	import Measure from '../map/Measure.svelte';
 	import DockItem from '../map/DockItem.svelte';
 	import DockTabs from '../map/DockTabs.svelte';
-	import { CHEVRON_PX, placeTabs } from '../map/tabslot';
+	import { CHEVRON_PX, coversTools, placeTabs } from '../map/tabslot';
 	import CompassDial from '../map/CompassDial.svelte';
 	import { headingName } from '../map/compass';
 	import { hscroll } from '../hscroll';
@@ -1701,10 +1701,17 @@
 	// ---- The map's buttons on phones and tablets ------------------------------------------
 	// Layers beside the tab bar, the compass in the corner across from it, and Locate, 3D
 	// and More in a column on Layers, beside the row of tabs (when that row leaves room).
-	// While a control is open, its card would push the column up over the map, so the
-	// column folds into one button where it stood; a tap fans it out over the card until
-	// it's folded again or the control closes. Desktops keep their column at the top left.
-	const toolsFolded = $derived(radar && !viewport.desktop && openDock !== null);
+	// While an open control would cover the column (a card, or a long row of types; Base's
+	// few leave it clear), the column folds into one button where it stood; a tap fans it
+	// out over the control until it's folded again or the control closes. Desktops keep
+	// their column at the top left.
+	/** The open control reaches over the column (measured below). */
+	let toolsCovered = $state(true);
+	/** The row of tabs leaves room beside it, above Layers, for the column (or its button). */
+	let slotFree = $state(true);
+	const toolsFolded = $derived(
+		radar && !viewport.desktop && openDock !== null && (toolsCovered || !slotFree)
+	);
 	let toolsFanned = $state(false);
 	$effect(() => {
 		if (!toolsFolded) toolsFanned = false;
@@ -1713,8 +1720,6 @@
 		toolsFanned = false;
 		moreOpen = false;
 	}
-	/** The row of tabs leaves room beside it, above Layers, for the column (or its button). */
-	let slotFree = $state(true);
 	/** The row slides left (px) or drops its ^ to leave that room (tabslot.ts). */
 	let tabShift = $state(0);
 	let tabsTight = $state(false);
@@ -1752,6 +1757,37 @@
 		const ro = new ResizeObserver(check);
 		const tabs = d.querySelector('.docktabs');
 		if (tabs) ro.observe(tabs);
+		ro.observe(w);
+		check();
+		return () => ro.disconnect();
+	});
+	$effect(() => {
+		const d = dock;
+		const w = wrap;
+		if (!d || !w || !openDock || viewport.desktop || typeof ResizeObserver === 'undefined') return;
+		// By its id: the one that was open may still be on its way out.
+		const item = d.querySelector<HTMLElement>(`[data-dock="${openDock}"]`);
+		if (!item) return;
+		const check = () => {
+			const layers = w.querySelector('.o-layers')?.getBoundingClientRect();
+			if (!layers) return;
+			const dr = d.getBoundingClientRect();
+			// A row of types alone is as wide as its types; with details it's a card, all of
+			// it. offsetWidth, as the control scales a little as it opens.
+			const alone =
+				item.children.length === 1 && item.querySelector<HTMLElement>(':scope > .types');
+			toolsCovered = coversTools({
+				dockLeft: dr.left,
+				dockRight: dr.right,
+				layersLeft: layers.left,
+				width: (alone || item).offsetWidth
+			});
+		};
+		const ro = new ResizeObserver(check);
+		// The item grows when details join its types; the types when their font arrives.
+		ro.observe(item);
+		const types = item.querySelector(':scope > .types');
+		if (types) ro.observe(types);
 		ro.observe(w);
 		check();
 		return () => ro.disconnect();
@@ -4184,8 +4220,8 @@
 		{/snippet}
 		<!-- Phones and tablets: Layers, the most used, on its own beside the tab bar, the
 		     easiest place to reach; it stays there while Layers is open, to close it. The
-		     compass across from it, always there; and, while a control is open, the button
-		     the column above Layers folds into. -->
+		     compass across from it, always there; and, while an open control would cover the
+		     column above Layers, the button it folds into. -->
 		{#snippet compassButton()}
 			<button
 				class="tool o-compass"
@@ -4507,7 +4543,7 @@
 			style:--tabs-shift="{tabShift}px"
 		>
 			{#if measuring}
-				<DockItem open={openDock === 'measure'} ontouch={() => (dockOpen = 'measure')}>
+				<DockItem id="measure" open={openDock === 'measure'} ontouch={() => (dockOpen = 'measure')}>
 					<Measure
 						title={measureTitle}
 						note={measureNote}
@@ -4526,7 +4562,7 @@
 					/>
 				</DockItem>
 			{/if}
-			<DockItem open={openDock === 'base'} ontouch={() => (dockOpen = 'base')}>
+			<DockItem id="base" open={openDock === 'base'} ontouch={() => (dockOpen = 'base')}>
 				{#if recent && !offline}
 					<SatControls
 						data={satData}
@@ -4547,7 +4583,7 @@
 					false
 				)}
 			</DockItem>
-			<DockItem open={openDock === 'terrain'} ontouch={() => (dockOpen = 'terrain')}>
+			<DockItem id="terrain" open={openDock === 'terrain'} ontouch={() => (dockOpen = 'terrain')}>
 				{#if avyOverlay && analysis}
 					<AvalancheControls
 						{zonesState}
@@ -4586,7 +4622,7 @@
 					!analysis
 				)}
 			</DockItem>
-			<DockItem open={openDock === 'weather'} ontouch={() => (dockOpen = 'weather')}>
+			<DockItem id="weather" open={openDock === 'weather'} ontouch={() => (dockOpen = 'weather')}>
 				{#if on}
 					<TimelineControls
 						{view}
@@ -4753,6 +4789,13 @@
 		max-width: 640px;
 		pointer-events: auto;
 	}
+	/* A row of types alone: the space beside it is the map's, and its buttons'. */
+	.dock > :global(.item:not(:has(> :nth-child(2)))) {
+		pointer-events: none;
+	}
+	.dock > :global(.item) > :global(*) {
+		pointer-events: auto;
+	}
 	/* Desktop: a control with a row of types is wide enough to show them all, if the
 	   window is (else the row scrolls, by mouse too: ../dragscroll.ts). */
 	@media (min-width: 1100px) {
@@ -4869,7 +4912,7 @@
 	   and the edges. Layers, the most used, level with the tab bar on the right; the
 	   compass across from it on the left. Both stay put whatever opens above them.
 	   Locate, 3D and More stand in a column on Layers, beside the row of tabs at the foot
-	   (.slotted: when the row leaves room; else above it). While a control is open the
+	   (.slotted: when the row leaves room; else above it). While an open control would cover it, the
 	   column folds into one button where it stood (.folded), which fans it out over the
 	   control's card (.fanned). The zoom buttons are left to pinch and double tap, and
 	   MapLibre's compass gives way to ours. Everything is out of the way while the map

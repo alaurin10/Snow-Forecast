@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHEVRON_PX, placeTabs, SLOT_GAP } from './tabslot';
+import { CHEVRON_PX, coversTools, placeTabs, SLOT_GAP } from './tabslot';
 
 // A 390 px phone: the dock spans 10–380, Layers starts at 331.
 const phone = { dockLeft: 10, dockRight: 380, layersLeft: 331, chevrons: 3 };
@@ -37,5 +37,18 @@ describe('placeTabs', () => {
 			tight: false,
 			slotted: false
 		});
+	});
+});
+
+describe('coversTools', () => {
+	it('is clear for a short control (Base), covering for one as wide as the dock', () => {
+		expect(coversTools({ ...phone, width: 170 })).toBe(false);
+		expect(coversTools({ ...phone, width: 370 })).toBe(true);
+	});
+
+	it('keeps the gap to the buttons', () => {
+		const widest = 2 * (right - 195);
+		expect(coversTools({ ...phone, width: widest })).toBe(false);
+		expect(coversTools({ ...phone, width: widest + 1 })).toBe(true);
 	});
 });
