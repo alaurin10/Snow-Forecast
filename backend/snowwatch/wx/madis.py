@@ -1,5 +1,5 @@
 """Hourly snow depth at the ski areas' and avalanche centers' own stations, from NOAA's
-MADIS snow files (public, no key).
+MADIS snow files (public, no key), and what their gauges caught, from its hydrology files.
 
 NOAA's API (`noaa`) has these stations' temperature and wind but no snow. NOAA's archive of
 the same readings has: a netCDF file an hour, with every depth sensor in the country that
@@ -12,6 +12,11 @@ The first run reads five days of files (about 30 MB); after that the hours missi
 newest few again, as readings come in late. NOAA's checks call a sound reading questionable
 when the one before it was a fault, so only what failed outright is dropped, and
 `newsnow.clean` finds the faults over the five days.
+
+The gauges (`refresh_gauges`) are off unless `map.base_gauges` says so: NOAA asks to be told
+before these readings go on a web page. Their files have every river gauge in the country
+(4 MB each, 90 unpacked), so each is read once, when it's old enough to be whole, and only
+the ski areas' and avalanche centers' stations are kept.
 """
 
 from __future__ import annotations
@@ -19,7 +24,7 @@ from __future__ import annotations
 import logging
 import math
 import zlib
-from collections.abc import Iterable, Sequence
+from collections.abc import Container, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -43,35 +48,48 @@ GIVE_UP = 6  # this many files failing (not missing) and it's down
 FAILED = ("X", "B")  # NOAA's verdict: failed its checks, called bad by a person
 GOOD_DAYS = 10  # a sound reading older than this says nothing about now
 
+GAUGE_SOURCE = "madis-hydro"
+GAUGE_FILES = "https://madis-data.ncep.noaa.gov/madisPublic1/data/LDAD/hydro/netCDF"
+GAUGE_FILE = "precip-madis.json"
+GAUGE_WHOLE_H = 2  # by then an hour's late readings are in its file
+GAUGE_RUN = 24  # files a run, the newest first: the five days fill over the first few
+GAUGE_GIVE_UP = 3
+MAX_GAUGE_FILE = 200_000_000  # bytes unpacked: they're about 90 MB
+
 # NOAA's id for a station another network's file has under its own.
 SAME_STATION = {"2A06P:BC:ASWS": "BHMTR"}  # Mount Revelstoke
 
 Depths = dict[str, dict[datetime, float]]
 
 
-class DepthFile(BaseModel):
-    """What the worker keeps: every depth sensor in the map's box, a value an hour (cm)."""
+class HourFile(BaseModel):
+    """What the worker keeps of one kind of file: a value an hour, by station."""
 
     hours_from: datetime
     files: list[datetime] = []  # the hours whose files have been read
     stations: dict[str, list[float | None]] = {}
+
+
+class DepthFile(HourFile):
+    """Every depth sensor in the map's box (cm)."""
+
     # Each one's last sound reading: when and how much.
     good: dict[str, tuple[datetime, float]] = {}
 
 
-def url(hour: datetime) -> str:
-    return f"{FILES}/{hour:%Y%m%d_%H}00.gz"
+def url(hour: datetime, files: str = FILES) -> str:
+    return f"{files}/{hour:%Y%m%d_%H}00.gz"
 
 
-def unpack(body: bytes) -> bytes:
-    """A gzipped file's contents, no more than `MAX_FILE` of them."""
+def unpack(body: bytes, limit: int | None = None) -> bytes:
+    """A gzipped file's contents, no more than `limit` of them (`MAX_FILE`)."""
     d = zlib.decompressobj(wbits=zlib.MAX_WBITS | 16)
     try:
-        out = d.decompress(body, MAX_FILE)
+        out = d.decompress(body, limit or MAX_FILE)
     except zlib.error as e:
         raise ValueError(f"not a gzipped file: {e}") from e
     if d.unconsumed_tail:
-        raise ValueError("a snow file far larger than they are")
+        raise ValueError("a file far larger than they are")
     return out
 
 
@@ -93,6 +111,21 @@ def parse(data: bytes, box: Box) -> dict[str, list[Reading]]:
     return out
 
 
+def parse_gauges(data: bytes, ids: Container[str]) -> dict[str, list[Reading]]:
+    """What the gauges of some stations caught in the hour before each reading (mm)."""
+    nc = NetCDF3(data)
+    names, checks = nc.words("stationId"), nc.words("precip1hrDD")
+    when, caught = nc.numbers("observationTime").tolist(), nc.numbers("precip1hr").tolist()
+    out: dict[str, list[Reading]] = {}
+    for sid, check, t, v in zip(names, checks, when, caught, strict=True):
+        if sid not in ids or check in FAILED or not (math.isfinite(t) and 0 < t < 4e9):
+            continue
+        mm = model.valid("precip_mm", v)  # what it leaves out is a huge number
+        if mm is not None:
+            out.setdefault(sid, []).append((datetime.fromtimestamp(t, UTC), {"precip_mm": mm}))
+    return out
+
+
 def read(folder: Path) -> DepthFile | None:
     try:
         return DepthFile.model_validate_json((folder / FILE).read_bytes())
@@ -100,7 +133,7 @@ def read(folder: Path) -> DepthFile | None:
         return None
 
 
-def _hours(kept: DepthFile | None, start: datetime) -> Depths:
+def _hours(kept: HourFile | None, start: datetime) -> Depths:
     """What's kept, as readings by hour, from `start` on."""
     out: Depths = {}
     for sid, vals in (kept.stations if kept else {}).items():
@@ -113,6 +146,17 @@ def _hours(kept: DepthFile | None, start: datetime) -> Depths:
         if got:
             out[sid] = got
     return out
+
+
+def _series(
+    hours: Mapping[str, Mapping[datetime, float]], start: datetime
+) -> dict[str, list[float | None]]:
+    """Readings by hour as a file keeps them."""
+    times = [start + timedelta(hours=i) for i in range(model.HOURS + 1)]
+    return {
+        sid: [None if (v := got.get(t)) is None else round(v, 1) for t in times]
+        for sid, got in sorted(hours.items())
+    }
 
 
 def refresh(folder: Path, fetcher: Fetcher, box: Box, now: datetime | None = None) -> DepthFile:
@@ -160,13 +204,7 @@ def refresh(folder: Path, fetcher: Fetcher, box: Box, now: datetime | None = Non
     out = DepthFile(
         hours_from=start,
         files=sorted(have),
-        stations={
-            sid: [
-                None if (v := got.get(start + timedelta(hours=i))) is None else round(v, 1)
-                for i in range(model.HOURS + 1)
-            ]
-            for sid, got in sorted(hours.items())
-        },
+        stations=_series(hours, start),
     )
     old = kept.good if kept else {}
     for sid, series in out.stations.items():
@@ -232,3 +270,69 @@ def with_depth(
             )
         out.append(s)
     return out
+
+
+# --- the gauges --------------------------------------------------------------------------
+
+
+def read_gauges(folder: Path) -> HourFile | None:
+    try:
+        return HourFile.model_validate_json((folder / GAUGE_FILE).read_bytes())
+    except (OSError, ValidationError):
+        return None
+
+
+def forget_gauges(folder: Path) -> None:
+    """Switched off: nothing kept is shown."""
+    (folder / GAUGE_FILE).unlink(missing_ok=True)
+
+
+def refresh_gauges(
+    folder: Path, fetcher: Fetcher, ids: Container[str], now: datetime | None = None
+) -> HourFile:
+    """Read the files not read yet, one at a time, the newest first and `GAUGE_RUN` at most,
+    and write what's kept of the stations asked for."""
+    now = now or datetime.now(UTC)
+    start = model.first_hour(now)
+    kept = read_gauges(folder)
+    have = {t for t in (kept.files if kept else []) if t >= start}
+    hours = _hours(kept, start)
+    whole = start + timedelta(hours=model.HOURS - GAUGE_WHOLE_H)
+    span = range(model.HOURS - GAUGE_WHOLE_H + 1)
+    wanted = [t for i in span if (t := whole - timedelta(hours=i)) not in have]
+    failed: list[Exception] = []
+    for t in wanted[:GAUGE_RUN]:
+        try:
+            body = fetcher.get_bytes(url(t, GAUGE_FILES), source=GAUGE_SOURCE)
+            got = parse_gauges(unpack(body, MAX_GAUGE_FILE), ids)
+        except (FetchError, ValueError) as e:
+            if getattr(e, "status", None) != 404:
+                failed.append(e)
+            elif now - t > timedelta(days=1):
+                have.add(t)  # it isn't coming any more
+            if len(failed) >= GAUGE_GIVE_UP:
+                break
+            continue
+        have.add(t)
+        for sid, readings in got.items():
+            for at, vals in model.by_hour(readings).items():
+                if start <= at:
+                    hours.setdefault(sid, {})[at] = vals["precip_mm"]
+    if failed:
+        log.warning("gauge files: %d not read: %s", len(failed), failed[0])
+    out = HourFile(hours_from=start, files=sorted(have), stations=_series(hours, start))
+    model.write_text(folder / GAUGE_FILE, out.model_dump_json(exclude_none=False))
+    return out
+
+
+def with_gauges(
+    folder: Path, stations: Sequence[WeatherStation], now: datetime
+) -> list[WeatherStation]:
+    """The stations with what their gauges caught, or nothing while the gauges are off: all
+    of it each time, as with the depth."""
+    start = model.first_hour(now)
+    caught = _series(_hours(read_gauges(folder), start), start)
+    return [
+        s.model_copy(update={"hourly": s.hourly.model_copy(update={"precip_mm": caught.get(s.id)})})
+        for s in stations
+    ]

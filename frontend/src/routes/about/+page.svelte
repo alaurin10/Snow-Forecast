@@ -39,8 +39,10 @@
 		{
 			name: 'NOAA MADIS',
 			href: 'https://madis.ncep.noaa.gov/',
-			what: 'Snow depth at ski areas’ and avalanche centers’ own stations, the Northwest Avalanche Center’s among them, on the Observed tab and the map',
-			terms: 'NOAA public distribution'
+			what: 'Snow and gauge readings of ski areas’ and avalanche centers’ own stations, the Northwest Avalanche Center’s among them, on the Observed tab and the map',
+			// The words MADIS asks web pages with these stations' readings to carry.
+			terms:
+				'NOAA public distribution. NOAA and its data providers disclaim liability of any kind whatsoever, including, without limitation, liability for quality, performance, merchantability and fitness for a particular purpose arising out of the use or inability to use the data.'
 		},
 		{
 			name: 'Iowa Environmental Mesonet (Iowa State University)',

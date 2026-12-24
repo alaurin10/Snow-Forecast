@@ -12,6 +12,9 @@ Notable changes to Snow Watch. The format follows
   to 16 days, from NOAA's GFS. Zoomed in, each spot is at its own elevation, up to the
   highest peaks. The finer forecast for the West stays on top and fades into it. A tap
   anywhere gives the temperature and its range over the next 3 days.
+- **Rain at the resorts' bases, switched off for now.** Crystal's, Alpental's and Snoqualmie
+  Pass's own gauges can show on the Observed tab and the map. NOAA asks to be told first:
+  docs/OBSERVED-BOARD.md has the note to send and the setting (`map.base_gauges`).
 - **The sea's temperature on the map.** The Temperature layer now shows the water's
   temperature over the sea and the air's over the land, in the same colours: along the
   coast, up the inlets and round the world. It is NOAA's daily analysis of the
@@ -331,6 +334,9 @@ Notable changes to Snow Watch. The format follows
   far side, which while the globe flattened showed through as a smeared second globe.
 
 ### Fixed
+- **Revelstoke's forecast is for the resort.** Its three heights shared one point on a valley
+  slope 5 km away; now each is where that height is on the resort. A database made before
+  this moves by itself, unless the location was edited.
 - **The map's Avalanche controls name the right zone from the start.** Until the map had
   drawn they looked it up at a fixed spot, so on a slow phone the zone came late.
 - **A spot's page no longer moves as its forecast arrives.** Its loading shape has the

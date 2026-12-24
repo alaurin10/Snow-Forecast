@@ -32,7 +32,8 @@ CLIMB_CM = 2.5  # a smaller climb is the sensor's own wavering
 FLUTTER = 1.6  # …or one of this many of its steps…
 COARSE_CM = 2.54  # …of an inch at most, as SNOTEL's are
 MELT_C = 3.0  # no snow piles up in air this warm
-RAIN_C = 1.0  # what falls in air warmer than this is rain
+RAIN_C = 1.0  # what falls in air warmer than this is rain…
+AIR_H = 3  # …by a reading this old at most, where the hour has none
 GAP_H = 12  # hours without a reading over which it's still plain when the snow fell
 
 THAW_C, THAW_H = 0.5, 2  # this warm for this long and the surface is wet…
@@ -173,7 +174,12 @@ def rain(water: Values, temp: Values, new: Values) -> list[float | None]:
     for snow, by the station's own thermometer, while the snow got no deeper. None where
     the gauge or the thermometer said nothing, unless nothing fell."""
     out: list[float | None] = []
-    for w, t, n in zip(water, temp, new, strict=True):
+    t, read = None, 0  # the air's last reading, and when it was
+    for i, (w, now, n) in enumerate(zip(water, temp, new, strict=True)):
+        if now is not None:
+            t, read = now, i
+        elif i - read > AIR_H:
+            t = None
         if w is None or (w > 0 and t is None):
             out.append(None)
         else:

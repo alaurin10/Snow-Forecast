@@ -152,6 +152,22 @@ def lean_params(params: Any) -> dict[str, str]:
     return out
 
 
+def captured_coords(params: dict[str, str], captured: list[dict[str, Any]]) -> dict[str, str]:
+    """A request's points where its location was when the answers were captured: one that has
+    moved since (Revelstoke, to the resort) keeps its answers."""
+    if "latitude" not in params or "longitude" not in params:
+        return params
+    was = {loc["id"]: loc["bands"] for loc in captured}
+    moved = {
+        (f"{b.lat:g}", f"{b.lon:g}"): (f"{o['lat']:g}", f"{o['lon']:g}")
+        for loc in seed().values()
+        for b, o in zip(loc.bands, was.get(loc.id, []), strict=False)
+    }
+    points = zip(params["latitude"].split(","), params["longitude"].split(","), strict=True)
+    lats, lons = zip(*(moved.get(p, p) for p in points), strict=True)
+    return params | {"latitude": ",".join(lats), "longitude": ",".join(lons)}
+
+
 def fixture_transport(*, fail: tuple[str, ...] = (), log: list[str] | None = None) -> Any:
     """An httpx transport that answers with the captured responses.
 
@@ -198,7 +214,7 @@ def fixture_transport(*, fail: tuple[str, ...] = (), log: list[str] | None = Non
             if any(f in name for f in fail) or not path.exists():
                 return httpx.Response(500 if path.exists() else 404)
             return httpx.Response(200, text=path.read_text())
-        params = dict(lean_params(req.url.params))
+        params = captured_coords(dict(lean_params(req.url.params)), meta["locations"])
         if "cloud_cover_850hPa" in params.get("hourly", "").split(","):
             if log is not None:
                 log.append("synthetic clouds")

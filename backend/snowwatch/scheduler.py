@@ -549,20 +549,37 @@ class Worker:
     def noaa_stations(self) -> None:
         """Weather stations in the western US: the ski areas' and avalanche centers' own,
         and every other near a ski area or a saved location; first the snow depth of all of
-        them, which comes in files of its own. Failures are only logged."""
+        them and the gauges, which come in files of their own. Failures are only logged."""
         from snowwatch.lookups import ski_area_points
-        from snowwatch.wx import madis, noaa
+        from snowwatch.wx import madis, model, noaa
 
+        folder = self.settings.weather_stations_dir
         if self.cfg.map.weather_stations:
             try:
                 with self._fetcher() as fetcher:
-                    got = madis.refresh(
-                        self.settings.weather_stations_dir, fetcher, self._map_box()
-                    )
-                noaa.put_depth(self.settings.weather_stations_dir)
+                    got = madis.refresh(folder, fetcher, self._map_box())
+                noaa.put_files(folder)
                 log.info("snow depth: %d stations", len(got.stations))
             except Exception:
                 log.exception("snow depth failed")
+            try:
+                if self.cfg.map.base_gauges:
+                    # The stations found so far: on a new server, none until the next hour.
+                    known = model.read_days(folder, "noaa")
+                    ids = {
+                        s.id
+                        for s in (known.stations.values() if known else ())
+                        if s.kind == "mountain"
+                    }
+                    if ids:
+                        with self._fetcher() as fetcher:
+                            gauges = madis.refresh_gauges(folder, fetcher, ids)
+                        noaa.put_files(folder)
+                        log.info("gauges: %d stations", len(gauges.stations))
+                else:
+                    madis.forget_gauges(folder)
+            except Exception:
+                log.exception("gauges failed")
         conn = connect(self.settings.database)
         spots = [(b.lat, b.lon) for loc in list_locations(conn) for b in loc.bands]
         around = noaa.Around(ski_area_points(conn), spots)

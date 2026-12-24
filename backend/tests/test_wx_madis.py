@@ -31,7 +31,7 @@ def _name(s: str) -> bytes:
     return struct.pack(">i", len(b)) + b + b"\0" * (-len(b) % 4)
 
 
-def netcdf(rows: list[Row], wide: bool = False) -> bytes:
+def netcdf(rows: list[Row], wide: bool = False, value: str = "snowDepth") -> bytes:
     """A classic netCDF file laid out as NOAA's are: a value (or a short word) a record."""
     dims = [("recNum", 0), ("maxStaIdLen", 6)]
     fields: list[tuple[str, list[int], int, Any]] = [
@@ -39,8 +39,8 @@ def netcdf(rows: list[Row], wide: bool = False) -> bytes:
         ("latitude", [0], 5, lambda r: struct.pack(">f", r[1])),
         ("longitude", [0], 5, lambda r: struct.pack(">f", r[2])),
         ("observationTime", [0], 6, lambda r: struct.pack(">d", r[3].timestamp())),
-        ("snowDepth", [0], 5, lambda r: struct.pack(">f", r[4])),
-        ("snowDepthDD", [0], 2, lambda r: r[5].encode() + b"\0\0\0"),
+        (value, [0], 5, lambda r: struct.pack(">f", r[4])),
+        (f"{value}DD", [0], 2, lambda r: r[5].encode() + b"\0\0\0"),
     ]
     sizes = [8, 4, 4, 8, 4, 4]
     attribute = _name("units") + struct.pack(">ii", 2, 2) + b"mm\0\0"
@@ -145,10 +145,9 @@ class Files:
         if name in self.missing:
             return httpx.Response(404)
         t = datetime.strptime(name, "%Y%m%d_%H%M").replace(tzinfo=UTC)
-        rows = self.rows.get(name, self.usual)
-        return httpx.Response(
-            200, content=gzip.compress(netcdf([row(s, mm, "S", t) for s, mm in rows]))
-        )
+        rows = [row(s, mm, "S", t) for s, mm in self.rows.get(name, self.usual)]
+        value = "precip1hr" if "/hydro/" in req.url.path else "snowDepth"
+        return httpx.Response(200, content=gzip.compress(netcdf(rows, value=value)))
 
 
 def run(files: Files, tmp: Path, now: datetime = NOW) -> madis.DepthFile:
@@ -223,7 +222,7 @@ def test_the_stations_get_their_depth(tmp_path: Path) -> None:
 
 
 def test_the_depth_is_there_before_the_stations_are_read_again(tmp_path: Path) -> None:
-    noaa.put_depth(tmp_path, NOW)  # nothing read yet: nothing to add it to
+    noaa.put_files(tmp_path, NOW)  # nothing read yet: nothing to add it to
     site = model.Site(
         id="CMT46",
         name="Crystal Base",
@@ -240,7 +239,7 @@ def test_the_depth_is_there_before_the_stations_are_read_again(tmp_path: Path) -
     assert s is not None
     model.write(tmp_path, "noaa", [s], before, ["WA: late"])
     run(Files(), tmp_path)
-    noaa.put_depth(tmp_path, NOW)
+    noaa.put_files(tmp_path, NOW)
     got = model.read_days(tmp_path, "noaa")
     assert got is not None and got.start == model.first_hour(NOW) and got.errors == ["WA: late"]
     now = got.stations["CMT46"]
@@ -265,7 +264,7 @@ def test_the_worker_reads_the_depth_first_and_goes_on_without_it(
 
     monkeypatch.setattr(madis, "refresh", depth)
     monkeypatch.setattr(noaa, "refresh", stations)
-    monkeypatch.setattr(noaa, "put_depth", lambda _: done.append("put"))
+    monkeypatch.setattr(noaa, "put_files", lambda _: done.append("put"))
     worker = Worker(settings, cfg)
     worker.noaa_stations()
     worker.noaa_stations()
@@ -273,3 +272,130 @@ def test_the_worker_reads_the_depth_first_and_goes_on_without_it(
     off = cfg.model_copy(update={"map": cfg.map.model_copy(update={"weather_stations": False})})
     Worker(settings, off).noaa_stations()
     assert len(done) == 5
+
+
+# --- the gauges --------------------------------------------------------------------------
+
+
+def gauges(files: Files, tmp: Path, now: datetime = NOW) -> madis.HourFile:
+    with Fetcher(
+        user_agent="t", transport=httpx.MockTransport(files), tries=1, host_spacing={}
+    ) as f:
+        return madis.refresh_gauges(tmp, f, {"CMT46", "ALP31"}, now)
+
+
+def test_the_gauge_readings_worth_keeping() -> None:
+    rows = [
+        row("CMT46", 0.254, "C"),
+        row("ALP31", 0, "Z"),
+        row("SNO30", 3.4e38, "Z"),  # no gauge reading
+        row("CMT69", 2, "X"),
+        row("RIVER", 5, "C"),  # not one of ours
+    ]
+    ids = {"CMT46", "ALP31", "SNO30", "CMT69"}
+    got = madis.parse_gauges(netcdf(rows, value="precip1hr"), ids)
+    assert list(got) == ["CMT46", "ALP31"]
+    assert got["CMT46"][0][1]["precip_mm"] == pytest.approx(0.254)
+    assert got["ALP31"] == [(TOP, {"precip_mm": 0})]
+
+
+def test_the_gauges_fill_five_days_over_a_few_runs(tmp_path: Path) -> None:
+    files = Files()
+    files.usual = [("CMT46", 0.5), ("ALP31", 0), ("RIVER", 9)]
+    out = gauges(files, tmp_path)
+    # The newest day first, once its files are whole.
+    assert files.asked[:2] == ["20261220_2000", "20261220_1900"] and len(files.asked) == 24
+    assert set(out.stations) == {"CMT46", "ALP31"}
+    assert out.stations["CMT46"][-27:] == [None, *[0.5] * 24, None, None]
+    # Each file once: the hour that's now whole, then further back.
+    files.asked = []
+    gauges(files, tmp_path, NOW + timedelta(hours=1))
+    assert files.asked[:2] == ["20261220_2100", "20261219_2000"] and len(files.asked) == 24
+    # One that never came isn't asked for for ever; one that's only late is.
+    files.missing = {"20261217_0000", "20261221_0100"}
+    for h in range(2, 7):
+        files.asked = []
+        out = gauges(files, tmp_path, NOW + timedelta(hours=h))
+    assert files.asked == ["20261221_0200", "20261221_0100"]
+    assert sum(v is None for v in out.stations["CMT46"]) == 2 + 1 + 1
+
+
+def test_the_gauges_give_up_when_noaa_is_down(tmp_path: Path) -> None:
+    files = Files()
+    files.usual = [("CMT46", 0.5)]
+    gauges(files, tmp_path)
+    files.asked, files.down = [], True
+    out = gauges(files, tmp_path, NOW + timedelta(hours=1))
+    assert len(files.asked) == madis.GAUGE_GIVE_UP
+    assert out.stations["CMT46"].count(0.5) == 24
+
+
+def test_the_stations_get_what_their_gauges_caught_only_while_they_are_on(tmp_path: Path) -> None:
+    files = Files()
+    files.usual = [("CMT46", 0.5)]
+    gauges(files, tmp_path)
+
+    def station(sid: str) -> model.WeatherStation:
+        return model.WeatherStation(
+            id=sid,
+            name=sid,
+            network="n",
+            kind="mountain",
+            lat=47,
+            lon=-121,
+            tz="America/Los_Angeles",
+            obs_time="2026-12-20T22:00+00:00",
+            hourly=model.StationSeries(temp_c=[2.0] * (model.HOURS + 1)),
+        )
+
+    crystal, other = madis.with_gauges(tmp_path, [station("CMT46"), station("CMT69")], NOW)
+    assert crystal.hourly.precip_mm is not None and other.hourly.precip_mm is None
+    assert model.as_now(crystal).precip24_mm == 12
+    assert (crystal.hourly.temp_c or [])[0] == 2
+    madis.forget_gauges(tmp_path)
+    madis.forget_gauges(tmp_path)  # nothing there is fine
+    assert madis.with_gauges(tmp_path, [crystal], NOW)[0].hourly.precip_mm is None
+
+
+def test_the_worker_reads_the_gauges_only_when_told_to(
+    settings: Settings, cfg: ForecastConfig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    migrate(connect(settings.database))
+    folder = settings.weather_stations_dir
+    asked: list[object] = []
+
+    def read(folder: Path, fetcher: object, ids: object) -> madis.HourFile:
+        asked.append(ids)
+        if len(asked) > 1:
+            raise ValueError("not a classic netCDF file")
+        return madis.HourFile(hours_from=TOP)
+
+    monkeypatch.setattr(madis, "refresh", lambda *_: madis.DepthFile(hours_from=TOP))
+    monkeypatch.setattr(
+        noaa, "refresh", lambda *_: model.StationsNowOut(generated_at="x", stations=[])
+    )
+    monkeypatch.setattr(noaa, "put_files", lambda _: None)
+    monkeypatch.setattr(madis, "refresh_gauges", read)
+    assert cfg.map.base_gauges is False
+    model.write_text(folder / madis.GAUGE_FILE, "{}")
+    Worker(settings, cfg).noaa_stations()
+    assert not asked and not (folder / madis.GAUGE_FILE).exists()
+
+    on = Worker(
+        settings, cfg.model_copy(update={"map": cfg.map.model_copy(update={"base_gauges": True})})
+    )
+    on.noaa_stations()  # no stations known yet
+    assert not asked
+    now = datetime.now(UTC)
+    found = []
+    for sid, kind in (("CMT46", "mountain"), ("KSEA", "weather")):
+        site = model.Site(
+            id=sid, name=sid, network="n", kind=kind, lat=47, lon=-121, elev_m=1, tz="UTC"
+        )
+        s = model.station(site, [(now, {"temp_c": 1.0})], now, {}, model.first_hour(now), now)
+        assert s is not None
+        found.append(s)
+    model.write(folder, "noaa", found, now, [])
+    on.noaa_stations()
+    on.noaa_stations()  # a broken file is only logged
+    assert asked == [{"CMT46"}, {"CMT46"}]

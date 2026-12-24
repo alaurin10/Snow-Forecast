@@ -389,9 +389,16 @@ def _quiet(path: Path) -> dict[str, str]:
         return {}
 
 
-def put_depth(folder: Path, now: datetime | None = None) -> None:
-    """The stations as last read, with the snow depth as just read: reading them all again
-    takes a quarter of an hour, and the snow needn't wait for it."""
+def _with_files(
+    folder: Path, stations: list[WeatherStation], now: datetime
+) -> list[WeatherStation]:
+    """The stations with what NOAA has in files of its own: snow depth and gauges."""
+    return madis.with_gauges(folder, madis.with_depth(folder, stations, now), now)
+
+
+def put_files(folder: Path, now: datetime | None = None) -> None:
+    """The stations as last read, with the snow depth and the gauges as just read: reading
+    them all again takes a quarter of an hour, and the snow needn't wait for it."""
     now = now or datetime.now(UTC)
     prev = model.read_days(folder, "noaa")
     if prev is None:
@@ -400,7 +407,7 @@ def put_depth(folder: Path, now: datetime | None = None) -> None:
     stations = [
         s for old in prev.stations.values() if (s := model.kept(old, prev.start, start, now))
     ]
-    model.write(folder, "noaa", madis.with_depth(folder, stations, now), now, prev.errors)
+    model.write(folder, "noaa", _with_files(folder, stations, now), now, prev.errors)
 
 
 def refresh(
@@ -467,7 +474,7 @@ def refresh(
             elif site.id in quiet:
                 silent[site.id] = quiet[site.id]
         told = [*errors, f"{failed} stations not read"] if failed else errors
-        out = madis.with_depth(folder, out, now)
+        out = _with_files(folder, out, now)
         model.write_text(folder / "quiet.json", json.dumps(silent))
         return model.write(folder, "noaa", out, now, told)
 
