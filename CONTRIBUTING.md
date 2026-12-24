@@ -8,17 +8,23 @@ reload; no weather API calls are needed.
 
 ## Checks
 
-CI runs these; run them before pushing:
+CI runs all of these on every pull request. Before pushing, run lint, types and the tests
+that cover the change; leave the whole browser suite to CI:
 
 ```bash
-cd backend && uv run ruff check . && uv run ruff format --check . && uv run mypy snowwatch && uv run pytest --cov
+cd backend && uv run ruff check . && uv run ruff format --check . && uv run mypy snowwatch && uv run pytest -n auto --cov
 ```
 ```bash
 cd frontend && npm run lint && npm run check && npm test && npm run build && npm run e2e
 ```
 
 `npm run e2e` starts the API on port 8019 with forecasts rebuilt from
-`backend/tests/fixtures/` and runs the browser smoke tests.
+`backend/tests/fixtures/` and runs the browser tests. To run a few of them, start that server
+once (`bash e2e/serve.sh`) and pick them by file or name; `npm run build` updates what it serves:
+
+```bash
+cd frontend && npx playwright test e2e/compare.spec.ts -g "Stacked" --project phone
+```
 
 After changing a response model (`backend/snowwatch/api/models.py`, `doc.py`),
 regenerate the frontend types; CI fails if they're stale:

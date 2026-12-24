@@ -175,7 +175,8 @@ test('the jet stream has its own key, and the isobars can be left off', async ({
 	expect(problems).toEqual([]);
 });
 
-test('the map goes round the world under the wind aloft', async ({ page }) => {
+test('the map goes round the world under the wind aloft', async ({ page }, info) => {
+	test.skip(info.project.name !== 'desktop', 'one run is enough');
 	const problems = watch(page);
 	await page.emulateMedia({ reducedMotion: 'reduce' });
 	await page.addInitScript(() => {
