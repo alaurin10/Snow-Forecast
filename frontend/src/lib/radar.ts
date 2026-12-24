@@ -435,9 +435,15 @@ export const dataUrl = (f: { data?: string }, base = '/api/precip') => `${base}/
 
 /** The radar beyond the box (docs/RADAR-PLAN.md M6): radar and nowcast over most of North
  *  America, coarser; null if the server has none. */
-export async function loadWide(): Promise<Timeline | null> {
+export const loadWide = () => loadFar('/api/precip/wide');
+
+/** The radar round the world, with GFS where there's none and as its forecast (M8); null if
+ *  the server has none. */
+export const loadWorld = () => loadFar('/api/precip/world');
+
+async function loadFar(url: string): Promise<Timeline | null> {
 	try {
-		const res = await fetch('/api/precip/wide', { cache: 'no-cache' });
+		const res = await fetch(url, { cache: 'no-cache' });
 		if (!res.ok) return null;
 		const tl = toTimeline((await res.json()) as PrecipIndex);
 		return tl.frames.some((f) => f.data) ? tl : null;

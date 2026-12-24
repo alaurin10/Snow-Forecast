@@ -108,7 +108,7 @@
 	import {
 		dataUrl,
 		loadWide,
-		posAt,
+		loadWorld,
 		timeAt,
 		frameLabel,
 		frameMs,
@@ -122,6 +122,7 @@
 		type Timeline
 	} from '../radar';
 	import { FrameStore, PrecipLayer } from '../precipOverlay';
+	import { FarRadar } from '../map/precip/far';
 	import { RadarLayer, radarGlSupported } from '../map/precip/layer';
 	import { UserLocation, type LocState } from '../userLocation';
 	import OfflineMaps from './OfflineMaps.svelte';
@@ -2298,11 +2299,12 @@
 			((weather === 'temp' && glField && !!wideAir(timeline, 0)) ||
 				(glOcean && !!seaRef(timeline, prefs.mapOcean).wide))
 	);
-	// The pressure layer, the wind aloft, the temperature and the ocean's cover the world:
-	// the map goes round it, so the Pacific can sit in the middle rather than at an edge.
+	// The radar, the pressure layer, the wind aloft, the temperature and the ocean's cover
+	// the world: the map goes round it, so the Pacific can sit in the middle rather than at
+	// an edge.
 	// Every other layer covers the West, so the map stops at the world's edges as before.
 	$effect(() => {
-		const round = (weather === 'pressure' || !!aloft || tempRound) && on;
+		const round = (weather === 'radar' || weather === 'pressure' || !!aloft || tempRound) && on;
 		if (!ready || !map) return;
 		if (map.getRenderWorldCopies() !== round) map.setRenderWorldCopies(round);
 	});
@@ -2722,13 +2724,15 @@
 			ready_ = dataReady();
 		});
 	}
-	// ---- The radar beyond the box (docs/RADAR-PLAN.md M6) ------------------------------
-	// A coarser loop over most of North America, beneath the box's own (which it leaves
-	// undrawn), fetched once the view reaches beyond the box. It has radar and nowcast
-	// only, so it shows while the slider is in them and hides in the forecast.
+	// ---- The radar beyond the box (docs/RADAR-PLAN.md M6, M8; ../map/precip/far.ts) -----
+	// Coarser loops beneath the box's own, fetched once the view reaches beyond the box:
+	// radar and nowcast over most of North America, and radar then GFS round the world.
 	let wide = $state.raw<Timeline | null>(null);
-	let wideLayer: RadarLayer | null = null;
-	let wideAsked = false;
+	let world = $state.raw<Timeline | null>(null);
+	let far: FarRadar | null = null;
+	let farAsked = false;
+	/** The box's frames fade at their edges once there is something beneath to fade into. */
+	const blendEdge = () => radarLayer?.setEdge(!!far?.beneath);
 	/** The view reaches beyond the box the frames cover. */
 	const beyondBox = $derived.by(() => {
 		void viewTick;
@@ -2739,59 +2743,46 @@
 		return b.getWest() < w || b.getEast() > e || b.getSouth() < s_ || b.getNorth() > n;
 	});
 	$effect(() => {
-		if (!glRadar || !beyondBox || wideAsked) return;
-		wideAsked = true;
+		if (!glRadar || !beyondBox || farAsked) return;
+		farAsked = true;
 		void loadWide().then((w) => (wide = w));
+		void loadWorld().then((w) => (world = w));
 	});
 	$effect(() => {
-		const w = wide;
+		const [near, round] = [wide, world];
 		const tl = timeline;
-		const use = glRadar && !!w;
 		if (!ready || !map || !tl) return;
-		if (!use || !w) {
-			wideLayer?.remove();
-			wideLayer = null;
+		if (!glRadar || !(near || round)) {
+			far?.remove();
+			far = null;
+			blendEdge();
 			return;
 		}
 		const o = weatherOpacity('radar');
-		wideLayer ??= new RadarLayer(map, {
-			id: 'radar-wide',
-			bounds: w.bounds,
-			width: w.width,
-			height: w.height,
-			hole: tl.bounds,
-			beforeId: RadarLayer.ID,
+		far ??= new FarRadar(map, {
+			home: tl.bounds,
 			opacity: (z) => opacityAt(o, z),
 			maxzoom: goneAt(o),
 			lean: phone,
-			gaps: untrack(() => prefs.mapRadarGaps) === 'on'
+			gaps: untrack(() => prefs.mapRadarGaps) === 'on',
+			onChange: blendEdge
 		});
-		wideLayer.setFrames(
-			w.frames
-				.filter((f) => f.data)
-				.map((f) => ({
-					file: f.data!,
-					url: dataUrl(f, '/api/precip/wide'),
-					full: (f.ds ?? 1) === 1
-				}))
-		);
+		far.setTime(untrack(() => timeAt(frames, pos)));
+		far.setWide(near);
+		far.setWorld(round);
 	});
 	// Radar's blind spots: filled from the forecast (hatched), or left out.
 	$effect(() => {
 		const on = prefs.mapRadarGaps === 'on';
 		void radarTick;
 		radarLayer?.setGaps(on);
-		wideLayer?.setGaps(on);
+		far?.setGaps(on);
 	});
-	// The wide loop follows the slider by time.
+	// They follow the slider by time.
 	$effect(() => {
-		const p = pos;
-		const w = wide;
-		if (!wideLayer || !w) return;
-		const t = timeAt(frames, p);
-		const at = t == null ? null : posAt(w.frames, t);
-		wideLayer.setHidden(at == null);
-		if (at != null) wideLayer.setPosition(at);
+		const t = timeAt(frames, pos);
+		far?.setTime(t);
+		blendEdge();
 	});
 
 	/** The frames whose numbers are on hand, by picture name (as the slider's track wants). */
@@ -3083,7 +3074,10 @@
 			const atNow = !timeline || frame === Math.max(0, view.start);
 			const tl = await loadTimeline();
 			loadError = null;
-			if (wideAsked) void loadWide().then((w) => (wide = w ?? wide));
+			if (farAsked) {
+				void loadWide().then((w) => (wide = w ?? wide));
+				void loadWorld().then((w) => (world = w ?? world));
+			}
 			const next = weatherView(tl, weather, prefs.mapWind, prefs.mapLongRange, prefs.mapOcean);
 			timeline = tl;
 			store.keepOnly([...tl.frames, ...tl.totals, ...Object.values(tl.layers).flat()]);
@@ -3426,10 +3420,11 @@
 				maxTileCacheSize: phone ? 60 : 160,
 				attributionControl: false,
 				scrollZoom: radar,
-				// Round the world under the pressure layer, the temperatures and the wind
-				// aloft (the effect below); from the start, so the view kept from last time
-				// isn't held inside one world's edges.
+				// Round the world under the radar, the pressure layer, the temperatures and
+				// the wind aloft (the effect below); from the start, so the view kept from
+				// last time isn't held inside one world's edges.
 				renderWorldCopies:
+					weather === 'radar' ||
 					weather === 'pressure' ||
 					weather === 'temp' ||
 					weather === 'ocean' ||
@@ -3705,8 +3700,8 @@
 			// alone only forgets the layers (onRemove), leaving a worker per visit.
 			radarLayer?.remove();
 			radarLayer = null;
-			wideLayer?.remove();
-			wideLayer = null;
+			far?.remove();
+			far = null;
 			totalLayer?.remove();
 			totalLayer = null;
 			oceanLayer?.remove();

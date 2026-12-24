@@ -13,9 +13,9 @@
 //   - type is the share of snow and of mix, defined on every pixel wet or dry, so
 //     interpolation never blends toward "no type";
 //   - every texture can be dropped and rebuilt (a phone drops them in the background).
-import type { Planes } from './codec';
+import { RATE_STEPS, TYPE_DS, type Planes } from './codec';
 import { ALPHA_FROM, buildLut, CODE_FROM, CODE_SOLID, LUT_ROWS, LUT_WIDTH } from './palette';
-import { FLAT_PLACE, GlobeProgram, type GlobeFrame, type VertexSource } from './globe';
+import { FLAT_PLACE, GlobeProgram, GRID, type GlobeFrame, type VertexSource } from './globe';
 
 const vert: VertexSource = (head, place) => `#version 300 es
 ${head}
@@ -45,6 +45,13 @@ uniform float u_mix;     // 0: frame a, 1: frame b
 uniform float u_opacity;
 uniform vec3 u_draw;     // code drawn from, code at full strength, strength at the first
 uniform vec4 u_hole;     // a box (uv x0, y0, x1, y1) left undrawn: another layer draws it
+uniform vec2 u_seam;     // how far inside a box's edge (uv) one layer takes to hand to the other
+uniform float u_edge;    // 1: fade out at this box's own edges; 2: at the north and south ones
+uniform sampler2D u_seen;  // where radar sees (the forecast's layer under the radar)
+uniform vec2 u_sspan;    // box uv to its uv
+uniform vec4 u_near;     // the finer radar's box, where u_blind.y counts
+uniform vec2 u_blind;    // how far this layer only fills in what radar can't see (0..1): x beyond
+                         // the finer radar's box, y in it
 uniform float u_gaps;    // 1: show what the forecast filled in where radar is blind; 0: leave it out
 uniform float u_hatch;   // the hatching's period, in drawn pixels
 out vec4 o_color;
@@ -80,8 +87,15 @@ float side(float d) {
 	return smoothstep(-e, e, d);
 }
 
+// 0 at a box's edge and outside it, rising to 1 a seam's width in.
+float within(vec4 box) {
+	vec2 d = min(v_uv - box.xy, box.zw - v_uv) / u_seam;
+	return smoothstep(0.0, 1.0, min(d.x, d.y));
+}
+
 void main() {
-	if (all(greaterThan(v_uv, u_hole.xy)) && all(lessThan(v_uv, u_hole.zw))) discard;
+	float hole = within(u_hole);
+	if (hole >= 1.0) discard;
 	float a = smoothCode(u_rate_a, v_uv * u_span_a, u_size_a);
 	float b = smoothCode(u_rate_b, v_uv * u_span_b, u_size_b);
 	float code = mix(a, b, u_mix);
@@ -111,10 +125,17 @@ void main() {
 	// Where the forecast filled in what no radar sees (a texture without the plane reads
 	// 0): lighter, with fine diagonal hatching so it doesn't pass for an echo; or, with
 	// the gaps left unfilled, only the part radar saw.
-	float filled = t.b;
+	float blind = mix(u_blind.x, u_blind.y, within(u_near));
+	float sees = blind > 0.0
+		? min(1.0, texture(u_seen, v_uv * u_sspan).r * ${(255 / RATE_STEPS).toFixed(4)}) : 0.0;
+	float filled = max(t.b, blind * (1.0 - sees));
 	float hatch = step(0.5, fract((gl_FragCoord.x + gl_FragCoord.y) / u_hatch));
 	float gap = u_gaps > 0.5 ? mix(1.0, mix(0.45, 0.8, hatch), filled) : 1.0 - filled;
-	float alpha = cover * strength * u_opacity * gap;
+	float alpha = cover * strength * u_opacity * gap * (1.0 - blind * sees);
+	// (Round the world the east and west edges meet: far outside, neither fades.)
+	if (u_edge > 0.5) alpha *= within(u_edge > 1.5 ? vec4(-9.0, 0.0, 9.0, 1.0) : vec4(0.0, 0.0, 1.0, 1.0));
+	// Under the finer layer's fading edge: just enough that the two together look like one.
+	alpha *= (1.0 - hole) / (1.0 - alpha * hole);
 	if (alpha <= 0.0) discard;
 	o_color = vec4(rgb * alpha, alpha);  // premultiplied, as the map blends
 }`;
@@ -127,8 +148,28 @@ export interface FrameTex {
 	height: number;
 	typeWidth: number;
 	typeHeight: number;
+	typeDs: number;
 	ds: number;
 	bytes: number;
+}
+
+/** A box within a layer's own (uv x0, y0, x1, y1). */
+export type UvBox = [number, number, number, number];
+/** No box: nothing is within it. */
+export const NO_BOX: UvBox = [2, 2, 2, 2];
+
+/** How a layer meets the ones over and under it. */
+export interface Meet {
+	/** Left undrawn: a finer layer draws it. */
+	hole: UvBox;
+	/** How wide the hand-over at a box's edge is (uv). */
+	seam: [number, number];
+	/** Fade out at its own edges, over the layer beneath; or at the north and south ones
+	 *  alone, for a box right round the world. */
+	edge: boolean | 'poles';
+	/** Only fill in what radar can't see (a frame whose rates are 0 blind to RATE_STEPS seen):
+	 *  how far, beyond the finer radar's box and in it. */
+	blind?: { seen: FrameTex; near: UvBox; beyond: number; in: number };
 }
 
 const UNIFORMS = [
@@ -148,6 +189,12 @@ const UNIFORMS = [
 	'u_opacity',
 	'u_draw',
 	'u_hole',
+	'u_seam',
+	'u_edge',
+	'u_seen',
+	'u_sspan',
+	'u_near',
+	'u_blind',
 	'u_gaps',
 	'u_hatch'
 ] as const;
@@ -182,8 +229,8 @@ export class PrecipGl {
 		/** The frames' box in the region's own pixels. */
 		private boxWidth: number,
 		private boxHeight: number,
-		/** A box (uv x0, y0, x1, y1 of the frames' box) left undrawn; none by default. */
-		private hole: [number, number, number, number] = [2, 2, 2, 2]
+		/** Cells along each side of its grid on the globe (./globe.ts). */
+		cells = GRID
 	) {
 		const vs = compile(gl, gl.VERTEX_SHADER, vert('', FLAT_PLACE));
 		const fs = compile(gl, gl.FRAGMENT_SHADER, FRAG);
@@ -198,7 +245,7 @@ export class PrecipGl {
 			throw new Error(`precipitation program: ${gl.getProgramInfoLog(program)}`);
 		this.program = program;
 		for (const name of UNIFORMS) this.loc[name] = gl.getUniformLocation(program, name);
-		this.globe = new GlobeProgram(gl, vert, FRAG, UNIFORMS);
+		this.globe = new GlobeProgram(gl, vert, FRAG, UNIFORMS, cells);
 
 		this.vao = gl.createVertexArray()!;
 		this.quad = gl.createBuffer()!;
@@ -280,6 +327,7 @@ export class PrecipGl {
 			height: p.height,
 			typeWidth: p.typeWidth,
 			typeHeight: p.typeHeight,
+			typeDs: p.typeDs ?? TYPE_DS,
 			ds: p.ds,
 			bytes: p.rate.length + p.type.length
 		};
@@ -310,7 +358,8 @@ export class PrecipGl {
 		gaps = true,
 		/** The hatching's period in drawn pixels (the screen's, or a terrain tile's). */
 		hatch = 8,
-		globe?: GlobeFrame
+		globe?: GlobeFrame,
+		meet: Meet = { hole: NO_BOX, seam: [1, 1], edge: false }
 	) {
 		const gl = this.gl;
 		const u = globe ? this.globe.use(globe) : this.loc;
@@ -329,17 +378,27 @@ export class PrecipGl {
 		bind(2, a.type, u.u_type_a);
 		bind(3, b.type, u.u_type_b);
 		bind(4, this.lut, u.u_lut);
+		const blind = meet.blind;
+		bind(5, blind?.seen.rate ?? this.lut, u.u_seen);
 		const { boxWidth: W, boxHeight: H } = this;
 		gl.uniform2f(u.u_size_a, a.width, a.height);
 		gl.uniform2f(u.u_size_b, b.width, b.height);
 		gl.uniform2f(u.u_span_a, W / (a.width * a.ds), H / (a.height * a.ds));
 		gl.uniform2f(u.u_span_b, W / (b.width * b.ds), H / (b.height * b.ds));
-		gl.uniform2f(u.u_tspan_a, W / (a.typeWidth * 4), H / (a.typeHeight * 4));
-		gl.uniform2f(u.u_tspan_b, W / (b.typeWidth * 4), H / (b.typeHeight * 4));
+		gl.uniform2f(u.u_tspan_a, W / (a.typeWidth * a.typeDs), H / (a.typeHeight * a.typeDs));
+		gl.uniform2f(u.u_tspan_b, W / (b.typeWidth * b.typeDs), H / (b.typeHeight * b.typeDs));
 		gl.uniform1f(u.u_mix, mix);
 		gl.uniform1f(u.u_opacity, opacity);
 		gl.uniform3f(u.u_draw, CODE_FROM, CODE_SOLID, ALPHA_FROM);
-		gl.uniform4f(u.u_hole, ...this.hole);
+		gl.uniform4f(u.u_hole, ...meet.hole);
+		gl.uniform2f(u.u_seam, ...meet.seam);
+		gl.uniform1f(u.u_edge, meet.edge === 'poles' ? 2 : meet.edge ? 1 : 0);
+		gl.uniform4f(u.u_near, ...(blind?.near ?? NO_BOX));
+		gl.uniform2f(u.u_blind, blind?.beyond ?? 0, blind?.in ?? 0);
+		if (blind) {
+			const s = blind.seen;
+			gl.uniform2f(u.u_sspan, W / (s.width * s.ds), H / (s.height * s.ds));
+		}
 		gl.uniform1f(u.u_gaps, gaps ? 1 : 0);
 		gl.uniform1f(u.u_hatch, hatch);
 		if (globe) this.globe.draw();
