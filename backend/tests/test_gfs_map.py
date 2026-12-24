@@ -9,7 +9,8 @@ from typing import Any
 import numpy as np
 import pytest
 
-from snowwatch.maps import bins, grib, terrain_totals, totaldata, totals
+from snowwatch.analysis.backcountry import BackcountryConfig
+from snowwatch.maps import bins, grib, layers, point, terrain_totals, totaldata, totals
 from snowwatch.maps.geomet import Net
 from snowwatch.maps.palette import RAIN_T, SNOW_T
 from snowwatch.maps.region import box_region
@@ -343,3 +344,93 @@ def test_totals_without_gfs_stop_at_10_days(tmp_path: Path, monkeypatch: Any) ->
     ix = r.snow_totals(REGION)
     assert [t["window"] for t in ix["totals"]][-1] == 240
     assert max(s["end"] for s in ix["steps"]["steps"]) <= T0 + 240 * H
+
+
+# ---- The temperature round the world (layers.wide_temperature) ----------------------------
+
+
+@pytest.fixture
+def world(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+    """A small world: GFS's newest run at T0 (`run`), its fields from FakeGfs, none at the
+    hours in `missing`; the real ground at 1,000 m."""
+    at: dict[str, Any] = {"run": T0, "missing": set(), "drawn": []}
+
+    class World(FakeGfs):
+        def temp_c(self, t: int) -> np.ndarray | None:
+            if self.lead(t) in at["missing"]:
+                return None
+            at["drawn"].append(self.lead(t))
+            return super().temp_c(t)
+
+    monkeypatch.setattr(layers, "WIDE_TEMP_WIDTH", 72)
+    monkeypatch.setattr(layers, "Gfs", lambda net, run, box: World(run, box))
+    monkeypatch.setattr(gfs, "latest_run", lambda net, now, cycles, res="0p25": at["run"])
+    monkeypatch.setattr(
+        layers,
+        "region_elevation",
+        lambda net, box, d: np.full((box.height, box.width), 1000, np.float32),
+    )
+    return at
+
+
+def wide_frames(folder: Path, old: Any = (), now: int = T0 + 5 * H) -> Any:
+    return layers.wide_temperature(Renderer(folder, Net.__new__(Net), now=lambda: now), list(old))
+
+
+def test_the_temperature_goes_round_the_world(tmp_path: Path, world: dict[str, Any]) -> None:
+    got = wide_frames(tmp_path)
+    leads = [(f.t - T0) // H for f in got]
+    assert leads == [*range(6, 85, 3), *range(90, 385, 6)]
+    f = got[0]
+    assert f.src == {"north": "gfs", "south": "gfs"} and f.runs == {"gfs": T0}
+    assert f.file == f.data and f.size[0] == 72
+    (south, west), (north, east) = f.bounds
+    assert (west, east) == pytest.approx((-180, 180)) and south < -79 and north > 84
+    # -1 °C on GFS's 500 m is 2.25 °C at sea level and -4.25 °C on the real 1,000 m.
+    step = totaldata.decode((tmp_path / f.data).read_bytes())
+    assert step is not None and step.bands.shape[0] == 1
+    assert step.area.shape == (f.size[1], 72) and step.bands.shape[2] == 36
+    assert totaldata.code_temp(step.area[5, 5]) == pytest.approx(-4.25, abs=0.26)
+    assert totaldata.code_temp(step.bands[0, 5, 5]) == pytest.approx(2.25, abs=0.26)
+
+    # The same run again: nothing drawn.
+    n = len(world["drawn"])
+    assert wide_frames(tmp_path, got) == got and len(world["drawn"]) == n
+
+
+def test_an_hour_the_new_run_lacks_keeps_the_last_ones(
+    tmp_path: Path, world: dict[str, Any]
+) -> None:
+    old = wide_frames(tmp_path)
+    world |= {"run": T0 + 6 * H, "missing": {6}}
+    new = wide_frames(tmp_path, old, T0 + 7 * H)
+    by_t = {f.t: f for f in new}
+    assert by_t[T0 + 12 * H].runs == {"gfs": T0}
+    assert by_t[T0 + 15 * H].runs == {"gfs": T0 + 6 * H}
+    # No run answering, or no ground: the caller keeps what it has.
+    world["run"] = None
+    assert wide_frames(tmp_path, old) is None
+
+
+def test_without_the_ground_the_world_waits(
+    tmp_path: Path, world: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(layers, "region_elevation", lambda net, box, d: None)
+    assert wide_frames(tmp_path) is None
+
+
+def test_a_tap_beyond_the_box_reads_the_worlds_temperature(
+    tmp_path: Path, world: dict[str, Any]
+) -> None:
+    r = Renderer(tmp_path, Net.__new__(Net), now=lambda: T0 + 5 * H)
+    wide = layers.wide_temperature(r, [])
+    ix = r._commit(REGION, set(), None, None, {"widetemp": wide})
+
+    def at(lat: float, lon: float) -> point.PointOut:
+        return point.probe(ix, tmp_path, tmp_path, lat, lon, T0, BackcountryConfig())
+
+    paris = at(48.9, 2.3)
+    assert not paris.inside and [x.t for x in paris.temp] == [f.t for f in wide]
+    assert (paris.temp[0].c, paris.temp[0].sea_c) == pytest.approx((-4.25, 2.25), abs=0.06)
+    # In the box, the box's own frames answer (none here).
+    assert at(49, -118).inside and at(49, -118).temp == []

@@ -942,6 +942,9 @@
 	}
 	.frz {
 		flex: 0 0 auto;
+		/* Room for "32°F 18,500 ft" (the tropics) from the start, so the colours beside it
+		   keep their width as it fills in. */
+		min-width: 14ch;
 		font-size: var(--fs-2xs);
 		font-weight: 600;
 		color: var(--text-2);

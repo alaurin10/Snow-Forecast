@@ -39,6 +39,12 @@ above the snow level (m, codes linear from LEVEL_MIN every LEVEL_STEP): an exact
 line with height, so each pixel gets its own elevation minus the snow level there, and the
 map colours that as rain, mix or snow (palette.SNOWLINE).
 
+The temperature round the world (layers.py, `encode_wide_temp`) is on a box of its own: the
+area plane is the temperature at the mean ground under each pixel, every pixel of it, and
+its one band the temperature at sea level on half as many each way. One is enough: the map
+takes it to each pixel's elevation along the layer's cooling itself, so the highest ranges
+need no band of their own and the coldest plains no code below TEMP_MIN.
+
 The sea's temperature (seatemp.py, `encode_sea`) does too, on its own box: the area plane
 is the water's temperature in the Temperature layer's codes, and its one "band", the same
 size, how near the sea each pixel is (`shore_codes`).
@@ -115,6 +121,17 @@ def encode_temp(here: np.ndarray, sea: np.ndarray, lapse_c_per_m: float) -> byte
     head = HEADER.pack(MAGIC, aw, ah, bw, bh, 2, TEMP_TOP_M // 50, 0)
     body = head + b"".join(_filter(p) for p in planes)
     return gzip.compress(body, 9, mtime=0)
+
+
+def encode_wide_temp(here: np.ndarray, sea: np.ndarray) -> bytes:
+    """A frame of the temperature round the world: at the ground (°C on the box's grid) as
+    the area plane, and at sea level on half the grid as its one band."""
+    area, band = temp_codes(here), temp_codes(_halve(sea))
+    ah, aw = area.shape
+    bh, bw = band.shape
+    # The band's step means nothing with one band, but 0 would read as none.
+    head = HEADER.pack(MAGIC, aw, ah, bw, bh, 1, 1, 0)
+    return gzip.compress(head + _filter(area) + _filter(band), 9, mtime=0)
 
 
 # How near the sea a pixel is: 255 half a pixel out to sea and beyond, falling evenly to 0

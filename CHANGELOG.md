@@ -7,6 +7,11 @@ Notable changes to Snow Watch. The format follows
 ## [Unreleased]
 
 ### Added
+- **Air temperature round the world.** The map's Temperature layer now colours the land
+  everywhere, not only western North America: every 3 hours to 3½ days, then every 6 hours
+  to 16 days, from NOAA's GFS. Zoomed in, each spot is at its own elevation, up to the
+  highest peaks. The finer forecast for the West stays on top and fades into it. A tap
+  anywhere gives the temperature and its range over the next 3 days.
 - **The sea's temperature on the map.** The Temperature layer now shows the water's
   temperature over the sea and the air's over the land, in the same colours: along the
   coast, up the inlets and round the world. It is NOAA's daily analysis of the

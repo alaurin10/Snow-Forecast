@@ -14,6 +14,7 @@ import {
 	tempSlider,
 	layerSource,
 	seaRef,
+	wideAir,
 	TEMP,
 	tempAt,
 	tempTick,
@@ -64,6 +65,23 @@ describe('temperature layer', () => {
 			/GOES, Himawari, Meteosat and polar satellites for .*21/
 		);
 		expect(layerSource('temp', 'gust', f)).not.toContain('Himawari');
+	});
+
+	it('lays the air round the world under it, at hours of its own', () => {
+		const bounds = [
+			[-80, -180],
+			[85, 180]
+		];
+		const at = (t: number) => ({ t, file: `tw${t}.bin`, data: `tw${t}.bin`, bounds });
+		const tl = { layers: { widetemp: [at(7200), at(18000)] } } as unknown as Timeline;
+		expect(wideAir(tl, 7200)).toEqual({
+			bounds,
+			steps: [
+				{ file: 'tw7200.bin', url: '/api/precip/tw7200.bin', hours: 0 },
+				{ file: 'tw18000.bin', url: '/api/precip/tw18000.bin', hours: 3 }
+			]
+		});
+		expect(wideAir({ layers: {} } as unknown as Timeline, 0)).toBeNull();
 	});
 
 	it('keys every 10 °C, in either unit', () => {
