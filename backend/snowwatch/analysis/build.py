@@ -231,15 +231,33 @@ def _freezing(
 
 
 def _ens_stats(
-    values: Sequence[float], k: float, min_members: int, *, estimated: bool = False
+    values: Sequence[float],
+    k: float,
+    min_members: int,
+    *,
+    estimated: bool = False,
+    forecast: float | None = None,
 ) -> EnsStats | None:
+    """The members' spread times `k`. The range always takes in the `forecast` it is
+    shown with."""
     s = ens.stats(values, min_members)
     if s is None:
         return None
     s = s.scaled(k)
-    return EnsStats(
-        p10=r(s.p10), p50=r(s.p50), p90=r(s.p90), mean=r(s.mean), n=s.n, estimated=estimated
+    lo, hi = s.p10, s.p90
+    if forecast is not None and lo is not None and hi is not None:
+        lo, hi = min(lo, forecast), max(hi, forecast)
+    return EnsStats(p10=r(lo), p50=r(s.p50), p90=r(hi), mean=r(s.mean), n=s.n, estimated=estimated)
+
+
+def _fit_pool(
+    pool: Sequence[Hourly], forecast: Sequence[PeriodConsensus], periods: Sequence[Period]
+) -> dict[int, float]:
+    """Each hour's factor fitting these members to a band's forecast (ens.fit_factors)."""
+    got = ens.fit_factors(
+        [c.value for c in forecast], [ens.member_totals(pool, p.hours) for p in periods]
     )
+    return {h: f for p, f in zip(periods, got, strict=True) for h in p.hours}
 
 
 def _daily_ens(s: ens.Stats | None, k: float) -> DailyEns | None:
@@ -701,6 +719,30 @@ def build_snapshot(
             cal_liq=cal_liq,
         )
 
+    # The likely range is about this forecast: its members leave out a system whose grid
+    # misses the mountain and are fitted to the consensus, band by band. The consensus
+    # itself (the ensemble mean past the models) and the scorecard keep them as they came.
+    raw_systems = systems
+    five_days = [h for p in periods[: WINDOWS["next5"][1]] for h in p.hours]
+    mid_models = {
+        m: _swe(v["snowfall"], k)
+        for m, v in split_models(inputs.multi[1], global_models).items()
+        if "snowfall" in v
+    }
+    missed = ens.missed_mountain(systems, mid_models, five_days, cfg.ensemble_min_members)
+    systems = {s: m for s, m in systems.items() if s not in missed}
+    own_pools = _band_pools(inputs, systems, k)
+    fit = _fit_pool(ens.pooled(systems), work[1].sw, periods)
+    systems = {s: [ens.fitted(m, fit) for m in ms] for s, ms in systems.items()}
+    members = ens.pooled(systems)
+    period_members = [ens.member_totals(members, p.hours) for p in periods]
+    for i, pool in own_pools.items():
+        fit = _fit_pool(pool, work[i].sw, periods)
+        own_pools[i] = [ens.fitted(m, fit) for m in pool]
+    own_members = {
+        i: [ens.member_totals(pool, p.hours) for p in periods] for i, pool in own_pools.items()
+    }
+
     bands_out = [
         _band_out(
             loc,
@@ -725,7 +767,7 @@ def build_snapshot(
     ]
 
     daily, records = _daily(
-        loc, inputs, cfg, tz, now_h, systems, work[1], periods, depth, snow_level
+        loc, inputs, cfg, tz, now_h, systems, raw_systems, work[1], periods, depth, snow_level
     )
     ridge_kmh, ridge_dir = ridge_wind(
         upper,
@@ -1658,17 +1700,22 @@ def _band_out(
         gusts = [v for h in p.hours if (v := w.gust.get(h)) is not None]
         clouds = [v for h in p.hours if (v := w.cloud.get(h)) is not None]
         pops = [v for h in p.hours if (v := pop.get(h)) is not None]
+        shown_cm = depth.cm(c.value, ratio)
         e: EnsStats | None
         if i == 1:
-            e = _ens_stats(period_members[j], cm_per_mm, min_m)
+            e = _ens_stats(period_members[j], cm_per_mm, min_m, forecast=shown_cm)
         elif own_members is not None:
-            e = _ens_stats(own_members[j], cm_per_mm, min_m)
+            e = _ens_stats(own_members[j], cm_per_mm, min_m, forecast=shown_cm)
         else:
             mid_c = mid.sw[j].value
             e = None
             if mid_c and c.value is not None:
                 e = _ens_stats(
-                    period_members[j], cm_per_mm * c.value / mid_c, min_m, estimated=True
+                    period_members[j],
+                    cm_per_mm * c.value / mid_c,
+                    min_m,
+                    estimated=True,
+                    forecast=shown_cm,
                 )
         out_periods.append(
             PeriodOut(
@@ -1678,7 +1725,7 @@ def _band_out(
                 label=p.label,
                 start=_iso(p.hours[0], tz),
                 hours=len(p.hours),
-                snow_cm=r(depth.cm(c.value, ratio)),
+                snow_cm=r(shown_cm),
                 snow_cm_raw=r(raw),
                 snow_cm_slr=r(slr),
                 swe_mm=r(c.value),
@@ -1828,9 +1875,9 @@ def _window(
             snow_cm=r(headline),
             snow_cm_raw=r(raw),
             snow_cm_slr=r(slr),
-            ens=_ens_stats(head_m, 1.0, min_m),
-            ens_raw=_ens_stats(raw_m, 1.0, min_m),
-            ens_slr=_ens_stats(slr_m, 1.0, min_m),
+            ens=_ens_stats(head_m, 1.0, min_m, forecast=headline),
+            ens_raw=_ens_stats(raw_m, 1.0, min_m, forecast=raw),
+            ens_slr=_ens_stats(slr_m, 1.0, min_m, forecast=slr),
             members_cm=[round(v, 1) for v in head_m],
             members_cm_raw=[round(v, 1) for v in raw_m],
         )
@@ -1841,17 +1888,19 @@ def _window(
     def ratio(band: float | None, at_mid: float | None) -> float | None:
         return band / at_mid if band is not None and at_mid else None
 
-    def scaled(values: Sequence[float], s: float | None) -> EnsStats | None:
-        return None if s is None else _ens_stats(values, s, min_m, estimated=True)
+    def scaled(values: Sequence[float], s: float | None, forecast: float | None) -> EnsStats | None:
+        if s is None:
+            return None
+        return _ens_stats(values, s, min_m, estimated=True, forecast=forecast)
 
     scale = ratio(headline, mid_tot[2])
     return WindowOut(
         snow_cm=r(headline),
         snow_cm_raw=r(raw),
         snow_cm_slr=r(slr),
-        ens=scaled(head_m, scale),
-        ens_raw=scaled(raw_m, ratio(raw, mid_tot[0])),
-        ens_slr=scaled(slr_m, ratio(slr, mid_tot[1])),
+        ens=scaled(head_m, scale, headline),
+        ens_raw=scaled(raw_m, ratio(raw, mid_tot[0]), raw),
+        ens_slr=scaled(slr_m, ratio(slr, mid_tot[1]), slr),
         scale=None if scale is None else round(scale, 3),
     )
 
@@ -1879,6 +1928,7 @@ def _daily(
     tz: ZoneInfo,
     now_h: int,
     systems: Mapping[str, Sequence[Hourly]],
+    raw_systems: Mapping[str, Sequence[Hourly]],
     mid: _BandWork,
     periods: Sequence[Period],
     depth: Depth,
@@ -1888,6 +1938,7 @@ def _daily(
 
     The rows (Model agreement) are in headline depth; the records keep each source's
     own depth for the scorecard: models and the ensemble at 7:1, the consensus both ways.
+    systems: the members fitted to the forecast; raw_systems: as they came, for the records.
     """
     k = cfg.snowfall_cm_per_mm
     models = cfg.models_for(loc.country)
@@ -1914,7 +1965,7 @@ def _daily(
 
     depth_systems = {s: [in_depth(m) for m in ms] for s, ms in systems.items()}
     running = ens.running_totals(depth_systems, day_hours, min_members=cfg.ensemble_min_members)
-    members = ens.pooled(systems)
+    members = ens.pooled(raw_systems)
     depth_members = ens.pooled(depth_systems)
 
     # The consensus per calendar day, from its hourly series: the same midnight-to-

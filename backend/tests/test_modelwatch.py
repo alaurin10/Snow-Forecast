@@ -87,6 +87,13 @@ def test_a_location_never_run_runs_at_once() -> None:
     assert Planner().take_due(["new"], T0) == ["new"]
 
 
+def test_icon_is_read_from_the_folder_that_still_updates() -> None:
+    folders = modelwatch.all_folders()
+    assert "dwd_icon_global_native" in folders and "dwd_icon" not in folders
+    inits = {"dwd_icon": "2026-11-30T12:00:00+00:00", "dwd_icon_global_native": "new"}
+    assert modelwatch.runs_for(["icon_seamless"], inits) == {"icon_seamless": "new"}
+
+
 def test_read_runs_reads_each_meta_json() -> None:
     def get(url: str) -> Any:
         if "dwd_icon" in url:

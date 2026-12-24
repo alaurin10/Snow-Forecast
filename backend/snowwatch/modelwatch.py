@@ -27,12 +27,13 @@ DATA_URL = "https://openmeteo.s3.amazonaws.com/data"
 # first being the one whose run labels it ("GFS 18z"). `checks.MODEL_FOLDERS` lists the
 # same folders. (GFS seamless also blends HRRR in the US, where HRRR is its own model in
 # the set already; leaving it out here keeps Canadian locations off HRRR's hourly beat.)
-# GEM's `cmc_gem_gdps` and `cmc_gem_rdps` stopped in May 2026.
+# GEM's `cmc_gem_gdps` and `cmc_gem_rdps` stopped in May 2026, ICON's `dwd_icon` on
+# 30 November 2026 (it moved to its native grid's folder).
 MODEL_FOLDERS: dict[str, tuple[str, ...]] = {
     "gfs_seamless": ("ncep_gfs013", "ncep_gfs025"),
     "ecmwf_ifs025": ("ecmwf_ifs025",),
     "gem_seamless": ("cmc_gem_gdps_15km", "cmc_gem_rdps_10km", "cmc_gem_hrdps"),
-    "icon_seamless": ("dwd_icon",),
+    "icon_seamless": ("dwd_icon_global_native",),
     "ncep_hrrr_conus": ("ncep_hrrr_conus",),
     "ncep_nbm_conus": ("ncep_nbm_conus",),
     "gem_hrdps_continental": ("cmc_gem_hrdps",),

@@ -354,7 +354,8 @@ NULL_SHARE_POINTS = 5.0  # flag a column whose share of empty values differs by 
 # The public data's model folders behind the models we use: each has a meta.json with its
 # last run (`last_run_initialisation_time`, `last_run_availability_time`, Unix seconds).
 # GEM's global and regional models moved to `cmc_gem_gdps_15km` and `cmc_gem_rdps_10km`
-# (the old `cmc_gem_gdps` and `cmc_gem_rdps` stopped in May 2026).
+# (the old `cmc_gem_gdps` and `cmc_gem_rdps` stopped in May 2026), ICON to
+# `dwd_icon_global_native` (`dwd_icon` stopped on 30 November 2026).
 DATA_URL = "https://openmeteo.s3.amazonaws.com/data"
 MODEL_FOLDERS = (
     "ncep_hrrr_conus",
@@ -362,7 +363,7 @@ MODEL_FOLDERS = (
     "ncep_gfs013",
     "ncep_gfs025",
     "ecmwf_ifs025",
-    "dwd_icon",
+    "dwd_icon_global_native",
     "cmc_gem_gdps_15km",
     "cmc_gem_rdps_10km",
     "cmc_gem_hrdps",
