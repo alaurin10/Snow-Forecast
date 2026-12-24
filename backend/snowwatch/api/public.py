@@ -17,9 +17,7 @@ from snowwatch import (
     avalanche,
     modelwatch,
     observations,
-    pastcheck,
     spots,
-    stations,
 )
 from snowwatch import avalanche_zones as zones
 from snowwatch import ensembles as ens
@@ -46,10 +44,8 @@ from snowwatch.api.models import (
     ModelRunOut,
     NearbyOut,
     NearbyReport,
-    NearbyStation,
     OverviewPeriod,
     OverviewRow,
-    PastCheckRow,
     PlanDate,
     PlanOut,
     PlanRow,
@@ -136,15 +132,12 @@ CONCERN_CAPTION = (
 
 # Around a location (the Observed tab): how far to look, and how many to list.
 NEARBY_KM = 60.0
-NEARBY_STATIONS = 8
 NEARBY_REPORTS = 8
 NEARBY_PHOTO_REPORTS = 24
 NEARBY_AREA_REPORTS = 16  # the Backcountry tab's recent observations
 # The Webcams tab's photos: "near" a location within this distance and closer to it than to
 # any other location; farther ones only if in the same avalanche zone (and NEARBY_KM).
 NEAR_KM = 20.0
-# The map's station and report files as last read: path → (file time, parsed).
-_stations_cache: dict[str, tuple[float, stations.StationsOut | None]] = {}
 _obs_cache: dict[str, tuple[float, observations.ObsOut | None]] = {}
 
 # Decoded snapshots, by location: (run_id, snapshot). A newer run replaces the entry.
@@ -421,24 +414,14 @@ def nearby_at(
     others: list[tuple[str, float, float]] | None = None,
     the_board: BoardOut | None = None,
 ) -> NearbyOut:
-    """The closest snow stations and recent field reports around a point (local files
-    only): a saved location's mid band, or a spot. `loc_zone`: its avalanche zone, when
-    known ("nac:3023"), else looked up by point; `others`: every saved location's
-    (id, lat, lon), so a report near several goes to the closest; `the_board`: its
-    stations' last days."""
+    """The recent field reports around a point (local files only): a saved location's mid
+    band, or a spot. `loc_zone`: its avalanche zone, when known ("nac:3023"), else looked
+    up by point; `others`: every saved location's (id, lat, lon), so a report near several
+    goes to the closest; `the_board`: its stations' last days."""
 
     def km(p_lat: float, p_lon: float) -> float:
         return round(haversine_km(lat, lon, p_lat, p_lon), 1)
 
-    st = _cached(_stations_cache, settings.stations_path, stations.read)
-    near = sorted(
-        (
-            NearbyStation(station=s, distance_km=d)
-            for s in (st.stations if st else [])
-            if (d := km(s.lat, s.lon)) <= NEARBY_KM
-        ),
-        key=lambda x: x.distance_km,
-    )
     obs = observations.merge(
         _cached(_obs_cache, settings.obs_path, observations.read),
         _cached(_obs_cache, settings.nwac_obs_path, observations.read),
@@ -462,9 +445,6 @@ def nearby_at(
         zone_name = next((r.report.region for r in area if r.group == "zone"), None)
     return NearbyOut(
         location_id=location_id,
-        radius_km=NEARBY_KM,
-        stations_at=st.generated_at if st else None,
-        stations=near[:NEARBY_STATIONS],
         board=the_board,
         reports_at=obs.generated_at if obs else None,
         reports_days=obs.days if obs else None,
@@ -515,7 +495,6 @@ def make_router() -> APIRouter:
     router = APIRouter(prefix="/api")
     _snapshots.clear()  # a new app may point at a different database
     _zones_cache.clear()
-    _stations_cache.clear()
     _obs_cache.clear()
     _zone_docs_cache.clear()
     # The multi-location responses, rebuilt when a snapshot, location or bulletin changes.
@@ -854,7 +833,7 @@ def make_router() -> APIRouter:
 
     @router.get("/locations/{location_id}/nearby", response_model=NearbyOut)
     def nearby(location_id: str, conn: Conn, request: Request, response: Response) -> NearbyOut:
-        """The closest snow stations and recent field reports (local files only)."""
+        """Its stations' last days and recent field reports (local files only)."""
         loc = service.get_location(conn, location_id)
         if loc is None:
             raise HTTPException(404, f"unknown location {location_id!r}")
@@ -942,7 +921,7 @@ def make_router() -> APIRouter:
         lat: float = Query(ge=-90, le=90),
         lon: float = Query(ge=-180, le=180),
     ) -> NearbyOut:
-        """A spot's Observed and Backcountry extras: the closest snow stations, recent field
+        """A spot's Observed and Backcountry extras: nearby stations' last days, recent field
         reports, and the avalanche zone it's in with its current forecast (local files
         only, no forecast is made)."""
         settings: Settings = request.app.state.settings
@@ -1025,7 +1004,6 @@ def make_router() -> APIRouter:
             refresh="data"
             if cfg.schedule.refresh == "data" and settings.local_open_meteo
             else "fixed",
-            past_check=[PastCheckRow(**r) for r in pastcheck.summary(conn, datetime.now(UTC))],
         )
 
     @router.get("/runs", response_model=list[RunOut])

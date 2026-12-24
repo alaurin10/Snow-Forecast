@@ -77,7 +77,7 @@ backend/snowwatch/
   self-hosted Open-Meteo with the public fallback) cli.py checks.py (check-sources,
   openmeteo status) spots.py (a forecast for any point, built on request)
   avalanche.py avalanche_zones.py (every zone for the map, treeline bands)
-  stations.py (every snow station in the map's box) wx/ (every weather station:
+  wx/ (every weather station:
   noaa.py, canada.py, snow.py, madis.py for the snow depth NOAA's API leaves out;
   store.py reads their files for the API; newsnow.py and board.py make the Observed tab's
   board of them) observations.py (Avalanche
@@ -263,7 +263,7 @@ but its ensembles:
    ensembles' source, the nearest saved location).
 
 `/api/spot/nearby` gives a spot's Observed and Backcountry extras from local files: the
-nearest snow stations, their last five days and field reports (shared with `/locations/{id}/nearby` as
+nearby stations' last five days and field reports (shared with `/locations/{id}/nearby` as
 `nearby_at`) and the avalanche zone it's in, with that zone's forecast from the map's
 zones file.
 
@@ -426,8 +426,8 @@ older than `STALE_AFTER_H` (12 h).
   the forecast moved over the last runs (one per 6 hours, so runs that repeat the same
   model data don't flatten it) and each source's track record. The Observed tab's
   Forecast row is what the last run before each day gave it (`verify.day_ahead`).
-- **Nearby** (`/api/locations/{id}/nearby`): the stations within 60 km and the field
-  reports from the last two weeks (Avalanche Canada's and NWAC's), read from the files
+- **Nearby** (`/api/locations/{id}/nearby`): the field reports within 60 km
+  from the last two weeks (Avalanche Canada's and NWAC's), read from the files
   the map's layers use (no upstream calls), for the Backcountry tab and the Webcams tab's
   photos. Its `board` is the Observed tab (`wx/board.py`, docs/OBSERVED-BOARD.md): five
   days, hour by hour on the location's clock, at the stations listed for it in

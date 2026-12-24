@@ -11,11 +11,6 @@ export DATA_DIR="$data" STATIC_DIR="$here/../build" OWNER_PASSWORD="e2e-owner-pa
 uv run --frozen snowwatch init >/dev/null
 # The saved answers with a made-up cloud answer added, so locations have a cloud profile.
 uv run --frozen python "$here/clouds_fixture.py" tests/fixtures/live-20261104 "$data/fixtures"
-# Made-up snow on the ground at Crystal's elevations (the worker reads SNODAS; ground.py).
-mkdir -p "$data/ground"
-cat >"$data/ground/loc-crystal.json" <<'JSON'
-{"base":[{"date":"2026-10-28","depth_cm":0,"src":"snodas"},{"date":"2026-11-04","depth_cm":8,"src":"snodas"}],"mid":[{"date":"2026-10-28","depth_cm":10,"src":"snodas"},{"date":"2026-11-04","depth_cm":35,"src":"snodas"}],"summit":[{"date":"2026-10-28","depth_cm":30,"src":"snodas"},{"date":"2026-11-04","depth_cm":71,"src":"snodas"}]}
-JSON
 # A made-up median snow water for Crystal's snow station (the worker gathers NRCS's;
 # swemedian.py), so the Observed tab's Snowpack chart draws: rising from Nov to April.
 mkdir -p "$data/median"
@@ -38,13 +33,10 @@ echo '{"type":"FeatureCollection","generated_at":null,"features":[]}' >"$data/av
 # without asking the network for tiles.
 mkdir -p "$data/sat"
 echo '{"generated_at":null,"viirs_date":null,"locations":[]}' >"$data/sat/index.json"
-# Two snow stations (the Observed tab's), one field report and one ATES file, so the map's feature layers load
-# (the worker fetches the real ones hourly). The second station, east of Rainy Pass, and a
-# glacier south of it (the OpenStreetMap file) are there to be tapped (e2e/mappanel.spec.ts).
+# One field report and one ATES file, so the map's feature layers load (the worker fetches
+# the real reports hourly), and a glacier south of Rainy Pass (the OpenStreetMap file) to be
+# tapped (e2e/mappanel.spec.ts).
 mkdir -p "$data/stations" "$data/overlays"
-cat >"$data/stations/stations.json" <<'JSON'
-{"generated_at":"2026-11-04T18:00:00+00:00","errors":[],"stations":[{"id":"908:WA:SNTL","name":"Olallie Meadows","network":"snotel","lat":47.37,"lon":-121.44,"elev_m":1222,"obs_time":"2026-11-04T17:00+00:00","depth_cm":40.6,"change24_cm":15.2,"daily":[{"date":"2026-11-01","depth_cm":10.2},{"date":"2026-11-02","depth_cm":20.3},{"date":"2026-11-03","depth_cm":25.4}],"url":"https://wcc.sc.egov.usda.gov/nwcc/site?sitenum=908"},{"id":"e2e:WA:SNTL","name":"Rainy Pass test station","network":"snotel","lat":48.518,"lon":-120.715,"elev_m":1480,"obs_time":"2026-11-04T17:00+00:00","depth_cm":20.3,"change24_cm":5.1,"daily":[],"url":null}]}
-JSON
 # The weather stations, as the worker writes them (two files a source). Round Rainy Pass: the
 # snow station east of it, and two north of it (clear of the glacier), one with no
 # anemometer. And Crystal's, over the Observed tab's five days (its past is 31 Oct to 4 Nov,

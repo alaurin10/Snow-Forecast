@@ -12,9 +12,6 @@ afterEach(cleanup);
 const snap = crystal as unknown as Snapshot;
 const nearby = (b: BoardOut | null): NearbyOut => ({
 	location_id: 'crystal',
-	radius_km: 60,
-	stations_at: null,
-	stations: [],
 	board: b,
 	reports_at: null,
 	reports_days: null,

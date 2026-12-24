@@ -49,9 +49,6 @@ function obs(id: string, group: 'near' | 'zone', photos = 0, extra = {}): Nearby
 
 const data = (area: NearbyReport[]): NearbyOut => ({
 	location_id: 'crystal',
-	radius_km: 60,
-	stations_at: null,
-	stations: [],
 	reports_at: '2026-11-25T18:00:00+00:00',
 	reports_days: 14,
 	reports: [],

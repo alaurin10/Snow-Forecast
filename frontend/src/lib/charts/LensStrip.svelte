@@ -40,8 +40,6 @@
 		end: number;
 		/** Hours from today's midnight to now: the part of today already gone. */
 		now: number;
-		/** The hatched hours, if not the part of today already gone ([0, now]). */
-		hatch?: [number, number];
 		bins: StripBin[];
 		days: StripDay[];
 		/** The window the chart shows, in strip hours. */
@@ -59,7 +57,6 @@
 	let {
 		end,
 		now,
-		hatch,
 		bins,
 		days,
 		view,
@@ -390,9 +387,9 @@
 					>
 				</defs>
 				<rect
-					x={x(hatch?.[0] ?? 0)}
+					x={x(0)}
 					y="0"
-					width={Math.max(0, x(hatch?.[1] ?? now) - x(hatch?.[0] ?? 0))}
+					width={Math.max(0, x(now) - x(0))}
 					height={BARS_H}
 					fill="url(#gone-{uid})"
 				/>

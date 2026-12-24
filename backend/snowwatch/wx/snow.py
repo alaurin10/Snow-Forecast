@@ -2,9 +2,8 @@
 western US (NRCS's AWDB), BC River Forecast Centre's snow pillows, and Alberta's at
 Sunshine Village.
 
-`snowwatch/stations.py` reads the same networks for a week of daily snow depth, which the
-past-snow checks use. This reads their hours: depth, the water in the snow, temperature,
-precipitation and, where a station has them, wind and humidity.
+Their hours: depth, the water in the snow, temperature, precipitation and, where a station
+has them, wind and humidity.
 
 AWDB answers for the whole network at once, one element a request (its limit is 1,000
 station-elements): five days the first time, then the last day or so. BC's are wide files
@@ -27,11 +26,11 @@ from snowwatch.http import Fetcher, FetchError
 from snowwatch.sources import bc_asws
 from snowwatch.sources.base import Request, fetch
 from snowwatch.sources.snotel import BASE, IN_TO_CM, SOURCE
-from snowwatch.stations import SNOTEL_SITE
 from snowwatch.wx import madis, model
 from snowwatch.wx.canada import time_zone
 from snowwatch.wx.model import Box, Reading, Site, StationsNowOut, WeatherStation
 
+SNOTEL_SITE = "https://wcc.sc.egov.usda.gov/nwcc/site?sitenum={id}"
 IN_TO_MM = 25.4
 MPH_TO_KMH = 1.609344
 OVERLAP_H = 24  # asked for again each time: values are corrected within the day

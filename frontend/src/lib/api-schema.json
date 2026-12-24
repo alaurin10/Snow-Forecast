@@ -560,42 +560,6 @@
         "label": {
           "type": "string"
         },
-        "past": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/HourlyOut"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "past_depth": {
-          "anyOf": [
-            {
-              "items": {
-                "$ref": "#/$defs/DepthDay"
-              },
-              "type": "array"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "past_src": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/PastSources"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
         "periods": {
           "items": {
             "$ref": "#/$defs/PeriodOut"
@@ -2046,26 +2010,6 @@
         "wcode"
       ],
       "title": "DayOut",
-      "type": "object"
-    },
-    "DepthDay": {
-      "properties": {
-        "date": {
-          "type": "string"
-        },
-        "depth_cm": {
-          "type": "number"
-        },
-        "src": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "date",
-        "depth_cm",
-        "src"
-      ],
-      "title": "DepthDay",
       "type": "object"
     },
     "ElevationOut": {
@@ -3780,100 +3724,6 @@
       "title": "MapCloudsOut",
       "type": "object"
     },
-    "MapStation": {
-      "properties": {
-        "change24_cm": {
-          "anyOf": [
-            {
-              "type": "number"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "daily": {
-          "items": {
-            "$ref": "#/$defs/StationDay"
-          },
-          "type": "array"
-        },
-        "depth_cm": {
-          "anyOf": [
-            {
-              "type": "number"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "elev_m": {
-          "anyOf": [
-            {
-              "type": "number"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "id": {
-          "type": "string"
-        },
-        "lat": {
-          "type": "number"
-        },
-        "lon": {
-          "type": "number"
-        },
-        "name": {
-          "type": "string"
-        },
-        "network": {
-          "enum": [
-            "snotel",
-            "bc"
-          ],
-          "type": "string"
-        },
-        "obs_time": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "url": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        }
-      },
-      "required": [
-        "id",
-        "name",
-        "network",
-        "lat",
-        "lon",
-        "elev_m",
-        "obs_time",
-        "depth_cm",
-        "change24_cm",
-        "daily"
-      ],
-      "title": "MapStation",
-      "type": "object"
-    },
     "MapWindLocation": {
       "description": "A location's loading roses, placed at its summit (where the wind is taken).",
       "properties": {
@@ -4044,174 +3894,8 @@
       "title": "ModelRunOut",
       "type": "object"
     },
-    "MountainDay": {
-      "description": "One day at a weather station on the mountain, as it recorded it (an observer's\nboard and gauge, or a snowpack sensor's change by the next morning).",
-      "properties": {
-        "date": {
-          "type": "string"
-        },
-        "depth_cm": {
-          "anyOf": [
-            {
-              "type": "number"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "new_snow_cm": {
-          "anyOf": [
-            {
-              "type": "number"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "precip_mm": {
-          "anyOf": [
-            {
-              "type": "number"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "rain_mm": {
-          "anyOf": [
-            {
-              "type": "number"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "tmax_c": {
-          "anyOf": [
-            {
-              "type": "number"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "tmin_c": {
-          "anyOf": [
-            {
-              "type": "number"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        }
-      },
-      "required": [
-        "date",
-        "new_snow_cm",
-        "rain_mm",
-        "precip_mm",
-        "depth_cm",
-        "tmin_c",
-        "tmax_c"
-      ],
-      "title": "MountainDay",
-      "type": "object"
-    },
-    "MountainStation": {
-      "description": "A weather station on the mountain itself (docs/OBSERVED-PLAN.md): within 10 km of\nthe resort and within its elevations, found in the station networks or listed in\nconfig/resort-stations.yaml. Unlike a snow station in another valley, it speaks for\nits own elevation of the resort.",
-      "properties": {
-        "band": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "daily": {
-          "items": {
-            "$ref": "#/$defs/MountainDay"
-          },
-          "type": "array"
-        },
-        "distance_km": {
-          "anyOf": [
-            {
-              "type": "number"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "elev_m": {
-          "anyOf": [
-            {
-              "type": "number"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "id": {
-          "type": "string"
-        },
-        "name": {
-          "type": "string"
-        },
-        "network": {
-          "type": "string"
-        },
-        "snow_method": {
-          "anyOf": [
-            {
-              "enum": [
-                "observer",
-                "sensor"
-              ],
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "url": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        }
-      },
-      "required": [
-        "band",
-        "id",
-        "name",
-        "network",
-        "elev_m",
-        "daily"
-      ],
-      "title": "MountainStation",
-      "type": "object"
-    },
     "NearbyOut": {
-      "description": "What was measured and reported around a location (the Observed tab): the\nclosest snow stations and recent field reports (Avalanche Canada's Mountain\nInformation Network and NWAC's observations), read from the files the map's layers\nuse.",
+      "description": "What was measured and reported around a location: its stations' last days (the\nObserved tab) and recent field reports (Avalanche Canada's Mountain Information\nNetwork and NWAC's observations), read from the files the map's layers use.",
       "properties": {
         "area_reports": {
           "default": [],
@@ -4256,9 +3940,6 @@
           },
           "type": "array"
         },
-        "radius_km": {
-          "type": "number"
-        },
         "reports": {
           "items": {
             "$ref": "#/$defs/NearbyReport"
@@ -4279,22 +3960,6 @@
           "anyOf": [
             {
               "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "stations": {
-          "items": {
-            "$ref": "#/$defs/NearbyStation"
-          },
-          "type": "array"
-        },
-        "stations_at": {
-          "anyOf": [
-            {
-              "type": "string"
             },
             {
               "type": "null"
@@ -4326,9 +3991,6 @@
       },
       "required": [
         "location_id",
-        "radius_km",
-        "stations_at",
-        "stations",
         "reports_at",
         "reports_days",
         "reports"
@@ -4365,22 +4027,6 @@
         "distance_km"
       ],
       "title": "NearbyReport",
-      "type": "object"
-    },
-    "NearbyStation": {
-      "properties": {
-        "distance_km": {
-          "type": "number"
-        },
-        "station": {
-          "$ref": "#/$defs/MapStation"
-        }
-      },
-      "required": [
-        "station",
-        "distance_km"
-      ],
-      "title": "NearbyStation",
       "type": "object"
     },
     "ObsFeature": {
@@ -5228,174 +4874,6 @@
         "country"
       ],
       "title": "OverviewRow",
-      "type": "object"
-    },
-    "PastCheckRow": {
-      "description": "The past days against nearby snow stations that didn't make them, over two weeks:\nthe served past and the model alone, for halves of one source (stn, obs, mdl).",
-      "properties": {
-        "halves": {
-          "type": "integer"
-        },
-        "model_bias_pct": {
-          "anyOf": [
-            {
-              "type": "number"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "model_mae_mm": {
-          "type": "number"
-        },
-        "served_bias_pct": {
-          "anyOf": [
-            {
-              "type": "number"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "served_mae_mm": {
-          "type": "number"
-        },
-        "source": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "source",
-        "halves",
-        "served_mae_mm",
-        "model_mae_mm",
-        "served_bias_pct",
-        "model_bias_pct"
-      ],
-      "title": "PastCheckRow",
-      "type": "object"
-    },
-    "PastInfo": {
-      "description": "What the past days behind the chart are made from, for the About card.",
-      "properties": {
-        "sources": {
-          "default": [],
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        },
-        "start": {
-          "type": "string"
-        },
-        "station": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "station_elev_m": {
-          "anyOf": [
-            {
-              "type": "number"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        }
-      },
-      "required": [
-        "start"
-      ],
-      "title": "PastInfo",
-      "type": "object"
-    },
-    "PastSources": {
-      "description": "Where each past hour's values came from, aligned with `BandOut.past.t`: \"stn\"\n(measured nearby), \"obs\" (an analysis of observations) or \"mdl\" (the model's\nestimate). One list per group of values (docs/PAST-DAY-PLAN.md).",
-      "properties": {
-        "cloud": {
-          "items": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "type": "array"
-        },
-        "model_mm": {
-          "default": [],
-          "items": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "type": "array"
-        },
-        "temp": {
-          "items": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "type": "array"
-        },
-        "water": {
-          "items": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "type": "array"
-        },
-        "wind": {
-          "items": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "type": "array"
-        }
-      },
-      "required": [
-        "water",
-        "temp",
-        "wind",
-        "cloud"
-      ],
-      "title": "PastSources",
       "type": "object"
     },
     "PeriodOut": {
@@ -7587,24 +7065,6 @@
         "now": {
           "type": "string"
         },
-        "on_mountain": {
-          "default": [],
-          "items": {
-            "$ref": "#/$defs/MountainStation"
-          },
-          "type": "array"
-        },
-        "past_info": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/PastInfo"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
         "pressure": {
           "anyOf": [
             {
@@ -7773,17 +7233,6 @@
               "type": "null"
             }
           ]
-        },
-        "hours": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/StationHours"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
         },
         "name": {
           "anyOf": [
@@ -8263,29 +7712,6 @@
       "title": "SpotPeak",
       "type": "object"
     },
-    "StationDay": {
-      "properties": {
-        "date": {
-          "type": "string"
-        },
-        "depth_cm": {
-          "anyOf": [
-            {
-              "type": "number"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        }
-      },
-      "required": [
-        "date",
-        "depth_cm"
-      ],
-      "title": "StationDay",
-      "type": "object"
-    },
     "StationDaysOut": {
       "description": "One station's last five days.",
       "properties": {
@@ -8301,75 +7727,6 @@
         "station"
       ],
       "title": "StationDaysOut",
-      "type": "object"
-    },
-    "StationHours": {
-      "description": "The snow station's hourly readings over the Observed tab's days: one a hour from\n`start` (the past's first hour) to now, None where it sent none.",
-      "properties": {
-        "depth_cm": {
-          "items": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "type": "array"
-        },
-        "prec_mm": {
-          "items": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "type": "array"
-        },
-        "start": {
-          "type": "string"
-        },
-        "swe_mm": {
-          "items": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "type": "array"
-        },
-        "temp_c": {
-          "items": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "type": "array"
-        }
-      },
-      "required": [
-        "start",
-        "depth_cm",
-        "swe_mm",
-        "prec_mm",
-        "temp_c"
-      ],
-      "title": "StationHours",
       "type": "object"
     },
     "StationNow": {
@@ -8727,32 +8084,6 @@
       "title": "StationsNowOut",
       "type": "object"
     },
-    "StationsOut": {
-      "properties": {
-        "errors": {
-          "default": [],
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        },
-        "generated_at": {
-          "type": "string"
-        },
-        "stations": {
-          "items": {
-            "$ref": "#/$defs/MapStation"
-          },
-          "type": "array"
-        }
-      },
-      "required": [
-        "generated_at",
-        "stations"
-      ],
-      "title": "StationsOut",
-      "type": "object"
-    },
     "StatusOut": {
       "description": "The Status page: per-source health, runs, usage and data age.",
       "properties": {
@@ -8791,13 +8122,6 @@
           "default": [],
           "items": {
             "$ref": "#/$defs/ModelRunOut"
-          },
-          "type": "array"
-        },
-        "past_check": {
-          "default": [],
-          "items": {
-            "$ref": "#/$defs/PastCheckRow"
           },
           "type": "array"
         },
@@ -10094,9 +9418,6 @@
     "map_station_days": {
       "$ref": "#/$defs/StationDaysOut"
     },
-    "map_stations": {
-      "$ref": "#/$defs/StationsOut"
-    },
     "map_weather_stations": {
       "$ref": "#/$defs/StationsNowOut"
     },
@@ -10171,7 +9492,6 @@
     "avalanche_zones",
     "sat",
     "map_point",
-    "map_stations",
     "map_weather_stations",
     "map_station_days",
     "observations",

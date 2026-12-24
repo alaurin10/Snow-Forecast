@@ -52,26 +52,6 @@ def bc_stations() -> dict[str, dict[str, Any]]:
 
 
 @cache
-def lookup_rows() -> list[dict[str, Any]]:
-    """The SNOTEL and BC station lists a running server's lookups keep (`snotel_stations`
-    rows), for finding stations on the mountain. The captures ran without them."""
-    from snowwatch.capture import load_fixture
-    from snowwatch.sources.bc_asws import station_rows
-
-    wfs = json.loads((FIXTURES.parent / "bc" / "stations.json").read_text())
-    return station_rows(wfs) + [
-        {
-            "triplet": s["stationTriplet"],
-            "name": s["name"],
-            "lat": s["latitude"],
-            "lon": s["longitude"],
-            "elev_m": s["elevation"] * 0.3048,
-        }
-        for s in load_fixture(FIXTURES / "shared" / "snotel_stations_WA.json.gz")
-    ]
-
-
-@cache
 def fixture_inputs(loc_id: str) -> ForecastInputs:
     return inputs_from_responses(
         seed()[loc_id],
@@ -88,9 +68,6 @@ def fixture_snapshot(loc_id: str) -> Snapshot:
 
 
 BC_DATA = "https://www.env.gov.bc.ca/wsd/data_searches/snow/asws/data/"
-ECCC_DAILY = "https://api.weather.gc.ca/collections/climate-daily/items"
-ECCC_STATIONS = "https://api.weather.gc.ca/collections/climate-stations/items"
-ACIS = "https://data.rcc-acis.org/"
 
 
 def synthetic_clouds(params: dict[str, str]) -> dict[str, Any]:
@@ -193,27 +170,6 @@ def fixture_transport(*, fail: tuple[str, ...] = (), log: list[str] | None = Non
             if any(f in "bc_asws" for f in fail):
                 return httpx.Response(500)
             return httpx.Response(200, text=(FIXTURES.parent / "bc" / name).read_text())
-        if url == ECCC_DAILY:  # stations on the mountain: saved daily records
-            sid = req.url.params.get("CLIMATE_IDENTIFIER", "")
-            if log is not None:
-                log.append(f"eccc/{sid}")
-            path = FIXTURES.parent / "eccc" / f"{sid}.json"
-            if any(f in "eccc" for f in fail) or not path.exists():
-                return httpx.Response(500 if path.exists() else 404)
-            return httpx.Response(200, text=path.read_text())
-        if url == ECCC_STATIONS or url.startswith(ACIS):  # finding stations on the mountain
-            if url == ECCC_STATIONS:
-                name = "eccc/stations"
-            elif url.endswith("/StnMeta"):
-                name = "acis/meta"
-            else:
-                name = f"acis/{json.loads(req.url.params['params'])['sid']}"
-            if log is not None:
-                log.append(name)
-            path = FIXTURES.parent / f"{name}.json"
-            if any(f in name for f in fail) or not path.exists():
-                return httpx.Response(500 if path.exists() else 404)
-            return httpx.Response(200, text=path.read_text())
         params = captured_coords(dict(lean_params(req.url.params)), meta["locations"])
         if "cloud_cover_850hPa" in params.get("hourly", "").split(","):
             if log is not None:
@@ -221,36 +177,14 @@ def fixture_transport(*, fail: tuple[str, ...] = (), log: list[str] | None = Non
             if any(f in "clouds" for f in fail):
                 return httpx.Response(500)
             return httpx.Response(200, json=synthetic_clouds(params))
-        if params.get("past_days") == "3" and params.get("forecast_days") == "1":
-            # The blend at the snow station, for the past days (docs/PAST-DAY-PLAN.md):
-            # newer than these captures, so an empty answer (the past stays the model's).
-            if log is not None:
-                log.append("synthetic station_past")
-            if any(f in "station_past" for f in fail):
-                return httpx.Response(500)
-            return httpx.Response(200, json=empty_point(params))
         key = index.get((url, frozenset(params.items())))
         if key is None and "daily" in params and params.get("forecast_days") == "16":
             # The blend asks for 16 days since milestone 4B; these captures asked for 11,
             # so the answer stops at day 11 and the models carry the hours on.
             key = index.get((url, frozenset((params | {"forecast_days": "11"}).items())))
-        if key is None and "daily" in params and params.get("past_days") == "4":
-            # Four past days since the Observed tab's 5-day range; these captures asked for
-            # three, so the past starts a day later.
-            for fd in ("16", "11"):
-                key = key or index.get(
-                    (url, frozenset((params | {"past_days": "3", "forecast_days": fd}).items()))
-                )
-        if key is None and params.get("elements") == "SNWD,WTEQ,PREC,TOBS":
-            # SNOTEL's hourly request asks for snow water and the gauge too since the past
-            # days (docs/PAST-DAY-PLAN.md); these captures asked for depth and temperature.
+        if key is None and params.get("elements") == "SNWD":
+            # These captures asked for the hourly temperature as well as the depth.
             key = index.get((url, frozenset((params | {"elements": "SNWD,TOBS"}).items())))
-        if key is None and params.get("duration") == "DAILY" and "stationTriplets" in params:
-            # A SNOTEL station on the mountain other than the location's own: not captured,
-            # so an empty answer (the station is left out).
-            if log is not None:
-                log.append(f"synthetic snotel daily {params['stationTriplets']}")
-            return httpx.Response(200, json=[])
         if key is None and "ensemble" in url and "," in params.get("latitude", ""):
             # Ensembles at all three bands (milestone 4): the captures asked at mid only,
             # so every band gets mid's members (each band's own ensemble, unscaled).

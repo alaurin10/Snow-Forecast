@@ -1067,7 +1067,8 @@ What shipped, and where it differs from the plan above:
   at tile edges, so runs and routes now carry their OSM id (`osm`) and the page fetches the
   file once to find the whole line. Runs mapped as their outline (a closed way round a
   bowl) say they have no profile.
-- **B9 snow stations** (`stations.py`, `GET /api/map/stations`, the worker's hourly
+- **B9 snow stations** (replaced in December 2026 by every weather station, `wx/`, and
+  removed: `stations.py`, `GET /api/map/stations`, the worker's hourly
   `snow_stations` job): every SNOTEL station and BC pillow in the box with depth now, the
   24-hour change and eight daily depths. SNOTEL in three requests for the whole network
   (AWDB allows 1,000 station elements a request: one element for all ~900 stations fits,

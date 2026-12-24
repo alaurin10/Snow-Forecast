@@ -39,7 +39,6 @@ from pydantic import BaseModel
 from snowwatch.geo import haversine_km
 from snowwatch.http import Fetcher, FetchError
 from snowwatch.sources.base import Request, fetch
-from snowwatch.sources.eccc import nice_name
 from snowwatch.sources.nws import BASE
 from snowwatch.wx import madis, model
 from snowwatch.wx.model import Box, Kind, Reading, Site, StationsNowOut, WeatherStation
@@ -178,7 +177,7 @@ def station_name(name: str, mountain: str) -> str:
     text = re.sub(r"^([A-Z]W\d{4}|SCE)\s+(?=\S)", "", text)
     if not letters or not all(c.isupper() for c in letters):
         return " ".join(text.split())
-    words = [w if any(c.isdigit() for c in w) else nice_name(w) or w for w in text.split()]
+    words = [w if any(c.isdigit() for c in w) else model.nice_name(w) or w for w in text.split()]
     return " ".join(words).replace(" Of ", " of ")
 
 

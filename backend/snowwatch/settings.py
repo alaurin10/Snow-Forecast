@@ -182,30 +182,15 @@ class Settings(BaseSettings):
         return self.data_dir / "avalanche" / "nwac-observations.geojson"
 
     @property
-    def stations_path(self) -> Path:
-        """Every snow station in the map's box (see snowwatch/stations.py)."""
-        return self.data_dir / "stations" / "stations.json"
-
-    @property
     def weather_stations_dir(self) -> Path:
         """Every weather station's readings now and over five days, two files a source
         (see snowwatch/wx/)."""
         return self.data_dir / "stations" / "weather"
 
     @property
-    def past_dir(self) -> Path:
-        """Hourly analyses of observations for the past days (see snowwatch/pastgrids.py)."""
-        return self.data_dir / "past"
-
-    @property
     def median_dir(self) -> Path:
         """SNOTEL's median snow water by day of the year (see snowwatch/swemedian.py)."""
         return self.data_dir / "median"
-
-    @property
-    def ground_dir(self) -> Path:
-        """Snow on the ground by day and each location's bands (see snowwatch/ground.py)."""
-        return self.data_dir / "ground"
 
     @property
     def outlook_dir(self) -> Path:

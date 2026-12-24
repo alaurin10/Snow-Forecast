@@ -47,8 +47,6 @@ export interface ForecastShare {
 	steps?: Step[];
 	/** Whether that window starts now (then "next 5 days"; else its dates). */
 	fromNow?: boolean;
-	/** The hour that is now, as an index into the steps' hours (0 unless past days lead). */
-	now?: number;
 	generatedAt: string;
 }
 
@@ -114,9 +112,8 @@ function valueOf(m: Metric, units: UnitSystem): (s: Step) => number | null {
  *  none on the cloud chart, which keeps one shade. */
 function veils(d: ForecastShare, steps: Step[]): number[] {
 	if (d.metric === 'cloud' || !steps.length) return [];
-	const now = d.now ?? 0;
 	const end = steps[steps.length - 1].i0 + stepHours(d.range);
-	return [now + 120, now + 240].filter((h) => h < end);
+	return [120, 240].filter((h) => h < end);
 }
 
 /** "next 5 days" for a window from now; else its days: "Sun Dec 20 – Thu Dec 24". */

@@ -1,5 +1,9 @@
 # Snow Watch: past days on the forecast chart
 
+> **History.** Moved here on 23 Dec 2026, when the model's past days, snow depth by elevation
+> and the older station readers it describes were removed. The Observed tab as it is now:
+> [`../OBSERVED-BOARD.md`](../OBSERVED-BOARD.md).
+
 Status: **built** (29 Nov 2026): every milestone, each source shipped only where the
 backtest showed it beat the one below (see "Results"): the model's past, corrected with
 a snow station (saved locations' own, map points' nearest), with MRMS as the base in the

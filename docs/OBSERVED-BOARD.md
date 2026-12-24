@@ -95,8 +95,3 @@ web page. To switch them on:
 The last day's rain comes with the worker's first hourly round of stations (on a new
 server, its second), the five days over the next few. The map's Precip tile gets these
 stations' water as well. Turned off again, it goes at the next round.
-
-## Not used
-
-- **The model's past** (`BandOut.past`, SNODAS and CaLDAS depth by band, `ForecastChart`'s
-  `pastDays`): still made by the worker, shown nowhere.

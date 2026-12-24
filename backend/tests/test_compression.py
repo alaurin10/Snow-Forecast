@@ -55,19 +55,15 @@ def test_pictures_and_small_answers_are_sent_as_they_are(settings: Settings) -> 
 
 
 def test_answers_already_compressed_are_not_compressed_again(settings: Settings) -> None:
-    stations = {
-        "generated_at": None,
-        "errors": [],
-        "stations": [{"id": str(i)} for i in range(300)],
-    }
-    settings.stations_path.parent.mkdir(parents=True, exist_ok=True)
-    settings.stations_path.write_text(json.dumps(stations))
+    runs = {"type": "FeatureCollection", "features": [{"id": str(i)} for i in range(300)]}
+    settings.osm_path.parent.mkdir(parents=True, exist_ok=True)
+    settings.osm_path.write_text(json.dumps(runs))
     client = TestClient(create_app(settings))
     # Read the raw body: compressed once means one gunzip gives the JSON.
-    with client.stream("GET", "/api/map/stations", headers={"Accept-Encoding": "gzip"}) as r:
+    with client.stream("GET", "/api/osm/ski.geojson", headers={"Accept-Encoding": "gzip"}) as r:
         assert r.headers["content-encoding"] == "gzip"
         raw = b"".join(r.iter_raw())
-    assert json.loads(gzip.decompress(raw)) == stations
+    assert json.loads(gzip.decompress(raw)) == runs
 
 
 def test_frames_as_numbers_and_the_wide_radar_are_served(settings: Settings) -> None:
