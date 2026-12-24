@@ -291,8 +291,7 @@ older than `STALE_AFTER_H` (12 h).
 - **Snow depth**: the pipeline works in snow water and turns it into depth once,
   with the headline method (`depth_method` in `config/forecast.yaml`, `slr` since
   Nov 2026): each period's snow water × a ratio from the median temperature of its
-  snowing hours (6:1 heavy and wet to 12:1 dry, tuned to
-  what the snow stations measure in a day); hours outside the periods (the past
+  snowing hours (8:1 heavy and wet to 17:1 dry); hours outside the periods (the past
   24–72 h, days past the 20th period) use their own temperature's ratio. With nothing
   snowing, and under `raw`, it is Open-Meteo's fixed 7:1. Every surfaced depth follows
   it: the bars, hourly series and window totals (a window is the sum of its bars), the

@@ -166,17 +166,17 @@ export const nightPath = (steps: Step[], W: number, H: number) =>
 				.join('')
 		: '';
 
-/** Snow ratio zones (the backend's bands: 6, 8, 10 and 12 to 1). */
+/** Snow ratio zones (the backend's bands: 8, 11, 14 and 17 to 1). */
 export const ZONES = [
-	{ lo: 4, hi: 7, name: 'Heavy & wet', cls: 'z-wet' },
-	{ lo: 7, hi: 9, name: 'Average', cls: 'z-avg' },
-	{ lo: 9, hi: 11, name: 'Light', cls: 'z-light' },
-	{ lo: 11, hi: 14, name: 'Dry powder', cls: 'z-dry' }
+	{ lo: 4, hi: 9.5, name: 'Heavy & wet', cls: 'z-wet' },
+	{ lo: 9.5, hi: 12.5, name: 'Average', cls: 'z-avg' },
+	{ lo: 12.5, hi: 15.5, name: 'Light', cls: 'z-light' },
+	{ lo: 15.5, hi: 20, name: 'Dry powder', cls: 'z-dry' }
 ];
 export const ratioWord = (v: number) =>
-	v < 7 ? 'heavy & wet' : v < 9 ? 'average' : v < 11 ? 'light' : 'dry powder';
+	v < 9.5 ? 'heavy & wet' : v < 12.5 ? 'average' : v < 15.5 ? 'light' : 'dry powder';
 
 /** The scale the snow ratio is always on: its zones' edges. */
-export const RATIO_AXIS = { min: 4, max: 14, ticks: [4, 6, 8, 10, 12, 14] };
+export const RATIO_AXIS = { min: 4, max: 20, ticks: [5, 8, 11, 14, 17, 20] };
 /** Cloud cover's: 0 to 100%. */
 export const COVER_AXIS = { min: 0, max: 100, ticks: [0, 25, 50, 75, 100] };

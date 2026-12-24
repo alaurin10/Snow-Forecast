@@ -254,10 +254,10 @@ function drawChart(ctx: Ctx, r: Rect, d: CompareShare, steps: Step[], p: Palette
 		// Snow-ratio zones behind everything else.
 		if (m === 'slr') {
 			const zones = [
-				{ lo: 4, hi: 7, color: p.mix, a: 0.1 },
-				{ lo: 7, hi: 9, color: p.snow, a: 0.07 },
-				{ lo: 9, hi: 11, color: p.snow, a: 0.13 },
-				{ lo: 11, hi: 14, color: p.snow, a: 0.2 }
+				{ lo: 4, hi: 9.5, color: p.mix, a: 0.1 },
+				{ lo: 9.5, hi: 12.5, color: p.snow, a: 0.07 },
+				{ lo: 12.5, hi: 15.5, color: p.snow, a: 0.13 },
+				{ lo: 15.5, hi: 20, color: p.snow, a: 0.2 }
 			];
 			for (const z of zones) {
 				ctx.globalAlpha = z.a;

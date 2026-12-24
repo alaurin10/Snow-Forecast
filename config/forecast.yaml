@@ -39,15 +39,11 @@ snow_level_offset_m: 305
 
 # Snow-to-liquid ratio from the median temperature during snowing hours.
 # Bands are checked top-down; min_c is inclusive (°F 31/26/19 converted).
-# Tuned on 24 Dec 2026 to what the snow stations' depth sensors measured in a day, from
-# the scorecards' 242 snow days at 15 locations: at the stations' own heights 8/11/14/17
-# read 8 cm a day too deep (average miss 9.0 cm), these 3.9 cm (5.7 cm), and on days of
-# 15 cm or more 3 cm. What is left over is about what new snow settles in a day.
 slr_bands:
-  - {min_c: -0.556, ratio: 6, label: "Heavy & wet"}
-  - {min_c: -3.333, ratio: 8, label: "Average"}
-  - {min_c: -7.222, ratio: 10, label: "Light"}
-  - {min_c: null, ratio: 12, label: "Dry & fluffy"}
+  - {min_c: -0.556, ratio: 8, label: "Heavy & wet"}
+  - {min_c: -3.333, ratio: 11, label: "Average"}
+  - {min_c: -7.222, ratio: 14, label: "Light"}
+  - {min_c: null, ratio: 17, label: "Dry & fluffy"}
 # Headline depth method: "slr" (snow water × the ratio above, from the temperature
 # while it snows), "column" (the ratio from the warmest air between the ground and
 # 500 hPa, cut for strong wind; needs a self-hosted Open-Meteo server's pressure levels,

@@ -534,7 +534,7 @@
 				{#if snap.depth_method === 'slr'}
 					<p>
 						Snow totals turn the models' snow water into depth with a ratio from the temperature
-						while it snows (6:1 near freezing, up to 12:1 in the cold), so a cold storm reads deeper
+						while it snows (8:1 near freezing, up to 17:1 in the cold), so a cold storm reads deeper
 						than the models' own 7:1 snowfall{#if band.windows['next5'].snow_cm_raw !== null && band.windows['next5'].snow_cm_raw !== band.windows['next5'].snow_cm}
 							(next 5 days at 7:1: {snow(band.windows['next5'].snow_cm_raw, units)}){/if}.
 					</p>

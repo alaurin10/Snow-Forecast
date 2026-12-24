@@ -58,7 +58,6 @@ def test_migrate_creates_every_table_once(tmp_path: Path) -> None:
         "016_push_briefing",
         "017_revelstoke_point",
         "018_drop_past_check",
-        "019_snow_ratio",
     ]
     assert table_names(conn) >= EXPECTED
     assert not table_names(conn) & {"alerts", "obs_hourly", "push_log", "past_check"}
@@ -90,33 +89,6 @@ def test_revelstoke_moves_to_the_resort_unless_it_was_edited(tmp_path: Path) -> 
     kept, ensembles = after(edited, "edited")
     assert kept is not None and kept.bands == edited and ensembles == 1
     assert after(None, "gone") == (None, 0)
-
-
-def test_saved_forecasts_are_restated_at_the_new_snow_ratios(tmp_path: Path) -> None:
-    conn = connect(tmp_path / "db.sqlite")
-    migrate(conn)
-    service.upsert_location(conn, seed()["crystal"], max_locations=25, by="owner")
-    # 10 mm of snow water a day (7 cm at 7:1) at 17:1, half 8:1 and half 14:1, then none.
-    old = {"2026-12-20": (7.0, 17.0), "2026-12-21": (7.0, 11.0), "2026-12-22": (0.0, 0.0)}
-    with conn:
-        conn.execute("DELETE FROM schema_migrations WHERE version = '019_snow_ratio'")
-        conn.execute(
-            "INSERT INTO runs (id, kind, status, started_at) VALUES (1, 'full', 'ok', 'x')"
-        )
-        for day, (cons, slr) in old.items():
-            for source, cm in (("cons", cons), ("cons_slr", slr), ("cons_cal", 2 * slr)):
-                conn.execute(
-                    "INSERT INTO forecast_daily VALUES ('crystal', 1, 'x', ?, ?, ?, 10)",
-                    (day, source, cm),
-                )
-    assert migrate(conn) == ["019_snow_ratio"]
-    got = {
-        (r["target_date"][-2:], r["source"]): r["snow_cm"]
-        for r in conn.execute("SELECT * FROM forecast_daily")
-    }
-    assert [got[d, "cons"] for d in ("20", "21", "22")] == [7.0, 7.0, 0.0]
-    assert [got[d, "cons_slr"] for d in ("20", "21", "22")] == [12.0, 8.0, 0.0]
-    assert [got[d, "cons_cal"] for d in ("20", "21", "22")] == [24.0, 16.0, 0.0]
 
 
 def test_wal_mode_and_foreign_keys(tmp_path: Path) -> None:
