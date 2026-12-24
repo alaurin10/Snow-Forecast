@@ -77,9 +77,14 @@ test('a held card follows a finger onto the plot; a swipe still scrolls', async 
 	const touch = await finger(page);
 	const from = await center(cards.nth(1)); // Temp
 	const to = await center(page.locator('.fc .plot'));
-	// A quick swipe: no drag.
-	await touch('touchStart', from);
-	for (let i = 1; i <= 4; i++) await touch('touchMove', { x: from.x, y: from.y - 12 * i });
+	// A quick swipe: no drag, then or once a hold would have counted. Its touches are sent
+	// together, as quickly as a finger's: one at a time, each waits for the page, and on a
+	// busy one the first move came after a hold's time.
+	await Promise.all([
+		touch('touchStart', from),
+		...[1, 2, 3, 4].map((i) => touch('touchMove', { x: from.x, y: from.y - 12 * i }))
+	]);
+	await page.waitForTimeout(450);
 	await expect(page.locator('.dragchip')).toHaveCount(0);
 	await touch('touchEnd');
 	await page.evaluate(() =>

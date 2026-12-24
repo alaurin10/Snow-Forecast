@@ -165,6 +165,14 @@ test.describe('fingers', () => {
 			type: type as 'touchStart',
 			touchPoints: pts.map((p, i) => ({ x: p.x, y: p.y, id: p.id ?? i }))
 		});
+	/** A slide through these points, its touches sent together so they come as quickly as a
+	 *  finger's: one at a time, each waits for the page, and on a busy one the first move came
+	 *  after a hold's time. */
+	const slide = (cdp: CDPSession, pts: P[]) =>
+		Promise.all([
+			...pts.map((p, i) => touch(cdp, i ? 'touchMove' : 'touchStart', [p])),
+			touch(cdp, 'touchEnd', [])
+		]);
 	test.beforeEach(({ isMobile }) => test.skip(!isMobile, 'touch'));
 
 	test('holding, then dragging, totals the snow in the stretch', async ({ page }) => {
@@ -262,15 +270,17 @@ test.describe('fingers', () => {
 		const x = plot.x + plot.width / 2;
 		const y = plot.y + 200;
 		const was = await read(page).textContent();
-		await touch(cdp, 'touchStart', [{ x, y }]);
-		for (let i = 1; i <= 8; i++) await touch(cdp, 'touchMove', [{ x: x + i * 14, y }]);
-		await touch(cdp, 'touchEnd', []);
+		await slide(
+			cdp,
+			Array.from({ length: 9 }, (_, i) => ({ x: x + i * 14, y }))
+		);
 		await expect(read(page)).not.toHaveText(was!);
 		await expect(page.locator('.fc .held')).toHaveCount(0);
 		expect(await page.evaluate(() => scrollY)).toBe(0);
-		await touch(cdp, 'touchStart', [{ x, y }]);
-		for (let i = 1; i <= 10; i++) await touch(cdp, 'touchMove', [{ x, y: y - i * 15 }]);
-		await touch(cdp, 'touchEnd', []);
+		await slide(
+			cdp,
+			Array.from({ length: 11 }, (_, i) => ({ x, y: y - i * 15 }))
+		);
 		await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(50);
 	});
 
