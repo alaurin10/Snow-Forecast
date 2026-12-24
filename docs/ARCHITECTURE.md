@@ -62,6 +62,8 @@ backend/snowwatch/
               pictures' probes)
               sat.py (choosing recent Sentinel-2 views per location, daily VIIRS)
               satrender.py (drawing those views and cutting them into tiles)
+              world.py (the radar round the world, and GFS's rain where there is none and
+              as its forecast: gfsrain.py)
               sources/ (radar_eccc, rainviewer, hrrr, nbm, rdps_gdps, gfs (days
               11–16), snodas, nohrsc, gibs, geopolar (NOAA's sea temperature and its anomaly))
   outlook.py (the pressure past the forecast: GEFS's ensemble average from 15 to 35

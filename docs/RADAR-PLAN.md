@@ -172,6 +172,32 @@ New `frontend/src/lib/map/precip/`:
   "Radar now" with the nowcast's start or stop, inside the box too.) App: the wide frames draw beneath the home box and load when the view leaves it;
   frames pair by `valid` time; taps outside the home box read the wide probes.
 
+### M8 — The whole world (24 Dec 2026)
+
+- [x] `maps/world.py`: a third loop, right round the world (60°S–78°N, 4096 × 2327 px,
+  ~10 km a pixel at the equator), into `precip/world/`, served at `/api/precip/world`,
+  every 10 minutes (`map.world_minutes`; `map.world_radar: false` turns it off).
+  Numbers only, no pictures. RainViewer's mosaic every 20 minutes and the newest scan,
+  kept to 3 hours; a scan is drawn only once all its 40 tiles have come.
+- [x] `maps/gfsrain.py`: GFS's rain and snow at any hour, on any box. Its hours run on
+  from under the radar (`layers.fill`) into the forecast to 16 days: hourly for a day,
+  3-hourly to 84 h, then 6-hourly, at GFS's own 0.25° (type planes at 1/8, `type_ds` in
+  the frame's header).
+- [x] The map puts radar and fill together (`layers.seen` says where the radars see). A
+  radar frame with the fill drawn in took 1.3 MB; apart it is 184 KB, and the same GFS
+  frames then serve under the wide loop too, whose own files are unchanged.
+- [x] App: `precip/far.ts` runs the loops beneath the box's: wide, world radar, GFS. Each
+  radar fades into GFS after its last frame, and each box's edge fades over 1° into the
+  layer beneath (`gl.ts` `within`: the lower one draws just enough that the two look like
+  one). The map repeats across the date line under the Radar layer. Every device holds
+  the world radar at half size, and GFS a few frames either side of the slider.
+- [x] Taps: `/api/map/point` reads the wide loop, then the world's; where the wide loop
+  sees nothing and the world's was filled in from GFS, the world's, as the map shows it.
+- Measured live, 23–24 Dec 2026: 60–80 s for a first build (requests spread out for
+  RainViewer's limit), ~5 s for an update with one new scan, 570 MB at most. 1.4 MB for
+  the radar loop, 150–180 KB a GFS frame.
+- NASA's IMERG ran about 6 hours late, too late for this.
+
 ### M7 — Snow total like the radar (17 Nov 2026)
 
 - [x] `maps/totaldata.py`: the snow total as numbers at every step of the slider (every

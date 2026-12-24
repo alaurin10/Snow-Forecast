@@ -160,7 +160,7 @@ Run from `backend/` with `uv run snowwatch …`, or on a server with
 | `locations list\|import\|export\|stations\|webcams`, `budget` | Manage the list from the terminal (`webcams` loads `config/webcams.yaml`); estimated Open-Meteo use, public and self-hosted, and today's public calls |
 | `openmeteo status` | Check the self-hosted Open-Meteo server: CPU, one request's time, today's fallbacks and public use, each model's latest run |
 | `avalanche refresh`, `lookups refresh`, `precip`, `ski-map` | Refresh one kind of data now |
-| `map radar\|forecast\|totals\|all` | Redraw one part of the map's pictures now (`precip` is `map all`) |
+| `map radar\|world\|forecast\|totals\|all` | Redraw one part of the map's pictures now (`precip` is `map all`) |
 | `owner logout-all` | End every owner session (after changing the password) |
 | `push keys` | Print a new key pair for push alerts |
 | `healthcheck worker` | Exit 0 if the worker is alive (its Docker health check) |

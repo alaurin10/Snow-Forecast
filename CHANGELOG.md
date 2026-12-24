@@ -8,6 +8,13 @@ Notable changes to Snow Watch. The format follows
 
 ### Added
 
+- **Radar round the world.** The Radar layer no longer ends at the edge of North America:
+  pan or zoom out anywhere, on the globe or the flat map, for the past 2 to 3 hours of the
+  world's radars (RainViewer). Where no radar reaches (the oceans, much of Africa and
+  Asia) NOAA's GFS fills in, hatched as before, and **Radar only** leaves it out. Past now
+  it carries on as GFS's forecast to 16 days, so rain and snow no longer stop at the
+  West's box. The finer radar and forecast over the West and North America stay on top and
+  fade into it, and a tap reads the radar anywhere. `map.world_radar: false` turns it off.
 - **Air temperature round the world.** The map's Temperature layer now colours the land
   everywhere, not only western North America: every 3 hours to 3½ days, then every 6 hours
   to 16 days, from NOAA's GFS. Zoomed in, each spot is at its own elevation, up to the
@@ -353,6 +360,8 @@ Notable changes to Snow Watch. The format follows
 
 ### Fixed
 
+- The backup radar (RainViewer, when Environment Canada's is down) drew wintry mix as
+  violent rain.
 - **Revelstoke's forecast is for the resort.** Its three heights shared one point on a valley
   slope 5 km away; now each is where that height is on the resort. A database made before
   this moves by itself, unless the location was edited.
