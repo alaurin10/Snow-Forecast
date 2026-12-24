@@ -137,7 +137,7 @@ SN_TOTAL_LAYER = HRDPS.accum  # water equivalent (mm) since the run began
 ATTRIBUTION = {
     "radar-eccc": "Radar: Environment and Climate Change Canada (North American composite)",
     "nowcast-eccc": "Nowcast: Environment and Climate Change Canada radar extrapolation",
-    "rainviewer": "Radar: RainViewer",
+    "rainviewer": "Radar: RainViewer (rainviewer.com)",
     "mrms": "Radar quality control and types (US): NOAA MRMS (NOAA Open Data Dissemination)",
     "hrdps": "Forecast: Environment and Climate Change Canada HRDPS",
     "rdps": "Forecast: Environment and Climate Change Canada RDPS",
@@ -886,6 +886,12 @@ class Renderer:
                 FrameOut(t, False, name, key, "", "nowcast", 0, src, FINE, data, DS_RADAR, t)
             )
         return out
+
+    def world(self, region: Region) -> dict[str, Any]:
+        """The radar round the world and GFS's forecast after it (world.py)."""
+        from snowwatch.maps import world
+
+        return world.draw(self, region)
 
     def _coverage_path(self, region: Region) -> Path:
         """Where the radar's coverage (coverage.py) is kept, by region."""

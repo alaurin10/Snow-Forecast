@@ -3,11 +3,10 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { modal } from '../modal';
-	import { pop, scrim } from '../motion';
 	import { getSnapshot } from '../api';
 	import { recentSpots, spotSearch } from '../recentSpots';
 	import { favourites, regionGroup } from '../locgroups.svelte';
+	import Popup from './Popup.svelte';
 
 	interface Props {
 		locations: { id: string; name: string; region: string }[];
@@ -71,24 +70,18 @@
 	}
 </script>
 
-<div class="wrap" use:modal={{ onclose }}>
-	<button class="scrim" aria-label="Close" tabindex="-1" onclick={onclose} transition:scrim
-	></button>
-	<div
-		class="sheet glass"
-		role="dialog"
-		aria-modal="true"
-		aria-label="Jump to a location"
-		transition:pop={{ origin: 'top center', y: -8, scale: 0.96 }}
-	>
+<Popup title="Jump to a location" {onclose}>
+	<div class="palette">
 		<label class="field">
 			<span class="sr-only">Jump to a location</span>
 			<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"
 				><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg
 			>
+			<!-- svelte-ignore a11y_autofocus -->
 			<input
 				type="search"
-				placeholder="Jump to a location"
+				placeholder="Search"
+				autofocus
 				bind:value={q}
 				oninput={() => (at = 0)}
 				onkeydown={onkey}
@@ -118,33 +111,12 @@
 		</ul>
 		<p class="hint faint">↑ ↓ to move · Enter to open · Esc to close</p>
 	</div>
-</div>
+</Popup>
 
 <style>
-	.wrap {
-		position: fixed;
-		inset: 0;
-		z-index: 60;
-		display: grid;
-		justify-items: center;
-		align-items: start;
-		padding: 12vh 16px 16px;
-	}
-	.scrim {
-		position: fixed;
-		inset: 0;
-		border: 0;
-		background: rgb(10 16 30 / 0.28);
-		cursor: default;
-	}
-	.sheet {
-		position: relative;
-		width: min(520px, 100%);
-		border-radius: 24px;
-		padding: 10px;
+	.palette {
 		display: grid;
 		gap: 6px;
-		background: var(--surface);
 	}
 	.field {
 		display: flex;
@@ -172,7 +144,8 @@
 		list-style: none;
 		margin: 0;
 		padding: 0;
-		max-height: 50vh;
+		/* The same height however few match. */
+		height: 50vh;
 		overflow-y: auto;
 	}
 	a {

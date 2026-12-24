@@ -108,7 +108,7 @@
 	import {
 		dataUrl,
 		loadWide,
-		posAt,
+		loadWorld,
 		timeAt,
 		frameLabel,
 		frameMs,
@@ -122,6 +122,7 @@
 		type Timeline
 	} from '../radar';
 	import { FrameStore, PrecipLayer } from '../precipOverlay';
+	import { FarRadar } from '../map/precip/far';
 	import { RadarLayer, radarGlSupported } from '../map/precip/layer';
 	import { UserLocation, type LocState } from '../userLocation';
 	import OfflineMaps from './OfflineMaps.svelte';
@@ -214,6 +215,7 @@
 	} from '../map/viewpoint';
 	import TimelineControls from '../map/Timeline.svelte';
 	import LayersSheet from '../map/LayersSheet.svelte';
+	import PopupWindow from './Popup.svelte';
 	import Legend from '../map/Legend.svelte';
 	import { longRangeLegend } from '../map/legend';
 	import Inspector from '../map/Inspector.svelte';
@@ -2298,11 +2300,12 @@
 			((weather === 'temp' && glField && !!wideAir(timeline, 0)) ||
 				(glOcean && !!seaRef(timeline, prefs.mapOcean).wide))
 	);
-	// The pressure layer, the wind aloft, the temperature and the ocean's cover the world:
-	// the map goes round it, so the Pacific can sit in the middle rather than at an edge.
+	// The radar, the pressure layer, the wind aloft, the temperature and the ocean's cover
+	// the world: the map goes round it, so the Pacific can sit in the middle rather than at
+	// an edge.
 	// Every other layer covers the West, so the map stops at the world's edges as before.
 	$effect(() => {
-		const round = (weather === 'pressure' || !!aloft || tempRound) && on;
+		const round = (weather === 'radar' || weather === 'pressure' || !!aloft || tempRound) && on;
 		if (!ready || !map) return;
 		if (map.getRenderWorldCopies() !== round) map.setRenderWorldCopies(round);
 	});
@@ -2722,13 +2725,15 @@
 			ready_ = dataReady();
 		});
 	}
-	// ---- The radar beyond the box (docs/RADAR-PLAN.md M6) ------------------------------
-	// A coarser loop over most of North America, beneath the box's own (which it leaves
-	// undrawn), fetched once the view reaches beyond the box. It has radar and nowcast
-	// only, so it shows while the slider is in them and hides in the forecast.
+	// ---- The radar beyond the box (docs/RADAR-PLAN.md M6, M8; ../map/precip/far.ts) -----
+	// Coarser loops beneath the box's own, fetched once the view reaches beyond the box:
+	// radar and nowcast over most of North America, and radar then GFS round the world.
 	let wide = $state.raw<Timeline | null>(null);
-	let wideLayer: RadarLayer | null = null;
-	let wideAsked = false;
+	let world = $state.raw<Timeline | null>(null);
+	let far: FarRadar | null = null;
+	let farAsked = false;
+	/** The box's frames fade at their edges once there is something beneath to fade into. */
+	const blendEdge = () => radarLayer?.setEdge(!!far?.beneath);
 	/** The view reaches beyond the box the frames cover. */
 	const beyondBox = $derived.by(() => {
 		void viewTick;
@@ -2739,59 +2744,46 @@
 		return b.getWest() < w || b.getEast() > e || b.getSouth() < s_ || b.getNorth() > n;
 	});
 	$effect(() => {
-		if (!glRadar || !beyondBox || wideAsked) return;
-		wideAsked = true;
+		if (!glRadar || !beyondBox || farAsked) return;
+		farAsked = true;
 		void loadWide().then((w) => (wide = w));
+		void loadWorld().then((w) => (world = w));
 	});
 	$effect(() => {
-		const w = wide;
+		const [near, round] = [wide, world];
 		const tl = timeline;
-		const use = glRadar && !!w;
 		if (!ready || !map || !tl) return;
-		if (!use || !w) {
-			wideLayer?.remove();
-			wideLayer = null;
+		if (!glRadar || !(near || round)) {
+			far?.remove();
+			far = null;
+			blendEdge();
 			return;
 		}
 		const o = weatherOpacity('radar');
-		wideLayer ??= new RadarLayer(map, {
-			id: 'radar-wide',
-			bounds: w.bounds,
-			width: w.width,
-			height: w.height,
-			hole: tl.bounds,
-			beforeId: RadarLayer.ID,
+		far ??= new FarRadar(map, {
+			home: tl.bounds,
 			opacity: (z) => opacityAt(o, z),
 			maxzoom: goneAt(o),
 			lean: phone,
-			gaps: untrack(() => prefs.mapRadarGaps) === 'on'
+			gaps: untrack(() => prefs.mapRadarGaps) === 'on',
+			onChange: blendEdge
 		});
-		wideLayer.setFrames(
-			w.frames
-				.filter((f) => f.data)
-				.map((f) => ({
-					file: f.data!,
-					url: dataUrl(f, '/api/precip/wide'),
-					full: (f.ds ?? 1) === 1
-				}))
-		);
+		far.setTime(untrack(() => timeAt(frames, pos)));
+		far.setWide(near);
+		far.setWorld(round);
 	});
 	// Radar's blind spots: filled from the forecast (hatched), or left out.
 	$effect(() => {
 		const on = prefs.mapRadarGaps === 'on';
 		void radarTick;
 		radarLayer?.setGaps(on);
-		wideLayer?.setGaps(on);
+		far?.setGaps(on);
 	});
-	// The wide loop follows the slider by time.
+	// They follow the slider by time.
 	$effect(() => {
-		const p = pos;
-		const w = wide;
-		if (!wideLayer || !w) return;
-		const t = timeAt(frames, p);
-		const at = t == null ? null : posAt(w.frames, t);
-		wideLayer.setHidden(at == null);
-		if (at != null) wideLayer.setPosition(at);
+		const t = timeAt(frames, pos);
+		far?.setTime(t);
+		blendEdge();
 	});
 
 	/** The frames whose numbers are on hand, by picture name (as the slider's track wants). */
@@ -3083,7 +3075,10 @@
 			const atNow = !timeline || frame === Math.max(0, view.start);
 			const tl = await loadTimeline();
 			loadError = null;
-			if (wideAsked) void loadWide().then((w) => (wide = w ?? wide));
+			if (farAsked) {
+				void loadWide().then((w) => (wide = w ?? wide));
+				void loadWorld().then((w) => (world = w ?? world));
+			}
 			const next = weatherView(tl, weather, prefs.mapWind, prefs.mapLongRange, prefs.mapOcean);
 			timeline = tl;
 			store.keepOnly([...tl.frames, ...tl.totals, ...Object.values(tl.layers).flat()]);
@@ -3426,10 +3421,11 @@
 				maxTileCacheSize: phone ? 60 : 160,
 				attributionControl: false,
 				scrollZoom: radar,
-				// Round the world under the pressure layer, the temperatures and the wind
-				// aloft (the effect below); from the start, so the view kept from last time
-				// isn't held inside one world's edges.
+				// Round the world under the radar, the pressure layer, the temperatures and
+				// the wind aloft (the effect below); from the start, so the view kept from
+				// last time isn't held inside one world's edges.
 				renderWorldCopies:
+					weather === 'radar' ||
 					weather === 'pressure' ||
 					weather === 'temp' ||
 					weather === 'ocean' ||
@@ -3705,8 +3701,8 @@
 			// alone only forgets the layers (onRemove), leaving a worker per visit.
 			radarLayer?.remove();
 			radarLayer = null;
-			wideLayer?.remove();
-			wideLayer = null;
+			far?.remove();
+			far = null;
 			totalLayer?.remove();
 			totalLayer = null;
 			oceanLayer?.remove();
@@ -4106,7 +4102,7 @@
 				<button
 					class="tool"
 					class:active={panel === 'offline'}
-					aria-expanded={panel === 'offline'}
+					aria-haspopup="dialog"
 					onclick={() => togglePanel('offline')}
 					title="Save maps for use with no signal"
 					aria-label="Offline maps"
@@ -4118,8 +4114,7 @@
 				<button
 					class="tool"
 					class:active={panel === 'info'}
-					aria-expanded={panel === 'info'}
-					aria-controls="map-info"
+					aria-haspopup="dialog"
 					onclick={() => togglePanel('info')}
 					aria-label="About this map"
 				>
@@ -4379,121 +4374,121 @@
 		</div>
 
 		{#if panel === 'info'}
-			<div
-				class="info"
-				role="dialog"
-				aria-label="About this map"
-				id="map-info"
-				transition:pop={{ origin: 'top left', scale: 0.95 }}
-			>
-				<p class="item">
-					<span class="pin" aria-hidden="true">1.2</span> Next 5 days of snow ({unit}). Tap one for
-					details.
-				</p>
-				<p class="item">
-					<span class="pin ring" aria-hidden="true"></span> Ring: avalanche danger, when rated.
-				</p>
-				{#if weather === 'radar'}
-					<p>{radarShown ? `${source} ${RADAR_GAPS}` : source}</p>
-					<p>
-						Darkest shades: snow {rampTop(RAMPS.snow, units)}, rain {rampTop(RAMPS.rain, units)}.
+			<PopupWindow title="About this map" onclose={() => (panel = 'none')}>
+				<div class="info">
+					<p class="item">
+						<span class="pin" aria-hidden="true">1.2</span> Next 5 days of snow ({unit}). Tap one
+						for details.
+					</p>
+					<p class="item">
+						<span class="pin ring" aria-hidden="true"></span> Ring: avalanche danger, when rated.
+					</p>
+					{#if weather === 'radar'}
+						<p>{radarShown ? `${source} ${RADAR_GAPS}` : source}</p>
+						<p>
+							Darkest shades: snow {rampTop(RAMPS.snow, units)}, rain {rampTop(RAMPS.rain, units)}.
+						</p>
+						<p class="faint">
+							Snow per hour assumes about 10 parts snow to 1 part water. Beyond about two days the
+							frames are 3- and 6-hour averages, and forecasts get rougher the further out they go.
+						</p>
+					{:else if weather === 'totals'}
+						<p>
+							Snow total: Canadian models in Canada (HRDPS, then RDPS, then GDPS), with the snow
+							ratio from the forecast temperature; NOAA's National Blend of Models in the US;
+							blended across the border.
+						</p>
+						{#if source}<p class="faint">{source}</p>{/if}
+						{#if pick?.tiles}
+							<p class="faint">
+								{TERRAIN_NOTE} Zoomed in, the map shows it that way; tap a spot for the snow at a few
+								heights.
+							</p>
+						{/if}
+					{:else if on && source}
+						<p>{source}</p>
+						{#if weather === 'snowfall'}
+							<p class="faint">
+								Snow that fell, analysed from observers' reports and radar. There is no such
+								analysis for Canada.
+							</p>
+						{:else if weather === 'depth'}
+							<p class="faint">
+								Snow on the ground as modelled daily from observations: 1 km in the US, 2.5 km in
+								Canada, so a single slope can differ a lot.
+							</p>
+						{:else if weather === 'pressure'}
+							<p class="faint">
+								Every 3 hours to 3½ days, every 6 hours to 16 days, then twice a day to about 5
+								weeks. Tap the map for the numbers there.
+							</p>
+						{:else if weather === 'longrange'}
+							<p class="faint">
+								A picture a week for six weeks, Monday to Sunday, from ECMWF's newest run; it opens
+								at the third, where the forecast ends. Tap the map for the area's weeks in numbers.
+							</p>
+						{:else if aloft}
+							<p class="faint">
+								Round the world every 3 hours to 3½ days, then every 6 hours to 16 days; sharper
+								over the map's area for the first 3½ days. The colours are its strength; the moving
+								lines drift the way it blows, faster the stronger it is. Tap the map for the numbers
+								there.
+							</p>
+						{:else if weather !== 'clouds'}
+							<p class="faint">
+								Every 3 hours to about 3½ days. Tap the map for the numbers there.
+							</p>
+						{/if}
+					{/if}
+					<p class="faint">
+						Terrain: elevation from Mapterhorn (US lidar to 1 m, Canadian lidar to 2 m, 10–30 m
+						elsewhere). Slope and aspect are worked out on this device from about 10 m terrain, so
+						small features like cornices and gully walls don't show. Tap the map for the numbers at
+						a spot.
 					</p>
 					<p class="faint">
-						Snow per hour assumes about 10 parts snow to 1 part water. Beyond about two days the
-						frames are 3- and 6-hour averages, and forecasts get rougher the further out they go.
+						Recent satellite: NOAA-20's daily VIIRS mosaic everywhere (375 m), and Sentinel-2 (10 m)
+						with Landsat 8 and 9 (30 m) over the 24 km round each saved location. First the newest
+						clear view, stitched: each outlined part is from the newest pass that saw the ground
+						there, dated on the map (Landsat's marked). Then the newest whole scenes that see the
+						area clearly. Contains modified Copernicus Sentinel data; Landsat imagery courtesy of
+						the U.S. Geological Survey. Satellite (undated) is Esri's detailed mosaic.
 					</p>
-				{:else if weather === 'totals'}
-					<p>
-						Snow total: Canadian models in Canada (HRDPS, then RDPS, then GDPS), with the snow ratio
-						from the forecast temperature; NOAA's National Blend of Models in the US; blended across
-						the border.
+					<p class="faint">
+						Sun & shade: the sun's position by NOAA's formulas, and shadows cast by terrain up to 15
+						km away. Wind effect: how sheltered each slope is from the forecast wind at the nearest
+						location's summit, weighted by the snow that wind could move. Both are estimates from
+						the shape of the ground, not observations, and say nothing about how stable the snow is.
 					</p>
-					{#if source}<p class="faint">{source}</p>{/if}
-					{#if pick?.tiles}
-						<p class="faint">
-							{TERRAIN_NOTE} Zoomed in, the map shows it that way; tap a spot for the snow at a few heights.
-						</p>
-					{/if}
-				{:else if on && source}
-					<p>{source}</p>
-					{#if weather === 'snowfall'}
-						<p class="faint">
-							Snow that fell, analysed from observers' reports and radar. There is no such analysis
-							for Canada.
-						</p>
-					{:else if weather === 'depth'}
-						<p class="faint">
-							Snow on the ground as modelled daily from observations: 1 km in the US, 2.5 km in
-							Canada, so a single slope can differ a lot.
-						</p>
-					{:else if weather === 'pressure'}
-						<p class="faint">
-							Every 3 hours to 3½ days, every 6 hours to 16 days, then twice a day to about 5 weeks.
-							Tap the map for the numbers there.
-						</p>
-					{:else if weather === 'longrange'}
-						<p class="faint">
-							A picture a week for six weeks, Monday to Sunday, from ECMWF's newest run; it opens at
-							the third, where the forecast ends. Tap the map for the area's weeks in numbers.
-						</p>
-					{:else if aloft}
-						<p class="faint">
-							Round the world every 3 hours to 3½ days, then every 6 hours to 16 days; sharper over
-							the map's area for the first 3½ days. The colours are its strength; the moving lines
-							drift the way it blows, faster the stronger it is. Tap the map for the numbers there.
-						</p>
-					{:else if weather !== 'clouds'}
-						<p class="faint">Every 3 hours to about 3½ days. Tap the map for the numbers there.</p>
-					{/if}
-				{/if}
-				<p class="faint">
-					Terrain: elevation from Mapterhorn (US lidar to 1 m, Canadian lidar to 2 m, 10–30 m
-					elsewhere). Slope and aspect are worked out on this device from about 10 m terrain, so
-					small features like cornices and gully walls don't show. Tap the map for the numbers at a
-					spot.
-				</p>
-				<p class="faint">
-					Recent satellite: NOAA-20's daily VIIRS mosaic everywhere (375 m), and Sentinel-2 (10 m)
-					with Landsat 8 and 9 (30 m) over the 24 km round each saved location. First the newest
-					clear view, stitched: each outlined part is from the newest pass that saw the ground
-					there, dated on the map (Landsat's marked). Then the newest whole scenes that see the area
-					clearly. Contains modified Copernicus Sentinel data; Landsat imagery courtesy of the U.S.
-					Geological Survey. Satellite (undated) is Esri's detailed mosaic.
-				</p>
-				<p class="faint">
-					Sun & shade: the sun's position by NOAA's formulas, and shadows cast by terrain up to 15
-					km away. Wind effect: how sheltered each slope is from the forecast wind at the nearest
-					location's summit, weighted by the snow that wind could move. Both are estimates from the
-					shape of the ground, not observations, and say nothing about how stable the snow is.
-				</p>
-				<p class="faint">
-					Huts, trailheads, passes, glaciers, cliffs and ski routes from OpenStreetMap, as mapped by
-					volunteers. Weather and snow stations: ski areas, avalanche centers and others near them
-					through NOAA; NRCS SNOTEL; BC River Forecast Centre snow pillows; Alberta's at Sunshine
-					through Iowa State University; and in Canada, Environment and Climate Change Canada with
-					BC's highways, BC Wildfire Service, BC Agriculture, NAV CANADA and Parks Canada (contains
-					information licenced under the Data Server End-use Licence of Environment and Climate
-					Change Canada). Field reports: Avalanche Canada's Mountain Information Network and NWAC's
-					observations (read from its observations page), the last two weeks, as people sent them
-					(other US centers' observations need a key: see each center's site).
-					{#if atesData}ATES ratings: from files this site's owner downloaded from Avalanche
-						Canada's trip planner, as published there.{/if}
-					Measure: tap out a line, tap a run or route and choose Profile, or open a GPX track (it stays
-					on this device).
-				</p>
-				<p class="faint">
-					Avalanche danger zones and ratings exactly as published by avalanche.org's centers and
-					Avalanche Canada. An expired rating stays, marked as expired, until the next bulletin
-					comes in (grey if none has a day later). {#if concernCfg}Avalanche shows start zones and
-						runouts: this app's own experimental arithmetic on the bulletin and the terrain, using
-						approximate treeline numbers. It isn't a forecast, and ground it leaves clear isn't safe
-						ground. Trees, cornices and small gullies don't show, and slides can run further.
-						Runouts follow Flow-Py (D'Amboise and others, 2022).{:else}Avalanche shows the terrain a
-						bulletin's problems describe, using approximate treeline numbers. It doesn't rate any
-						slope.{/if}
-				</p>
-				<button class="close" onclick={() => (panel = 'none')}>Close</button>
-			</div>
+					<p class="faint">
+						Huts, trailheads, passes, glaciers, cliffs and ski routes from OpenStreetMap, as mapped
+						by volunteers. Weather and snow stations: ski areas, avalanche centers and others near
+						them through NOAA; NRCS SNOTEL; BC River Forecast Centre snow pillows; Alberta's at
+						Sunshine through Iowa State University; and in Canada, Environment and Climate Change
+						Canada with BC's highways, BC Wildfire Service, BC Agriculture, NAV CANADA and Parks
+						Canada (contains information licenced under the Data Server End-use Licence of
+						Environment and Climate Change Canada). Field reports: Avalanche Canada's Mountain
+						Information Network and NWAC's observations (read from its observations page), the last
+						two weeks, as people sent them (other US centers' observations need a key: see each
+						center's site).
+						{#if atesData}ATES ratings: from files this site's owner downloaded from Avalanche
+							Canada's trip planner, as published there.{/if}
+						Measure: tap out a line, tap a run or route and choose Profile, or open a GPX track (it stays
+						on this device).
+					</p>
+					<p class="faint">
+						Avalanche danger zones and ratings exactly as published by avalanche.org's centers and
+						Avalanche Canada. An expired rating stays, marked as expired, until the next bulletin
+						comes in (grey if none has a day later). {#if concernCfg}Avalanche shows start zones and
+							runouts: this app's own experimental arithmetic on the bulletin and the terrain, using
+							approximate treeline numbers. It isn't a forecast, and ground it leaves clear isn't
+							safe ground. Trees, cornices and small gullies don't show, and slides can run further.
+							Runouts follow Flow-Py (D'Amboise and others, 2022).{:else}Avalanche shows the terrain
+							a bulletin's problems describe, using approximate treeline numbers. It doesn't rate
+							any slope.{/if}
+					</p>
+				</div>
+			</PopupWindow>
 		{/if}
 
 		{#snippet typeRow<T extends string>(
@@ -4718,16 +4713,24 @@
 		right: var(--map-panel, 0px);
 		transition: right var(--ease-slide);
 	}
-	/* The popup follows the theme (it was MapLibre's white with the old ink and accent,
-	   white in dark mode too). */
+	/* A pin's label, pointing at it: the popups' look (theme.css), in small. */
 	.map :global(.maplibregl-popup-content) {
 		font: inherit;
 		font-size: var(--fs-sm);
-		border-radius: 12px;
-		padding: 10px 14px;
+		border-radius: 16px;
+		border: 1px solid var(--glass-border);
+		padding: 12px 14px;
 		background: var(--surface);
 		color: var(--text);
 		box-shadow: var(--glass-shadow);
+	}
+	/* Clear of the ✕. */
+	.map :global(.maplibregl-popup-content > strong) {
+		display: block;
+		padding-right: 32px;
+		font-family: var(--font-num);
+		font-size: var(--fs-md);
+		letter-spacing: -0.01em;
 	}
 	.map :global(.maplibregl-popup-anchor-bottom .maplibregl-popup-tip),
 	.map :global(.maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip),
@@ -4746,7 +4749,19 @@
 		border-left-color: var(--surface);
 	}
 	.map :global(.maplibregl-popup-close-button) {
+		top: 8px;
+		right: 8px;
+		width: 28px;
+		height: 28px;
+		padding: 0;
+		border-radius: 50%;
+		background: var(--surface-2);
 		color: var(--text-2);
+		font-size: var(--fs-md);
+		line-height: 1;
+	}
+	.map :global(.maplibregl-popup-close-button:hover) {
+		background: var(--hover);
 	}
 	.map :global(.maplibregl-popup-content a) {
 		color: var(--accent-ink);
@@ -4998,8 +5013,7 @@
 		.wrap.sheet .o-fold {
 			visibility: hidden;
 		}
-		.wrap .top,
-		.wrap .info {
+		.wrap .top {
 			left: 10px;
 		}
 	}
@@ -5251,33 +5265,12 @@
 	}
 
 	.info {
-		position: absolute;
-		top: 136px;
-		left: calc(var(--map-inset, 0px) + 60px);
-		right: 10px;
-		max-width: 360px;
-		z-index: 1001;
-		padding: 12px 14px;
-		border-radius: 14px;
-		background: var(--surface);
-		border: 1px solid var(--border);
-		box-shadow: var(--glass-shadow);
 		font-size: var(--fs-xs);
-		color: var(--text);
 		display: grid;
 		gap: 6px;
 	}
 	.info p {
 		margin: 0;
-	}
-	.info .close {
-		justify-self: end;
-		border: 0;
-		background: transparent;
-		color: var(--accent);
-		font-weight: 600;
-		cursor: pointer;
-		padding: 2px 4px;
 	}
 
 	.legend {

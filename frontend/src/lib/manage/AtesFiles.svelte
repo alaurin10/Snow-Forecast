@@ -7,12 +7,15 @@
 <script lang="ts">
 	import { adminOverlays, deleteOverlay, putOverlay } from '../api';
 	import { friendlyError } from '../errors';
+	import Confirm from '../components/Confirm.svelte';
 	import type { OverlayFile } from '../types.gen';
 
 	let files = $state<OverlayFile[] | null>(null);
 	let busy = $state(false);
 	let error = $state<string | null>(null);
 	let input = $state<HTMLInputElement>();
+	/** The file whose Remove was pressed, while it's asked about. */
+	let asking = $state<string | null>(null);
 
 	const ORDER = ['non', 'simple', 'challenging', 'complex', 'extreme', 'unrated'];
 	const WORDS: Record<string, string> = {
@@ -49,7 +52,7 @@
 	}
 
 	async function remove(name: string) {
-		if (!confirm(`Remove ${name} from the map?`)) return;
+		asking = null;
 		busy = true;
 		error = null;
 		try {
@@ -89,7 +92,8 @@
 								)}{/if}
 						</span>
 					</div>
-					<button class="btn small" disabled={busy} onclick={() => remove(f.name)}>Remove</button>
+					<button class="btn small" disabled={busy} onclick={() => (asking = f.name)}>Remove</button
+					>
 				</li>
 			{/each}
 		</ul>
@@ -113,6 +117,16 @@
 		/>
 	</div>
 </section>
+
+{#if asking}
+	{@const name = asking}
+	<Confirm
+		title="Remove {name} from the map?"
+		action="Remove"
+		onaccept={() => remove(name)}
+		oncancel={() => (asking = null)}
+	/>
+{/if}
 
 <style>
 	.ates {

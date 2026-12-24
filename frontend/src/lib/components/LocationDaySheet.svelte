@@ -11,7 +11,7 @@
 	import { elevation, snow, temperature, type UnitSystem } from '../units';
 	import type { BandOut, PeriodOut, Snapshot } from '../types.gen';
 	import ForecastChart from '../charts/ForecastChart.svelte';
-	import Sheet from './Sheet.svelte';
+	import Popup from './Popup.svelte';
 
 	interface Props {
 		id: string;
@@ -59,18 +59,18 @@
 		v === null || v === undefined ? '–' : temperature(v, units);
 </script>
 
-<Sheet
+<Popup
 	title={snap?.location.name ?? name}
 	sub="{weekday(date)} {monthDay(date)}{band
 		? ` · ${band.label}, ${elevation(band.elev_m, units)}`
 		: ''}"
-	width={780}
+	wide
 	{onclose}
 >
 	{#if error}
 		<p class="muted" role="alert">{error}</p>
 	{:else if !snap || !band}
-		<p class="muted" aria-live="polite">Loading…</p>
+		<p class="muted wait" aria-live="polite">Loading…</p>
 	{:else}
 		{#if snap.bands.length > 1}
 			<div class="seg elev" role="group" use:glide aria-label="Elevation">
@@ -85,12 +85,12 @@
 			<div>
 				<span class="eyebrow">Day</span>
 				<strong class="num">{amount(day)}</strong>
-				{#if day?.quality}<small>{day.quality}</small>{/if}
+				<small>{day?.quality ?? '\u00a0'}</small>
 			</div>
 			<div>
 				<span class="eyebrow">Night</span>
 				<strong class="num">{amount(night)}</strong>
-				{#if night?.quality}<small>{night.quality}</small>{/if}
+				<small>{night?.quality ?? '\u00a0'}</small>
 			</div>
 			<div>
 				<span class="eyebrow">High / low</span>
@@ -116,9 +116,25 @@
 		{/if}
 		<a class="btn more" href={resolve('/location/[id]', { id })}>Full forecast →</a>
 	{/if}
-</Sheet>
+</Popup>
 
 <style>
+	/* As tall as the day it's waiting for (the elevations, the sums, the chart and the
+	   button), so the popup opens at its full height. */
+	.wait {
+		margin: 0;
+		min-height: 686px;
+	}
+	@media (max-width: 1099px) {
+		.wait {
+			min-height: 778px;
+		}
+	}
+	@media (max-width: 640px) {
+		.wait {
+			min-height: 607px;
+		}
+	}
 	.elev {
 		justify-self: start;
 		max-width: 100%;

@@ -47,6 +47,8 @@ export interface Planes {
 	typeChannels: 2 | 3;
 	typeWidth: number;
 	typeHeight: number;
+	/** Region pixels per type pixel (TYPE_DS unless the frame says otherwise). */
+	typeDs?: number;
 	/** Region pixels per rate pixel. */
 	ds: number;
 }
@@ -68,6 +70,7 @@ export function parse(raw: Uint8Array): Planes | null {
 	const typeHeight = v.getUint16(10, true);
 	const ds = raw[12];
 	const planes = raw[13];
+	const typeDs = v.getUint16(14, true) || TYPE_DS;
 	const n = width * height;
 	const tn = typeWidth * typeHeight;
 	if (!ds || (planes !== 2 && planes !== 3) || !n || !tn) return null;
@@ -83,7 +86,7 @@ export function parse(raw: Uint8Array): Planes | null {
 		unfilter(plane, typeWidth, typeHeight);
 		for (let i = 0; i < tn; i++) type[typeChannels * i + k] = plane[i];
 	}
-	return { rate, width, height, type, typeWidth, typeHeight, typeChannels, ds };
+	return { rate, width, height, type, typeWidth, typeHeight, typeChannels, typeDs, ds };
 }
 
 /**

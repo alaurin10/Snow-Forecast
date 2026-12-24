@@ -323,6 +323,7 @@ def cmd_map(args: argparse.Namespace, settings: Settings) -> int:
     jobs = {
         "radar": w.radar,
         "wide": w.wide_radar,
+        "world": w.world_radar,
         "forecast": w.forecast_frames,
         "totals": w.totals_fields,
         "layers": w.weather_layers,
@@ -676,6 +677,7 @@ def build_parser() -> argparse.ArgumentParser:
         choices=[
             "radar",
             "wide",
+            "world",
             "forecast",
             "totals",
             "layers",

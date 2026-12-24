@@ -81,6 +81,11 @@ class MapConfig(BaseModel):
     wide_region: tuple[float, float, float, float] | None = (15.0, -170.0, 72.0, -50.0)
     wide_width: int = Field(1800, ge=200, le=4000)  # about 4–7 km a pixel
     wide_minutes: int = Field(12, ge=1)
+    # The radar round the world (maps/world.py): RainViewer's mosaic, with GFS where no
+    # radar reaches and as the forecast to 16 days, drawn beneath the two above. False: off
+    # (then the map shows precipitation over the two boxes alone).
+    world_radar: bool = True
+    world_minutes: int = Field(10, ge=5)
     # The pressure layer's box: highs and lows are ~1000 km across and come from far
     # away, so the whole world to 80° (Web Mercator stretches the poles out of reach).
     pressure_region: tuple[float, float, float, float] = (-80.0, -180.0, 80.0, 180.0)

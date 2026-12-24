@@ -51,6 +51,12 @@ describe('codec', () => {
 		expect(channel(2)).toEqual(want.filled.flat());
 		expect(want.filled[0]).toEqual([0, 128, 255, 255]);
 	});
+	it('reads the size of the type planes, for frames that keep them coarser', () => {
+		const raw = new Uint8Array(gunzipSync(bin));
+		expect(parse(raw)!.typeDs).toBe(4);
+		raw[14] = 8; // the header's last number, which only such frames fill in
+		expect(parse(raw)!.typeDs).toBe(8);
+	});
 	it('turns down anything else', () => {
 		expect(parse(new Uint8Array(4))).toBeNull();
 		const raw = new Uint8Array(gunzipSync(bin));

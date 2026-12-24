@@ -13,9 +13,9 @@ then GEFS's average; and the wind at ridge level (700 hPa) under a westerly jet:
 region's fine pictures every 3 hours for 12 hours, under them the world's coarse ones
 every 6 hours for two days, each with its vectors for the arrows; gusts at 10 m every 3
 hours for 12 hours, blowing the jet's way at a third of its speed, with their vectors
-too; and ECMWF's weeks ahead (the Long range layer): a made-up EC46 run kept where the
-worker keeps it, so a tap reads it too, and its Snow and Pattern pictures. Written fresh
-each run (no binaries in git).
+too; the radar round the world (world_radar); and ECMWF's weeks ahead (the Long range
+layer): a made-up EC46 run kept where the worker keeps it, so a tap reads it too, and its
+Snow and Pattern pictures. Written fresh each run (no binaries in git).
 
     uv run --frozen python ../frontend/e2e/precip_fixture.py <data>/precip
 """
@@ -530,6 +530,70 @@ def long_range(out: Path, region, now: int, view: str) -> list[dict]:
     return [dataclasses.asdict(f) for f in layers.long_range(r, region, view, []) or []]
 
 
+def world_radar(out: Path, now: int) -> None:
+    """The loop round the world (maps/world.py; `world/`), to e2e/worldradar.spec.ts: snow
+    over Europe where its radars see, rain over the ocean where none do (from the forecast),
+    and after the hand-over the forecast's rain over both."""
+    out.mkdir(exist_ok=True)
+    region = box_region(-60.0, -180.0, 78.0, 180.0, 1024)
+    lons, lats = region.lonlats()
+
+    def patch(south: float, west: float, north: float, east: float) -> np.ndarray:
+        rows = (lats > south) & (lats < north)
+        return rows[:, None] & ((lons > west) & (lons < east))[None, :]
+
+    europe, ocean = patch(40, 0, 60, 30), patch(-30, -40, 0, 0)
+
+    def save(prefix: str, t: int, data: bytes) -> str:
+        name = f"{prefix}{t}-{hashlib.sha1(data).hexdigest()[:12]}.{dataframe.EXT}"
+        (out / name).write_bytes(data)
+        return name
+
+    def numbers(where: np.ndarray, kind: int, ds: int = 1) -> bytes:
+        rate = np.where(where, 4.0, 0.0).astype(np.float32)
+        return dataframe.encode(rate, np.full(rate.shape, kind, np.uint8), ds)
+
+    snow, rain = numbers(europe, SNOW_T), numbers(europe | ocean, RAIN_T, 4)
+    codes = np.where(europe, dataframe.RATE_STEPS, 0).astype(np.uint8)
+    none = np.zeros((1, 1), np.uint8)
+    seen = save("c", now, dataframe.pack(codes, [none, none], 1))
+    frames, fill = [], []
+    for i in range(6, -1, -1):
+        t = now - i * 1200
+        frames.append({"kind": "radar", "t": t, "past": True, "span_h": 0, "valid": t, "ds": 1})
+        frames[-1]["data"] = save("r", t, snow)
+    hour = now // 3600 * 3600
+    for h, span in [(h, 1) for h in range(-3, 25)] + [(h, 6) for h in range(30, 385, 6)]:
+        t = hour + h * 3600
+        valid = t - span * 1800
+        data = save("f", t, rain)
+        if valid < now + 1800:
+            f = {"t": valid, "span_h": span, "kind": "forecast"}
+            fill.append({**f, "data": data, "file": data})
+        else:
+            f = {"kind": "forecast", "t": t, "past": False, "span_h": span, "valid": valid}
+            frames.append({**f, "ds": 4, "data": data})
+    for f in frames:
+        f |= {"file": f["data"], "key": f["data"], "south": "", "src": {}, "palette": "fine"}
+    index = {
+        "version": 3,
+        "generated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "region": region.key,
+        "bounds": region.bounds,
+        "width": region.width,
+        "height": region.height,
+        "now": now,
+        "frames": frames,
+        "totals": [],
+        "layers": {
+            "fill": {"frames": fill},
+            "seen": {"frames": [{"t": now, "data": seen, "file": seen, "key": seen}]},
+        },
+        "attribution": [],
+    }
+    (out / "index.json").write_text(json.dumps(index))
+
+
 def main(out: Path) -> None:
     """Everything drawn on every core: the tests wait for this before the first one."""
     out.mkdir(parents=True, exist_ok=True)
@@ -680,6 +744,7 @@ def write(out: Path, pool: ProcessPoolExecutor) -> None:
         "attribution": [],
     }
     (out / "index.json").write_text(json.dumps(index))
+    world_radar(out / "world", now)
 
 
 if __name__ == "__main__":

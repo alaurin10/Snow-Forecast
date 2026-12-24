@@ -13,9 +13,9 @@ import {
 	bracketHours,
 	elevationFor,
 	widePlace,
-	wideWindow,
-	worldsIn
+	wideWindow
 } from './totallayer';
+import { worldsIn } from './globe';
 import { hoursAt, posAt, totalMarks, totalWords } from '../weather';
 
 const dir = new URL('./__fixtures__/', import.meta.url);

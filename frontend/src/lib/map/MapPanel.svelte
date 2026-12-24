@@ -1,7 +1,7 @@
 <!--
   The one panel a tap on the map opens, whatever was tapped (a station, a field report, a
   hut, a run, a glacier, an avalanche zone, the spot itself), so it always opens in the
-  same place: docked to the right edge on desktop, a bottom sheet above the tab bar on
+  same place: docked to the right edge on desktop, a panel above the tab bar on
   phones and tablets (a peek or most of the map: a swipe anywhere on it, or a tap on its
   title bar). A fixed header (what it is, its name,
   close) and chips for the other things under the tap, which switch the content in place;
@@ -9,7 +9,7 @@
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { panel } from '../motion';
+	import { popup } from '../motion';
 	import { glide } from '../glide';
 
 	interface Props {
@@ -114,8 +114,8 @@
 		}
 		if (mode !== 'sheet') return;
 		const h = dragH ?? 0;
-		// Pulled well below the peek: put away, from where the finger left it (it fades
-		// out from there rather than jumping back up first).
+		// Pulled well below the peek: put away, from where the finger left it (it drops
+		// from there rather than jumping back up first).
 		if (dy > 24 && h < max * PEEK * 0.6) return onclose();
 		dragH = null;
 		if (dy < -24) full = true;
@@ -162,7 +162,7 @@
 </script>
 
 <div
-	class="mappanel"
+	class="mappanel popcard"
 	class:full
 	class:dragging={dragH != null}
 	class:through
@@ -170,7 +170,7 @@
 	aria-label={title}
 	data-map-panel
 	bind:this={el}
-	transition:panel={{ origin: 'top right' }}
+	transition:popup
 	onwheel={wheel}
 	style:--peek={PEEK}
 	style:--full={FULL}
@@ -191,15 +191,15 @@
 			onkeydown={(e) =>
 				(e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), (full = !full))}
 		>
-			<span aria-hidden="true"></span>
+			<span class="popgrab" aria-hidden="true"></span>
 		</button>
-		<header>
-			<div class="names">
+		<header class="pophead">
+			<div class="popnames">
 				<span class="kind eyebrow">{kind}</span>
-				<strong class="title" {title}>{title}</strong>
+				<strong class="title poptitle" {title}>{title}</strong>
 				{#if sub}{@render sub()}{/if}
 			</div>
-			<button class="x" onclick={onclose} aria-label="Close">✕</button>
+			<button class="popx" onclick={onclose} aria-label="Close">✕</button>
 		</header>
 	</div>
 	{#if chips.length > 1}
@@ -211,7 +211,7 @@
 			{/each}
 		</div>
 	{/if}
-	<div class="body" bind:this={body}>
+	<div class="body popbody" bind:this={body}>
 		{@render children()}
 	</div>
 </div>
@@ -224,17 +224,7 @@
 		width: 360px;
 		max-height: calc(100% - 20px);
 		z-index: 1003;
-		display: flex;
-		flex-direction: column;
-		border-radius: 16px;
-		border: 1px solid var(--glass-border);
-		/* Solid enough to read over busy satellite imagery. */
-		background: color-mix(in srgb, var(--surface) 94%, transparent);
-		box-shadow: var(--glass-shadow);
-		backdrop-filter: var(--blur-glass);
-		color: var(--text);
 		font-size: var(--fs-sm);
-		overflow: hidden;
 		pointer-events: auto;
 	}
 	.mappanel.through {
@@ -242,19 +232,6 @@
 	}
 	.handle {
 		display: none;
-	}
-	header {
-		flex: none;
-		display: flex;
-		align-items: flex-start;
-		gap: 8px;
-		padding: 10px 8px 6px 14px;
-	}
-	.names {
-		flex: 1;
-		min-width: 0;
-		display: grid;
-		gap: 1px;
 	}
 	.kind {
 		font-size: var(--fs-2xs);
@@ -265,28 +242,9 @@
 		text-overflow: ellipsis;
 	}
 	.title {
-		font-family: var(--font-num);
-		font-size: var(--fs-lg);
-		font-weight: 700;
-		letter-spacing: -0.01em;
-		line-height: 1.3;
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
-	}
-	.x {
-		flex: none;
-		width: 32px;
-		height: 32px;
-		border: 0;
-		border-radius: 10px;
-		background: transparent;
-		color: var(--text-2);
-		font-size: var(--fs-sm);
-		cursor: pointer;
-	}
-	.x:hover {
-		background: var(--hover);
 	}
 	/* Everything under the tap: a well with the one shown raised, like the app's
 	   segmented controls and the Layers tiles. */
@@ -294,10 +252,10 @@
 		flex: none;
 		display: flex;
 		gap: 2px;
-		margin: 0 12px 10px;
+		margin: 0 16px 10px;
 		padding: 3px;
 		width: max-content;
-		max-width: calc(100% - 24px);
+		max-width: calc(100% - 32px);
 		border-radius: 999px;
 		background: var(--surface-2);
 		overflow-x: auto;
@@ -337,14 +295,9 @@
 	}
 	.body {
 		flex: 1 1 auto;
-		min-height: 0;
-		overflow-y: auto;
-		overscroll-behavior: contain;
-		padding: 12px 12px 14px;
-		border-top: 1px solid var(--border);
 	}
 
-	/* Phones and tablets: a bottom sheet above the floating tab bar, at a peek or most of
+	/* Phones and tablets: above the floating tab bar, at a peek or most of
 	   the map's height, whatever it holds. */
 	@media (max-width: 1099px) {
 		.mappanel {
@@ -357,7 +310,6 @@
 			margin: 0 auto;
 			height: var(--drag-h, calc(100% * var(--peek)));
 			max-height: calc(100% - 84px - env(safe-area-inset-bottom) - 10px);
-			border-radius: 18px;
 			transition: height 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
 		}
 		.mappanel.full {
@@ -388,25 +340,19 @@
 			user-select: none;
 			-webkit-user-select: none;
 		}
+		/* Over the handle's mark, at the top edge (.popgrab). */
 		.handle {
-			display: grid;
-			place-items: center;
-			height: 22px;
+			display: block;
+			position: absolute;
+			top: 0;
+			left: 0;
+			z-index: 1;
+			height: 18px;
 			width: 100%;
 			border: 0;
 			padding: 0;
 			background: transparent;
 			cursor: grab;
-		}
-		.handle span {
-			width: 40px;
-			height: 5px;
-			border-radius: 3px;
-			background: var(--text-3);
-			opacity: 0.6;
-		}
-		header {
-			padding-top: 0;
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {

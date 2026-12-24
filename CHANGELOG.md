@@ -8,6 +8,13 @@ Notable changes to Snow Watch. The format follows
 
 ### Added
 
+- **Radar round the world.** The Radar layer no longer ends at the edge of North America:
+  pan or zoom out anywhere, on the globe or the flat map, for the past 2 to 3 hours of the
+  world's radars (RainViewer). Where no radar reaches (the oceans, much of Africa and
+  Asia) NOAA's GFS fills in, hatched as before, and **Radar only** leaves it out. Past now
+  it carries on as GFS's forecast to 16 days, so rain and snow no longer stop at the
+  West's box. The finer radar and forecast over the West and North America stay on top and
+  fade into it, and a tap reads the radar anywhere. `map.world_radar: false` turns it off.
 - **Air temperature round the world.** The map's Temperature layer now colours the land
   everywhere, not only western North America: every 3 hours to 3½ days, then every 6 hours
   to 16 days, from NOAA's GFS. Zoomed in, each spot is at its own elevation, up to the
@@ -123,6 +130,11 @@ Notable changes to Snow Watch. The format follows
 
 ### Changed
 
+- **One popup window everywhere.** Alerts, a day hour by hour, a period's details, storms,
+  sharing, Compare's lists, jump to a location, and the map's About, Offline maps and
+  avalanche warning all open as the same card in the middle of the screen, a little low,
+  instead of from its foot or its side. Tap off it, or swipe down, and it drops away. The
+  map's tapped spot, Layers and pins have the same look, and "Remove?" asks in it too.
 - **The likely range fits the forecast.** It always takes in the total it is shown with, and
   an ensemble whose grid misses the mountain (the Canadian one had no snow at Hurricane
   Ridge in a storm) is left out of it.
@@ -356,6 +368,8 @@ Notable changes to Snow Watch. The format follows
 
 ### Fixed
 
+- The backup radar (RainViewer, when Environment Canada's is down) drew wintry mix as
+  violent rain.
 - **ICON's run is its latest again.** Open-Meteo moved ICON to a new folder on 30 November;
   the app read the old one, so its run date stood still and a new run started no refresh.
 - **Revelstoke's forecast is for the resort.** Its three heights shared one point on a valley
