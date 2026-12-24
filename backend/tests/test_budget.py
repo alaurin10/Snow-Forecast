@@ -155,7 +155,7 @@ def test_each_band_uses_its_own_ensemble() -> None:
     # Mid is the same either way.
     assert own.bands[1].windows["d6_10"].ens == mid_only.bands[1].windows["d6_10"].ens
     # Base and summit: their own members, not mid's scaled ("estimated" no more).
-    for i, f in ((0, 0.5), (2, 1.6)):
+    for i in (0, 2):
         w_own, w_mid = own.bands[i].windows["d6_10"], own.bands[1].windows["d6_10"]
         assert w_own.ens is not None and not w_own.ens.estimated
         assert w_own.members_cm and w_own.scale is None
@@ -164,10 +164,20 @@ def test_each_band_uses_its_own_ensemble() -> None:
         e = [p.ens for p in own.bands[i].periods if p.ens is not None]
         assert e and not any(x.estimated for x in e)
         assert w_mid.ens is not None
-        # The band's members are mid's × f in snow water (its own snow ratios apply).
-        assert sum(w_own.members_cm_raw or []) == pytest.approx(
-            f * sum(w_mid.members_cm_raw or []), rel=0.02
-        )
+
+
+def test_a_bands_own_members_are_fitted_to_its_own_forecast() -> None:
+    """Over a storm they average it, whatever share of mid's snow they came with."""
+    base = load_responses(FIXTURES / "whistler")
+    for s in ALL:
+        base[f"ens_{s}"] = three_bands(base[f"ens_{s}"])
+    loc = seed()["whistler"]
+    snap, _ = build_snapshot(loc, inputs_from_responses(loc, base, CFG), CFG, captured_at())
+    for band in snap.bands[1:]:  # the base has rain
+        w = band.windows["next5"]
+        raw = w.members_cm_raw or []
+        assert w.snow_cm_raw is not None and w.snow_cm_raw > 5
+        assert sum(raw) / len(raw) == pytest.approx(w.snow_cm_raw, rel=0.25)
 
 
 def test_a_band_missing_any_system_scales_mids_instead() -> None:

@@ -128,6 +128,9 @@ Notable changes to Snow Watch. The format follows
   avalanche warning all open as the same card in the middle of the screen, a little low,
   instead of from its foot or its side. Tap off it, or swipe down, and it drops away. The
   map's tapped spot, Layers and pins have the same look, and "Remove?" asks in it too.
+- **The likely range fits the forecast.** It always takes in the total it is shown with, and
+  an ensemble whose grid misses the mountain (the Canadian one had no snow at Hurricane
+  Ridge in a storm) is left out of it.
 - **The map's buttons stay open beside a short menu.** On phones and tablets, Locate, 3D and
   More fold into one button only when the open control would cover them, so they stay put
   beside Base's few types.
@@ -358,6 +361,8 @@ Notable changes to Snow Watch. The format follows
 
 ### Fixed
 
+- **ICON's run is its latest again.** Open-Meteo moved ICON to a new folder on 30 November;
+  the app read the old one, so its run date stood still and a new run started no refresh.
 - **Revelstoke's forecast is for the resort.** Its three heights shared one point on a valley
   slope 5 km away; now each is where that height is on the resort. A database made before
   this moves by itself, unless the location was edited.

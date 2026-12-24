@@ -4,12 +4,22 @@ from __future__ import annotations
 
 import gzip
 from datetime import date
+from typing import Any
 
 import pytest
 
 from snowwatch.analysis.build import build_snapshot
 from snowwatch.doc import Snapshot
-from tests.helpers import captured_at, config, fixture_inputs, fixture_snapshot, seed
+from tests.helpers import (
+    FIXTURES,
+    captured_at,
+    config,
+    fixture_inputs,
+    fixture_snapshot,
+    inputs_from_responses,
+    load_responses,
+    seed,
+)
 
 LOCS = ["crystal", "snoqualmie", "rainy", "whistler", "revelstoke", "sunshine"]
 
@@ -30,6 +40,37 @@ def test_hourly_adds_up_to_the_bars(loc_id: str) -> None:
             assert swe == pytest.approx(p.swe_mm, abs=0.05 + 0.005 * p.hours), (band.band, p.key)
             snow = sum(h.snow_cm[i] or 0 for i in idx)  # each hour rounded to 0.1
             assert snow == pytest.approx(p.snow_cm or 0, abs=0.1 + 0.005 * p.hours)
+
+
+@pytest.mark.parametrize("loc_id", LOCS)
+def test_every_likely_range_takes_in_its_forecast(loc_id: str) -> None:
+    for band in fixture_snapshot(loc_id).bands:
+        for x in [*band.windows.values(), *band.periods]:
+            if x.ens is None or x.snow_cm is None:
+                continue
+            assert x.ens.p10 is not None and x.ens.p90 is not None
+            assert x.ens.p10 <= x.snow_cm <= x.ens.p90, (band.band, x)
+
+
+def test_an_ensemble_that_misses_the_mountain_leaves_the_range_not_the_forecast() -> None:
+    def next5(gem_scale: float) -> tuple[Any, Any]:
+        responses = dict(load_responses(FIXTURES / "whistler"))
+        got = responses["ens_gem_global"]
+        hourly = {
+            key: vals if key == "time" else [None if v is None else v * gem_scale for v in vals]
+            for key, vals in got["hourly"].items()
+        }
+        responses["ens_gem_global"] = {**got, "hourly": hourly}
+        loc = seed()["whistler"]
+        inputs = inputs_from_responses(loc, responses, config())
+        snap, _ = build_snapshot(loc, inputs, config(), captured_at())
+        return snap, snap.bands[1].windows["next5"]
+
+    whole, a = next5(1.0)
+    none, b = next5(0.0)
+    assert "gem_global" in whole.ensembles and "gem_global" not in none.ensembles
+    assert b.snow_cm == a.snow_cm and b.ens.n == a.ens.n - 21
+    assert b.ens.p10 > 0
 
 
 @pytest.mark.parametrize("loc_id", LOCS)
