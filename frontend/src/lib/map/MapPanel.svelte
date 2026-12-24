@@ -9,7 +9,7 @@
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { popup } from '../motion';
+	import { dropaway, popup } from '../motion';
 	import { glide } from '../glide';
 
 	interface Props {
@@ -170,7 +170,8 @@
 	aria-label={title}
 	data-map-panel
 	bind:this={el}
-	transition:popup
+	in:popup
+	out:dropaway
 	onwheel={wheel}
 	style:--peek={PEEK}
 	style:--full={FULL}

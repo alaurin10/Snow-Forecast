@@ -22,7 +22,7 @@
 	} from '../prefs.svelte';
 	import { STATION_METRICS } from './stations';
 	import { swipeClose } from '../swipeclose';
-	import { popup } from '../motion';
+	import { dropaway, popup } from '../motion';
 
 	interface Props {
 		/** Slope and aspect need the terrain worker (missing on old browsers). */
@@ -314,7 +314,8 @@
 	aria-label="Map layers"
 	id="map-layers"
 	use:swipeClose={{ onclose, media: '(max-width: 1099px)' }}
-	transition:popup
+	in:popup
+	out:dropaway
 >
 	<header class="pophead">
 		<span class="popgrab" aria-hidden="true"></span>

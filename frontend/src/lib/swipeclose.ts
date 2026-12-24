@@ -65,11 +65,8 @@ export function swipeClose(node: HTMLElement, opts: SwipeCloseOptions) {
 		g = null;
 		if (mode !== 'pull') return;
 		if (pullCloses(dy, e.timeStamp - t0, node.offsetHeight)) {
-			// Off the foot of the screen, from wherever the finger left it.
-			const left = window.innerHeight - node.getBoundingClientRect().top;
-			node.style.transition = 'transform 180ms ease-in';
-			node.style.transform = `translateY(${dy + left + 24}px)`;
-			setTimeout(() => o.onclose(), 160);
+			// Left where the finger let go: `out:dropaway` (motion.ts) takes it on from there.
+			o.onclose();
 		} else reset(true);
 	};
 	const cancel = () => {

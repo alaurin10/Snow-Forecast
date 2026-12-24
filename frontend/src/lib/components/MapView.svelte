@@ -1598,7 +1598,10 @@
 	function panelsAbove(): number {
 		const tabs = dock?.querySelector(':scope > .docktabs');
 		if (!dock || !tabs) return 0;
-		const tops = [...dock.children].map((c) => c.getBoundingClientRect().top).filter((t) => t > 0);
+		const tops = [...dock.children]
+			.filter((c) => !c.hasAttribute('inert'))
+			.map((c) => c.getBoundingClientRect().top)
+			.filter((t) => t > 0);
 		return Math.max(0, Math.round(tabs.getBoundingClientRect().top - Math.min(...tops)));
 	}
 	function applyPadding(animate: boolean) {
@@ -4795,14 +4798,26 @@
 		/* One column no wider than the dock, so a long row of tabs scrolls rather than
 		   spilling past the screen's edges. */
 		grid-template-columns: minmax(0, 1fr);
-		gap: 8px;
+		grid-template-rows: auto auto;
 		justify-items: center;
 		pointer-events: none;
 	}
 	.dock > :global(*) {
+		grid-column: 1;
 		width: 100%;
 		max-width: 640px;
 		pointer-events: auto;
+	}
+	/* The open control stands on the row of tabs. One on its way out (inert) gives up its
+	   room at once and goes from where it stood, so the next opens in its own place rather
+	   than on top of it. */
+	.dock > :global(.item) {
+		grid-row: 1 / 2;
+		margin-bottom: 8px;
+	}
+	.dock > :global(.item[inert]) {
+		position: absolute;
+		bottom: 0;
 	}
 	/* A row of types alone: the space beside it is the map's, and its buttons'. */
 	.dock > :global(.item:not(:has(> :nth-child(2)))) {
@@ -4823,6 +4838,7 @@
 	   buttons off Layers (tabslot.ts). At once, not animated: a label that grows grows at
 	   once, and a slide after it would pass over the buttons on its way. */
 	.dock > :global(.docktabs) {
+		grid-row: 2;
 		max-width: 100%;
 		translate: var(--tabs-shift, 0px) 0;
 	}

@@ -368,6 +368,10 @@ Notable changes to Snow Watch. The format follows
 
 ### Fixed
 
+- **Closing things looks right.** A popup, Layers or the map's panel drops off the foot of
+  the screen when it's closed; swiped away, it no longer comes back into view and fades.
+  Changing the control at the foot of the map (Base, Terrain, Weather) swaps it in place,
+  rather than opening the new one above the old and then snapping it down.
 - The backup radar (RainViewer, when Environment Canada's is down) drew wintry mix as
   violent rain.
 - **ICON's run is its latest again.** Open-Meteo moved ICON to a new folder on 30 November;

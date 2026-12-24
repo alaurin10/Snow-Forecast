@@ -11,7 +11,7 @@
 	import type { Snippet } from 'svelte';
 	import { modal } from '../modal';
 	import { portal } from '../portal';
-	import { popup, scrim } from '../motion';
+	import { dropaway, popup, scrim } from '../motion';
 	import { swipeClose } from '../swipeclose';
 
 	interface Props {
@@ -99,7 +99,8 @@
 		class="popcard"
 		class:wide
 		bind:this={card}
-		transition:popup
+		in:popup
+		out:dropaway
 		use:swipeClose={{ onclose }}
 		role={ask ? 'alertdialog' : 'dialog'}
 		aria-modal="true"
@@ -138,7 +139,9 @@
 	.scrim {
 		position: fixed;
 		inset: 0;
-		background: rgb(8 14 28 / 0.42);
+		/* An image, not a background colour: iPhones paint the strip behind the clock in the
+		   colour of whatever covers the page, and take a moment to clear it afterwards. */
+		background: linear-gradient(rgb(8 14 28 / 0.42), rgb(8 14 28 / 0.42));
 		/* Without it, iPhones don't send taps on a plain element. */
 		cursor: pointer;
 		-webkit-tap-highlight-color: transparent;
