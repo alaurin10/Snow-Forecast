@@ -146,8 +146,8 @@
 		</table>
 		<p class="faint note">
 			{#if bySlr}
-				Snow depth is the snow water times a ratio from the temperature while it snows: 8:1 near
-				freezing up to 17:1 in the cold, so colder, drier snow piles up deeper.
+				Snow depth is the snow water times a ratio from the temperature while it snows: 6:1 near
+				freezing up to 12:1 in the cold, so colder, drier snow piles up deeper.
 			{:else}
 				Model snowfall uses a fixed {modelRatio}:1 snow-to-water ratio; colder, drier snow piles up
 				deeper.

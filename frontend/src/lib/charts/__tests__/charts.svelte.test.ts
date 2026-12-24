@@ -151,7 +151,7 @@ describe.each([
 				props: { band, bands: snap.bands, units: 'imperial', metric, range: 5 }
 			});
 			const ticks = [...container.querySelectorAll('.yaxis.right span')].map((e) => e.textContent);
-			expect(ticks).toEqual(['5:1', '8:1', '11:1', '14:1', '17:1', '20:1']);
+			expect(ticks).toEqual(['4:1', '6:1', '8:1', '10:1', '12:1', '14:1']);
 			const lines = container.querySelectorAll('.ovline');
 			expect(lines).toHaveLength(1);
 			expect(lines[0].getAttribute('d')).toMatch(/^M/);

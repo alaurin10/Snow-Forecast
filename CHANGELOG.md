@@ -123,6 +123,14 @@ Notable changes to Snow Watch. The format follows
 
 ### Changed
 
+- **Snow totals closer to what the stations measure.** Snow water becomes depth at 6, 8, 10
+  or 12 to 1 by the temperature while it snows (it was 8, 11, 14 and 17), tuned to the
+  depth the snow stations measured on 242 snow days this season. Totals, bars, alerts and
+  ratings all follow, up to about a third lower. The trend and the scorecard are
+  restated at the new ratios.
+- **The likely range fits the forecast.** It always takes in the total it is shown with, and
+  an ensemble whose grid misses the mountain (the Canadian one had no snow at Hurricane
+  Ridge in a storm) is left out of it.
 - **The map's buttons stay open beside a short menu.** On phones and tablets, Locate, 3D and
   More fold into one button only when the open control would cover them, so they stay put
   beside Base's few types.
@@ -353,6 +361,8 @@ Notable changes to Snow Watch. The format follows
 
 ### Fixed
 
+- **ICON's run is its latest again.** Open-Meteo moved ICON to a new folder on 30 November;
+  the app read the old one, so its run date stood still and a new run started no refresh.
 - **Revelstoke's forecast is for the resort.** Its three heights shared one point on a valley
   slope 5 km away; now each is where that height is on the resort. A database made before
   this moves by itself, unless the location was edited.

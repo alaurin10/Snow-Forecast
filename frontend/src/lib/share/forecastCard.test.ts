@@ -111,7 +111,7 @@ describe('the forecast share image', () => {
 		// Snow with the ratio: its zones in the key, its ticks on the right.
 		const r = draw('precip', 'slr');
 		expect(r.all).toContain('Wet–dry');
-		for (const k of ['5:1', '11:1', '20:1']) expect(r.all).toContain(k);
+		for (const k of ['4:1', '8:1', '14:1']) expect(r.all).toContain(k);
 		// Snow with wind: no guides at all.
 		const w = draw('precip', 'wind');
 		expect(w.all).not.toContain('Wet–dry');

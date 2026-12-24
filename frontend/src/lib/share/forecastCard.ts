@@ -388,7 +388,7 @@ function drawChart(ctx: Ctx, r: Rect, d: ForecastShare, steps: Step[], p: Palett
 			for (const v of [c.height(s.flLo), c.height(s.flHi), c.height(s.fl)])
 				if (v !== null) e.push(v);
 		axis = niceAxis(Math.min(...vals, ...e) * 0.9, Math.max(...vals, ...e) * 1.05, 4);
-	} else if (d.metric === 'slr') axis = { min: 4, max: 20, ticks: [5, 8, 11, 14, 17, 20] };
+	} else if (d.metric === 'slr') axis = { min: 4, max: 14, ticks: [4, 6, 8, 10, 12, 14] };
 	else axis = { min: 0, max: 100, ticks: [0, 25, 50, 75, 100] };
 	const yAt = (v: number) => plot.y + plot.h - ((v - axis.min) / (axis.max - axis.min)) * plot.h;
 
@@ -410,7 +410,7 @@ function drawChart(ctx: Ctx, r: Rect, d: ForecastShare, steps: Step[], p: Palett
 			);
 		else if (ov === 'wind') ovAxis = fitAxis(0, Math.max(10, ...v), n, true);
 		else if (ov === 'cloud') ovAxis = cloudAxis(n);
-		else if (ov === 'slr') ovAxis = { min: 4, max: 20, ticks: [5, 8, 11, 14, 17, 20] };
+		else if (ov === 'slr') ovAxis = { min: 4, max: 14, ticks: [4, 6, 8, 10, 12, 14] };
 		else {
 			const e = [...v, ...elevs];
 			ovAxis = e.length
@@ -443,10 +443,10 @@ function drawChart(ctx: Ctx, r: Rect, d: ForecastShare, steps: Step[], p: Palett
 	// Snow-ratio zones behind everything else (fainter as a second metric's).
 	if (gm === 'slr') {
 		const zones = [
-			{ lo: 4, hi: 9.5, color: p.mix, a: 0.1 },
-			{ lo: 9.5, hi: 12.5, color: p.snow, a: 0.07 },
-			{ lo: 12.5, hi: 15.5, color: p.snow, a: 0.13 },
-			{ lo: 15.5, hi: 20, color: p.snow, a: 0.2 }
+			{ lo: 4, hi: 7, color: p.mix, a: 0.1 },
+			{ lo: 7, hi: 9, color: p.snow, a: 0.07 },
+			{ lo: 9, hi: 11, color: p.snow, a: 0.13 },
+			{ lo: 11, hi: 14, color: p.snow, a: 0.2 }
 		];
 		for (const z of zones) {
 			ctx.globalAlpha = z.a * (guidesRight ? 0.6 : 1);
