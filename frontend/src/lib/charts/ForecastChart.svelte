@@ -27,15 +27,11 @@
 		buildSteps,
 		clampWindow,
 		cloudAxis,
-		firstHours,
 		fitAxis,
-		joinHourly,
-		lowestSource,
 		nearest,
 		niceAxis,
 		pairedAxes,
 		pinchWindow,
-		SOURCE_WORDS,
 		stepHours,
 		stretch,
 		windowStarts,
@@ -122,9 +118,6 @@
 		first?: boolean;
 		/** Just the strip (under the lanes of the "All" view). */
 		tlonly?: boolean;
-		/** The Observed tab's chart: the band's past days and the rest of today, with the
-		 *  forecast's own ranges and timeline over them (docs/OBSERVED-REDESIGN-PLAN.md). */
-		pastDays?: boolean;
 		/** How well you'll see on the mountain (the snapshot's `sky`): the cloud view
 		 *  becomes a cross-section through the mountain's heights. */
 		sky?: SkyOut | null;
@@ -151,7 +144,6 @@
 		last = false,
 		first = false,
 		tlonly = false,
-		pastDays = false,
 		sky = null,
 		skyBands
 	}: Props = $props();
@@ -168,17 +160,7 @@
 			? prefs.chartOverlay
 			: null
 	);
-	// The Observed tab's view (docs/OBSERVED-REDESIGN-PLAN.md): the past days in front of
-	// the rest of today, as one series; "now" is then an index into it (H0). The forecast
-	// chart never shows them.
-	const past = $derived(pastDays && band.past?.t.length ? band.past : null);
-	const H0 = $derived(past ? past.t.length : 0);
-	const restOfToday = $derived.by(() => {
-		const today = dateOf(band.hourly.t[0] ?? '');
-		const n = band.hourly.t.findIndex((t) => dateOf(t) !== today);
-		return firstHours(band.hourly, n < 0 ? band.hourly.t.length : n);
-	});
-	const hourly = $derived(past ? joinHourly(past, restOfToday) : band.hourly);
+	const hourly = $derived(band.hourly);
 	const ranges = $derived(availableRanges(hourly.t.length));
 	// Any whole number of days up to the longest the data fills (the strip under the chart
 	// can stretch to any of them); the buttons are the usual ones.
@@ -187,32 +169,22 @@
 	/** Hours per step. */
 	const SH = $derived(stepHours(R));
 	// Every step to the end of the data; the chart shows a window of them. It starts now
-	// (the past view: ends at the end of today) and moves with the timeline under it.
+	// and moves with the timeline under it.
 	const allSteps = $derived(buildSteps(hourly, R, true));
-	/** The first step at or after now: where the chart opens. */
-	const nowStep = $derived.by(() => {
-		const k = allSteps.findIndex((st) => st.i0 >= H0);
-		return k < 0 ? 0 : k;
-	});
 	const nWin = $derived(Math.min((R * 24) / SH, allSteps.length));
 	const maxOff = $derived(Math.max(0, allSteps.length - nWin));
 	const off = $derived.by(() => {
 		const t = startMs ?? (start ? Date.parse(start) : null);
-		if (t === null) return pastDays ? maxOff : Math.min(maxOff, nowStep);
+		if (t === null) return 0;
 		const k = allSteps.findIndex((st) => Date.parse(st.t) >= t);
 		return k < 0 ? maxOff : Math.min(maxOff, k);
 	});
-	/** The window reaches back before now: its totals count from its own first step. */
-	const intoPast = $derived(pastDays || off < nowStep);
-	// The running total "from now" leaves out the snow before now.
-	const preNow = $derived(nowStep > 0 ? (allSteps[nowStep - 1]?.cum ?? 0) : 0);
 	const steps = $derived.by(() => {
 		const win = allSteps.slice(off, off + nWin);
 		// A popup's running total starts at its own first step, and so does the chart's when
-		// snow totals are set to start at the first day shown (Settings), or when it shows
-		// the past.
-		const fromStart = embedded || prefs.snowTotal === 'window' || intoPast;
-		const base = fromStart && win.length ? win[0].cum - win[0].snow : preNow;
+		// snow totals are set to start at the first day shown (Settings); else it starts now.
+		const fromStart = embedded || prefs.snowTotal === 'window';
+		const base = fromStart && win.length ? win[0].cum - win[0].snow : 0;
 		return base ? win.map((st) => ({ ...st, cum: st.cum - base })) : win;
 	});
 	// The scales fit the window in view: as it moves, the axes re-fit to what it shows.
@@ -226,26 +198,6 @@
 			steps.every((st) => st.snow < 0.05)
 	);
 	const noSnowRain = $derived(noSnow && steps.some((st) => st.rain > 0.005));
-	/** Where a past step's values came from, for its readout (null for the forecast). */
-	const sourceOf = (st: Step, m: Metric): string | null => {
-		const src = band.past_src;
-		if (!past || !src || st.i0 >= H0) return null;
-		const group =
-			m === 'precip' || m === 'slr'
-				? src.water
-				: m === 'temp'
-					? src.temp
-					: m === 'wind'
-						? src.wind
-						: m === 'cloud'
-							? src.cloud
-							: null;
-		const idx = Array.from({ length: st.hours }, (_, j) => st.i0 + j).filter((i) => i < H0);
-		const code = group ? lowestSource(idx.map((i) => group[i])) : 'mdl';
-		// The models' own estimate is what the whole past is: only a step from anything
-		// else says so.
-		return code && code !== 'mdl' ? `Past, ${SOURCE_WORDS[code]}` : null;
-	};
 	const N = $derived(Math.max(1, steps.length));
 	const W = $derived(1000 / N);
 	const H = 300;
@@ -254,11 +206,7 @@
 	const hv = $derived.by(() => {
 		if (!steps.length) return 0;
 		const t = hoverT ? Date.parse(hoverT) : NaN;
-		// The past view opens on the newest step before now.
-		if (Number.isNaN(t))
-			return pastDays
-				? Math.max(0, Math.min(steps.length - 1, nowStep - 1 - off))
-				: Math.min(steps.length - 1, Math.floor(steps.length / 4));
+		if (Number.isNaN(t)) return Math.min(steps.length - 1, Math.floor(steps.length / 4));
 		let k = steps.findIndex((s) => Date.parse(s.t) > t) - 1;
 		if (k < 0) k = Date.parse(steps[0].t) > t ? 0 : steps.length - 1;
 		return k;
@@ -277,7 +225,7 @@
 	// Only on the Cloud metric: the cross-section (smoothing, contours at 9 levels, curves)
 	// is built for nothing on the other metrics, and once per lane in the "All" view.
 	const mountain = $derived(
-		metric === 'cloud' && !!sky && !past && sky.cloud.length > 0 && prefs.cloudView === 'mountain'
+		metric === 'cloud' && !!sky && sky.cloud.length > 0 && prefs.cloudView === 'mountain'
 	);
 	const sBands = $derived(skyBands ?? bands);
 	/** Where the chart's band sits in the sky's bands. */
@@ -1028,21 +976,13 @@
 	// hour). No words on the plot: the readout says it when the period read is in a zone,
 	// and the legend names the shade.
 	const veil = (h: number) => {
-		const p = pos(H0 + h);
+		const p = pos(h);
 		return p > 0 && p < 1 ? { left: `${(p * 100).toFixed(2)}%` } : null;
 	};
 	const conf = $derived(veil(LESS_CERTAIN_H));
 	const conf2 = $derived(veil(ROUGH_TREND_H));
 	/** "Less certain" or "Rough trend" for a forecast step that far out, else null. */
-	const zoneOf = (st: Step) => certaintyAt(st.i0 - H0);
-	// The past: a light veil up to now, with its tick and word, as the zones above.
-	const pastZone = $derived.by(() => {
-		if (!past) return null;
-		const p = Math.min(1, pos(H0));
-		if (!(p > 0)) return null;
-		return { width: `${(p * 100).toFixed(2)}%`, roomy: p * plotW > 50 };
-	});
-
+	const zoneOf = (st: Step) => certaintyAt(st.i0);
 	const zone = (m: number | null) => {
 		if (m === null || !elevs.length) return '';
 		const lo = elevs[0].m;
@@ -1056,16 +996,7 @@
 	const rainTxt = (st: Step) => `${rainIn(st).toFixed(c.waterDigits)} ${c.waterUnit} rain`;
 
 	const pc = (v: number | null) => (v === null ? '–' : `${Math.round(v)}%`);
-	// A past step's readout says where its values came from, first (phones show only that).
 	const cards = $derived.by(() => {
-		if (!s) return [];
-		const st = s;
-		return readout().map((k) => {
-			const src = sourceOf(st, k.id);
-			return src ? { ...k, sub: `${src} · ${k.sub}` } : k;
-		});
-	});
-	const readout = () => {
 		if (!s) return [];
 		const cum = `${(c.snow(s.cum) ?? 0).toFixed(c.snowDigits)} ${c.snowUnit} snow so far`;
 		const t = c.temp(s.temp);
@@ -1086,7 +1017,7 @@
 				sub: [
 					s.kind === 'mix' && rainy(s) ? `+${rainTxt(s)}` : null,
 					s.frz === 'freezing_rain' ? 'freezing rain' : s.frz === 'sleet' ? 'sleet' : null,
-					s.pop === null || s.i0 < H0 ? null : `${Math.round(s.pop)}% chance`,
+					s.pop === null ? null : `${Math.round(s.pop)}% chance`,
 					cum
 				]
 					.filter(Boolean)
@@ -1152,7 +1083,7 @@
 							: `${ratioWord(s.slr)}${s.snow > 0.05 ? '' : ' (if it snows)'}`
 			}
 		];
-	};
+	});
 
 	/** The cloud card: the sky's cover, and by height. */
 	function cloudCard(st: Step) {
@@ -1213,24 +1144,15 @@
 	// --- The strip under the chart (LensStrip.svelte): every forecast day in miniature,
 	// with a window over the days shown. Positions are "strip hours", hours from today's
 	// midnight, so the part of today already gone is drawn too (hatched).
-	// The past view's strip runs over its own series, from the first past day's midnight,
-	// and hatches what's still to come instead.
 	const today = $derived(dateOf(band.hourly.t[0] ?? ''));
 	/** Hours from the strip's first midnight to the chart's first hour. */
 	const lead = $derived(hourly.t.length ? hourOf(hourly.t[0]) : 0);
 	const stripEnd = $derived(hourly.t.length + lead);
-	/** The strip's hatched span: today before now, or (the past view) after now. */
-	const hatch = $derived<[number, number]>(past ? [H0 + lead, stripEnd] : [0, lead]);
 	function daySnow(date: string) {
-		if (past)
-			return hourly.t.reduce(
-				(a, t, i) => a + (dateOf(t) === date ? (hourly.snow_cm[i] ?? 0) : 0),
-				0
-			);
 		return band.periods.filter((p) => p.date === date).reduce((a, p) => a + (p.snow_cm ?? 0), 0);
 	}
 	const stripDays = $derived(
-		stripDaysOf(hourly.t, past ? null : today, (d) => {
+		stripDaysOf(hourly.t, today, (d) => {
 			const cm = daySnow(d);
 			return cm >= 0.25 ? (c.snow(cm) ?? 0).toFixed(c.snowDigits) : '';
 		})
@@ -1270,13 +1192,8 @@
 		range = hrs >= hi - lo - 12 ? maxR : limits.daysFor(hrs);
 		const i = Math.round(a - lead);
 		const t = hourly.t;
-		// The forecast's window at its start, the past view's at its end: back to "now".
-		startMs =
-			!past && i <= 0
-				? null
-				: past && a + hrs >= hi
-					? null
-					: Date.parse(t[Math.max(0, Math.min(i, t.length - 1))]);
+		// At its start: back to "now".
+		startMs = i <= 0 ? null : Date.parse(t[Math.min(i, t.length - 1)]);
 		const n = steps.length;
 		if (n) hoverT = steps[Math.min(n - 1, Math.max(0, Math.floor(f * n)))].t;
 	}
@@ -1326,7 +1243,7 @@
 		const read = hoverT && dateOf(hoverT) === d ? hoverT : hourly.t[Math.min(from + 12, end)];
 		range = 1;
 		// Today starts now, as the chart does.
-		startMs = !past && from === 0 ? null : Date.parse(hourly.t[from]);
+		startMs = from === 0 ? null : Date.parse(hourly.t[from]);
 		hoverT = read;
 	}
 
@@ -1461,13 +1378,13 @@
 	});
 	// The cloud keeps one shade across the days: no veil to name.
 	const keyShades = $derived([
-		...(!pastDays && metric !== 'cloud' ? [lessCertain(MCOLOR[metric])] : []),
+		...(metric !== 'cloud' ? [lessCertain(MCOLOR[metric])] : []),
 		...(showNight ? [NIGHT] : [])
 	]);
 	// The big reading above the plot.
 	const reading = $derived(cards.find((k) => k.id === metric));
 	const totalTxt = $derived(
-		`${(c.snow(prefs.snowTotal === 'window' || intoPast ? (steps.at(-1)?.cum ?? 0) : (allSteps.at(-1)?.cum ?? 0) - preNow) ?? 0).toFixed(c.snowDigits)} ${c.snowUnit}`
+		`${(c.snow(prefs.snowTotal === 'window' ? (steps.at(-1)?.cum ?? 0) : (allSteps.at(-1)?.cum ?? 0)) ?? 0).toFixed(c.snowDigits)} ${c.snowUnit}`
 	);
 	const cumTxt = $derived(s ? (c.snow(s.cum) ?? 0).toFixed(c.snowDigits) : '0');
 
@@ -1483,7 +1400,7 @@
 				setHover(to);
 			}
 		} else if (e.key === 'Escape' && held) held = null;
-		else if (e.key === 'Enter' && s && s.i0 >= H0) onpick?.(s.t);
+		else if (e.key === 'Enter' && s) onpick?.(s.t);
 		else return;
 		e.preventDefault();
 	}
@@ -1509,7 +1426,6 @@
 	class:lane
 	class:last
 	class:tlonly
-	class:pastdays={pastDays}
 >
 	{#if phone && s && reading}
 		<div class="mread">
@@ -1538,7 +1454,7 @@
 	{/if}
 	<div class="top">
 		<div class="titlerow">
-			<h2>{pastDays ? 'Past days' : 'Forecast'}</h2>
+			<h2>Forecast</h2>
 			{#if !embedded && !fullscreen}{@render readoutRow()}{/if}
 			{#if canExpand}
 				<button
@@ -1556,7 +1472,7 @@
 				<ShareButton
 					label="Share this chart"
 					filename={slug(
-						`${place.name} ${cardTitle({ metric, overlay })} ${spanWords({ range: R, fromNow: !pastDays && off === nowStep }, steps)}`
+						`${place.name} ${cardTitle({ metric, overlay })} ${spanWords({ range: R, fromNow: off === 0 }, steps)}`
 					)}
 					render={(shape) =>
 						paint(shape, (ctx, p) =>
@@ -1572,8 +1488,7 @@
 									overlay,
 									range: R,
 									steps,
-									fromNow: !pastDays && off === nowStep,
-									now: H0
+									fromNow: off === 0
 								},
 								p
 							)
@@ -1651,7 +1566,7 @@
 		shades={keyShades}
 		onswap={ov ? swap : undefined}
 	>
-		{#if metric === 'cloud' && sky && !past}
+		{#if metric === 'cloud' && sky}
 			<span class="seg viewseg" role="group" aria-label="Cloud view" use:glide>
 				<button
 					aria-pressed={prefs.cloudView === 'mountain'}
@@ -1693,7 +1608,7 @@
 				? `${stepWhen(s, hourly.t)}: ${cards.find((k) => k.id === metric)?.value ?? ''}`
 				: ''}
 			onpointerleave={() => onhoverdate?.(null)}
-			onclick={() => !phone && s && s.i0 >= H0 && onpick?.(s.t)}
+			onclick={() => !phone && s && onpick?.(s.t)}
 			onkeydown={onkey}
 			use:plotGestures={{
 				enabled: !lane,
@@ -1762,11 +1677,6 @@
 						class:off={!!ov}
 						style:top={toPct((y(z.hi) + y(z.lo)) / 2)}>{z.name}</span
 					>{/each}
-			{/if}
-			{#if pastZone}
-				<div class="pastveil" style:width={pastZone.width}>
-					{#if pastZone.roomy}<span>Past</span>{/if}
-				</div>
 			{/if}
 			{#if conf}<div class="conf" class:bare={metric === 'cloud'} style:left={conf.left}></div>{/if}
 			{#if conf2}<div
@@ -1846,7 +1756,7 @@
 		{span}
 		{plotW}
 		{edges}
-		today={past ? null : today}
+		{today}
 		current={s ? dateOf(s.t) : null}
 		shown={dayShown}
 		ontap={canZoom ? tapDay : undefined}
@@ -1856,7 +1766,6 @@
 			<LensStrip
 				end={stripEnd}
 				now={lead}
-				{hatch}
 				bins={stripBins}
 				days={stripDays}
 				view={stripView}
@@ -1892,7 +1801,7 @@
 
 {#if full.open}
 	<FullChart
-		title={pastDays ? 'Past days' : 'Forecast'}
+		title="Forecast"
 		sub={[place?.name, band.label].filter(Boolean).join(' · ')}
 		label="Forecast chart, full screen"
 		{full}
@@ -1912,7 +1821,6 @@
 					bind:metric
 					bind:hoverT
 					bind:startMs
-					{pastDays}
 					fullscreen
 				/>
 			{:else}
@@ -1927,7 +1835,6 @@
 						bind:hoverT
 						bind:startMs
 						metric={m}
-						{pastDays}
 						fullscreen
 						lane
 						first={i === 0}
@@ -1941,7 +1848,6 @@
 					bind:range
 					bind:hoverT
 					bind:startMs
-					{pastDays}
 					fullscreen
 					lane
 					tlonly
@@ -2350,32 +2256,6 @@
 	.area {
 		fill-opacity: 0.18;
 		stroke: none;
-	}
-	/* The past days: a light veil up to now, its tick at now and its word, as the zones. */
-	.pastveil {
-		position: absolute;
-		top: 0;
-		bottom: 0;
-		left: 0;
-		background: color-mix(in srgb, var(--surface) 45%, transparent);
-		pointer-events: none;
-	}
-	.pastveil::after {
-		content: '';
-		position: absolute;
-		top: 0;
-		right: 0;
-		height: 22px;
-		border-right: 1px solid var(--text-3);
-	}
-	.pastveil span {
-		position: absolute;
-		top: 6px;
-		right: 8px;
-		font-size: var(--fs-2xs);
-		font-weight: 600;
-		color: var(--text-2);
-		white-space: nowrap;
 	}
 	.reflbl {
 		position: absolute;

@@ -328,6 +328,17 @@ Notable changes to Snow Watch. The format follows
   world-wide pictures (Pressure, the wind aloft) are drawn on the globe without their
   far side, which while the globe flattened showed through as a smeared second globe.
 
+### Removed
+
+- **What no page showed any more.** Now that the Observed tab shows only what stations
+  measured, the server no longer makes the model's past days, the snow depth by elevation
+  or their daily check, and no longer reads two older sets of station readings. Each
+  forecast is about a seventh smaller, and four jobs and several requests a run are gone.
+  The Status page's "Past days, checked" table went with them, and so did
+  `GET /api/map/stations` (`/api/map/weather-stations` has every station), the
+  `past_station` and `map.stations_minutes` settings and `config/resort-stations.yaml`.
+  `data/past`, `data/ground` and `data/stations/stations.json` can be deleted.
+
 ### Fixed
 - **Revelstoke's forecast is for the resort.** Its three heights shared one point on a valley
   slope 5 km away; now each is where that height is on the resort. A database made before
@@ -435,7 +446,7 @@ Notable changes to Snow Watch. The format follows
   says settling makes it read low. Days a station hasn't published show as a dash, never
   a zero. `config/resort-stations.yaml` now only adds stations by hand. Research and the
   options beyond stations (gridded snow analysis, resort snow reports, NWAC's stations)
-  in `docs/OBSERVED-PLAN.md`.
+  in `docs/history/OBSERVED-PLAN.md`.
 - **Avalanche zones stay coloured in the evening, even after a restart.** Keeping today's
   rating relied on the server still holding the earlier bulletin when the evening one
   arrived, so a restart or a fresh install, or the evening the previous fix went live,
@@ -809,7 +820,7 @@ Notable changes to Snow Watch. The format follows
 - **The past days, checked daily.** The Status page shows the last two weeks of the
   chart's past days checked against a nearby snow station that didn't make them, beside
   what the weather models alone said, by source.
-- **The past two days and today, on the Observed tab** (docs/PAST-DAY-PLAN.md). A chart in
+- **The past two days and today, on the Observed tab** (docs/history/PAST-DAY-PLAN.md). A chart in
   the forecast chart's style shows what fell over the last two days and what's still to
   come today, at the elevation picked, as bars, temperature, wind and cloud, with a light
   "Past" veil up to now. Where the location (or a point on the map) has a snow station

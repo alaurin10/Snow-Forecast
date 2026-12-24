@@ -50,7 +50,7 @@ HOST_SPACING_S = {
     "api.weather.gov": 0.25,
     "wcc.sc.egov.usda.gov": 0.5,  # NRCS AWDB (SNOTEL)
     "www.env.gov.bc.ca": 0.5,  # BC River Forecast Centre (snow pillows)
-    "api.weather.gc.ca": 0.5,  # Environment Canada (stations on the mountain)
+    "api.weather.gc.ca": 0.5,  # Environment Canada (weather stations)
     "dd.weather.gc.ca": 0.1,  # its file server (BC's highway stations)
     "madis-data.ncep.noaa.gov": 0.1,  # NOAA's snow files (wx/madis.py)
     "mesonet.agron.iastate.edu": 0.5,  # Iowa State's archive (Sunshine Village)

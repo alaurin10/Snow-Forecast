@@ -25,7 +25,6 @@ from snowwatch.maps.sat import SatOut
 from snowwatch.models import Location
 from snowwatch.observations import ObsOut, ObsProps
 from snowwatch.overlays import AtesOut, OverlayFile
-from snowwatch.stations import MapStation, StationsOut
 from snowwatch.verify import VerificationOut
 from snowwatch.wx.board import BoardOut
 from snowwatch.wx.model import StationDaysOut, StationsNowOut
@@ -307,11 +306,6 @@ class TrendOut(BaseModel):
     runs: list[TrendRun]  # oldest first
 
 
-class NearbyStation(BaseModel):
-    station: MapStation
-    distance_km: float  # from the location's mid band
-
-
 class NearbyReport(BaseModel):
     report: ObsProps
     distance_km: float
@@ -321,15 +315,11 @@ class NearbyReport(BaseModel):
 
 
 class NearbyOut(BaseModel):
-    """What was measured and reported around a location (the Observed tab): the
-    closest snow stations and recent field reports (Avalanche Canada's Mountain
-    Information Network and NWAC's observations), read from the files the map's layers
-    use."""
+    """What was measured and reported around a location: its stations' last days (the
+    Observed tab) and recent field reports (Avalanche Canada's Mountain Information
+    Network and NWAC's observations), read from the files the map's layers use."""
 
     location_id: str
-    radius_km: float
-    stations_at: str | None  # when the stations were last read; None before the first time
-    stations: list[NearbyStation]  # nearest first
     # The Observed tab's board: the last five days at the stations on the mountain and near
     # it. None when none of them measures snow or wind.
     board: BoardOut | None = None
@@ -438,18 +428,6 @@ class EnsemblesOut(BaseModel):
     shadow: list[ShadowOut]
 
 
-class PastCheckRow(BaseModel):
-    """The past days against nearby snow stations that didn't make them, over two weeks:
-    the served past and the model alone, for halves of one source (stn, obs, mdl)."""
-
-    source: str
-    halves: int
-    served_mae_mm: float
-    model_mae_mm: float
-    served_bias_pct: float | None
-    model_bias_pct: float | None
-
-
 class StatusOut(BaseModel):
     """The Status page: per-source health, runs, usage and data age."""
 
@@ -467,8 +445,6 @@ class StatusOut(BaseModel):
     # how runs are scheduled: "data" (when models update) or "fixed" (schedule.runs_utc).
     model_runs: list[ModelRunOut] = []
     refresh: str = "fixed"
-    # The past days' daily check (docs/PAST-DAY-PLAN.md, milestone 6); empty before it runs.
-    past_check: list[PastCheckRow] = []
 
 
 class MetaOut(BaseModel):
@@ -500,7 +476,6 @@ class ApiTypes(BaseModel):
     avalanche_zones: ZonesOut
     sat: SatOut
     map_point: PointOut
-    map_stations: StationsOut
     map_weather_stations: StationsNowOut
     map_station_days: StationDaysOut
     observations: ObsOut

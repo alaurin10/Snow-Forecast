@@ -26,7 +26,6 @@ from xml.etree import ElementTree as ET
 
 from snowwatch.http import Fetcher, FetchError
 from snowwatch.sources.base import Request, fetch
-from snowwatch.sources.eccc import nice_name
 from snowwatch.wx import model
 from snowwatch.wx.model import Box, Kind, Reading, Site, StationsNowOut
 
@@ -104,7 +103,8 @@ def _site(sid: str, name: str, network: tuple[str, Kind], at: Iterable[Any]) -> 
     return Site(
         id=sid,
         # "WHISTLER A CS (AUT)": how it's run, not where it is.
-        name=nice_name(re.sub(r"(\s*\((AUT|MAN)\)|\s+(R?CS|AUTO))+\s*$", "", name.strip())) or sid,
+        name=model.nice_name(re.sub(r"(\s*\((AUT|MAN)\)|\s+(R?CS|AUTO))+\s*$", "", name.strip()))
+        or sid,
         network=network[0],
         kind=network[1],
         lat=round(lat, 5),

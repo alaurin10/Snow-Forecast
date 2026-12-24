@@ -103,9 +103,6 @@ class MapConfig(BaseModel):
     sat_max_nodata: float = Field(0.03, ge=0, lt=1)
     sat_keep: int = Field(3, ge=1, le=10)
     sat_wide_km: float = Field(36.0, ge=0, le=60)
-    # Snow stations (SNOTEL and BC snow pillows) and Avalanche Canada's field reports
-    # (Mountain Information Network): how often to fetch, and how far back reports go.
-    stations_minutes: int = Field(60, ge=15)
     # Weather stations (snowwatch/wx/), hourly: from NOAA's public API the ski areas' and
     # avalanche centers' own and those near a ski area or a location (about 1,000 requests),
     # from Environment Canada western Canada's (about 200), and the snow stations' hours.
@@ -115,6 +112,8 @@ class MapConfig(BaseModel):
     # What the ski areas' and avalanche centers' own gauges catch (wx/madis.py), about
     # 95 MB a day. NOAA asks to be told before it's put on a web page, so off until then.
     base_gauges: bool = False
+    # Avalanche Canada's field reports (Mountain Information Network): how often to fetch,
+    # and how far back they go.
     obs_minutes: int = Field(60, ge=15)
     obs_days: int = Field(14, ge=1, le=30)
     # Observations and their photos from NWAC's observations page (snowwatch/nwac_obs.py),
@@ -261,17 +260,6 @@ class SpotConfig(BaseModel):
     calibration: bool = False
 
 
-class MountainRef(BaseModel):
-    """A weather station on the mountain, for one of a location's elevations
-    (config/resort-stations.yaml)."""
-
-    band: Literal["base", "mid", "summit"]
-    # Environment Canada's daily climate records: the one network listed by hand.
-    network: Literal["eccc"]
-    id: str = Field(pattern=r"^[0-9A-Z]{4,10}$")  # ECCC's climate identifier
-    elev_m: float = Field(ge=-500, le=9000)  # ECCC's daily records don't carry it
-
-
 class ForecastConfig(BaseModel):
     models: ModelSets
     ensembles: list[str]
@@ -307,13 +295,6 @@ class ForecastConfig(BaseModel):
     # one that turns forecast snow water into settled snow, as a depth sensor sees it.
     verify_swe_ratio: float = 10
     verify_settled_ratio: float = Field(8, gt=0)
-    # The past days behind the chart (docs/PAST-DAY-PLAN.md): correct the model's past
-    # with the location's snow station. On only where scripts/backtest_past.py showed
-    # it beats the model alone.
-    past_station: bool = False
-    # Weather stations on the mountain itself, by location id: from resort-stations.yaml
-    # beside forecast.yaml (docs/OBSERVED-PLAN.md).
-    mountain_stations: dict[str, list[MountainRef]] = {}
     # The stations on the Observed tab, by location id: from observed-stations.yaml beside
     # forecast.yaml. A location that isn't there gets its own by rule (wx/board.py).
     observed_stations: dict[str, BoardRefs] = {}
@@ -345,9 +326,6 @@ class ForecastConfig(BaseModel):
 def load_forecast_config(path: Path | None = None) -> ForecastConfig:
     path = path or get_settings().config_dir / "forecast.yaml"
     raw = yaml.safe_load(path.read_text())
-    stations = path.parent / "resort-stations.yaml"
-    if stations.exists() and "mountain_stations" not in raw:
-        raw["mountain_stations"] = yaml.safe_load(stations.read_text()) or {}
     observed = path.parent / "observed-stations.yaml"
     if observed.exists() and "observed_stations" not in raw:
         raw["observed_stations"] = yaml.safe_load(observed.read_text()) or {}

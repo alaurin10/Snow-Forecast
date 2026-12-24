@@ -38,7 +38,6 @@ from snowwatch.maps.sat import SatOut, read_index
 from snowwatch.observations import ObsOut
 from snowwatch.overlays import AtesOut
 from snowwatch.settings import Settings, get_settings
-from snowwatch.stations import StationsOut
 from snowwatch.store.db import connect
 from snowwatch.tiles import TileCache, gibs_path, gibs_tile, glyphs
 from snowwatch.wx.model import StationDaysOut, StationsNowOut
@@ -532,18 +531,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             headers["Content-Encoding"] = "gzip"
             return Response(hit[2], media_type=media_type, headers=headers)
         return Response(hit[1], media_type=media_type, headers=headers)
-
-    @app.get("/api/map/stations", response_model=StationsOut)
-    def map_stations(request: Request) -> Response:
-        """Every SNOTEL station and BC snow pillow in the map's box: depth now, the change
-        over 24 hours and a week of daily depths (hourly, see snowwatch/stations.py)."""
-        return json_file(
-            settings.stations_path,
-            request,
-            600,
-            "snow stations not fetched yet",
-            media_type="application/json",
-        )
 
     # The weather stations as last merged: (tag, JSON, gzipped JSON).
     weather_cache: dict[str, tuple[str, bytes, bytes]] = {}

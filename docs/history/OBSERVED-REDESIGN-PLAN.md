@@ -1,8 +1,12 @@
 # Snow Watch: the Observed tab, redesigned around the last few days
 
+> **History.** Moved here on 23 Dec 2026, when the model's past days, snow depth by elevation
+> and the older station readers it describes were removed. The Observed tab as it is now:
+> [`../OBSERVED-BOARD.md`](../OBSERVED-BOARD.md).
+
 **Superseded (23 Dec 2026) by `docs/OBSERVED-BOARD.md`.** The tab shows only what stations
 measured. The model's past described here (`BandOut.past`, `past_depth`, `ForecastChart`'s
-`pastDays`) is still made, but no page shows it.
+`pastDays`) went with it.
 
 Status: **built** (11 Dec 2026), milestones 1–5, then **reworked twice after review**
 (same day):
@@ -24,8 +28,8 @@ Status: **built** (11 Dec 2026), milestones 1–5, then **reworked twice after r
 Elsewhere the build follows the recommended answer to each decision at the end, with
 "estimate there" from the tab's own estimate rather than a request at each station. The
 sections below are the plan as written. It supersedes the presentation in
-`docs/OBSERVED-PLAN.md` (milestones 1–1c) and builds on the past-days work in
-`docs/PAST-DAY-PLAN.md`.
+`docs/history/OBSERVED-PLAN.md` (milestones 1–1c) and builds on the past-days work in
+`docs/history/PAST-DAY-PLAN.md`.
 
 ## The use case
 

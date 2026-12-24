@@ -28,8 +28,6 @@ from snowwatch.locations.service import list_locations, sync_webcams_yaml
 from snowwatch.models import Location
 from snowwatch.pipeline import RunMemo, run_all
 from snowwatch.settings import Settings
-from snowwatch.sources import snotel
-from snowwatch.sources.base import fetch
 from snowwatch.store import repo, retention
 from snowwatch.store.backup import backup, vacuum
 from snowwatch.store.db import connect, migrate
@@ -519,21 +517,6 @@ class Worker:
             self.cfg.map.region, list_locations(connect(self.settings.database))
         )
 
-    def snow_stations(self) -> None:
-        """Every SNOTEL station and BC snow pillow in the map's box, for its stations
-        layer. Failures are only logged."""
-        from snowwatch import stations
-
-        try:
-            with self._fetcher() as fetcher:
-                out = stations.refresh(self.settings.stations_path, fetcher, self._map_box())
-            n = {"snotel": 0, "bc": 0}
-            for st in out.stations:
-                n[st.network] += 1
-            log.info("snow stations: %d SNOTEL, %d BC, errors %s", n["snotel"], n["bc"], out.errors)
-        except Exception:
-            log.exception("snow stations failed")
-
     def _weather_stations(
         self, source: str, read: Callable[[Path, Fetcher, Box], StationsNowOut]
     ) -> None:
@@ -596,46 +579,6 @@ class Worker:
         from snowwatch.wx import snow
 
         self._weather_stations("snow", snow.refresh)
-
-    def past_grids(self) -> None:
-        """MRMS's hourly precipitation for the past days behind the chart (pastgrids.py):
-        the last 72 hours over the map's box, only while a station corrects the past
-        (`past_station`; MRMS is used only with one). Failures are only logged."""
-        from snowwatch import pastgrids
-
-        if not self.cfg.past_station:
-            return
-
-        headers = {"User-Agent": self.settings.user_agent}
-        try:
-            with httpx.Client(headers=headers, follow_redirects=True, timeout=60) as client:
-
-                def get(url: str) -> bytes | None:
-                    try:
-                        r = client.get(url)
-                    except httpx.HTTPError:
-                        return None
-                    return r.content if r.status_code == 200 else None
-
-                n = pastgrids.refresh(self.settings.past_dir, self._map_box(), get)
-            log.info("past grids: %d new MRMS hours", n)
-        except Exception:
-            log.exception("past grids failed")
-
-    def ground(self) -> None:
-        """Snow on the ground by day (ground.py): SNODAS's and CaLDAS's days not kept yet,
-        then every location's bands. Failures are only logged."""
-        from snowwatch import ground
-        from snowwatch.maps.geomet import Net
-
-        headers = {"User-Agent": self.settings.user_agent}
-        try:
-            locs = list_locations(connect(self.settings.database))
-            with httpx.Client(headers=headers, follow_redirects=True, timeout=60) as client:
-                n = ground.refresh(self.settings.ground_dir, self._map_box(), Net(client), locs)
-            log.info("ground: %d new days", n)
-        except Exception:
-            log.exception("ground failed")
 
     def swe_median(self) -> None:
         """SNOTEL's median snow water by day of the year (swemedian.py): once a month.
@@ -746,29 +689,6 @@ class Worker:
         if not local or wide is None:
             return box
         return _union(box, wide)
-
-    def past_check(self) -> None:
-        """Check yesterday's served past days against nearby snow stations (pastcheck.py).
-        Failures are only logged."""
-        from snowwatch import pastcheck, stations
-
-        try:
-            conn = connect(self.settings.database)
-            locs = {loc.id: loc for loc in list_locations(conn)}
-            got = stations.read(self.settings.stations_path)
-            with self._fetcher() as fetcher:
-
-                def hours_of(triplet: str, start: int, end: int) -> Any:
-                    a = datetime.fromtimestamp(start, UTC).date()
-                    b = datetime.fromtimestamp(end, UTC).date()
-                    return fetch(fetcher, snotel.hourly_request(triplet, a, b), optional=True)
-
-                n = pastcheck.check(
-                    conn, locs, got.stations if got else [], hours_of, datetime.now(UTC)
-                )
-            log.info("past check: %d halves measured", n)
-        except Exception:
-            log.exception("past check failed")
 
     def observations(self) -> None:
         """Avalanche Canada's field reports in the map's box. Failures are only logged."""
@@ -975,8 +895,6 @@ HEAVY_JOBS = frozenset(
         "forecast_frames",
         "totals_fields",
         "weather_layers",
-        "past_grids",
-        "ground",
         "swe_median",
         "pressure_outlook",
         "long_range",
@@ -1062,9 +980,6 @@ def build_scheduler(worker: Worker, times: HeavyTimes | None = None) -> Blocking
                 **opts,
             )
     add(worker.prune_raw, IntervalTrigger(hours=1), id="prune_raw", **opts)
-    # The past days' check, once a day, when yesterday's halves and their station hours
-    # are in (docs/PAST-DAY-PLAN.md, milestone 6).
-    add(worker.past_check, CronTrigger(hour=17, minute=23, timezone=UTC), id="past_check", **opts)
     for t in cfg.avalanche_utc:
         h, m = _hm(t)
         add(
@@ -1117,12 +1032,9 @@ def build_scheduler(worker: Worker, times: HeavyTimes | None = None) -> Blocking
         )
     # NWAC's page starts a few minutes in, after the map's first (heaviest) builds.
     for job, minutes, name, delay in (
-        (worker.snow_stations, mc.stations_minutes, "snow_stations", 0),
         (worker.noaa_stations, 60, "noaa_stations", 1),
         (worker.canada_stations, 60, "canada_stations", 1),
         (worker.snow_weather, 60, "snow_weather", 2),
-        (worker.past_grids, 60, "past_grids", 3),
-        (worker.ground, 60, "ground", 5),
         (worker.swe_median, 24 * 60, "swe_median", 7),
         (worker.pressure_outlook, 60, "pressure_outlook", 2),
         (worker.long_range, 60, "long_range", 4),

@@ -1,10 +1,14 @@
 # Snow Watch: an Observed tab about the resort
 
+> **History.** Moved here on 23 Dec 2026, when the model's past days, snow depth by elevation
+> and the older station readers it describes were removed. The Observed tab as it is now:
+> [`../OBSERVED-BOARD.md`](../OBSERVED-BOARD.md).
+
 **The tab as it is now: `docs/OBSERVED-BOARD.md` (23 Dec 2026).** The principles and the
 station research below still stand, but for two answers found since: NOAA's MADIS snow files
 have the depth at the ski areas' own stations, and Sunshine Village's pillow is readable.
 
-**Superseded in part (10 Dec 2026):** `docs/OBSERVED-REDESIGN-PLAN.md` plans the tab
+**Superseded in part (10 Dec 2026):** `docs/history/OBSERVED-REDESIGN-PLAN.md` plans the tab
 around the last few days at the location's own elevations, from one estimate made the
 same way everywhere, with stations shown only as themselves. The station research below
 still stands. That redesign is built (December 2026).

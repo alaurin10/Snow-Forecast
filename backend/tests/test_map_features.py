@@ -1,4 +1,4 @@
-"""The map's snow stations, field reports and ATES files (docs/MAP-PLAN.md, B7.4, B7.5, B9)."""
+"""The map's field reports and ATES files (docs/MAP-PLAN.md, B7.4, B7.5)."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import io
 import json
 import sqlite3
 import zipfile
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -14,157 +14,13 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from snowwatch import observations, overlays, stations
+from snowwatch import observations, overlays
 from snowwatch.api.app import create_app
 from snowwatch.http import Fetcher
 from snowwatch.settings import Settings
 
 BOX = (31.0, -134.0, 57.0, -102.0)
 NOW = datetime(2026, 11, 12, 18, 0, tzinfo=UTC)
-
-# --- snow stations ------------------------------------------------------------------
-
-SNOTEL_META = [
-    {
-        "stationTriplet": "908:WA:SNTL",
-        "stationId": "908",
-        "name": "Olallie Meadows",
-        "elevation": 4010.0,
-        "latitude": 47.37,
-        "longitude": -121.44,
-        "dataTimeZone": -8.0,
-    },
-    # Outside the box.
-    {"stationTriplet": "1:AK:SNTL", "latitude": 61.0, "longitude": -149.0, "dataTimeZone": -9},
-    # Silent for days: left off.
-    {"stationTriplet": "2:WA:SNTL", "latitude": 47.0, "longitude": -121.0, "dataTimeZone": -8},
-]
-
-
-def awdb(trip: str, values: list[tuple[str, float | None]]) -> dict[str, Any]:
-    return {
-        "stationTriplet": trip,
-        "data": [
-            {
-                "stationElement": {"elementCode": "SNWD"},
-                "values": [{"date": d, "value": v} for d, v in values],
-            }
-        ],
-    }
-
-
-def hourly() -> list[dict[str, Any]]:
-    # Local standard time (UTC-8): 09:00 is 17:00 UTC.
-    start = datetime(2026, 11, 10, 0, 0)
-    vals: list[tuple[str, float | None]] = []
-    for h in range(0, 58):
-        t = start + timedelta(hours=h)
-        depth = 10.0 if t < datetime(2026, 11, 11, 12) else 16.0
-        vals.append((t.strftime("%Y-%m-%d %H:%M"), depth))
-    vals.append(("2026-11-12 10:00", -3.0))  # a fault: ignored
-    return [
-        awdb("908:WA:SNTL", vals),
-        awdb("2:WA:SNTL", [("2026-11-01 00:00", 5.0)]),
-    ]
-
-
-def daily() -> list[dict[str, Any]]:
-    return [awdb("908:WA:SNTL", [(f"2026-11-{d:02d}", float(d)) for d in range(4, 12)])]
-
-
-BC_WFS = {
-    "features": [
-        {
-            "properties": {
-                "LOCATION_ID": "3A25P",
-                "LOCATION_NAME": "Squamish River Upper",
-                "STATUS": "Active",
-                "LATITUDE": 50.14,
-                "LONGITUDE": -123.43,
-                "ELEVATION": 1340,
-            }
-        },
-        {
-            "properties": {
-                "LOCATION_ID": "OLD",
-                "STATUS": "Inactive",
-                "LATITUDE": 50,
-                "LONGITUDE": -1,
-            }
-        },
-    ]
-}
-
-
-def bc_csv() -> str:
-    rows = ["DATE(UTC),3A25P Squamish River Upper,9Z99P Not In List"]
-    t = datetime(2026, 11, 4, 0, 0)
-    while t <= datetime(2026, 11, 12, 17, 0):
-        depth = 20 + (t - datetime(2026, 11, 4)).days
-        rows.append(f"{t:%Y-%m-%d %H:%M},{depth},5")
-        t += timedelta(hours=1)
-    return "\n".join(rows) + "\n"
-
-
-def station_transport(fail: set[str] | None = None) -> httpx.MockTransport:
-    fail = fail or set()
-
-    def handler(req: httpx.Request) -> httpx.Response:
-        url = str(req.url)
-        if "wcc.sc.egov.usda.gov" in url:
-            if "snotel" in fail:
-                return httpx.Response(500)
-            if "/stations" in url:
-                return httpx.Response(200, json=SNOTEL_META)
-            duration = req.url.params["duration"]
-            assert req.url.params["stationTriplets"] == "*:*:SNTL"
-            return httpx.Response(200, json=hourly() if duration == "HOURLY" else daily())
-        if "openmaps.gov.bc.ca" in url:
-            return httpx.Response(500) if "bc" in fail else httpx.Response(200, json=BC_WFS)
-        if url.endswith("/SD.csv"):
-            return httpx.Response(200, text=bc_csv(), headers={"content-type": "text/csv"})
-        return httpx.Response(404)
-
-    return httpx.MockTransport(handler)
-
-
-def test_stations_refresh_reads_both_networks(tmp_path: Path) -> None:
-    path = tmp_path / "stations.json"
-    with Fetcher(user_agent="t", transport=station_transport(), tries=1) as f:
-        out = stations.refresh(path, f, BOX, NOW)
-    assert out.errors == []
-    by = {s.id: s for s in out.stations}
-    assert set(by) == {"908:WA:SNTL", "3A25P:BC:ASWS"}
-    s = by["908:WA:SNTL"]
-    assert s.network == "snotel" and s.name == "Olallie Meadows" and s.elev_m == 1222
-    # The newest good reading, 09:00 local, is 17:00 UTC; the fault after it is skipped.
-    assert s.obs_time == "2026-11-12T17:00+00:00"
-    assert s.depth_cm == pytest.approx(16 * 2.54, abs=0.1)
-    assert s.change24_cm == pytest.approx(6 * 2.54, abs=0.1)
-    # AWDB dates a daily depth by the day it closes; each moves to the day it opens.
-    assert [d.date for d in s.daily] == [f"2026-11-{d:02d}" for d in range(5, 13)]
-    assert s.daily[0].depth_cm == pytest.approx(4 * 2.54, abs=0.1)
-    assert s.url == "https://wcc.sc.egov.usda.gov/nwcc/site?sitenum=908"
-    bc = by["3A25P:BC:ASWS"]
-    assert bc.network == "bc" and bc.elev_m == 1340 and bc.depth_cm == 28
-    assert bc.change24_cm == 1
-    # A week of local-midnight readings, ending today.
-    assert len(bc.daily) == stations.DAYS and bc.daily[-1].date == "2026-11-12"
-    assert bc.daily[-1].depth_cm == 28
-    assert stations.read(path) == out
-
-
-def test_stations_keep_a_failed_networks_old_stations(tmp_path: Path) -> None:
-    path = tmp_path / "stations.json"
-    with Fetcher(user_agent="t", transport=station_transport(), tries=1) as f:
-        stations.refresh(path, f, BOX, NOW)
-    with Fetcher(user_agent="t", transport=station_transport({"snotel"}), tries=1) as f:
-        out = stations.refresh(path, f, BOX, NOW + timedelta(hours=1))
-    assert [e.split(":")[0] for e in out.errors] == ["snotel"]
-    assert {s.network for s in out.stations} == {"snotel", "bc"}
-    with Fetcher(user_agent="t", transport=station_transport({"snotel", "bc"}), tries=1) as f:
-        out = stations.refresh(tmp_path / "new.json", f, BOX, NOW)
-    assert out.stations == [] and len(out.errors) == 2
 
 
 # --- field reports ------------------------------------------------------------------
@@ -404,16 +260,8 @@ def client(settings: Settings, conn: sqlite3.Connection) -> TestClient:
     return TestClient(create_app(s))
 
 
-def test_api_serves_stations_and_reports_gzipped(client: TestClient, settings: Settings) -> None:
-    assert client.get("/api/map/stations").status_code == 503
+def test_api_serves_reports_gzipped(client: TestClient, settings: Settings) -> None:
     assert client.get("/api/avalanche/observations.geojson").status_code == 503
-    with Fetcher(user_agent="t", transport=station_transport(), tries=1) as f:
-        stations.refresh(settings.stations_path, f, BOX, NOW)
-    r = client.get("/api/map/stations", headers={"Accept-Encoding": "identity"})
-    assert r.status_code == 200 and r.headers["content-type"] == "application/json"
-    assert len(r.json()["stations"]) == 2
-    raw = client.get("/api/map/stations", headers={"Accept-Encoding": "gzip"})
-    assert raw.json() == r.json()
     settings.obs_path.parent.mkdir(parents=True, exist_ok=True)
     settings.obs_path.write_text(
         observations.ObsOut(generated_at="x", days=14, features=[]).model_dump_json()
@@ -428,7 +276,7 @@ def test_api_serves_stations_and_reports_gzipped(client: TestClient, settings: S
     assert r.json()["features"] == []
 
 
-def test_nearby_lists_close_stations_and_reports(
+def test_nearby_lists_close_reports(
     client: TestClient, settings: Settings, conn: sqlite3.Connection
 ) -> None:
     from snowwatch.locations.service import import_yaml
@@ -439,34 +287,7 @@ def test_nearby_lists_close_stations_and_reports(
     assert client.get("/api/locations/nowhere/nearby").status_code == 404
     # Before the worker's first fetch: empty, not an error.
     empty = client.get("/api/locations/snoqualmie/nearby").json()
-    assert empty["stations"] == [] and empty["reports"] == []
-    assert empty["stations_at"] is None and empty["reports_at"] is None
-
-    def station(sid: str, lat: float, lon: float) -> stations.MapStation:
-        return stations.MapStation(
-            id=sid,
-            name=sid,
-            network="snotel",
-            lat=lat,
-            lon=lon,
-            elev_m=1200,
-            obs_time=None,
-            depth_cm=50,
-            change24_cm=5,
-            daily=[],
-        )
-
-    settings.stations_path.parent.mkdir(parents=True, exist_ok=True)
-    settings.stations_path.write_text(
-        stations.StationsOut(
-            generated_at="2026-11-12T18:00:00+00:00",
-            stations=[
-                station("far", 45.0, -121.4),  # Oregon
-                station("near", 47.45, -121.42),
-                station("nearest", 47.42, -121.41),
-            ],
-        ).model_dump_json()
-    )
+    assert empty["reports"] == [] and empty["reports_at"] is None and empty["board"] is None
 
     def report(
         rid: str, lat: float, lon: float, time: str, photos: int = 0
@@ -502,10 +323,8 @@ def test_nearby_lists_close_stations_and_reports(
         ).model_dump_json()
     )
     body = client.get("/api/locations/snoqualmie/nearby").json()
-    assert [s["station"]["id"] for s in body["stations"]] == ["nearest", "near"]
-    assert body["stations"][0]["distance_km"] < body["stations"][1]["distance_km"] < 60
     assert [r["report"]["id"] for r in body["reports"]] == ["new", "old"]
-    assert body["reports_days"] == 14 and body["radius_km"] == 60
+    assert body["reports_days"] == 14
     # The Webcams tab: only the nearby reports with photos.
     assert [r["report"]["id"] for r in body["photo_reports"]] == ["old"]
     assert len(body["photo_reports"][0]["report"]["photos"]) == 2

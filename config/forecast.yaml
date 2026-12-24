@@ -93,16 +93,6 @@ calibration: score
 # as settled snow at this ratio (cm of snow per cm of water).
 verify_settled_ratio: 8
 
-# The past days behind the forecast chart (docs/PAST-DAY-PLAN.md): correct the model's
-# past with the location's snow station: water by its ratio to the model at the station,
-# snow or rain (and how light) from its snowpack, never its thermometer, which ices up in
-# storms. Off since 10 Dec 2026 (docs/OBSERVED-REDESIGN-PLAN.md, decision 1): the
-# location's past is the model's own, made the same way everywhere, and stations show
-# on the Observed tab only as what they measured. The 2025-26 backtest (72 Washington
-# stations, scripts/backtest_past.py) found it cut storm water's bias from -28 % to -12 %
-# with the typical error unchanged; `true` turns it back on.
-past_station: false
-
 schedule:
   # "data" (with a self-hosted Open-Meteo server, OPEN_METEO_URL): each location runs a
   # few minutes after a model it uses has a new run, at most every 40 minutes and at
@@ -234,8 +224,6 @@ map:
   sat_max_nodata: 0.03   # and misses at most this much of it (off its swath)
   sat_keep: 3            # whole scenes kept per location (the map steps through them)
   sat_wide_km: 36        # a 30 m view this far round each location (72 km square); 0: off
-  # Snow stations (SNOTEL and BC snow pillows) and Avalanche Canada field reports.
-  stations_minutes: 60   # depth and 24-hour change at every station in the box
   # Weather stations, hourly: the ski areas' and avalanche centers' own and those near a
   # ski area or a location (NOAA, about 1,000 small requests), western Canada's
   # (Environment Canada, about 200) and the snow stations' temperature, precipitation and

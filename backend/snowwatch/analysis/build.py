@@ -10,7 +10,6 @@ from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
-from typing import Any
 from zoneinfo import ZoneInfo
 
 from snowwatch.analysis import backcountry as bc
@@ -20,16 +19,6 @@ from snowwatch.analysis.consensus import Calibration, PeriodConsensus, period_co
 from snowwatch.analysis.flags import compute_flags
 from snowwatch.analysis.freezing import LEVELS, freezing_level_m
 from snowwatch.analysis.hourly import consensus_line, scale_to_total, shape_value, support_counts
-from snowwatch.analysis.past import (
-    FAR_KM,
-    MODEL,
-    StationPast,
-    correct,
-    model_past,
-    past_hours,
-    past_start,
-    replace_water,
-)
 from snowwatch.analysis.periods import Period, build_periods
 from snowwatch.analysis.pressure import Outlook, pressure_days
 from snowwatch.analysis.ridge import ridge_wind
@@ -81,17 +70,13 @@ from snowwatch.doc import (
     DailyEns,
     DailyRow,
     DayOut,
-    DepthDay,
     ElevationOut,
     EnsStats,
     HourlyOut,
     LocationMeta,
-    MountainStation,
     OutlookDay,
     OutlookLevels,
     OutlookSteps,
-    PastInfo,
-    PastSources,
     PeriodOut,
     Reason,
     RefreezeNight,
@@ -102,7 +87,6 @@ from snowwatch.doc import (
     Snapshot,
     Snotel,
     SnowpackOut,
-    StationHours,
     StormOut,
     SunDay,
     WarmingOut,
@@ -131,23 +115,8 @@ class ForecastInputs:
     ensemble_bands: dict[str, list[PointData]] = field(default_factory=dict)
     alerts: list[Alert] = field(default_factory=list)
     snotel: Snotel | None = None
-    # Weather stations on the mountain itself, by elevation (docs/OBSERVED-PLAN.md).
-    on_mountain: list[MountainStation] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     station: PointData | None = None  # each model at the snow station (scorecard only)
-    # The past days (docs/PAST-DAY-PLAN.md): the snow station's hourly readings, keyed by
-    # Unix time ("depth" cm, "swe" mm, "prec" mm running total, "temp" °C), and the
-    # blend's past at the station's spot and height.
-    station_hours: dict[str, dict[int, float]] | None = None
-    station_past: PointData | None = None
-    # A station that corrects the past without being the location's own (a map point's
-    # nearest): its name and elevation. The Observed tab doesn't show it.
-    station_ref: tuple[str | None, float] | None = None
-    # MRMS's hourly precipitation (mm in the hour ending at each time) at each band
-    # ("base", "mid", "summit") and at the station ("station"), from the worker's files.
-    past_obs: dict[str, dict[int, float]] | None = None
-    # Snow on the ground at each band by morning (snowwatch/ground.py, the worker's files).
-    ground: dict[str, list[dict[str, Any]]] | None = None
     # The snow station's median snow water by "MM-DD" (swemedian.py).
     swe_median: dict[str, float] | None = None
     # Each model's bias factor and weight here (milestone 5), with `calibration` on.
@@ -732,12 +701,6 @@ def build_snapshot(
             cal_liq=cal_liq,
         )
 
-    # The past days behind the chart: the location's freezing level from the lowest
-    # band, as the forecast's is.
-    past_from = past_start(now_h, tz)
-    past_fl = inputs.blend[0].get("freezing_level_height")
-    past_station = _station_past(inputs, cfg)
-    past_mrms = _mrms_for_past(inputs, past_station, past_from, now_h)
     bands_out = [
         _band_out(
             loc,
@@ -757,10 +720,6 @@ def build_snapshot(
             sl_how,
             own_members.get(i),
             own_pools.get(i),
-            past_from,
-            past_fl,
-            past_station,
-            past_mrms.get(loc.bands[i].band) if past_mrms else None,
         )
         for i in range(3)
     ]
@@ -797,10 +756,6 @@ def build_snapshot(
         depth,
         snow_level,
     )
-    if inputs.ground:
-        for b in bands_out:
-            rows = inputs.ground.get(b.band) or []
-            b.past_depth = [DepthDay(**d) for d in rows] or None
     vis = _visibility(loc, inputs, cfg, now_h, shown, bands_out, depth)
     if vis is not None:
         _own_layers(bands_out, vis, tz)
@@ -830,13 +785,11 @@ def build_snapshot(
         ensembles={s: len(m) for s, m in systems.items()},
         basis_switch=_iso(switch.hours[0], tz) if switch else None,
         less_certain_from=[_iso(now_h + h * 3600, tz) for h in LESS_CERTAIN_H],
-        past_info=_past_info(_iso(past_from, tz), bands_out, past_station, bool(past_mrms)),
         bands=bands_out,
         daily=daily,
         sun=_sun(inputs.blend[1], tz),
         alerts=inputs.alerts,
         snotel=_snotel_out(inputs, now_h, tz),
-        on_mountain=inputs.on_mountain,
         ridge=ridge,
         backcountry=backcountry,
         days=days,
@@ -1654,38 +1607,7 @@ def _snotel_out(inputs: ForecastInputs, now_h: int, tz: ZoneInfo) -> Snotel | No
 
     today = datetime.fromtimestamp(now_h, tz).date()
     season = swemedian.season(today, [(r.date, r.swe_mm) for r in sn.daily], inputs.swe_median)
-    return sn.model_copy(
-        update={
-            "daily": sn.daily[-SNOTEL_DAYS:],
-            "season": season,
-            "hours": _station_hours_out(inputs.station_hours, now_h, tz),
-        }
-    )
-
-
-def _station_hours_out(
-    hrs: dict[str, dict[int, float]] | None, now_h: int, tz: ZoneInfo
-) -> StationHours | None:
-    """The snow station's hourly readings from the past's first hour to now."""
-    if not hrs or not any(hrs.values()):
-        return None
-    start = past_start(now_h, tz)
-    span = range(start, now_h + 1, 3600)
-
-    def row(key: str) -> list[float | None]:
-        got = hrs.get(key) or {}
-        return [None if got.get(h) is None else round(got[h], 1) for h in span]
-
-    out = StationHours(
-        start=_iso(start, tz),
-        depth_cm=row("depth"),
-        swe_mm=row("swe"),
-        prec_mm=row("prec"),
-        temp_c=row("temp"),
-    )
-    if all(v is None for r in (out.depth_cm, out.swe_mm, out.temp_c) for v in r):
-        return None
-    return out
+    return sn.model_copy(update={"daily": sn.daily[-SNOTEL_DAYS:], "season": season})
 
 
 def _band_out(
@@ -1706,14 +1628,9 @@ def _band_out(
     sl_how: Mapping[int, str | None],
     own_members: Sequence[Sequence[float]] | None = None,
     own_pool: Sequence[Hourly] | None = None,
-    past_from: int | None = None,
-    past_fl: Hourly | None = None,
-    past_station: StationPast | None = None,
-    past_mrms: Mapping[int, float] | None = None,
 ) -> BandOut:
     """own_members, own_pool: this band's own ensemble (period totals, pooled members),
-    when every system was asked at every band; else mid's are scaled to it. past_from,
-    past_fl: where the past days start and the location's freezing level over them."""
+    when every system was asked at every band; else mid's are scaled to it."""
     band = loc.bands[i]
     phys = cfg.physics
     k = cfg.snowfall_cm_per_mm
@@ -1863,19 +1780,7 @@ def _band_out(
         next5_cm=windows["next5"].snow_cm,
         d6_10_cm=windows["d6_10"].snow_cm,
     )
-    past, past_src, past_alone = _past_out(
-        blend,
-        past_from,
-        now_h,
-        past_fl or {},
-        tz,
-        cfg,
-        depth,
-        band.elev_m,
-        past_station,
-        past_mrms,
-    )
-    out = BandOut(
+    return BandOut(
         band=band.band,
         label=band.label,
         elev_m=band.elev_m,
@@ -1883,142 +1788,6 @@ def _band_out(
         windows=windows,
         hourly=hourly,
         stats=stats,
-        past=past,
-        past_src=past_src,
-    )
-    if out.past_src is not None:
-        out.past_src.model_mm = [r(v, 2) for v in past_alone]
-    return out
-
-
-def _past_out(
-    blend: PointData,
-    past_from: int | None,
-    now_h: int,
-    fl: Hourly,
-    tz: ZoneInfo,
-    cfg: ForecastConfig,
-    depth: Depth,
-    elev_m: float | None = None,
-    station: StationPast | None = None,
-    mrms: Mapping[int, float] | None = None,
-) -> tuple[HourlyOut | None, PastSources | None, list[float | None]]:
-    """The band's past days (docs/PAST-DAY-PLAN.md): the model's estimate, split into
-    snow and rain as the forecast splits it (by the wet-bulb where there is one), then
-    corrected with the snow station where there is one."""
-    if past_from is None:
-        return None, None, []
-    hours = past_hours(blend, past_from, now_h)
-    if not hours:
-        return None, None, []
-    k = cfg.snowfall_cm_per_mm
-    got = _wb_split(blend.hourly, k, cfg.physics)
-    if got is None:
-        snow_water = _swe(blend.get("snowfall"), k)
-        liquid = _add(blend.get("rain"), blend.get("showers"))
-    else:
-        snow_water, liquid = got
-    t2 = blend.get("temperature_2m")
-    alone: list[float | None] = [_sum2(snow_water.get(h), liquid.get(h)) for h in hours]
-    if mrms and station is not None:
-        # MRMS's hourly radar and gauges as the base, scaled by the station below; the
-        # half's own ratio, as the backtest scored it.
-        snow_water, liquid = replace_water(snow_water, liquid, t2, mrms)
-    if station is None or elev_m is None:
-        factors: Hourly = {h: depth.hour_factor(t2.get(h)) for h in hours}
-        return (*model_past(blend, hours, snow_water, liquid, fl, tz, cfg, factors), alone)
-    fixed = correct(
-        hours,
-        snow_water,
-        liquid,
-        t2,
-        blend.get("relative_humidity_2m"),
-        elev_m,
-        station,
-        tz,
-        cfg.physics,
-        depth.hour_factor,
-        ratio_window_h=12 if mrms else None,
-    )
-    model = [MODEL] * len(hours)
-    sources = PastSources(
-        water=[fixed.water_src.get(h, MODEL) for h in hours],
-        temp=[fixed.temp_src.get(h, MODEL) for h in hours],
-        wind=model,
-        cloud=list(model),
-    )
-    return *model_past(
-        blend,
-        hours,
-        fixed.snow_water,
-        fixed.liquid,
-        fl,
-        tz,
-        cfg,
-        fixed.cm_per_mm,
-        temps=fixed.temp,
-        sources=sources,
-    ), alone
-
-
-MRMS_COVER = 0.8  # MRMS must cover this share of the past hours at a point to be used
-
-
-def _mrms_for_past(
-    inputs: ForecastInputs, station: StationPast | None, start: int, now_h: int
-) -> dict[str, dict[int, float]] | None:
-    """MRMS at the bands, when there's a station to scale it (the backtest: MRMS alone
-    didn't beat the model alone) and it covers the past at the bands and the station.
-    The station's model water is replaced by MRMS there, as the ratio's base."""
-    obs = inputs.past_obs
-    if station is None or not obs:
-        return None
-    # MRMS keeps its last 72 hours (pastgrids.HOURS); the past's earlier days keep the
-    # model where it has none (replace_water).
-    need = MRMS_COVER * min(now_h - start, 72 * 3600) / 3600
-    if any(len(obs.get(k) or {}) < need for k in ("base", "mid", "summit", "station")):
-        return None
-    liquid = {h: v - station.model_snow_water.get(h, 0.0) for h, v in station.model_water.items()}
-    sw, lq = replace_water(
-        dict(station.model_snow_water), dict(liquid), dict(station.model_temp), obs["station"]
-    )
-    station.model_water = {h: (sw.get(h) or 0.0) + (lq.get(h) or 0.0) for h in sw}
-    station.model_snow_water = {h: v for h, v in sw.items() if v is not None}
-    return {k: v for k, v in obs.items() if k != "station"}
-
-
-def _station_past(inputs: ForecastInputs, cfg: ForecastConfig) -> StationPast | None:
-    """The snow station's hours and the blend's past at its spot, when there are both."""
-    hrs, point, sn = inputs.station_hours, inputs.station_past, inputs.snotel
-    ref = (sn.name, sn.elev_m) if sn is not None and sn.elev_m is not None else inputs.station_ref
-    if not cfg.past_station or not hrs or point is None or ref is None:
-        return None
-    name, elev_m = ref
-    if sn is not None and sn.distance_km is not None and sn.distance_km > FAR_KM:
-        return None  # another valley, or over a divide (Floe Lake for Sunshine, 26 km)
-    if not (hrs.get("prec") or hrs.get("swe")):
-        return None
-    k = cfg.snowfall_cm_per_mm
-    got = _wb_split(point.hourly, k, cfg.physics)
-    if got is None:
-        snow_water = _swe(point.get("snowfall"), k)
-        liquid = _add(point.get("rain"), point.get("showers"))
-    else:
-        snow_water, liquid = got
-
-    def known(series: Hourly) -> dict[int, float]:
-        return {h: v for h, v in series.items() if v is not None}
-
-    return StationPast(
-        elev_m=elev_m,
-        depth=hrs.get("depth", {}),
-        swe=hrs.get("swe", {}),
-        prec=hrs.get("prec", {}),
-        temp=hrs.get("temp", {}),
-        model_water=known(_add(snow_water, liquid)),
-        model_snow_water=known(snow_water),
-        model_temp=known(point.get("temperature_2m")),
-        name=name,
     )
 
 
@@ -2289,21 +2058,3 @@ def _sun(blend_mid: PointData, tz: ZoneInfo) -> list[SunDay]:
             )
         )
     return out
-
-
-def _past_info(
-    start: str, bands: Sequence[BandOut], station: StationPast | None, mrms: bool = False
-) -> PastInfo | None:
-    """What the past days are made from, for the About card: the station only if it
-    corrected something."""
-    if all(b.past is None for b in bands):
-        return None
-    used = station is not None and any(
-        "stn" in (b.past_src.water + b.past_src.temp) for b in bands if b.past_src
-    )
-    return PastInfo(
-        start=start,
-        station=station.name if used and station else None,
-        station_elev_m=station.elev_m if used and station else None,
-        sources=["mrms"] if used and mrms else [],
-    )

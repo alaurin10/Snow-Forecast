@@ -257,60 +257,6 @@ export function fitAxis(
 	return niceAxis(lo, hi, n);
 }
 
-/**
- * The past days (docs/PAST-DAY-PLAN.md) and the forecast as one hourly series, past
- * first, so the chart reads both alike. A field one side lacks (an empty list, as the
- * past's wet-bulb can be) is filled with nulls to keep every list aligned.
- */
-export function joinHourly(past: HourlyOut, hourly: HourlyOut): HourlyOut {
-	const a = past.t.length;
-	const b = hourly.t.length;
-	const out: Record<string, unknown[]> = {};
-	const keys = new Set([...Object.keys(past), ...Object.keys(hourly)]);
-	for (const k of keys) {
-		const x = (past as unknown as Record<string, unknown[] | undefined>)[k] ?? [];
-		const y = (hourly as unknown as Record<string, unknown[] | undefined>)[k] ?? [];
-		if (!x.length && !y.length) {
-			out[k] = [];
-			continue;
-		}
-		out[k] = [
-			...(x.length === a ? x : Array(a).fill(null)),
-			...(y.length === b ? y : Array(b).fill(null))
-		];
-	}
-	return out as unknown as HourlyOut;
-}
-
-/** Where a past value came from, best first (the snapshot's `past_src` codes). */
-export type PastSource = 'stn' | 'obs' | 'mdl';
-const SOURCE_ORDER: PastSource[] = ['stn', 'obs', 'mdl'];
-
-/** The least certain source among some hours: what a step mixing them may claim. */
-export function lowestSource(codes: (string | null | undefined)[]): PastSource | null {
-	let worst = -1;
-	for (const c of codes) {
-		const k = SOURCE_ORDER.indexOf(c as PastSource);
-		if (k > worst) worst = k;
-	}
-	return worst < 0 ? null : SOURCE_ORDER[worst];
-}
-
-export const SOURCE_WORDS: Record<PastSource, string> = {
-	stn: 'measured nearby',
-	obs: 'observed (radar and stations)',
-	mdl: 'model estimate'
-};
-
-/** The first `n` hours of a series (every aligned list cut; empty ones left empty). */
-export function firstHours(h: HourlyOut, n: number): HourlyOut {
-	const len = h.t.length;
-	const out: Record<string, unknown[]> = {};
-	for (const [k, v] of Object.entries(h as unknown as Record<string, unknown[]>))
-		out[k] = Array.isArray(v) && v.length === len ? v.slice(0, n) : v;
-	return out as unknown as HourlyOut;
-}
-
 /** Cloud cover on a second scale: on the left's gridlines when they divide 0–100% evenly,
  *  else its own quarters (never past 100%). */
 export function cloudAxis(n: number): { min: number; max: number; ticks: number[] } {

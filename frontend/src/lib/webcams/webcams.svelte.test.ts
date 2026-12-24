@@ -25,9 +25,6 @@ vi.mock('$app/state', () => ({
 const CLOUD = 'https://res.cloudinary.com/avcan-min/image/upload/';
 const nearby = (photos: number): NearbyOut => ({
 	location_id: 'whistler',
-	radius_km: 60,
-	stations_at: null,
-	stations: [],
 	reports_at: '2026-11-18T18:00:00+00:00',
 	reports_days: 14,
 	reports: [],

@@ -132,6 +132,13 @@ class Days(BaseModel):
 Hours = dict[datetime, dict[str, float]]
 
 
+def nice_name(name: str | None) -> str | None:
+    """'WHISTLER - NESTERS' → 'Whistler - Nesters' (some networks' names are in capitals)."""
+    if not name:
+        return None
+    return " ".join(w.capitalize() if w.isupper() else w for w in name.split())
+
+
 def inside(box: Box, lat: float, lon: float) -> bool:
     s, w, n, e = box
     return s <= lat <= n and w <= lon <= e

@@ -22,7 +22,6 @@ export interface ApiTypes {
 	map_concern: ConcernOut;
 	map_point: PointOut;
 	map_station_days: StationDaysOut;
-	map_stations: StationsOut;
 	map_weather_stations: StationsNowOut;
 	map_wind: MapWindOut;
 	me: Me;
@@ -835,40 +834,6 @@ export interface StationSeries {
 }
 /**
  * This interface was referenced by `ApiTypes`'s JSON-Schema
- * via the `definition` "StationsOut".
- */
-export interface StationsOut {
-	errors?: string[];
-	generated_at: string;
-	stations: MapStation[];
-}
-/**
- * This interface was referenced by `ApiTypes`'s JSON-Schema
- * via the `definition` "MapStation".
- */
-export interface MapStation {
-	change24_cm: number | null;
-	daily: StationDay[];
-	depth_cm: number | null;
-	elev_m: number | null;
-	id: string;
-	lat: number;
-	lon: number;
-	name: string;
-	network: 'snotel' | 'bc';
-	obs_time: string | null;
-	url?: string | null;
-}
-/**
- * This interface was referenced by `ApiTypes`'s JSON-Schema
- * via the `definition` "StationDay".
- */
-export interface StationDay {
-	date: string;
-	depth_cm: number | null;
-}
-/**
- * This interface was referenced by `ApiTypes`'s JSON-Schema
  * via the `definition` "StationsNowOut".
  */
 export interface StationsNowOut {
@@ -970,10 +935,9 @@ export interface MetaOut {
 	version: string;
 }
 /**
- * What was measured and reported around a location (the Observed tab): the
- * closest snow stations and recent field reports (Avalanche Canada's Mountain
- * Information Network and NWAC's observations), read from the files the map's layers
- * use.
+ * What was measured and reported around a location: its stations' last days (the
+ * Observed tab) and recent field reports (Avalanche Canada's Mountain Information
+ * Network and NWAC's observations), read from the files the map's layers use.
  *
  * This interface was referenced by `ApiTypes`'s JSON-Schema
  * via the `definition` "NearbyOut".
@@ -985,12 +949,9 @@ export interface NearbyOut {
 	location_id: string;
 	near_km?: number;
 	photo_reports?: NearbyReport[];
-	radius_km: number;
 	reports: NearbyReport[];
 	reports_at: string | null;
 	reports_days: number | null;
-	stations: NearbyStation[];
-	stations_at: string | null;
 	zone_id?: string | null;
 	zone_name?: string | null;
 }
@@ -1123,14 +1084,6 @@ export interface BoardWind {
 	url?: string | null;
 	wind_dir: (number | null)[];
 	wind_kmh: (number | null)[];
-}
-/**
- * This interface was referenced by `ApiTypes`'s JSON-Schema
- * via the `definition` "NearbyStation".
- */
-export interface NearbyStation {
-	distance_km: number;
-	station: MapStation;
 }
 /**
  * Recent field reports in the map's box.
@@ -1478,8 +1431,6 @@ export interface Snapshot {
 	};
 	models: string[];
 	now: string;
-	on_mountain?: MountainStation[];
-	past_info?: PastInfo | null;
 	pressure?: PressureOut | null;
 	ridge?: RidgeOut | null;
 	run_id: number | null;
@@ -1654,9 +1605,6 @@ export interface BandOut {
 	elev_m: number;
 	hourly: HourlyOut;
 	label: string;
-	past?: HourlyOut | null;
-	past_depth?: DepthDay[] | null;
-	past_src?: PastSources | null;
 	periods: PeriodOut[];
 	stats: ElevationOut;
 	windows: {
@@ -1699,30 +1647,6 @@ export interface HourlyOut {
 	wetbulb_c?: (number | null)[];
 	wind_hi: (number | null)[];
 	wind_kmh: (number | null)[];
-}
-/**
- * This interface was referenced by `ApiTypes`'s JSON-Schema
- * via the `definition` "DepthDay".
- */
-export interface DepthDay {
-	date: string;
-	depth_cm: number;
-	src: string;
-}
-/**
- * Where each past hour's values came from, aligned with `BandOut.past.t`: "stn"
- * (measured nearby), "obs" (an analysis of observations) or "mdl" (the model's
- * estimate). One list per group of values (docs/PAST-DAY-PLAN.md).
- *
- * This interface was referenced by `ApiTypes`'s JSON-Schema
- * via the `definition` "PastSources".
- */
-export interface PastSources {
-	cloud: (string | null)[];
-	model_mm?: (number | null)[];
-	temp: (string | null)[];
-	water: (string | null)[];
-	wind: (string | null)[];
 }
 /**
  * This interface was referenced by `ApiTypes`'s JSON-Schema
@@ -1873,54 +1797,6 @@ export interface LocationMeta {
 	webcams?: Webcam[];
 }
 /**
- * A weather station on the mountain itself (docs/OBSERVED-PLAN.md): within 10 km of
- * the resort and within its elevations, found in the station networks or listed in
- * config/resort-stations.yaml. Unlike a snow station in another valley, it speaks for
- * its own elevation of the resort.
- *
- * This interface was referenced by `ApiTypes`'s JSON-Schema
- * via the `definition` "MountainStation".
- */
-export interface MountainStation {
-	band: string | null;
-	daily: MountainDay[];
-	distance_km?: number | null;
-	elev_m: number | null;
-	id: string;
-	name: string;
-	network: string;
-	snow_method?: ('observer' | 'sensor') | null;
-	url?: string | null;
-}
-/**
- * One day at a weather station on the mountain, as it recorded it (an observer's
- * board and gauge, or a snowpack sensor's change by the next morning).
- *
- * This interface was referenced by `ApiTypes`'s JSON-Schema
- * via the `definition` "MountainDay".
- */
-export interface MountainDay {
-	date: string;
-	depth_cm: number | null;
-	new_snow_cm: number | null;
-	precip_mm: number | null;
-	rain_mm: number | null;
-	tmax_c: number | null;
-	tmin_c: number | null;
-}
-/**
- * What the past days behind the chart are made from, for the About card.
- *
- * This interface was referenced by `ApiTypes`'s JSON-Schema
- * via the `definition` "PastInfo".
- */
-export interface PastInfo {
-	sources?: string[];
-	start: string;
-	station?: string | null;
-	station_elev_m?: number | null;
-}
-/**
  * The air pressure day by day, as far ahead as there is any (snowwatch/outlook.py):
  * the forecast's days, then GEFS's ensemble average to about 35 days, then CFS's
  * average to about 60.
@@ -1989,7 +1865,6 @@ export interface Snotel {
 	depth_cm: number | null;
 	distance_km?: number | null;
 	elev_m: number | null;
-	hours?: StationHours | null;
 	name: string | null;
 	network?: string;
 	obs_time: string | null;
@@ -2009,20 +1884,6 @@ export interface SnotelDay {
 	temp_c: number | null;
 	tmax_c?: number | null;
 	tmin_c?: number | null;
-}
-/**
- * The snow station's hourly readings over the Observed tab's days: one a hour from
- * `start` (the past's first hour) to now, None where it sent none.
- *
- * This interface was referenced by `ApiTypes`'s JSON-Schema
- * via the `definition` "StationHours".
- */
-export interface StationHours {
-	depth_cm: (number | null)[];
-	prec_mm: (number | null)[];
-	start: string;
-	swe_mm: (number | null)[];
-	temp_c: (number | null)[];
 }
 /**
  * The snow station's snow water this season beside its median (swemedian.py), by
@@ -2114,7 +1975,6 @@ export interface StatusOut {
 	local?: LocalServerOut | null;
 	locations: LocationAge[];
 	model_runs?: ModelRunOut[];
-	past_check?: PastCheckRow[];
 	refresh?: string;
 	runs: RunOut[];
 	sources: SourceRow[];
@@ -2203,21 +2063,6 @@ export interface ModelRunOut {
 	init_time: string | null;
 	label: string;
 	model: string;
-}
-/**
- * The past days against nearby snow stations that didn't make them, over two weeks:
- * the served past and the model alone, for halves of one source (stn, obs, mdl).
- *
- * This interface was referenced by `ApiTypes`'s JSON-Schema
- * via the `definition` "PastCheckRow".
- */
-export interface PastCheckRow {
-	halves: number;
-	model_bias_pct: number | null;
-	model_mae_mm: number;
-	served_bias_pct: number | null;
-	served_mae_mm: number;
-	source: string;
 }
 /**
  * This interface was referenced by `ApiTypes`'s JSON-Schema

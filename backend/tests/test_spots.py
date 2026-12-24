@@ -20,7 +20,6 @@ from fastapi.testclient import TestClient
 from snowwatch import spots
 from snowwatch.api.app import create_app
 from snowwatch.capture import load_fixture
-from snowwatch.config import ForecastConfig
 from snowwatch.doc import Snapshot
 from snowwatch.http import fetcher_for
 from snowwatch.locations.service import import_yaml
@@ -565,10 +564,10 @@ def test_api_spot_needs_the_self_hosted_server(
 def test_api_spot_nearby_has_the_zone_and_its_rating(
     spot_client: TestClient, settings: Settings
 ) -> None:
-    from datetime import UTC, datetime
+    from datetime import UTC
 
     empty = spot_client.get("/api/spot/nearby", params={"lat": 47.0, "lon": -121.0}).json()
-    assert empty["zone_id"] is None and empty["avalanche"] is None and empty["stations"] == []
+    assert empty["zone_id"] is None and empty["avalanche"] is None
     assert empty["location_id"] == spots.spot_id(47.0, -121.0)
     today = datetime.now(UTC).date()
     doc = {
@@ -851,190 +850,7 @@ def test_spot_named_from_the_label_tiles_and_never_held_up_by_them(
     assert took < 2.5 and snap.location.name == "47.000° N, 121.000° W"
 
 
-# --- the past days: a point borrows its nearest snow station ------------------------------
-
-
-def map_station(id: str, lat: float, lon: float, elev_m: float, network: str = "snotel"):
-    from snowwatch.stations import MapStation
-
-    return MapStation(
-        id=id,
-        name=f"Station {id.split(':')[0]}",
-        network=network,  # type: ignore[arg-type]
-        lat=lat,
-        lon=lon,
-        elev_m=elev_m,
-        obs_time=None,
-        depth_cm=None,
-        change24_cm=None,
-        daily=[],
-    )
-
-
-def test_a_point_takes_the_nearest_snotel_station_close_enough() -> None:
-    from snowwatch.spots import past_station
-
-    near = map_station("1:WA:SNTL", 47.05, -121.0, 2000)  # 5.6 km, 100 m below
-    nearer_bc = map_station("2A:BC:ASWS", 47.01, -121.0, 2100, "bc")  # BC: read by the worker
-    high = map_station("3:WA:SNTL", 47.02, -121.0, 2700)  # 600 m above
-    far = map_station("4:WA:SNTL", 47.2, -121.0, 2100)  # 22 km
-    got = past_station([far, high, nearer_bc, near], 47.0, -121.0, 2100)
-    assert got is not None and got.id == "1:WA:SNTL"
-    assert past_station([far, high, nearer_bc], 47.0, -121.0, 2100) is None
-
-
-def awdb_storm(start: datetime, days: int = 5) -> list[dict[str, Any]]:
-    """AWDB's hourly answer (local standard time) for a station that caught 25 mm of snow
-    overnight before `start` + 2 days, 06:00: gauge and pillow up 1 in, depth up 10 in, cold."""
-    from datetime import timezone
-
-    pst = timezone(timedelta(hours=-8))
-    t0 = start.astimezone(pst).replace(hour=0, minute=0, second=0, microsecond=0)
-    t0 -= timedelta(days=days - 1)
-    storm_a = t0 + timedelta(days=days - 2, hours=-6)  # 18:00 the evening before last
-    storm_b = storm_a + timedelta(hours=12)
-    values: dict[str, list[dict[str, Any]]] = {k: [] for k in ("PREC", "WTEQ", "SNWD", "TOBS")}
-    for k in range(days * 24):
-        t = t0 + timedelta(hours=k)
-        f = min(1.0, max(0.0, (t - storm_a) / (storm_b - storm_a)))
-        stamp = t.strftime("%Y-%m-%d %H:%M")
-        values["PREC"].append({"date": stamp, "value": 20.0 + f})
-        values["WTEQ"].append({"date": stamp, "value": 5.0 + f})
-        values["SNWD"].append({"date": stamp, "value": 30 + round(10 * f)})
-        values["TOBS"].append({"date": stamp, "value": 25.0})
-    return [
-        {
-            "stationTriplet": "1:WA:SNTL",
-            "data": [
-                {"stationElement": {"elementCode": k}, "values": v} for k, v in values.items()
-            ],
-        }
-    ]
-
-
-def station_config() -> ForecastConfig:
-    """The config with `past_station` on: off since the Observed tab's redesign
-    (docs/OBSERVED-REDESIGN-PLAN.md), the correction still works when it's turned on."""
-    return config().model_copy(update={"past_station": True})
-
-
-def test_a_point_corrects_its_past_with_the_nearest_station(settings: Settings) -> None:
-    crystal = FIXTURES / "crystal"
-    station_past: list[str] = []
-    inner = spot_transport()
-
-    def handler(req: httpx.Request) -> httpx.Response:
-        params = dict(req.url.params)
-        if params.get("past_days") == "3" and params.get("forecast_days") == "1":
-            # The model at the station: Crystal's mid band, as the server would give it.
-            station_past.append(params["latitude"])
-            return httpx.Response(200, json=load_fixture(crystal / "blend.json.gz")[1])
-        return inner.handle_request(req)
-
-    with fetcher_for(spot_settings(settings), transport=httpx.MockTransport(handler), tries=1) as f:
-        ctx = SpotContext(
-            borders=load_borders(BORDERS),
-            locations=list(seed().values()),
-            peaks=[],
-            stations=[map_station("1:WA:SNTL", 47.05, -121.0, 2000)],
-            station_hours=lambda triplet: awdb_storm(captured_at()),
-        )
-        snap = build_spot(f, station_config(), ctx, 47.0, -121.0, captured_at())
-    assert station_past == ["47.05"]
-    assert snap.past_info is not None and snap.past_info.station == "Station 1"
-    mid = snap.bands[1]
-    assert mid.past_src is not None and "stn" in mid.past_src.water
-    # It corrects the past only: the point still has no snow station of its own.
-    assert snap.snotel is None
-
-
-def test_a_station_past_that_comes_back_as_a_list_still_corrects_the_past(
-    settings: Settings,
-) -> None:
-    """Regression: the model at the station answered as a list (a multi-point answer)
-    raised AttributeError in parse_point and lost the whole spot."""
-    crystal = FIXTURES / "crystal"
-    inner = spot_transport()
-
-    def handler(req: httpx.Request) -> httpx.Response:
-        params = dict(req.url.params)
-        if params.get("past_days") == "3" and params.get("forecast_days") == "1":
-            return httpx.Response(200, json=load_fixture(crystal / "blend.json.gz")[1:])
-        return inner.handle_request(req)
-
-    with fetcher_for(spot_settings(settings), transport=httpx.MockTransport(handler), tries=1) as f:
-        ctx = SpotContext(
-            borders=load_borders(BORDERS),
-            locations=list(seed().values()),
-            peaks=[],
-            stations=[map_station("1:WA:SNTL", 47.05, -121.0, 2000)],
-            station_hours=lambda triplet: awdb_storm(captured_at()),
-        )
-        snap = build_spot(f, station_config(), ctx, 47.0, -121.0, captured_at())
-    assert snap.past_info is not None and snap.past_info.station == "Station 1"
-    mid = snap.bands[1]
-    assert mid.past_src is not None and "stn" in mid.past_src.water
-
-
-def test_a_slow_station_never_makes_a_point_late(
-    settings: Settings, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    import time as clock
-
-    from snowwatch import spots as spots_mod
-
-    monkeypatch.setattr(spots_mod, "STATION_WAIT_S", 0.2)
-
-    def build(station: bool) -> tuple[float, Any]:
-        def slow(triplet: str) -> Any:
-            clock.sleep(2.0)
-            return awdb_storm(captured_at())
-
-        with fetcher_for(spot_settings(settings), transport=spot_transport(), tries=1) as f:
-            ctx = SpotContext(
-                borders=load_borders(BORDERS),
-                locations=list(seed().values()),
-                peaks=[],
-                stations=[map_station("1:WA:SNTL", 47.05, -121.0, 2000)] if station else [],
-                station_hours=slow,
-            )
-            t0 = clock.monotonic()
-            snap = build_spot(f, station_config(), ctx, 47.0, -121.0, captured_at())
-            return clock.monotonic() - t0, snap
-
-    # The same build with no station nearby, timed and taken off: only the waiting
-    # counts, not a slow runner's own work. A 2 s station costs at most its 0.2 s wait.
-    build(False)  # warm
-    base, _ = build(False)
-    took, snap = build(True)
-    assert took - base < 1.0, (took, base)
-    assert snap.past_info is not None and snap.past_info.station is None
-    assert any("no answer within" in w for w in snap.warnings)
-
-
-@pytest.mark.parametrize("past", [[{"hourly": {}}], "not a point"])
-def test_a_bad_station_past_answer_leaves_the_past_the_models(
-    settings: Settings, past: Any
-) -> None:
-    inner = spot_transport()
-
-    def handler(req: httpx.Request) -> httpx.Response:
-        params = dict(req.url.params)
-        if params.get("past_days") == "3" and params.get("forecast_days") == "1":
-            return httpx.Response(200, json=past)
-        return inner.handle_request(req)
-
-    with fetcher_for(spot_settings(settings), transport=httpx.MockTransport(handler), tries=1) as f:
-        ctx = SpotContext(
-            borders=load_borders(BORDERS),
-            locations=list(seed().values()),
-            peaks=[],
-            stations=[map_station("1:WA:SNTL", 47.05, -121.0, 2000)],
-            station_hours=lambda triplet: awdb_storm(captured_at()),
-        )
-        snap = build_spot(f, station_config(), ctx, 47.0, -121.0, captured_at())
-    assert snap.past_info is None or snap.past_info.station is None
-    assert any(w.startswith("station past:") for w in snap.warnings)
+# --- the extras ---------------------------------------------------------------------------
 
 
 def test_a_broken_pressure_outlook_never_fails_a_point(

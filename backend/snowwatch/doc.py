@@ -156,29 +156,6 @@ class ElevationOut(BaseModel):
     d6_10_cm: float | None
 
 
-class PastSources(BaseModel):
-    """Where each past hour's values came from, aligned with `BandOut.past.t`: "stn"
-    (measured nearby), "obs" (an analysis of observations) or "mdl" (the model's
-    estimate). One list per group of values (docs/PAST-DAY-PLAN.md)."""
-
-    water: list[str | None]  # precipitation, snow and rain
-    temp: list[str | None]  # temperature, wet-bulb, snow ratio
-    wind: list[str | None]  # wind, gusts, direction
-    cloud: list[str | None]  # cloud cover, visibility
-    # The model's own water for each hour (mm), before any station or analysis: what the
-    # correction started from (and what the daily check compares, milestone 6).
-    model_mm: list[float | None] = []
-
-
-class PastInfo(BaseModel):
-    """What the past days behind the chart are made from, for the About card."""
-
-    start: str  # local midnight two days before today
-    station: str | None = None  # the snow station that corrected them
-    station_elev_m: float | None = None
-    sources: list[str] = []  # the analyses used ("mrms", "urma", "capa", …), best first
-
-
 class BandOut(BaseModel):
     band: str
     label: str
@@ -187,20 +164,6 @@ class BandOut(BaseModel):
     windows: dict[str, WindowOut]
     hourly: HourlyOut
     stats: ElevationOut
-    # The past days before `hourly` (which starts now): the same fields, from local
-    # midnight two days before today up to now, and each value's source. None in
-    # snapshots built before it existed.
-    past: HourlyOut | None = None
-    past_src: PastSources | None = None
-    # Snow on the ground here each morning of the last 8 days, oldest first, from SNODAS
-    # (US) or CaLDAS (Canada) read at this band's height (snowwatch/ground.py).
-    past_depth: list[DepthDay] | None = None
-
-
-class DepthDay(BaseModel):
-    date: str
-    depth_cm: float
-    src: str  # "snodas" | "caldas"
 
 
 class DailyEns(BaseModel):
@@ -250,17 +213,6 @@ class SnotelDay(BaseModel):
     tmax_c: float | None = None
 
 
-class StationHours(BaseModel):
-    """The snow station's hourly readings over the Observed tab's days: one a hour from
-    `start` (the past's first hour) to now, None where it sent none."""
-
-    start: str
-    depth_cm: list[float | None]
-    swe_mm: list[float | None]
-    prec_mm: list[float | None]  # the gauge's running total
-    temp_c: list[float | None]
-
-
 class SnowSeason(BaseModel):
     """The snow station's snow water this season beside its median (swemedian.py), by
     day from `start` (1 Oct): this season's to today, the median for the whole season."""
@@ -283,40 +235,6 @@ class Snotel(BaseModel):
     network: str = "NRCS SNOTEL"
     distance_km: float | None = None  # from the mid band
     season: SnowSeason | None = None
-    hours: StationHours | None = None
-
-
-class MountainDay(BaseModel):
-    """One day at a weather station on the mountain, as it recorded it (an observer's
-    board and gauge, or a snowpack sensor's change by the next morning)."""
-
-    date: str  # the local day
-    new_snow_cm: float | None  # snowfall that day (a sensor's: how much deeper it got)
-    rain_mm: float | None
-    # All the water: rain and melted snow (a pillow with no gauge: what the snowpack gained)
-    precip_mm: float | None
-    depth_cm: float | None  # snow on the ground
-    tmin_c: float | None
-    tmax_c: float | None
-
-
-class MountainStation(BaseModel):
-    """A weather station on the mountain itself (docs/OBSERVED-PLAN.md): within 10 km of
-    the resort and within its elevations, found in the station networks or listed in
-    config/resort-stations.yaml. Unlike a snow station in another valley, it speaks for
-    its own elevation of the resort."""
-
-    band: str | None  # the location's elevation it's nearest (base, mid, summit), if close
-    id: str  # as its network names it ("1108906", "642:WA:SNTL", "2A06P:BC:ASWS", "USC00453859")
-    name: str
-    network: str  # "Environment Canada", "NRCS SNOTEL", …
-    elev_m: float | None
-    # How its new snow is measured: "observer" (on a snow board, each day), "sensor" (how
-    # much deeper the snow got, which settling makes read low), None (it doesn't).
-    snow_method: Literal["observer", "sensor"] | None = None
-    distance_km: float | None = None  # from the nearest band point
-    url: str | None = None
-    daily: list[MountainDay]  # oldest first; the newest days can be missing (published late)
 
 
 class Flag(BaseModel):
@@ -632,8 +550,6 @@ class Snapshot(BaseModel):
     sun: list[SunDay]
     alerts: list[Alert] = []
     snotel: Snotel | None = None
-    # Weather stations on the mountain, by elevation (base first); empty where none is set.
-    on_mountain: list[MountainStation] = []
     ridge: RidgeOut | None = None
     backcountry: BackcountryOut | None = None
     days: list[DayOut] = []
@@ -650,8 +566,6 @@ class Snapshot(BaseModel):
     # Where the forecast becomes less certain (milestone 4B): 5 and 10 days from now, as
     # local times. The chart marks both; days 11–16 have no ski-day rating.
     less_certain_from: list[str] = []
-    # What the bands' past days are made from (docs/PAST-DAY-PLAN.md).
-    past_info: PastInfo | None = None
     # Set when the consensus is calibrated from a station's past winters (milestone 5).
     calibration: CalibrationOut | None = None
     # The air pressure day by day to ~35 days; None without pressure in the forecast.
