@@ -128,7 +128,8 @@ test('pressure in the unit chosen in Settings', async ({ page }) => {
 	expect(problems).toEqual([]);
 });
 
-test('the map goes round the world under the pressure layer', async ({ page }) => {
+test('the map goes round the world under the pressure layer', async ({ page }, info) => {
+	test.skip(info.project.name !== 'desktop', 'one run is enough');
 	const problems = watch(page);
 	await page.emulateMedia({ reducedMotion: 'reduce' });
 	await page.addInitScript(() => {

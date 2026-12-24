@@ -1,6 +1,6 @@
 // The map holds still as the bottom panels open and close (only the rail folding moves
-// it, sideways); desktop's compass and zoom are the phone's style; no key card takes the
-// map's room, and the long range's full key pops up from the panel's key.
+// it, sideways); desktop's compass and zoom are the phone's style; and the long range's full
+// key pops up from the panel's key.
 import { expect, test, type Page } from '@playwright/test';
 import { settle } from './settle';
 
@@ -64,8 +64,6 @@ test("desktop's compass and zoom head the column of round buttons", async ({ pag
 	await page.getByRole('button', { name: 'Zoom out', exact: true }).click();
 });
 
-const LAYERS = ['radar', 'totals', 'temp', 'wind', 'pressure', 'clouds', 'snowlevel', 'longrange'];
-
 /** The weather panel, opened if it isn't. */
 async function weatherPanel(page: Page) {
 	const panel = page.getByRole('region', { name: 'Precipitation' });
@@ -77,20 +75,6 @@ async function weatherPanel(page: Page) {
 	await expect(panel).toBeVisible({ timeout: 15_000 });
 	return panel;
 }
-
-test('the map keeps its room: no key card over it, only the panel’s key', async ({ page }) => {
-	test.setTimeout(120_000);
-	for (const layer of LAYERS) {
-		await page.addInitScript((l) => localStorage.setItem('sw.mapWeather', l), layer);
-		await page.goto('/map', { waitUntil: 'networkidle' });
-		const panel = await weatherPanel(page);
-		await settle(page);
-		await expect(panel.locator('.foot .key').first(), layer).toBeVisible();
-		await expect(page.getByRole('region', { name: /^Legend, / }), layer).toHaveCount(0);
-		// Only the long range's key pops up a full key.
-		await expect(panel.locator('.keybtn'), layer).toHaveCount(layer === 'longrange' ? 1 : 0);
-	}
-});
 
 test("the long range's key pops up its full key above the panel, and stays until closed", async ({
 	page

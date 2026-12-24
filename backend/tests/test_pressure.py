@@ -648,6 +648,7 @@ WIDE = (30.0, -140.0, 60.0, -100.0)
 
 
 def test_the_layer_has_a_box_of_its_own(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(layers, "PRESSURE_WIDTH", 160)  # 97 pictures: small ones
     asked: list[Any] = []
 
     def msl(net: Net, run: int, fhour: int, region: Any, cache_dir: Any = None) -> np.ndarray:
@@ -666,6 +667,7 @@ def test_the_layer_has_a_box_of_its_own(tmp_path: Path, monkeypatch: pytest.Monk
 
 
 def test_a_tap_reads_the_pressure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(layers, "PRESSURE_WIDTH", 160)  # 97 pictures: small ones
     folder = tmp_path / "outlook"
     outlook.refresh(folder, BOX, GefsNet(spread=True), RUN + 4 * H)
     fake_gfs(monkeypatch, [])

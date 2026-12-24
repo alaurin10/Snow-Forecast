@@ -665,7 +665,8 @@ def test_a_wider_grid_widens_the_pictures_box(tmp_path: Path) -> None:
     assert (inside.x0, inside.y1, inside.width) == (region.x0, region.y1, layers.LONG_WIDTH)
 
 
-def test_seas5s_months_follow_the_weeks(tmp_path: Path) -> None:
+def test_seas5s_months_follow_the_weeks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(layers, "LONG_WIDTH", 120)  # which pictures, not how they look
     weeks_file(tmp_path / "lr")
     months_file(tmp_path / "lr")
     region = box_region(*WEST, 400)
@@ -841,7 +842,10 @@ def test_without_the_seas_temperature_its_view_keeps_what_it_had(tmp_path: Path)
     assert frames is not None and frames[0].bounds == region.bounds
 
 
-def test_a_month_is_seas5_and_nmmes_systems_together(tmp_path: Path) -> None:
+def test_a_month_is_seas5_and_nmmes_systems_together(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(layers, "LONG_WIDTH", 120)  # which pictures, not how they look
     weeks_file(tmp_path / "lr")
     months_file(tmp_path / "lr")
     nmme_file(tmp_path / "lr")
@@ -935,7 +939,10 @@ def test_weeks_that_are_over_leave_and_an_off_layer_is_empty(tmp_path: Path) -> 
     assert layers.long_range(renderer(tmp_path, NOW, tmp_path / "none"), region, "snow", []) is None
 
 
-def test_the_layers_job_lists_them_and_clears_them_when_off(tmp_path: Path) -> None:
+def test_the_layers_job_lists_them_and_clears_them_when_off(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(layers, "LONG_WIDTH", 120)  # which pictures, not how they look
     weeks_file(tmp_path / "lr")
     months_file(tmp_path / "lr")
     region = box_region(*WEST, 300)

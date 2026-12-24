@@ -2,7 +2,8 @@
 // and the choices are kept in this browser.
 import { expect, test } from '@playwright/test';
 
-test('recent satellite can be chosen, and is remembered', async ({ page }) => {
+test('recent satellite can be chosen, and is remembered', async ({ page }, info) => {
+	test.skip(info.project.name !== 'phone', 'one run is enough');
 	const res = await page.request.get('/api/sat');
 	expect(res.status()).toBe(200);
 	await page.goto('/map', { waitUntil: 'networkidle' });

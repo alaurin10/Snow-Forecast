@@ -4,6 +4,7 @@ import gzip
 import json
 import sqlite3
 import time
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -22,11 +23,15 @@ from snowwatch.locations import service
 from snowwatch.pipeline import run_location
 from snowwatch.settings import Settings
 from snowwatch.store import repo
+from snowwatch.store.db import connect, migrate
 from tests.helpers import FIXTURES, SEED, captured_at, config, synthetic_clouds
 
 
-@pytest.fixture
-def client(settings: Settings, conn: sqlite3.Connection) -> TestClient:
+@pytest.fixture(scope="module")
+def two_runs(tmp_path_factory: pytest.TempPathFactory) -> Iterator[sqlite3.Connection]:
+    """A database with two runs of every location, built once and copied for each test."""
+    conn = connect(tmp_path_factory.mktemp("two_runs") / "snowwatch.db")
+    migrate(conn)
     service.import_yaml(conn, SEED, max_locations=25)
     fetcher = Fetcher(user_agent="t")
     for i in range(2):  # two runs, so the trend has history
@@ -46,6 +51,16 @@ def client(settings: Settings, conn: sqlite3.Connection) -> TestClient:
             )
             assert res.ok
         repo.finish_run(conn, run_id, "ok", [], 0)
+    conn.commit()
+    yield conn
+    conn.close()
+
+
+@pytest.fixture
+def client(
+    settings: Settings, conn: sqlite3.Connection, two_runs: sqlite3.Connection
+) -> TestClient:
+    two_runs.backup(conn)
     return TestClient(
         create_app(settings.model_copy(update={"static_dir": settings.data_dir / "none"}))
     )

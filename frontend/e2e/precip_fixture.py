@@ -28,6 +28,8 @@ import io
 import json
 import sys
 import time
+import zlib
+from concurrent.futures import ProcessPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -60,6 +62,15 @@ FORECAST = 24  # hourly
 # the time this takes); the map fetches and holds each frame separately all the same.
 EXTENDED = [(h, 3) for h in range(27, 85, 3)] + [(h, 6) for h in range(90, 385, 6)]
 EXTENDED_PICTURES = 6
+_compress = zlib.compress
+
+
+def quick_compress(data: bytes, level: int = 1, wbits: int = zlib.MAX_WBITS) -> bytes:
+    """The server packs its files as small as they go; here only starting soon matters."""
+    return _compress(data, 1, wbits)
+
+
+zlib.compress = quick_compress  # type: ignore[assignment]
 LESS_CERTAIN_H = 240  # render.py: the second "Less certain" mark
 
 
@@ -397,14 +408,13 @@ OCEAN = (-15.0, -180.0, 72.0, -75.0)
 LAND = Path(__file__).resolve().parents[2] / "config" / "land.geojson"
 
 
-def long_range(out: Path, region, now: int) -> dict[str, list[dict]]:
+def long_range_runs(out: Path, now: int) -> None:
     """A made-up EC46 run from yesterday and SEAS5 run from the 1st, kept beside the
     pictures' folder as the worker keeps them (`<data>/longrange`, where a tap reads them):
     six weeks from the next Monday, a cold, snowy trough over the coast that moves inland
     week by week, with the south drier and milder; then five months from the month after
     next, a colder, wetter north fading month by month, and NOAA's five NMME models
-    beside it, mostly agreeing, over the North Pacific too, with the sea's temperature;
-    then every view drawn as layers.py draws them."""
+    beside it, mostly agreeing, over the North Pacific too, with the sea's temperature."""
     folder = out.parent / "longrange"
     lats, lons = longrange.grid_points(WEST, longrange.PUBLIC_STEP)
     north = np.linspace(1, 0, lats.size)[None, :, None]
@@ -506,34 +516,57 @@ def long_range(out: Path, region, now: int) -> dict[str, list[dict]]:
         ),
     )
 
+
+def long_range(out: Path, region, now: int, view: str) -> list[dict]:
+    """One view of those runs, drawn as layers.py draws it."""
     r = Renderer(
         out,
         None,  # type: ignore[arg-type]
         now=lambda: now,
-        longrange_dir=folder,
+        longrange_dir=out.parent / "longrange",
         ocean_box=OCEAN,
         land=LAND,
     )
-    drawn = {}
-    for view, name in layers.LONG_LAYERS.items():
-        frames = layers.long_range(r, region, view, []) or []
-        drawn[name] = [dataclasses.asdict(f) for f in frames]
-    return drawn
+    return [dataclasses.asdict(f) for f in layers.long_range(r, region, view, []) or []]
 
 
 def main(out: Path) -> None:
+    """Everything drawn on every core: the tests wait for this before the first one."""
     out.mkdir(parents=True, exist_ok=True)
+    with ProcessPoolExecutor() as pool:
+        write(out, pool)
+
+
+def write(out: Path, pool: ProcessPoolExecutor) -> None:
     region = box_region(*WEST, WIDTH)
     now = int(time.time()) // 720 * 720
+    long_range_runs(out, now)
+    # The slowest first.
+    long = {
+        name: pool.submit(long_range, out, region, now, view)
+        for view, name in layers.LONG_LAYERS.items()
+    }
+    drawing = [pool.submit(f, out, region, now) for f in (temperature, wind_aloft)]
+    clouds_, levels, gusts_ = (
+        pool.submit(f, out, region, now) for f in (clouds, snow_level, gusts)
+    )
+    pressure_ = pool.submit(pressure, out, now)
     frames = []
     times = (
         [("radar", now - (RADAR - 1 - i) * 720, 0) for i in range(RADAR)]
         + [("nowcast", now + (i + 1) * 720, 0) for i in range(NOWCAST)]
         + [("forecast", now // 3600 * 3600 + (i + 1) * 3600, 1) for i in range(FORECAST)]
     )
+    pictures = [
+        pool.submit(picture, region, step, 2 if kind == "forecast" else 1, kind != "forecast")
+        for step, (kind, _, _) in enumerate(times)
+    ]
+    extended = [
+        pool.submit(picture, region, len(times) + i * 3, 4) for i in range(EXTENDED_PICTURES)
+    ]
     for step, (kind, t, span) in enumerate(times):
         ds = 2 if kind == "forecast" else 1
-        data, numbers = picture(region, step, ds, blind=kind != "forecast")
+        data, numbers = pictures[step].result()
         prefix = {"radar": "r", "nowcast": "n", "forecast": "f"}[kind]
         name = f"{prefix}{t}-{hashlib.sha1(data).hexdigest()[:12]}.{FINE_EXT}"
         (out / name).write_bytes(data)
@@ -557,11 +590,9 @@ def main(out: Path) -> None:
             }
         )
     hour = now // 3600 * 3600
-    drawn: list[tuple[bytes, bytes]] = []
+    drawn = [p.result() for p in extended]
     for i, (h, span) in enumerate(EXTENDED):
         t = hour + h * 3600
-        if len(drawn) < EXTENDED_PICTURES:
-            drawn.append(picture(region, len(times) + i * 3, 4))
         data, numbers = drawn[i % EXTENDED_PICTURES]
         name = f"f{t}-{hashlib.sha1(data).hexdigest()[:12]}.{FINE_EXT}"
         data_name = f"f{t}-{hashlib.sha1(numbers).hexdigest()[:12]}.{dataframe.EXT}"
@@ -639,13 +670,12 @@ def main(out: Path) -> None:
         "steps": {"start": start, "key": "e2e", "steps": steps},
         "less_certain_from": start + LESS_CERTAIN_H * 3600,
         "layers": {
-            "clouds": {"frames": clouds(out, region, now)},
-            "snowlevel": {"frames": snow_level(out, region, now)},
-            "pressure": {"frames": pressure(out, now)},
-            "gust": {"frames": gusts(out, region, now)},
-            **{k: {"frames": v} for k, v in temperature(out, region, now).items()},
-            **{k: {"frames": v} for k, v in wind_aloft(out, region, now).items()},
-            **{k: {"frames": v} for k, v in long_range(out, region, now).items()},
+            "clouds": {"frames": clouds_.result()},
+            "snowlevel": {"frames": levels.result()},
+            "pressure": {"frames": pressure_.result()},
+            "gust": {"frames": gusts_.result()},
+            **{k: {"frames": v} for d in drawing for k, v in d.result().items()},
+            **{k: {"frames": v.result()} for k, v in long.items()},
         },
         "attribution": [],
     }

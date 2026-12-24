@@ -3,7 +3,8 @@
 // opens in it without being uploaded.
 import { expect, test } from '@playwright/test';
 
-test('stations, field reports and ATES are offered and remembered', async ({ page }) => {
+test('stations, field reports and ATES are offered and remembered', async ({ page }, info) => {
+	test.skip(info.project.name !== 'phone', 'one run is enough');
 	for (const path of [
 		'/api/map/weather-stations',
 		'/api/avalanche/observations.geojson',

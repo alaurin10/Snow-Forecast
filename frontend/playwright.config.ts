@@ -6,6 +6,9 @@ const desktop = { viewport: { width: 1280, height: 860 } };
 
 export default defineConfig({
 	testDir: 'e2e',
+	// Tests don't lean on each other, so a file's can run side by side, and CI can split the
+	// suite evenly over several runners (ci.yml).
+	fullyParallel: true,
 	// A CI runner has no graphics card and draws the map in software: many of the map's tests
 	// take 20 to 30 s there, half that on a laptop.
 	timeout: process.env.CI ? 90_000 : 30_000,
@@ -24,13 +27,14 @@ export default defineConfig({
 			use: desktop,
 			grep: /@solo/,
 			workers: 1,
-			dependencies: ['phone', 'desktop']
+			// CI gives them a runner of their own.
+			dependencies: process.env.CI ? [] : ['phone', 'desktop']
 		}
 	],
 	webServer: {
 		command: 'bash e2e/serve.sh',
 		url: 'http://localhost:8019/api/health',
-		// It draws the map's made-up frames first: 70 to 121 s on CI's runners.
+		// It draws the map's made-up frames first: half a minute on four cores.
 		timeout: 300_000,
 		reuseExistingServer: !process.env.CI
 	}

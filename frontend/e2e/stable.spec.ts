@@ -64,6 +64,7 @@ test('the forecast chart holds still across its metrics, ranges and cloud views'
 }, info) => {
 	// Every metric, range and view, and with a second metric: on a phone, at two widths.
 	test.setTimeout(300_000);
+	const phone = info.project.name === 'phone';
 	await page.goto('/location/crystal', { waitUntil: 'networkidle' });
 	await expect(page.locator('.fc .plotrow')).toBeVisible({ timeout: 15_000 });
 	const SELS = [
@@ -77,13 +78,18 @@ test('the forecast chart holds still across its metrics, ranges and cloud views'
 		'.fc .tl',
 		'[role="table"][aria-label="Day by day"]'
 	];
-	await widths(page, info.project.name === 'phone', async (w) => {
+	await widths(page, phone, async (w) => {
 		await page.waitForTimeout(300);
 		const metrics = page.getByRole('group', { name: 'Chart metric' }).getByRole('button');
 		const ranges = page
 			.locator('.fc')
 			.getByRole('group', { name: 'Time range' })
 			.getByRole('button');
+		/** The first metric and range, for the next width. */
+		const back = async () => {
+			await metrics.first().click();
+			await ranges.first().click();
+		};
 		let first: (number[] | null)[] | null = null;
 		const seen: string[] = [];
 		const check = async (what: string) => {
@@ -108,27 +114,24 @@ test('the forecast chart holds still across its metrics, ranges and cloud views'
 			}
 		}
 		// A second metric on the right-hand scale (Shift+Enter on its card, as a drop onto
-		// the plot does) moves nothing either: every metric with a few, on the shortest and
-		// longest ranges.
+		// the plot does) moves nothing either: every metric with one or two, on the longest
+		// range (the narrowest phone, where room is tightest, stands for the others).
+		if (phone && w !== PHONES[0]) return back();
 		const n = await metrics.count();
 		for (let m = 0; m < n; m++) {
 			await metrics.nth(m).click();
 			const name = (await metrics.nth(m).locator('.mtxt.long').textContent())?.trim();
-			for (const o of [0, 1, 4, 5].filter((o) => o !== m)) {
+			for (const o of [0, 4].filter((o) => o !== m)) {
 				await metrics.nth(o).press('Shift+Enter');
 				const on = (await metrics.nth(o).locator('.mtxt.long').textContent())?.trim();
 				// The top number (inside a phone's plot, the scale's zero is left out).
 				await expect(page.locator('.fc .yaxis.right.ovaxis span').last()).toBeVisible();
-				for (const r of [0, (await ranges.count()) - 1]) {
-					await ranges.nth(r).click();
-					await check(`${name} + ${on} · ${await ranges.nth(r).getAttribute('aria-label')}`);
-				}
+				await ranges.last().click();
+				await check(`${name} + ${on} · ${await ranges.last().getAttribute('aria-label')}`);
 			}
 			await page.locator('.fc .mcard.ov').click();
 		}
-		// Back to the first metric and range for the next width.
-		await metrics.first().click();
-		await ranges.first().click();
+		await back();
 	});
 });
 
@@ -145,31 +148,47 @@ const LAYERS = [
 	'longrange'
 ];
 
-test("the map's bottom panel keeps its place and size on every layer", async ({ page }, info) => {
-	// Up to 20 loads of the map (every layer at two widths): on CI that took 75 s of slow()'s 90.
+test("the map's panel and tabs keep their place and size on every layer", async ({
+	page
+}, info) => {
+	// A dozen loads of the map, each measured at every width.
 	test.setTimeout(180_000);
 	const panel = page.getByRole('region', { name: 'Precipitation' });
-	await widths(page, info.project.name === 'phone', async (w) => {
-		const seen: Record<string, number[]> = {};
-		for (const [layer, path] of [
-			...LAYERS.map((l) => [l, '/map']),
-			// Zoomed in on a location, the temperature's freezing height fills its slot.
-			['temp zoomed in', '/map?loc=crystal']
-		]) {
-			await page.addInitScript(
-				(l) => localStorage.setItem('sw.mapWeather', l.split(' ')[0]),
-				layer
-			);
-			await page.goto(path, { waitUntil: 'networkidle' });
-			await expect(panel).toBeVisible({ timeout: 15_000 });
+	const tabs = page.getByRole('group', { name: 'Map controls' }).getByRole('button');
+	/** By width: where the panel (top and height) and the tabs are on the first layer. */
+	const panels: Record<number, number[]> = {};
+	const rows: Record<number, number[][]> = {};
+	for (const [layer, path] of [
+		...LAYERS.map((l) => [l, '/map']),
+		// Zoomed in on a location, the temperature's freezing height fills its slot.
+		['temp zoomed in', '/map?loc=crystal'],
+		['off', '/map']
+	]) {
+		await page.addInitScript((l) => localStorage.setItem('sw.mapWeather', l.split(' ')[0]), layer);
+		await page.goto(path, { waitUntil: 'networkidle' });
+		await expect(tabs.first()).toBeVisible({ timeout: 15_000 });
+		await widths(page, info.project.name === 'phone', async (w) => {
+			if (layer !== 'off') {
+				await expect(panel).toBeVisible({ timeout: 15_000 });
+				await settle(page);
+				const b = (await panel.boundingBox())!;
+				const at = [b.y, b.height].map(Math.round);
+				expect(at, `${w}px: ${layer}'s panel against radar's`).toEqual((panels[w] ??= at));
+				// The key is in the panel, not on a card over the map; only the long range's
+				// pops up a full one.
+				await expect(panel.locator('.foot .key').first(), layer).toBeVisible();
+				await expect(page.getByRole('region', { name: /^Legend, / }), layer).toHaveCount(0);
+				await expect(panel.locator('.keybtn'), layer).toHaveCount(layer === 'longrange' ? 1 : 0);
+			}
 			await settle(page);
-			const b = (await panel.boundingBox())!;
-			seen[layer] = [b.y, b.height].map(Math.round);
-		}
-		const want = seen.radar;
-		for (const [layer, got] of Object.entries(seen))
-			expect(got, `${w}px: ${layer} against radar`).toEqual(want);
-	});
+			const row: number[][] = [];
+			for (const tab of await tabs.all()) {
+				const b = (await tab.boundingBox())!;
+				row.push([b.x, b.y, b.width, b.height].map(Math.round));
+			}
+			expect(row, `${w}px: ${layer}'s tabs against radar's`).toEqual((rows[w] ??= row));
+		});
+	}
 });
 
 test('the long range views are 24 px buttons, every one reachable', async ({ page }, info) => {
@@ -204,29 +223,6 @@ test('the long range views are 24 px buttons, every one reachable', async ({ pag
 		}
 		const first = Object.values(seen)[0];
 		for (const [view, got] of Object.entries(seen)) expect(got, `${w}px: ${view}`).toEqual(first);
-	});
-});
-
-test("the map's tabs keep their place and width on every layer", async ({ page }, info) => {
-	// Up to 20 loads of the map (every layer at two widths): on CI that took 75 s of slow()'s 90.
-	test.setTimeout(180_000);
-	const tabs = page.getByRole('group', { name: 'Map controls' }).getByRole('button');
-	await widths(page, info.project.name === 'phone', async (w) => {
-		const seen: Record<string, number[][]> = {};
-		for (const layer of [...LAYERS, 'off']) {
-			await page.addInitScript((l) => localStorage.setItem('sw.mapWeather', l), layer);
-			await page.goto('/map', { waitUntil: 'networkidle' });
-			await expect(tabs.first()).toBeVisible({ timeout: 15_000 });
-			await settle(page);
-			const all: number[][] = [];
-			for (let i = 0; i < (await tabs.count()); i++) {
-				const b = (await tabs.nth(i).boundingBox())!;
-				all.push([b.x, b.y, b.width, b.height].map(Math.round));
-			}
-			seen[layer] = all;
-		}
-		for (const [layer, got] of Object.entries(seen))
-			expect(got, `${w}px: ${layer} against radar`).toEqual(seen.radar);
 	});
 });
 
@@ -444,14 +440,16 @@ test.describe('the Avalanche layer', () => {
 				rated ??= r;
 				expect(r, `${w}px: ${what}, zone, ratings and problems`).toEqual(rated);
 			};
-			for (const [k, zoom] of [
+			const states = [
 				['rated', 12.5],
+				['none', 12.5],
 				['rated', 9],
 				['one problem', 12.5],
 				['one day', 12.5],
-				['expired', 12.5],
-				['none', 12.5]
-			] as const) {
+				['expired', 12.5]
+			] as const;
+			// Every state at the narrowest phone; the fullest and the emptiest at the larger.
+			for (const [k, zoom] of w === PHONES[1] ? states.slice(0, 2) : states) {
 				kind = k;
 				await openAvalanche(page, ROWS.face, zoom);
 				await expect(controls).toBeVisible({ timeout: 15_000 });

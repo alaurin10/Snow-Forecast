@@ -30,7 +30,7 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy snowwatch
-      - run: uv run pytest --cov
+      - run: uv run pytest -n auto --cov
       - name: API schema is up to date
         run: |
           uv run snowwatch schema --out ../frontend/src/lib/api-schema.json
@@ -61,7 +61,19 @@ jobs:
 
   e2e:
     # The built app in a real browser against the API, with forecasts rebuilt from
-    # the saved fixtures (no network calls to weather services).
+    # the saved fixtures (no network calls to weather services). Split over several
+    # runners; the 3D tests (@solo) have one to themselves (playwright.config.ts).
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: "1", args: "--project phone --project desktop --shard 1/5" }
+          - { part: "2", args: "--project phone --project desktop --shard 2/5" }
+          - { part: "3", args: "--project phone --project desktop --shard 3/5" }
+          - { part: "4", args: "--project phone --project desktop --shard 4/5" }
+          - { part: "5", args: "--project phone --project desktop --shard 5/5" }
+          - { part: "3D", args: "--project solo" }
+    name: e2e (${{ matrix.part }})
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -81,7 +93,7 @@ jobs:
         working-directory: frontend
       - run: npm run build
         working-directory: frontend
-      - run: npm run e2e
+      - run: npm run e2e -- ${{ matrix.args }}
         working-directory: frontend
 
   audit:

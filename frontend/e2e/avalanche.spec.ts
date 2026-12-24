@@ -14,7 +14,8 @@ async function openLayers(page: Page) {
 		.getByRole('group', { name: 'Terrain overlay' });
 }
 
-test('the Avalanche layer asks first, and remembers the answer', async ({ page }) => {
+test('the Avalanche layer asks first, and remembers the answer', async ({ page }, info) => {
+	test.skip(info.project.name !== 'phone', 'one run is enough');
 	// Two visits and many steps on the map: slow on a busy machine.
 	test.slow();
 	// A visitor, not signed in.

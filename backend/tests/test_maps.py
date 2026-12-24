@@ -539,6 +539,8 @@ def test_worker_runs_map_parts_and_survives_failures(
     monkeypatch.setattr(Renderer, "forecast", broken)
     monkeypatch.setattr(Renderer, "snow_totals", lambda self, region: {})
     monkeypatch.setattr(Renderer, "layers", layers)
+    # Its own job, which would download NOAA's outlook (test_pressure.py tests it).
+    monkeypatch.setattr(Worker, "pressure_outlook", lambda self, redraw=True: None)
     w = Worker(settings, config())
     w.precip()  # the forecast's failure is logged, not raised, and the rest still run
     assert calls == [("radar", 1700), ("layers", 1700)]

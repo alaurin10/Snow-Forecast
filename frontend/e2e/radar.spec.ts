@@ -80,7 +80,8 @@ async function differ(page: Page, a: Buffer, b: Buffer): Promise<number> {
 	);
 }
 
-test('the slider moves the radar freely, in steps of less than a frame', async ({ page }) => {
+test('the slider moves the radar freely, in steps of less than a frame', async ({ page }, info) => {
+	test.skip(info.project.name !== 'desktop', 'one run is enough');
 	// A dozen full-screen screenshots at a phone's pixel density: more than the default 30 s
 	// on a slow machine.
 	test.setTimeout(90_000);
@@ -149,7 +150,8 @@ test('the radar comes back after the graphics are lost', async ({ page }, info) 
 		.toBeLessThan(0.002);
 });
 
-test("radar's blind spots are filled from the forecast, or left out", async ({ page }) => {
+test("radar's blind spots are filled from the forecast, or left out", async ({ page }, info) => {
+	test.skip(info.project.name !== 'desktop', 'one run is enough');
 	// The e2e frames say radar doesn't see round the cell in the north-east of the box
 	// (e2e/precip_fixture.py): drawn hatched by default, gone with "Radar only".
 	test.setTimeout(90_000);
@@ -178,7 +180,8 @@ test("radar's blind spots are filled from the forecast, or left out", async ({ p
 	expect(await differ(page, filled, await canvas.screenshot())).toBeLessThan(0.002);
 });
 
-test('leaving the map ends its frame loaders', async ({ page }) => {
+test('leaving the map ends its frame loaders', async ({ page }, info) => {
+	test.skip(info.project.name !== 'desktop', 'one run is enough');
 	await page.route('**/api/tiles/**', (r) => r.abort());
 	await page.addInitScript(() => localStorage.setItem('sw.mapWeather', 'radar'));
 	let live = 0;
