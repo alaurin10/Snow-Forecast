@@ -44,10 +44,14 @@ interface Common {
 	base?: string;
 }
 
-const out = (o: { direction?: 'in' | 'out' | 'both' } | undefined) => o?.direction === 'out';
-/** Leaving after a swipe already carried it off (swipeclose.ts leaves it moved). */
-const swiped = (node: Element, o: { direction?: 'in' | 'out' | 'both' } | undefined) =>
-	out(o) && !!(node as HTMLElement).style.transform;
+/** What a `transition:` returns: Svelte asks which way it's going by calling it. The
+ *  transition itself is only ever told 'both', so anything different on the way out has to
+ *  be worked out in here. */
+type EachWay = (opts?: { direction?: 'in' | 'out' }) => TransitionConfig;
+const eachWay =
+	(way: (leaving: boolean) => TransitionConfig): EachWay =>
+	(opts) =>
+		still() ? { duration: 0 } : way(opts?.direction === 'out');
 
 /** Join style strings. Svelte stops reading a transition's styles at the first empty
  *  part, so a doubled `;` would silently drop everything after it. */
@@ -59,17 +63,15 @@ const styles = (...parts: (string | undefined)[]) =>
 
 /** Fade and lift into place (content, panels, toasts). */
 export function rise(
-	node: Element,
-	{ y = 10, duration = 260, delay = 0, base = '' }: Common & { y?: number } = {},
-	opts?: { direction?: 'in' | 'out' | 'both' }
-): TransitionConfig {
-	if (still() || swiped(node, opts)) return { duration: 0 };
-	return {
+	_node: Element,
+	{ y = 10, duration = 260, delay = 0, base = '' }: Common & { y?: number } = {}
+): EachWay {
+	return eachWay((leaving) => ({
 		delay,
-		duration: out(opts) ? Math.round(duration * 0.6) : duration,
+		duration: leaving ? Math.round(duration * 0.6) : duration,
 		easing: easeOut,
 		css: (t, u) => `opacity: ${t}; transform: ${base} translateY(${(u * y).toFixed(2)}px)`
-	};
+	}));
 }
 
 /** Grow out of where it was opened from (menus, popovers): set `origin`. */
@@ -82,40 +84,28 @@ export function pop(
 		delay = 0,
 		base = '',
 		origin
-	}: Common & { scale?: number; y?: number; origin?: string } = {},
-	opts?: { direction?: 'in' | 'out' | 'both' }
-): TransitionConfig {
-	if (still() || swiped(node, opts)) return { duration: 0 };
+	}: Common & { scale?: number; y?: number; origin?: string } = {}
+): EachWay {
 	if (origin) (node as HTMLElement).style.transformOrigin = origin;
-	const leaving = out(opts);
-	return {
+	return eachWay((leaving) => ({
 		delay,
 		duration: leaving ? Math.round(duration * 0.6) : duration,
 		easing: leaving ? easeOut : springOut,
 		css: (t, u) =>
 			`opacity: ${Math.min(1, t * 1.6)}; transform: ${base} translateY(${(u * y).toFixed(2)}px) scale(${(scale + (1 - scale) * t).toFixed(4)})`
-	};
+	}));
 }
 
-/** The app's popup windows and the map's panels: up into place with a fade, and dropped off
- *  the foot of the screen on the way out, from wherever they are. One a swipe has already
- *  carried off (swipeclose.ts leaves it moved) just goes: playing its way out again would
- *  jump it back first. */
+/** The app's popup windows and the map's panels, coming up into place with a fade: `in:popup`,
+ *  with `out:dropaway`. */
 export function popup(
 	node: Element,
-	{ y = 36, duration = 320 }: { y?: number; duration?: number } = {},
-	opts?: { direction?: 'in' | 'out' | 'both' }
+	{ y = 36, duration = 320 }: { y?: number; duration?: number } = {}
 ): TransitionConfig {
-	if (still() || swiped(node, opts)) return { duration: 0 };
-	if (out(opts)) {
-		const fall = window.innerHeight - node.getBoundingClientRect().top + 24;
-		return {
-			duration: 240,
-			// Slowly at first, then faster: it falls.
-			easing: (t) => 1 - (1 - t) * (1 - t),
-			css: (_t, u) => `transform: translateY(${(u * fall).toFixed(1)}px)`
-		};
-	}
+	// Opened again while a swipe was still carrying it off.
+	const s = (node as HTMLElement).style;
+	s.transform = s.transition = '';
+	if (still()) return { duration: 0 };
 	return {
 		duration,
 		easing: easeOut,
@@ -124,57 +114,81 @@ export function popup(
 	};
 }
 
+/** And dropped off the foot of the screen, from wherever it is: at rest, still on its way
+ *  up, or where a swipe let go of it (swipeclose.ts). */
+export function dropaway(node: Element): TransitionConfig {
+	if (still()) return { duration: 0 };
+	const now = getComputedStyle(node).transform;
+	const at = now && now !== 'none' ? new DOMMatrixReadOnly(now) : null;
+	const from = at?.m42 ?? 0;
+	const scale = at?.a ?? 1;
+	const fall = window.innerHeight - node.getBoundingClientRect().top + 24;
+	const thrown = !!(node as HTMLElement).style.transform;
+	return {
+		duration: thrown ? Math.min(240, Math.max(120, fall / 2.5)) : 240,
+		// From rest it gathers speed; let go by a finger, it's already moving.
+		easing: thrown ? (p) => p * (0.7 + 0.3 * p) : (p) => p * p,
+		css: (_t, u) => `transform: translateY(${(from + u * fall).toFixed(1)}px) scale(${scale})`
+	};
+}
+
+/** The fades running on a lifted box's parts, to pick up from if it turns round. */
+const fades = new WeakMap<Element, Animation>();
+
 /**
  * Up out of a bar below (the map's dock): it moves as one, and fades whichever part is
  * glass (itself if it blurs, else its children), so no blur is cut off mid-fade.
  */
 export function lift(
 	node: Element,
-	{ y = 14, duration = 300 }: { y?: number; duration?: number } = {},
-	opts?: { direction?: 'in' | 'out' | 'both' }
-): TransitionConfig {
-	if (still()) return { duration: 0 };
-	const leaving = out(opts);
-	const ms = leaving ? Math.round(duration * 0.5) : duration;
-	const glassy = getComputedStyle(node).backdropFilter !== 'none';
-	const fade = glassy ? [] : [...node.children];
-	for (const el of fade)
-		el.animate([{ opacity: leaving ? 1 : 0 }, { opacity: leaving ? 0 : 1 }], {
+	{ y = 14, duration = 300 }: { y?: number; duration?: number } = {}
+): EachWay {
+	return eachWay((leaving) => {
+		const ms = leaving ? Math.round(duration * 0.5) : duration;
+		const glassy = getComputedStyle(node).backdropFilter !== 'none';
+		for (const el of glassy ? [] : node.children) {
+			const before = fades.get(el);
+			const from = before || leaving ? getComputedStyle(el).opacity : 0;
+			before?.cancel();
+			fades.set(
+				el,
+				el.animate([{ opacity: from }, { opacity: leaving ? 0 : 1 }], {
+					duration: ms,
+					easing: 'ease-out',
+					fill: leaving ? 'forwards' : 'none'
+				})
+			);
+		}
+		return {
 			duration: ms,
-			easing: 'ease-out',
-			fill: leaving ? 'forwards' : 'none'
-		});
-	return {
-		duration: ms,
-		easing: leaving ? easeOut : springOut,
-		css: (t, u) =>
-			`${glassy ? `opacity: ${Math.min(1, t * 1.5)};` : ''} transform: translateY(${(u * y).toFixed(2)}px) scale(${(0.97 + 0.03 * t).toFixed(4)}); transform-origin: 50% 100%`
-	};
+			easing: leaving ? easeOut : springOut,
+			css: (t, u) =>
+				`${glassy ? `opacity: ${Math.min(1, t * 1.5)};` : ''} transform: translateY(${(u * y).toFixed(2)}px) scale(${(0.97 + 0.03 * t).toFixed(4)}); transform-origin: 50% 100%`
+		};
+	});
 }
 
 /** Opens downward, pushing what's under it along smoothly (a panel inside a card). */
-export function reveal(
-	node: Element,
-	{ duration = 260 }: { duration?: number } = {},
-	opts?: { direction?: 'in' | 'out' | 'both' }
-): TransitionConfig {
-	if (still()) return { duration: 0 };
-	const s = slide(node, { duration: out(opts) ? 180 : duration, easing: easeOut });
-	return { ...s, css: (t, u) => styles(s.css?.(t, u), `opacity: ${t}`) };
+export function reveal(node: Element, { duration = 260 }: { duration?: number } = {}): EachWay {
+	// Measured here, once, at its full height: not again if it turns round halfway.
+	const s = slide(node, { easing: easeOut });
+	return eachWay((leaving) => ({
+		...s,
+		duration: leaving ? 180 : duration,
+		css: (t, u) => styles(s.css?.(t, u), `opacity: ${t}`)
+	}));
 }
 
 /** The dimmed page behind a popup. */
 export function scrim(
-	node: Element,
-	{ duration = 260, delay = 0 }: { duration?: number; delay?: number } = {},
-	opts?: { direction?: 'in' | 'out' | 'both' }
-): TransitionConfig {
-	if (still()) return { duration: 0 };
-	return {
+	_node: Element,
+	{ duration = 260, delay = 0 }: { duration?: number; delay?: number } = {}
+): EachWay {
+	return eachWay((leaving) => ({
 		delay,
-		duration: out(opts) ? 200 : duration,
+		duration: leaving ? 200 : duration,
 		css: (t) => `opacity: ${t}`
-	};
+	}));
 }
 
 /** How long a re-sorted row takes to glide to its new place. */

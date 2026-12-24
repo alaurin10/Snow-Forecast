@@ -229,7 +229,7 @@ test('phones: a swipe down drops a popup; a short one springs back', async ({ pa
 		await send('touchEnd', []);
 	};
 	await swipe(20, 400);
-	await page.waitForTimeout(300);
+	await settle(page);
 	expect(await boxOf(card(page))).toEqual(b);
 	await swipe(160, 300);
 	await expect(card(page)).toHaveCount(0);
