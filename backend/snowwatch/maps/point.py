@@ -34,7 +34,7 @@ from snowwatch.analysis.backcountry import BackcountryConfig, loading_rose
 from snowwatch.cpc import CpcPoint
 from snowwatch.doc import RoseOut
 from snowwatch.longrange import LongRangePoint
-from snowwatch.maps import bins, mmaps
+from snowwatch.maps import bins, mmaps, seatemp
 from snowwatch.maps.palette import (
     FINE,
     FINE_KIND,
@@ -89,12 +89,15 @@ class PointTemp(BaseModel):
 
 
 class PointSea(BaseModel):
-    """The sea's temperature at or near the point (layers `sst` and `widesst`)."""
+    """The sea's temperature at or near the point (layers `sst` and `widesst`), and how far
+    it is from usual (`sstanom` and `widesstanom`), each by its own newest analysis."""
 
     t: int  # the analysis's time
     c: float
     # The point is water by the land's outline (~3 km); nearer than that the elevation says.
     water: bool
+    anom_t: int | None = None
+    anom_c: float | None = None  # None under ice, or before it's drawn
 
 
 class PointAloft(BaseModel):
@@ -328,14 +331,24 @@ def _temps(
 
 def _sea(index: dict[str, Any], folder: Path, lat: float, lon: float) -> PointSea | None:
     """The sea's temperature at the point: the fine grid's over the box, else the world's."""
-    for name in ("sst", "widesst"):
-        for t, cell in _frames_on_box(index, folder, name, lat, lon).items():
-            c = _num(cell[0]) if cell is not None else None
-            if cell is not None and c is not None:
-                return PointSea(t=t, c=c, water=bool(cell[1] >= 0.5))
-            if cell is not None:
-                return None  # inland, by the finer of the two
-    return None
+
+    def read(view: seatemp.View) -> tuple[int, float, bool] | None:
+        for name in (view.fine, view.wide):
+            for t, cell in _frames_on_box(index, folder, name, lat, lon).items():
+                c = _num(cell[0]) if cell is not None else None
+                if cell is not None and c is not None:
+                    return t, c, bool(cell[1] >= 0.5)
+                if cell is not None:
+                    return None  # inland, by the finer of the two
+        return None
+
+    actual, usual = (read(v) for v in seatemp.VIEWS)
+    if actual is None:
+        return None
+    t, c, water = actual
+    if usual is None:
+        return PointSea(t=t, c=c, water=water)
+    return PointSea(t=t, c=c, water=water, anom_t=usual[0], anom_c=usual[1])
 
 
 def _pressure(index: dict[str, Any], folder: Path, lat: float, lon: float) -> list[PointPressure]:

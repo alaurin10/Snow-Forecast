@@ -23,9 +23,10 @@
              the forecast cloud cover), moved from each model's ground to the real one
   widetemp   the same round the world from GFS at 0.25°, every 3 h to 84 h then every 6 h to
              16 days: the map lays the box's fine numbers over it
-  sst        the sea's temperature for the same layer, daily, from the geostationary and
-  widesst    polar satellites together: fine over the box and coarse over the world
-             (seatemp.py)
+  sst        the sea's temperature, daily, from the geostationary and polar satellites
+  widesst    together: fine over the box and coarse over the world (seatemp.py)
+  sstanom    the same against the usual (1991–2020)
+  widesstanom
   pressure   the sea-level pressure with isobars every 4 hPa: GFS every 3 h to 84 h, then
              every 6 h to 16 days; then GEFS's ensemble average every 12 h to ~35 days
   longsnow   the long range, from the files the worker keeps (longrange.py): a picture a

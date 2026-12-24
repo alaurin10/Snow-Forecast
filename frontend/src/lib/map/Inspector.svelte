@@ -36,7 +36,7 @@
 		speed as fmtSpeed,
 		temperature as fmtTemp
 	} from '../units';
-	import { aloftHeight, pressureAt, tempAt, WIND_LEVELS } from './weather';
+	import { aloftHeight, pressureAt, signed, tempAt, WIND_LEVELS } from './weather';
 	import {
 		cpcValues,
 		daySpan,
@@ -213,11 +213,20 @@
 		if (!s) return null;
 		const water = facts ? facts.sea || facts.elevation < 0.5 : s.water;
 		if (!water) return null;
-		const day = new Date(s.t * 1000).toLocaleDateString('en-US', {
-			month: 'short',
-			day: 'numeric'
-		});
-		return { c: s.c, day };
+		const day = (t: number) =>
+			new Date(t * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+		return {
+			c: s.c,
+			day: day(s.t),
+			// Against the usual, by its own day.
+			anom:
+				s.anom_c != null && s.anom_t != null
+					? {
+							text: `${signed(units === 'imperial' ? s.anom_c * 1.8 : s.anom_c)}°${units === 'imperial' ? 'F' : 'C'}`,
+							day: day(s.anom_t)
+						}
+					: null
+		};
 	});
 
 	/** The temperature at the spot's own height (the layer's sea-level value brought up the
@@ -382,6 +391,12 @@
 			<dt>Sea temperature</dt>
 			<dd>{fmtTemp(sea.c, units)} <span class="faint">· {sea.day}</span></dd>
 		</div>
+		{#if sea.anom}
+			<div>
+				<dt>Sea vs average</dt>
+				<dd>{sea.anom.text} <span class="faint">· {sea.anom.day}</span></dd>
+			</div>
+		{/if}
 	{/if}
 {/snippet}
 

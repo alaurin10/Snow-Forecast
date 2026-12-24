@@ -46,8 +46,9 @@ takes it to each pixel's elevation along the layer's cooling itself, so the high
 need no band of their own and the coldest plains no code below TEMP_MIN.
 
 The sea's temperature (seatemp.py, `encode_sea`) does too, on its own box: the area plane
-is the water's temperature in the Temperature layer's codes, and its one "band", the same
-size, how near the sea each pixel is (`shore_codes`).
+is the water's temperature in the Temperature layer's codes, or its difference from the
+usual in finer ones (`anomaly_codes`), and its one "band", the same size, how near the sea
+each pixel is (`shore_codes`).
 """
 
 from __future__ import annotations
@@ -56,6 +57,7 @@ import gzip
 import math
 import struct
 import zlib
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
@@ -146,12 +148,27 @@ def shore_codes(inland: np.ndarray) -> np.ndarray:
     return out.astype(np.uint8)
 
 
-def encode_sea(c: np.ndarray, inland: np.ndarray) -> bytes:
-    """The sea's temperature (°C, NaN far from it) and each pixel's distance inland, both on
-    the box's own pixels. The map blends neighbouring codes, so a temperature is carried on
-    two pixels past the last one, and a pixel without one is never near the sea."""
+# The sea's temperature against the usual: codes 1..255 for ±ANOM_MAX, 128 the usual.
+ANOM_MAX = 6.35
+ANOM_STEP = 0.05
+
+
+def anomaly_codes(c: np.ndarray) -> np.ndarray:
+    """°C from the usual to codes (0 for no data), clamped to the codes' range."""
+    return _linear_codes(c, -ANOM_MAX, ANOM_STEP)
+
+
+def encode_sea(
+    c: np.ndarray,
+    inland: np.ndarray,
+    to_codes: Callable[[np.ndarray], np.ndarray] = temp_codes,
+) -> bytes:
+    """The sea's temperature (°C, NaN far from it), or its anomaly, and each pixel's distance
+    inland, both on the box's own pixels. The map blends neighbouring codes, so a temperature
+    is carried on two pixels past the last one, and a pixel without one is never near the
+    sea."""
     near = np.where(np.isfinite(c), shore_codes(inland), 0).astype(np.uint8)
-    codes = spread(temp_codes(c), 2)
+    codes = spread(to_codes(c), 2)
     h, w = codes.shape
     head = HEADER.pack(MAGIC, w, h, w, h, 1, 1, 0)
     return gzip.compress(head + _filter(codes) + _filter(near), 9, mtime=0)

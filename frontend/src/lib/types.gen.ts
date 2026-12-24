@@ -745,12 +745,15 @@ export interface RoseOut {
 	window: string;
 }
 /**
- * The sea's temperature at or near the point (layers `sst` and `widesst`).
+ * The sea's temperature at or near the point (layers `sst` and `widesst`), and how far
+ * it is from usual (`sstanom` and `widesstanom`), each by its own newest analysis.
  *
  * This interface was referenced by `ApiTypes`'s JSON-Schema
  * via the `definition` "PointSea".
  */
 export interface PointSea {
+	anom_c?: number | null;
+	anom_t?: number | null;
 	c: number;
 	t: number;
 	water: boolean;

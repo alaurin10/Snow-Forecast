@@ -100,7 +100,13 @@
 			label: 'Temp',
 			name: 'Temperature',
 			about:
-				'Forecast air temperature to 16 days, adjusted to the height of the terrain, and the sea from satellites.'
+				'Forecast air temperature round the world to 16 days, adjusted to the height of the terrain.'
+		},
+		{
+			id: 'ocean',
+			label: 'Ocean temp',
+			name: 'Ocean temperature',
+			about: 'The sea’s temperature from satellites, each day, or how far it is from average.'
 		},
 		{
 			id: 'clouds',

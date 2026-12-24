@@ -5679,8 +5679,30 @@
       "type": "object"
     },
     "PointSea": {
-      "description": "The sea's temperature at or near the point (layers `sst` and `widesst`).",
+      "description": "The sea's temperature at or near the point (layers `sst` and `widesst`), and how far\nit is from usual (`sstanom` and `widesstanom`), each by its own newest analysis.",
       "properties": {
+        "anom_c": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "anom_t": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "c": {
           "type": "number"
         },

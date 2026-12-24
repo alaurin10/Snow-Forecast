@@ -2,10 +2,11 @@
 //
 // Radar & forecast, snow level, temperature, wind, clouds and pressure are loops (a slider
 // through frames);
-// snow totals, snow on the ground and observed snowfall are pictures picked by window.
+// snow totals, snow on the ground and observed snowfall are pictures picked by window, and
+// the ocean's temperature one picture, the newest day's.
 // The server draws every picture (backend/snowwatch/maps/layers.py) and lists them in the
 // same index as the precipitation frames (../radar.ts).
-import type { MapLongRange, MapWeather, MapWind } from '../prefs.svelte';
+import type { MapLongRange, MapOcean, MapWeather, MapWind } from '../prefs.svelte';
 import {
 	lessCertainPos,
 	totalLabel,
@@ -30,7 +31,15 @@ import {
 	type UnitSystem
 } from '../units';
 import type { SeaRef, WideRef } from './precip/totallayer';
-import { isMonth, longLabel, longLayer, longSource, openingFrame } from './longrange';
+import {
+	isMonth,
+	longLabel,
+	longLayer,
+	longSource,
+	LONG_TEMP,
+	openingFrame,
+	rampColor
+} from './longrange';
 
 const HOUR = 3600;
 
@@ -246,6 +255,46 @@ export function aloftHeight(m: number, units: UnitSystem): string {
 	return `about ${v.toLocaleString('en-US')} ${units === 'imperial' ? 'ft' : 'm'}`;
 }
 
+/**
+ * The ocean's temperature, lower bound in °C: from the freezing point of sea water to the
+ * warmest seas, running smoothly from each colour to the next.
+ */
+export const OCEAN: RampStep[] = [
+	{ from: -2, color: '#3b2a7a' },
+	{ from: 0, color: '#37459c' },
+	{ from: 2, color: '#2f62b5' },
+	{ from: 4, color: '#2b80c4' },
+	{ from: 6, color: '#2f9dcb' },
+	{ from: 8, color: '#44b7c6' },
+	{ from: 10, color: '#66cbb4' },
+	{ from: 12, color: '#8fd89b' },
+	{ from: 14, color: '#bce283' },
+	{ from: 16, color: '#e3e66f' },
+	{ from: 18, color: '#f8dd5f' },
+	{ from: 20, color: '#fbc34f' },
+	{ from: 22, color: '#f8a042' },
+	{ from: 24, color: '#f07b39' },
+	{ from: 26, color: '#e05534' },
+	{ from: 28, color: '#c23335' },
+	{ from: 30, color: '#951f3a' }
+];
+
+/** The ocean's colours by °C, or by °C from the usual: the long range's (blue cooler, red
+ *  warmer), and darker on to ±6 °C, which a strong El Niño reaches. */
+export const OCEAN_RAMPS: Record<MapOcean, [number, string][]> = {
+	actual: OCEAN.map((s) => [s.from, s.color]),
+	anomaly: [[-6, '#15163f'], ...LONG_TEMP, [6, '#3d0a1c']]
+};
+
+/** °C in each cell of the ocean's keys. */
+export const OCEAN_CELL: Record<MapOcean, number> = { actual: 2, anomaly: 0.75 };
+
+/** The ocean against the usual, as the key draws it. */
+export const OCEAN_ANOMALY: RampStep[] = Array.from({ length: 17 }, (_, i) => {
+	const from = -6 + i * OCEAN_CELL.anomaly;
+	return { from, color: rampColor(OCEAN_RAMPS.anomaly, from) };
+});
+
 /** Snow on the ground, lower bound in cm, on whole inches (1, 4, 8, 12, 24 … 120). */
 export const DEPTH: RampStep[] = [
 	{ from: 2.54, color: '#e8f4f2' },
@@ -272,6 +321,17 @@ export function levelTick(m: number, units: UnitSystem): string {
 export function tempTick(c: number, units: UnitSystem): string {
 	if (c % 10) return '';
 	return String(Math.round(units === 'imperial' ? cToF(c) : c));
+}
+
+/** The ocean's key against the usual: a tick every 3 °C ("−6", "+3"; "−11", "+5" in °F). */
+export function anomalyTick(c: number, units: UnitSystem): string {
+	return c % 3 ? '' : signed(units === 'imperial' ? c * 1.8 : c, 0);
+}
+
+/** "+1.5", "−0.4", "0": a difference, with its sign. */
+export function signed(v: number, digits = 1): string {
+	const a = Math.abs(v).toFixed(digits);
+	return Number(a) === 0 ? '0' : `${v > 0 ? '+' : '−'}${a}`;
 }
 
 /**
@@ -447,12 +507,19 @@ export function pictureBox(
 		: { bounds: tl.bounds, width: tl.width, height: tl.height };
 }
 
-/** The sea's temperature under the Temperature layer (backend maps/seatemp.py): the newest
- *  analysis over the region, and the coarse one round the world. */
-export function seaRef(tl: Timeline): SeaRef {
-	const at = (name: string) => tl.layers[name]?.filter((f) => f.data).at(-1);
+/** The index's layers for each of the ocean's views: over the region, and round the world
+ *  (backend maps/seatemp.py). */
+const OCEAN_LAYERS: Record<MapOcean, [string, string]> = {
+	actual: ['sst', 'widesst'],
+	anomaly: ['sstanom', 'widesstanom']
+};
+
+const newest = (tl: Timeline, name: string) => tl.layers[name]?.filter((f) => f.data).at(-1);
+
+/** The ocean's temperature, or its difference from the usual: the newest day's numbers. */
+export function seaRef(tl: Timeline, view: MapOcean): SeaRef {
 	const url = (f: LayerFrame) => ({ file: f.data!, url: `/api/precip/${f.data}` });
-	const [fine, wide] = [at('sst'), at('widesst')];
+	const [fine, wide] = OCEAN_LAYERS[view].map((name) => newest(tl, name));
 	return {
 		...(fine ? { fine: url(fine) } : {}),
 		...(wide?.bounds ? { wide: { ...url(wide), bounds: wide.bounds } } : {})
@@ -483,7 +550,25 @@ const monthDay = (s: number) =>
 	new Date(s * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
 /** The pictures picked by window, for the pick-type layers. */
-function picks(tl: Timeline, weather: MapWeather): Pick[] {
+function picks(tl: Timeline, weather: MapWeather, ocean: MapOcean): Pick[] {
+	if (weather === 'ocean') {
+		const f = OCEAN_LAYERS[ocean].map((name) => newest(tl, name)).find((x) => x);
+		return f
+			? [
+					{
+						id: 0,
+						label: 'Now',
+						name: ocean === 'anomaly' ? 'Ocean vs average' : 'Ocean temperature',
+						file: f.data!,
+						span: monthDay(f.t),
+						sources:
+							ocean === 'anomaly'
+								? "The sea's surface temperature against the day's average over 1991–2020, from NOAA Coral Reef Watch's daily satellite analysis: blue cooler, red warmer. Sea ice has none."
+								: "The sea's surface temperature: NOAA's daily analysis of the GOES, Himawari, Meteosat and polar satellites together."
+					}
+				]
+			: [];
+	}
 	if (weather === 'totals') {
 		return tl.totals.map((t) => ({
 			id: t.window,
@@ -540,7 +625,8 @@ export function weatherView(
 	tl: Timeline | null,
 	weather: MapWeather,
 	wind: MapWind,
-	long: MapLongRange = 'snow'
+	long: MapLongRange = 'snow',
+	ocean: MapOcean = 'actual'
 ): WeatherView {
 	if (!tl || weather === 'off') return NONE;
 	if (weather === 'radar') {
@@ -556,12 +642,17 @@ export function weatherView(
 			steps: null
 		};
 	}
-	if (weather === 'totals' || weather === 'depth' || weather === 'snowfall') {
+	if (
+		weather === 'totals' ||
+		weather === 'depth' ||
+		weather === 'snowfall' ||
+		weather === 'ocean'
+	) {
 		const steps =
 			weather === 'totals' && tl.steps
 				? { start: tl.steps.start, hours: tl.steps.steps.map((x) => x.hours) }
 				: null;
-		return { ...NONE, mode: 'pick', picks: picks(tl, weather), steps };
+		return { ...NONE, mode: 'pick', picks: picks(tl, weather, ocean), steps };
 	}
 	const level = weather === 'wind' ? windLevel(wind) : null;
 	const name = layerName(weather, wind, long)!;
@@ -669,9 +760,7 @@ export function layerSource(
 	f: Frame | undefined,
 	units: UnitSystem = 'metric',
 	long: MapLongRange = 'snow',
-	enso: Enso | null = null,
-	/** When the sea's temperature under the Temperature layer is for. */
-	seaT: number | null = null
+	enso: Enso | null = null
 ): string {
 	if (weather === 'longrange')
 		return longSource(
@@ -717,7 +806,7 @@ export function layerSource(
 		return "Sea-level pressure from NOAA's GFS, as weather maps show it: the air's weight brought down to sea level, so highs and lows compare across the mountains. H and L mark the highs and lows with their central pressure; storms form round lows and fair weather sits under highs. Isobars every 4 hPa (mb): the closer they are, the stronger the wind. The bold dark line, 1012 hPa, divides the highs (red lines) from the lows (blue). Tap the map for the pressure at that spot's height.";
 	}
 	if (weather === 'temp') {
-		return `Temperature 2 m above the ground, from ${models}, moved from each model's smoothed ground to the real terrain at 6.5 °C a kilometre: colder on the ridges, warmer in the valleys. Zoomed in, each spot gets the temperature at its own height. An estimate: cold air pooled in valleys (an inversion) isn't in it. Beyond western North America, from NOAA's GFS, a coarser model of the whole world.${seaT ? ` The sea shows the water's temperature: NOAA's analysis of the GOES, Himawari, Meteosat and polar satellites for ${monthDay(seaT)}.` : ''}`;
+		return `Temperature 2 m above the ground, from ${models}, moved from each model's smoothed ground to the real terrain at 6.5 °C a kilometre: colder on the ridges, warmer in the valleys. Zoomed in, each spot gets the temperature at its own height. An estimate: cold air pooled in valleys (an inversion) isn't in it. Beyond western North America, from NOAA's GFS, a coarser model of the whole world.`;
 	}
 	return '';
 }
@@ -728,6 +817,7 @@ export const WEATHER_WORDS: Record<MapWeather, string> = {
 	totals: 'snow totals',
 	snowlevel: 'the snow level',
 	temp: 'the temperature',
+	ocean: 'the ocean temperature',
 	wind: 'the wind',
 	depth: 'snow on the ground',
 	snowfall: 'observed snowfall',
@@ -744,6 +834,7 @@ export const WEATHER_CHOICES: { id: MapWeather; label: string }[] = [
 	{ id: 'totals', label: 'Snow total' },
 	{ id: 'snowlevel', label: 'Snow level' },
 	{ id: 'temp', label: 'Temperature' },
+	{ id: 'ocean', label: 'Ocean temperature' },
 	{ id: 'clouds', label: 'Clouds' },
 	{ id: 'depth', label: 'Snow depth' },
 	{ id: 'snowfall', label: 'Observed snow' },

@@ -22,6 +22,8 @@
 		totalUntil,
 		totalWords,
 		MIX_BAND_M,
+		OCEAN_CELL,
+		OCEAN_RAMPS,
 		SNOWLINE_KINDS,
 		tempLabel,
 		WIND_LEVELS,
@@ -31,7 +33,7 @@
 		type WeatherView
 	} from './weather';
 	import { TERRAIN_NOTE } from './layers/snowtiles';
-	import { isMonth, LONG_VIEWS, longKey, monthTick } from './longrange';
+	import { isMonth, LONG_VIEWS, longKey, monthTick, rampColor } from './longrange';
 	import { tempColor } from './precip/totalgl';
 	import { cellsKey, type WeatherLegend } from './legend';
 	import LegendCard from './LegendCard.svelte';
@@ -251,11 +253,17 @@
 		return `linear-gradient(90deg, ${stops.join(', ')})`;
 	});
 	/** The key for the layers drawn in cells: its steps, tick text and unit. */
-	const cells = $derived(cellsKey(weather, units, prefs.mapWind));
+	const cells = $derived(cellsKey(weather, units, prefs.mapWind, prefs.mapOcean));
 	/** A temperature cell runs smoothly across its 2 °C, as the map does. */
 	const rgb = (c: number[]) => `rgb(${c.join(', ')})`;
 	const tempCell = (from: number) =>
 		`linear-gradient(90deg, ${rgb(tempColor(from + 0.01))}, ${rgb(tempColor(from + 1.99))})`;
+	/** The ocean's, across to the next cell's colour. */
+	const oceanCell = (from: number) => {
+		const ramp = OCEAN_RAMPS[prefs.mapOcean];
+		const to = from + OCEAN_CELL[prefs.mapOcean];
+		return `linear-gradient(90deg, ${rampColor(ramp, from)}, ${rampColor(ramp, to)})`;
+	};
 	/** A cell dark enough to need light text (relative luminance under ~0.3). */
 	function darkCell(hex: string): boolean {
 		const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
@@ -571,6 +579,19 @@
 				{/each}
 			</div>
 		{/if}
+		{#if weather === 'ocean'}
+			<div class="seg sub" role="group" use:glide aria-label="Ocean temperature">
+				<button
+					aria-pressed={prefs.mapOcean === 'actual'}
+					onclick={() => prefs.setMapOcean('actual')}>Actual</button
+				>
+				<button
+					aria-pressed={prefs.mapOcean === 'anomaly'}
+					onclick={() => prefs.setMapOcean('anomaly')}
+					title="Against the day's average, 1991–2020">vs average</button
+				>
+			</div>
+		{/if}
 		{#if weather === 'longrange'}
 			<div class="seg sub" role="group" use:glide aria-label="Long range view">
 				{#each LONG_VIEWS as v (v.id)}
@@ -633,9 +654,11 @@
 								class:dark={darkCell(s.color)}
 								style:background={weather === 'temp' && field
 									? tempCell(s.from)
-									: weather === 'pressure'
-										? pressureCell(s.from)
-										: s.color}>{cells.tick(s.from)}</span
+									: weather === 'ocean'
+										? oceanCell(s.from)
+										: weather === 'pressure'
+											? pressureCell(s.from)
+											: s.color}>{cells.tick(s.from)}</span
 							>
 						{/each}
 					</span>

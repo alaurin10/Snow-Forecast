@@ -40,6 +40,7 @@ export type MapWeather =
 	| 'totals'
 	| 'snowlevel'
 	| 'temp'
+	| 'ocean'
 	| 'wind'
 	| 'depth'
 	| 'snowfall'
@@ -52,6 +53,7 @@ export const MAP_WEATHER: readonly MapWeather[] = [
 	'totals',
 	'snowlevel',
 	'temp',
+	'ocean',
 	'wind',
 	'depth',
 	'snowfall',
@@ -79,6 +81,9 @@ export const MAP_LONG_RANGES: readonly MapLongRange[] = [
  */
 export type MapWind = 'gust' | 'low' | 'ridge' | 'high';
 export const MAP_WINDS: readonly MapWind[] = ['gust', 'low', 'ridge', 'high'] as const;
+/** The ocean's temperature as it is, or against the usual for the day. */
+export type MapOcean = 'actual' | 'anomaly';
+export const MAP_OCEANS: readonly MapOcean[] = ['actual', 'anomaly'] as const;
 /** The one terrain overlay on the map. */
 export type MapOverlay = 'none' | 'slope' | 'aspect' | 'bands' | 'sun' | 'wind' | 'avalanche';
 export const MAP_OVERLAYS: readonly MapOverlay[] = [
@@ -220,6 +225,7 @@ class Prefs {
 	band = $state<BandName>(load('sw.band', ['base', 'mid', 'summit'] as const, 'mid'));
 	mapWeather = $state<MapWeather>(loadWeather());
 	mapWind = $state<MapWind>(load('sw.mapWind', MAP_WINDS, 'gust'));
+	mapOcean = $state<MapOcean>(load('sw.mapOcean', MAP_OCEANS, 'actual'));
 	mapLongRange = $state<MapLongRange>(load('sw.mapLongRange', MAP_LONG_RANGES, 'snow'));
 	/** The sea-level pressure's isobars, highs and lows over the wind aloft. */
 	mapWindIsobars = $state<'on' | 'off'>(load('sw.mapWindIsobars', ['on', 'off'] as const, 'on'));
@@ -331,6 +337,11 @@ class Prefs {
 	setMapWind(w: MapWind) {
 		this.mapWind = w;
 		save('sw.mapWind', w);
+	}
+
+	setMapOcean(v: MapOcean) {
+		this.mapOcean = v;
+		save('sw.mapOcean', v);
 	}
 
 	setMapLongRange(v: MapLongRange) {

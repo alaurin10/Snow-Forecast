@@ -153,6 +153,7 @@ ATTRIBUTION = {
     "goes": "Clouds: NOAA GOES-West GeoColor (CIRA), via NASA GIBS",
     "geopolar": "Sea temperature: NOAA Geo-polar Blended analysis (GOES, Himawari, Meteosat "
     "and polar satellites), via NOAA CoastWatch",
+    "crw": "Sea temperature against the usual: NOAA Coral Reef Watch (CoralTemp, 1991–2020)",
     "ec46": "Long range: ECMWF's extended-range ensemble (EC46, CC BY 4.0), via Open-Meteo",
     "seas5": "Long range: ECMWF's seasonal forecast (SEAS5, CC BY 4.0), via Open-Meteo",
     "nmme": "Long range: NOAA CPC's North American Multi-Model Ensemble (NOAA, NCAR, NASA, "
