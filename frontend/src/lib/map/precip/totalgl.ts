@@ -19,10 +19,14 @@
 // The temperature's scale also has a sea (`sea`): the water's temperature over the box and,
 // coarser, round the world (SeaTex; backend maps/seatemp.py), in the same codes and colours.
 // Each pixel is one or the other, so the quad then covers the world: the sea's temperature
-// where it's water, the air's on land inside the box, nothing on land beyond it. The shore
-// is the land's outline zoomed out and, zoomed in, where the ground stands at sea level.
+// where it's water, the air's on land. The shore is the land's outline zoomed out and,
+// zoomed in, where the ground stands at sea level.
+//
+// Beyond the box the air's is a coarser model's round the world (`WideDraw`; backend
+// layers.py, `wide_temperature`), the box's own fading into it towards its edge. Its steps
+// have their own times, and one band, at sea level: a pixel's elevation is taken off it here.
 import { TOTAL, type RampStep } from '../../radar';
-import { snowlineKind, TEMP } from '../weather';
+import { LAPSE_C_PER_M, snowlineKind, TEMP } from '../weather';
 import {
 	CM_CODES,
 	CM_MAX,
@@ -56,7 +60,8 @@ export interface StepScale {
 	lut: () => Uint8Array;
 	/** The code from which colours show. */
 	first: number;
-	/** The sea has numbers of its own, in the same codes (the temperature). */
+	/** The sea has numbers of its own, in the same codes, and so has the world beyond the
+	 *  box (the temperature). */
 	sea?: boolean;
 }
 
@@ -88,6 +93,23 @@ vec2 seaAt(bool inside, float adjust, float elev) {
 	float shore = mix(edge(SHORE, s.g, fine ? ef : ew), near * (1.0 - edge(0.5, elev, eh)), adjust);
 	return vec2(s.r * 255.0, shore);
 }`;
+
+/** How far in from its edge the box's own air fades into the world's (of its size). */
+export const BOX_FADE = 0.05;
+
+/** The air round the world: its steps' textures, and the box's place in it. */
+const AIR_HEAD = `
+uniform sampler2D u_air_a;     // at the ground
+uniform sampler2D u_air_b;
+uniform sampler3D u_air0_a;    // at sea level
+uniform sampler3D u_air0_b;
+uniform vec4 u_air_place;      // box uv to the world's uv: x0, y0, width, height
+uniform vec2 u_air_span;       // the world's uv to the sea level textures'
+uniform float u_air_mix;       // 0: step a, 1: step b
+uniform float u_air_on;        // on hand (0 or 1)
+const float LAPSE = ${LAPSE_C_PER_M.toFixed(6)};
+const float FADE = ${BOX_FADE.toFixed(6)};
+`;
 
 const vert: VertexSource = (head, place) => `#version 300 es
 ${head}
@@ -126,7 +148,7 @@ uniform float u_adjust;   // 0: the plain total, 1: the snow at each pixel's ele
 uniform float u_opacity;
 uniform float u_first;    // the code where the colours start
 out vec4 o_color;
-${scale.sea ? SEA_HEAD : ''}
+${scale.sea ? SEA_HEAD + AIR_HEAD : ''}
 
 float cm(float code) {
 	${scale.amount}
@@ -168,6 +190,23 @@ void main() {
 		float b = u_bandk.y > 0.0 ? band(u_bands_b, v_box * u_bspan_b, u_bandk.y, elev) : areaB;
 		snow = mix(snow, mix(a, b, u_mix), u_adjust);
 	}
+	float cover = inside ? 1.0 : 0.0;
+	${
+		scale.sea
+			? `vec2 at = u_air_place.xy + v_box * u_air_place.zw;
+	if (u_air_on > 0.0 && at.y >= 0.0 && at.y <= 1.0) {
+		float air = cm(mix(texture(u_air_a, at).r, texture(u_air_b, at).r, u_air_mix) * 255.0);
+		if (u_adjust > 0.0) {
+			vec3 low = vec3(at * u_air_span, 0.5);
+			float sl = cm(mix(texture(u_air0_a, low).r, texture(u_air0_b, low).r, u_air_mix) * 255.0);
+			air = mix(air, sl - LAPSE * max(elev, 0.0), u_adjust);
+		}
+		vec2 in_ = min(v_box, 1.0 - v_box) / FADE;
+		snow = mix(air, snow, smoothstep(0.0, 1.0, min(in_.x, in_.y)));
+		cover = 1.0;
+	}`
+			: ''
+	}
 	float c = code(snow);
 	float e = max(fwidth(c) * 0.75, 0.05);
 	float alpha = smoothstep(u_first - e, u_first + e, c) * u_opacity;
@@ -179,7 +218,7 @@ void main() {
 		scale.sea
 			? `vec2 sea = seaAt(inside, u_adjust, elev);
 	vec4 wet = vec4(texture(u_lut, vec2((sea.x + 0.5) / 256.0, 0.5)).rgb * u_opacity, u_opacity);
-	color = mix(inside ? color : vec4(0.0), wet, sea.y);`
+	color = mix(color * cover, wet, sea.y);`
 			: ''
 	}
 	if (color.a <= 0.0) discard;
@@ -300,6 +339,16 @@ export interface SeaDraw {
 	place: [number, number, number, number];
 }
 
+/** The air round the world under the box's: its own two steps and how far between, and
+ *  where the box lies in it. */
+export interface WideDraw {
+	a: StepTex;
+	b: StepTex;
+	mix: number;
+	/** Box uv to the world's uv: x0, y0, width, height. */
+	place: [number, number, number, number];
+}
+
 /** How a step is drawn this time. */
 export interface Draw {
 	/** The quad to clip space (column-major). */
@@ -314,6 +363,8 @@ export interface Draw {
 	opacity: number;
 	/** The sea's temperature, for a scale that has one. */
 	sea?: SeaDraw;
+	/** The air beyond the box, for the same scale. */
+	wide?: WideDraw;
 	/** Drawn on the globe (the matrix is then unused): ./globe.ts. */
 	globe?: GlobeFrame;
 }
@@ -342,7 +393,15 @@ const UNIFORMS = [
 	'u_sea',
 	'u_sea_wide',
 	'u_sea_place',
-	'u_sea_on'
+	'u_sea_on',
+	'u_air_a',
+	'u_air_b',
+	'u_air0_a',
+	'u_air0_b',
+	'u_air_place',
+	'u_air_span',
+	'u_air_mix',
+	'u_air_on'
 ] as const;
 
 function compile(gl: WebGL2RenderingContext, type: number, source: string): WebGLShader {
@@ -560,6 +619,20 @@ export class TotalGl {
 			bind(7, gl.TEXTURE_2D, wide?.tex ?? this.none2d, u.u_sea_wide);
 			gl.uniform4f(u.u_sea_place, ...place);
 			gl.uniform2f(u.u_sea_on, fine ? 1 : 0, wide ? 1 : 0);
+			const air = d.wide;
+			bind(8, gl.TEXTURE_2D, air?.a.area ?? this.none2d, u.u_air_a);
+			bind(9, gl.TEXTURE_2D, air?.b.area ?? this.none2d, u.u_air_b);
+			bind(10, gl.TEXTURE_3D, air?.a.bands ?? this.none3d, u.u_air0_a);
+			bind(11, gl.TEXTURE_3D, air?.b.bands ?? this.none3d, u.u_air0_b);
+			gl.uniform4f(u.u_air_place, ...(air?.place ?? ([0, 0, 1, 1] as const)));
+			// Half the pixels each way, rounded up.
+			gl.uniform2f(
+				u.u_air_span,
+				air ? air.b.areaWidth / (air.b.bandWidth * 2) : 1,
+				air ? air.b.areaHeight / (air.b.bandHeight * 2) : 1
+			);
+			gl.uniform1f(u.u_air_mix, air?.mix ?? 0);
+			gl.uniform1f(u.u_air_on, air ? 1 : 0);
 		}
 		const { boxWidth: W, boxHeight: H } = this;
 		gl.uniform2f(u.u_aspan_a, W / (A.areaWidth * 2), H / (A.areaHeight * 2));

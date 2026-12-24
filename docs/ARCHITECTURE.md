@@ -52,7 +52,8 @@ backend/snowwatch/
               render.py (frames, index, pruning) totals.py (snow totals to 16 days)
               bins.py terrain_totals.py (snow totals every 250 m of elevation)
               tiles_render.py (those painted on the terrain as tiles, by the api)
-              layers.py (snow level, temperature, wind gusts and the wind low, mid and
+              layers.py (snow level, temperature (the region's, and GFS's round the
+              world), wind gusts and the wind low, mid and
               high aloft over the region and round the world, snow on the ground,
               observed snowfall, clouds, sea-level pressure, and the long range's
               weeks) seatemp.py (the sea's temperature under the temperature's, over

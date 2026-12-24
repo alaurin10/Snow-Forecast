@@ -7,7 +7,7 @@ snow over a wider area the longer the window; and clouds: a satellite picture, t
 forecast cloud cover with its heights (a deck over the Cascades, based at 1,500 m with
 its top at 2,500 m); the snow level every 3 hours as rain, mix or snow, on a made-up
 ground (the real one needs the network); the temperature, cold air over the land and warm
-water off a made-up coast; and the sea-level pressure (a low drifting
+water off a made-up coast, and hot air beyond the region; and the sea-level pressure (a low drifting
 east, with its isobars and probes) every 6 hours for two days, then GEFS's average; and
 the wind at ridge level (700 hPa) under a westerly jet: the region's fine pictures every
 3 hours for 12 hours, under them the world's coarse ones every 6 hours for two days,
@@ -188,12 +188,14 @@ def snow_level(out: Path, region, now: int) -> list[dict]:
 
 # Where the made-up coast runs: water west of it.
 COAST_LON = -124.0
+WIDE_AIR_C = 20.0
 
 
 def temperature(out: Path, region, now: int) -> dict[str, list[dict]]:
     """The air at -10 °C every 3 hours for a day, and the sea at 16 °C west of a straight
     coast at COAST_LON over the region (`sst`) and round the world (`widesst`): blue land,
-    orange water (layers.py, seatemp.py)."""
+    orange water; beyond the region the air (`widetemp`) at 20 °C, red (layers.py,
+    seatemp.py)."""
     r = Renderer(out, None)  # type: ignore[arg-type]
     air = np.full((region.height, region.width), -10, np.float32)
     data = totaldata.encode_temp(air, air, 0.0)
@@ -218,6 +220,13 @@ def temperature(out: Path, region, now: int) -> dict[str, list[dict]]:
         frame = {"t": day, "file": name, "key": name, "kind": "observed", "data": name}
         frame |= {"src": {"north": "geopolar"}, "runs": {"geopolar": day}}
         out_[layer] = [frame | {"bounds": box.bounds, "size": [box.width, box.height]}]
+    small = box_region(*seatemp.WIDE_BOX, layers.WIDE_TEMP_WIDTH // 4)
+    warm = np.full((small.height, small.width), WIDE_AIR_C, np.float32)
+    name = r._save_numbers(totaldata.encode_wide_temp(warm, warm), f"tw{start}")
+    r._write_probe(name, np.stack([warm, warm]).astype(np.float16))
+    frame = {"file": name, "key": name, "data": name, "src": {"north": "gfs", "south": "gfs"}}
+    frame |= {"bounds": small.bounds, "size": [small.width, small.height]}
+    out_["widetemp"] = [frame | {"t": f["t"]} for f in frames]
     return out_
 
 

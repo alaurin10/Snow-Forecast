@@ -66,6 +66,7 @@
 		posAt as markPosAt,
 		layerSource,
 		seaRef,
+		wideAir,
 		mapPressureDigits,
 		pictureBox,
 		pressureMapUnit,
@@ -2232,13 +2233,18 @@
 		}
 		return p;
 	}
-	/** The temperature is on show with the sea's round the world. */
-	const seaRound = $derived(weather === 'temp' && glField && !!timeline && !!seaRef(timeline).wide);
-	// The pressure layer, the wind aloft and the sea's temperature cover the world: the map
-	// goes round it, so the Pacific can sit in the middle rather than at an edge. Every
-	// other layer covers the West, so the map stops at the world's edges as before.
+	/** The temperature is on show with the sea's or the air's round the world. */
+	const tempRound = $derived(
+		weather === 'temp' &&
+			glField &&
+			!!timeline &&
+			(!!seaRef(timeline).wide || !!wideAir(timeline, 0))
+	);
+	// The pressure layer, the wind aloft and the temperature cover the world: the map goes
+	// round it, so the Pacific can sit in the middle rather than at an edge. Every other
+	// layer covers the West, so the map stops at the world's edges as before.
 	$effect(() => {
-		const round = (weather === 'pressure' || !!aloft || seaRound) && on;
+		const round = (weather === 'pressure' || !!aloft || tempRound) && on;
 		if (!ready || !map) return;
 		if (map.getRenderWorldCopies() !== round) map.setRenderWorldCopies(round);
 	});
@@ -2428,7 +2434,10 @@
 			elevation: analysis ? elevationTile : undefined,
 			onChange: fieldChanged
 		});
-		if (kind === 'temp') fieldLayer.setSea(seaRef(tl));
+		if (kind === 'temp') {
+			fieldLayer.setSea(seaRef(tl));
+			fieldLayer.setWide(wideAir(tl, sc.t0));
+		}
 		fieldLayer.setSteps(
 			list.map((f, i) => ({ file: f.data!, url: dataUrl(f), hours: sc.hours[i] }))
 		);

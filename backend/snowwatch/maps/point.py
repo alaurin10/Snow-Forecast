@@ -11,8 +11,8 @@ render.py) and the snow totals as numbers (`data/maps/totals/<window>h.npy`, eve
   (`data/maps/totals/bins-<id>.npy`, see bins.py), snow level, gusts and the ridge-level
   wind with its direction through the forecast, the wind aloft at three heights (fine
   over the box, coarse over the world beyond it and past its 3½ days), the temperature
-  (at the ground the picture is drawn for, and at sea level, to take to any height), snow
-  on the ground, and observed snowfall;
+  (at the ground the picture is drawn for, and at sea level, to take to any height; beyond
+  the box GFS's round the world), snow on the ground, and observed snowfall;
 - loading roses for the next 24 and 72 hours, as a location's snapshot has them: the
   ridge wind's direction weighted by the snow falling at the time and that wind's speed,
   for the map's wind-effect layer where no saved location is near.
@@ -152,7 +152,8 @@ class PointOut(BaseModel):
     gust: list[PointValue]  # km/h
     ridge: list[PointWind]
     depth: PointDepth | None
-    # The temperature through the forecast (empty before the layer is drawn).
+    # The temperature through the forecast, beyond the box GFS's (empty before the layer is
+    # drawn).
     temp: list[PointTemp] = []
     # The cooling with height the temperature layer assumes (°C a km).
     temp_lapse_c_per_km: float = round(bins.LAPSE_C_PER_M * 1000, 2)
@@ -310,6 +311,21 @@ def _aloft(index: dict[str, Any], folder: Path, lat: float, lon: float) -> list[
     return out
 
 
+def _temps(
+    index: dict[str, Any], folder: Path, name: str, lat: float, lon: float
+) -> list[PointTemp]:
+    """The temperature at the point through a layer's frames: the box's `temp`, or
+    `widetemp` round the world."""
+    return [
+        PointTemp(
+            t=t,
+            c=_num(cell[0]) if cell is not None else None,
+            sea_c=_num(cell[1]) if cell is not None and cell.size > 1 else None,
+        )
+        for t, cell in sorted(_frames_on_box(index, folder, name, lat, lon).items())
+    ]
+
+
 def _sea(index: dict[str, Any], folder: Path, lat: float, lon: float) -> PointSea | None:
     """The sea's temperature at the point: the fine grid's over the box, else the world's."""
     for name in ("sst", "widesst"):
@@ -371,12 +387,13 @@ def probe(
         min_wind_kmh=bc.rose_min_wind_kmh,
     )
     # The pressure, the wind aloft and the sea have a box of their own (the world), so
-    # they're read beyond the region too.
+    # they're read beyond the region too, and so is the temperature (below).
     out.pressure = _pressure(index, precip_dir, lat, lon)
     out.aloft = _aloft(index, precip_dir, lat, lon)
     out.sea = _sea(index, precip_dir, lat, lon)
     px = pixel(index, lat, lon)
     if px is None:
+        out.temp = _temps(index, precip_dir, "widetemp", lat, lon)
         wide_px = pixel(wide[0], lat, lon) if wide is not None else None
         if wide is not None and wide_px is not None:
             # Beyond the box: what the wide loop's radar and nowcast say.
@@ -426,15 +443,7 @@ def probe(
         out.gust.append(PointValue(t=f["t"], value=_num(cell[0], 0) if cell is not None else None))
     for f in frames("ridge"):
         out.ridge.append(_wind(f["t"], probes.cell(f["file"])))
-    for f in frames("temp"):
-        cell = probes.cell(f["file"])
-        out.temp.append(
-            PointTemp(
-                t=f["t"],
-                c=_num(cell[0]) if cell is not None else None,
-                sea_c=_num(cell[1]) if cell is not None and cell.size > 1 else None,
-            )
-        )
+    out.temp = _temps(index, precip_dir, "temp", lat, lon)
     for f in frames("depth")[-1:]:
         cell = probes.cell(f["file"])
         out.depth = PointDepth(
