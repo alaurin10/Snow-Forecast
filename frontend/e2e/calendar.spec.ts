@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { OverviewRow } from '../src/lib/types.gen';
+import { loaded } from './settle';
 
 // The overview comes from the page, not a service worker's cache, so it can be replaced.
 test.use({ serviceWorkers: 'block' });
@@ -34,7 +35,7 @@ test('the Calendar shows a location that storms twice in one cycle', async ({ pa
 	page.on('pageerror', (e) => errors.push(e.message));
 	await twiceStorming(page);
 	await page.goto('/calendar');
-	await expect(page.locator('main')).not.toContainText('Loading…', { timeout: 10_000 });
+	await loaded(page);
 	await expect(page.getByRole('heading', { name: 'Something went wrong' })).toHaveCount(0);
 	// One storm, opened in its sheet: each location listed once.
 	const storm = page.locator('main button.sbtn, main button.srow').first();

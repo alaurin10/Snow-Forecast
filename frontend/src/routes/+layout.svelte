@@ -15,6 +15,7 @@
 	import '@fontsource/manrope/700.css';
 	import '../lib/theme.css';
 	import favicon from '../lib/assets/favicon.svg';
+	import { untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -29,17 +30,17 @@
 	import { colorMode, saveSkyDark } from '../lib/mode.svelte';
 	import { snowNum } from '../lib/units';
 	import { WEEK_DAYS, weekTotal } from '../lib/daybars';
-	import { getHealth, getOverview, getSnapshot, type Health } from '../lib/api';
+	import { getHealth, getSnapshot, type Health } from '../lib/api';
+	import { forecasts } from '../lib/forecasts.svelte';
 	import { rise } from '../lib/motion';
 	import { glide } from '../lib/glide';
-	import type { OverviewRow } from '../lib/types.gen';
 	import Sky from '../lib/components/Sky.svelte';
 	import LocationPalette from '../lib/components/LocationPalette.svelte';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
 	let health = $state<Health | null>(null);
-	let rows = $state<OverviewRow[]>([]);
+	const rows = $derived(forecasts.rows ?? []);
 	let palette = $state(false);
 
 	// Colour mode, theme family and motion live on <html> (app.html's inline script sets
@@ -94,27 +95,31 @@
 		};
 	});
 
-	// Every location, for the rail and the palette; the first one's weather is the sky
-	// on pages that aren't about one location.
+	// Every location, for the rail, the palette and the pages: kept current while the app is
+	// open, and asked for again when another page opens.
+	$effect(() => untrack(() => forecasts.watch()));
 	$effect(() => {
-		getOverview()
-			.then((r) => {
-				rows = r;
-				const first = r.find((x) => x.run_id != null);
-				if (!first) return;
-				// Once the clock runs past its hours, the sky asks for a newer forecast.
-				const load = (fresh: boolean) =>
-					getSnapshot(first.id, { fresh })
-						.then((s) => skyState.set('home', s, () => load(true)))
-						.catch(() => {});
-				// The map covers the sky (only its night or day counts, and the last one is
-				// remembered): there it waits until the map's own files are in.
-				if (!page.url.pathname.startsWith('/map')) load(false);
-				else if (typeof requestIdleCallback === 'function')
-					requestIdleCallback(() => load(false), { timeout: 5000 });
-				else setTimeout(() => load(false), 3000);
-			})
-			.catch(() => {});
+		void page.route.id;
+		untrack(() => void forecasts.load());
+	});
+	// The first one's weather is the sky on pages that aren't about one location.
+	const first = $derived(rows.find((r) => r.run_id != null)?.id);
+	$effect(() => {
+		const id = first;
+		if (!id) return;
+		// Once the clock runs past its hours, the sky asks for a newer forecast.
+		const load = (fresh: boolean) =>
+			getSnapshot(id, { fresh })
+				.then((s) => skyState.set('home', s, () => load(true)))
+				.catch(() => {});
+		// The map covers the sky (only its night or day counts, and the last one is
+		// remembered): there it waits until the map's own files are in.
+		untrack(() => {
+			if (!page.url.pathname.startsWith('/map')) load(false);
+			else if (typeof requestIdleCallback === 'function')
+				requestIdleCallback(() => load(false), { timeout: 5000 });
+			else setTimeout(() => load(false), 3000);
+		});
 	});
 
 	const path = $derived(page.url.pathname);
@@ -141,16 +146,25 @@
 	const folded = $derived(overMap && railUi.folded);
 	const active = (href: string) =>
 		href === '/' ? path === '/' || path.startsWith('/location') : path.startsWith(href);
+	/** The open location (or spot), from the address while its forecast loads. */
+	const openId = $derived(
+		sections.id ?? (page.route.id === '/location/[id]' ? page.params.id : null)
+	);
 	const staleHours = $derived(
 		health?.status === 'stale' && health.age_s ? Math.round(health.age_s / 3600) : null
 	);
-	const located = $derived(rows.filter((r) => r.run_id != null || r.periods?.length));
+	// The rail's list; until the rows are in, last time's names hold their places in it.
+	const located = $derived(
+		forecasts.rows
+			? rows.filter((r) => r.run_id != null || r.periods?.length)
+			: forecasts.listed.filter((r) => r.name)
+	);
 	// The notice showing, if any (one at a time, most pressing first), and the one closed.
 	// The full map says it's offline itself ("showing saved maps").
 	const notice = $derived(
 		appUpdate.waiting
 			? 'update'
-			: !session.online && page.route.id !== '/map'
+			: (!session.online || forecasts.saved) && page.route.id !== '/map'
 				? 'offline'
 				: staleHours !== null
 					? 'stale'
@@ -203,9 +217,9 @@
 			if (s) sections.tab = s;
 			return;
 		}
-		if ((e.key === '[' || e.key === ']') && sections.id && rows.length) {
+		if ((e.key === '[' || e.key === ']') && openId && rows.length) {
 			const ids = rows.map((r) => r.id);
-			const at = ids.indexOf(sections.id);
+			const at = ids.indexOf(openId);
 			if (at < 0) return;
 			const next = ids[(at + (e.key === ']' ? 1 : -1) + ids.length) % ids.length];
 			void goto(resolve('/location/[id]', { id: next }));
@@ -259,7 +273,7 @@
 				{#each tabs as t (t.href)}
 					<a
 						href={resolve(t.href)}
-						aria-current={active(t.href) && (t.href !== '/' || !sections.id) ? 'page' : undefined}
+						aria-current={active(t.href) && (t.href !== '/' || !openId) ? 'page' : undefined}
 					>
 						<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
 							><path d={t.icon} /></svg
@@ -278,7 +292,7 @@
 				     so this list never changes height. -->
 				<ul class="locs">
 					{#each located as r (r.id)}
-						{@const open = sections.id === r.id}
+						{@const open = openId === r.id}
 						<!-- The overview's number for it (the sum of its week of bars), so the two
 						     lists never disagree side by side. -->
 						{@const week = r.periods?.length ? weekTotal(r.periods) : null}
@@ -293,7 +307,7 @@
 							>
 								<span class="lname">{r.name}</span>
 								<span class="ltot num" class:zero={!week}
-									>{week == null ? '–' : snowNum(week, prefs.units)}</span
+									>{week != null ? snowNum(week, prefs.units) : forecasts.rows ? '–' : ''}</span
 								>
 							</a>
 						</li>
@@ -342,7 +356,8 @@
 						A new version of Snow Watch is ready.
 						<button class="btn small" onclick={() => appUpdate.apply()}>Reload</button>
 					{:else if notice === 'offline'}
-						Offline: showing the forecast saved on this device.
+						{session.online ? 'Can’t reach the server' : 'Offline'}: showing the forecast saved on
+						this device.
 					{:else if notice === 'stale'}
 						The forecast hasn't updated for {staleHours} hours.
 						<a href={resolve('/status')}>Status</a>

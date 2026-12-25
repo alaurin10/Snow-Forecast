@@ -68,7 +68,8 @@ async function request(path: string, init: RequestInit = {}): Promise<Response> 
 	}
 }
 
-async function get<T>(path: string, init: RequestInit = {}): Promise<T> {
+/** The answer, or an ApiError with what the server said. */
+async function answer(path: string, init: RequestInit = {}): Promise<Response> {
 	const r = await request(path, init);
 	if (!r.ok) {
 		let detail = r.statusText;
@@ -80,8 +81,17 @@ async function get<T>(path: string, init: RequestInit = {}): Promise<T> {
 		const wait = Number(r.headers.get('Retry-After'));
 		throw new ApiError(r.status, detail, Number.isFinite(wait) && wait > 0 ? wait : null);
 	}
-	return (await r.json()) as T;
+	return r;
 }
+
+async function get<T>(path: string, init: RequestInit = {}): Promise<T> {
+	return (await answer(path, init).then((r) => r.json())) as T;
+}
+
+/** Asked of the server even when the browser holds a copy that would still do: one that
+ *  hasn't changed comes back as a short "not modified". */
+const ASK: RequestInit = { cache: 'no-cache' };
+const newest = (fresh: boolean): RequestInit => (fresh ? ASK : {});
 
 /** Forecasts asked for this session: each is used for SNAP_TTL_MS, then asked for again
  *  (a 304 when nothing changed), and only the newest SNAP_KEPT are kept (each is a few
@@ -91,22 +101,17 @@ const SNAP_KEPT = 8;
 const snapshots = new Map<string, { at: number; done: boolean; p: Promise<Snapshot> }>();
 
 export const getLocations = () => get<LocationSummary[]>('/api/locations');
-// The overview feeds both the page and the desktop rail; one copy serves both for a
-// minute (a page reload or a new forecast run is the only thing that changes it).
-let overview: { at: number; p: Promise<OverviewRow[]> } | null = null;
-export function getOverview(): Promise<OverviewRow[]> {
-	if (!overview || Date.now() - overview.at > 60_000) {
-		const p = get<OverviewRow[]>('/api/overview');
-		p.catch(() => (overview = null));
-		overview = { at: Date.now(), p };
-	}
-	return overview.p;
+/** Every location's totals, and whether they are the copy the service worker saved (the
+ *  network failed, or was slow). lib/forecasts.svelte.ts asks, for every page. */
+export async function getOverview(): Promise<{ rows: OverviewRow[]; saved: boolean }> {
+	const r = await answer('/api/overview', ASK);
+	return { rows: (await r.json()) as OverviewRow[], saved: r.headers.has('x-sw-cached-at') };
 }
 // Every location's days at each band, for ranking them on Compare (cached a minute).
 let compareDays: { at: number; p: Promise<CompareOut> } | null = null;
-export function getCompareDays(): Promise<CompareOut> {
-	if (!compareDays || Date.now() - compareDays.at > 60_000) {
-		const p = get<CompareOut>('/api/compare');
+export function getCompareDays(fresh = false): Promise<CompareOut> {
+	if (fresh || !compareDays || Date.now() - compareDays.at > 60_000) {
+		const p = get<CompareOut>('/api/compare', newest(fresh));
 		p.catch(() => (compareDays = null));
 		compareDays = { at: Date.now(), p };
 	}
@@ -136,6 +141,7 @@ export async function getHealth(): Promise<Health> {
 	return (await r.json()) as Health;
 }
 
+/** A location's forecast. `fresh`: the newest the server has, whatever copy is on hand. */
 export function getSnapshot(id: string, { fresh = false } = {}): Promise<Snapshot> {
 	const hit = snapshots.get(id);
 	// One on its way serves every ask, fresh ones included (the sky and the page ask at once).
@@ -147,7 +153,7 @@ export function getSnapshot(id: string, { fresh = false } = {}): Promise<Snapsho
 	const entry = {
 		at: Date.now(),
 		done: false,
-		p: get<Snapshot>(`/api/locations/${encodeURIComponent(id)}`)
+		p: get<Snapshot>(`/api/locations/${encodeURIComponent(id)}`, newest(fresh))
 	};
 	entry.p.then(
 		() => (entry.done = true),
@@ -159,8 +165,8 @@ export function getSnapshot(id: string, { fresh = false } = {}): Promise<Snapsho
 	return entry.p;
 }
 
-export const getTrend = (id: string) =>
-	get<TrendOut>(`/api/locations/${encodeURIComponent(id)}/trend`);
+export const getTrend = (id: string, fresh = false) =>
+	get<TrendOut>(`/api/locations/${encodeURIComponent(id)}/trend`, newest(fresh));
 
 // Avalanche forecasts expire on the clock, so a cached copy lives one minute.
 let avalanche: { at: number; p: Promise<Record<string, AvalancheView>> } | null = null;
@@ -210,12 +216,12 @@ export async function getConcern(): Promise<ConcernOut | null> {
 	}
 }
 
-export const getVerification = (id: string) =>
-	get<VerificationOut>(`/api/locations/${encodeURIComponent(id)}/verification`);
+export const getVerification = (id: string, fresh = false) =>
+	get<VerificationOut>(`/api/locations/${encodeURIComponent(id)}/verification`, newest(fresh));
 
 /** The closest snow stations and recent field reports around a location. */
-export const getNearby = (id: string) =>
-	get<NearbyOut>(`/api/locations/${encodeURIComponent(id)}/nearby`);
+export const getNearby = (id: string, fresh = false) =>
+	get<NearbyOut>(`/api/locations/${encodeURIComponent(id)}/nearby`, newest(fresh));
 
 /** Where a spot is asked for: rounded to ~100 m, as the server keys it, so the browser's
  *  and the service worker's copies match a nearby tap. */
@@ -251,7 +257,7 @@ export function getSpot(lat: number, lon: number, { fresh = false } = {}): Promi
 	const q = spotQuery(lat, lon);
 	if (fresh || !spots.has(q)) {
 		const started = fresh ? undefined : early.get(q);
-		const p = started ? started.then((s) => s ?? askSpot(q)) : askSpot(q);
+		const p = started ? started.then((s) => s ?? askSpot(q)) : askSpot(q, fresh);
 		p.catch(() => spots.delete(q));
 		spots.set(q, p);
 	}
@@ -263,20 +269,20 @@ const SPOT_RETRY_MAX_S = 30;
 
 /** A spot, asked again once after a short wait when the server is busy or its forecast
  *  server is briefly down (503 with Retry-After). */
-async function askSpot(q: string): Promise<Snapshot> {
+async function askSpot(q: string, fresh = false): Promise<Snapshot> {
 	try {
-		return await get<Snapshot>(`/api/spot?${q}`);
+		return await get<Snapshot>(`/api/spot?${q}`, newest(fresh));
 	} catch (e) {
 		const wait = e instanceof ApiError && e.status === 503 ? e.retryAfter : null;
 		if (wait === null || wait > SPOT_RETRY_MAX_S) throw e;
 		await new Promise((done) => setTimeout(done, wait * 1000));
-		return get<Snapshot>(`/api/spot?${q}`);
+		return get<Snapshot>(`/api/spot?${q}`, newest(fresh));
 	}
 }
 
 /** A spot's nearest snow stations, field reports, and its avalanche zone and rating. */
-export const getSpotNearby = (lat: number, lon: number) =>
-	get<NearbyOut>(`/api/spot/nearby?${spotQuery(lat, lon)}`);
+export const getSpotNearby = (lat: number, lon: number, fresh = false) =>
+	get<NearbyOut>(`/api/spot/nearby?${spotQuery(lat, lon)}`, newest(fresh));
 
 export const getStatus = () => get<StatusOut>('/api/status');
 

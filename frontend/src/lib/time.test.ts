@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ago, dayHour, instant, weekday } from './time';
+import { ago, datesFrom, dayHour, instant, weekday } from './time';
 
 describe('time helpers', () => {
 	const now = Date.parse('2026-11-09T12:00:00Z');
@@ -15,6 +15,15 @@ describe('time helpers', () => {
 	it('names the zone of an instant', () => {
 		expect(instant('2026-11-09T22:00:00Z', 'America/Los_Angeles')).toBe('Nov 9, 2:00 PM PST');
 		expect(instant(null)).toBe('–');
+	});
+
+	it('lists dates from today on this device’s clock', () => {
+		// Late on New Year's Eve here, whatever the date is in UTC.
+		expect(datesFrom(new Date(2026, 11, 31, 23, 30), 3)).toEqual([
+			'2026-12-31',
+			'2027-01-01',
+			'2027-01-02'
+		]);
 	});
 
 	it('reads wall-clock labels straight from local ISO strings', () => {

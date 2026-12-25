@@ -14,7 +14,7 @@ import {
 	tapGround,
 	type ZoneKind
 } from './avalanche';
-import { settle } from './settle';
+import { loaded, settle } from './settle';
 
 /** The widths a phone project measures at (the desktop's own is 1280). */
 const PHONES = [360, 412];
@@ -362,6 +362,44 @@ test('the map panel keeps its rows where the loading skeleton put them', async (
 	expect(await rows(), info.project.name).toEqual(before);
 });
 
+/** Each part's top and height, or null when it isn't there. */
+const places = (page: Page, sels: string[]) =>
+	page.evaluate(
+		(sels) =>
+			sels.map((s) => {
+				const e = document.querySelector(s);
+				if (!e) return null;
+				const b = e.getBoundingClientRect();
+				return { part: s, top: b.top + scrollY, height: b.height };
+			}),
+		sels
+	);
+type Places = Awaited<ReturnType<typeof places>>;
+
+/** The parts of a page (`real`, in order) are where its loading shape had them, to the pixel. */
+function expectStill(shape: Places, real: Places, what: string) {
+	const px = (at: Places) => at.map((p) => p && [p.top, p.height]);
+	const moved = real.map((r, i) => {
+		const s = shape[i];
+		if (!r || !s) return `${r ? 'no shape for' : 'missing:'} ${r?.part ?? s?.part ?? i}`;
+		const [top, height] = [r.top - s.top, r.height - s.height];
+		return Math.abs(top) < 1 && Math.abs(height) < 1 ? null : `${r.part} by ${top}, ${height}`;
+	});
+	expect(moved.filter(Boolean), `${what}: ${JSON.stringify([px(shape), px(real)])}`).toEqual([]);
+}
+
+/** A forecast page's parts, in order: header, tools, chart and (wide) outlook. */
+const formOf = (phone: boolean) =>
+	phone
+		? {
+				shape: ['.ls-head', '.ls-row', '.ls-tabs', '.ls-chart'],
+				real: ['.mhead', '.mrow', '[role="tablist"]', '.chartcard']
+			}
+		: {
+				shape: ['.ls-lhead', '.ls-tools', '.ls-chart', '.ls-outlook'],
+				real: ['.lhead', '.ltools', '.chartcard', '.card.outlook']
+			};
+
 test("a spot's page lands where its loading shape put it", async ({ page }, info) => {
 	test.slow();
 	// Hold the forecast back, to measure the shape before it arrives.
@@ -371,36 +409,59 @@ test("a spot's page lands where its loading shape put it", async ({ page }, info
 		await held;
 		await route.continue();
 	});
-	const phone = info.project.name === 'phone';
-	// The shape's parts and the page's own, in order: header, tools, chart, outlook.
-	const shape = phone
-		? ['.ls-head', '.ls-row', '.ls-tabs', '.ls-chart']
-		: ['.ls-lhead', '.ls-tools', '.ls-chart', '.ls-outlook'];
-	const real = phone
-		? ['.mhead', '.mrow', '[role="tablist"]', '.chartcard']
-		: ['.lhead', '.ltools', '.chartcard', '.card.outlook'];
-	/** Each part's top and height. */
-	const places = (sels: string[]) =>
-		page.evaluate(
-			(sels) =>
-				sels.map((s) => {
-					const e = document.querySelector(s);
-					if (!e) return null;
-					const b = e.getBoundingClientRect();
-					return [Math.round(b.top + scrollY), Math.round(b.height)];
-				}),
-			sels
-		);
+	const { shape, real } = formOf(info.project.name === 'phone');
 	await page.goto('/spot?lat=47.0&lon=-121.0');
 	await expect(page.locator('main .locskel')).toBeVisible({ timeout: 15_000 });
 	// app.html's first paint has gone once the app is up.
 	await expect(page.locator('#boot')).toHaveCount(0);
 	// No settling: the shape is still from its first frame (its cards don't rise in).
-	const before = await places(shape);
+	const before = await places(page, shape);
 	release();
 	await expect(page.getByRole('tab', { name: 'Forecast' })).toBeVisible({ timeout: 60_000 });
 	await settle(page);
-	expect(await places(real), info.project.name).toEqual(before);
+	expectStill(before, await places(page, real), info.project.name);
+});
+
+test.describe('on the next visit', () => {
+	// The answers are held back on their way, which a service worker would hide.
+	test.use({ serviceWorkers: 'block' });
+
+	test('Overview, Calendar and a location load without moving', async ({ page }, info) => {
+		const phone = info.project.name === 'phone';
+		const list = ['.head', '.listcard', '.list > li:first-child', '.list > li:last-child'];
+		const days = phone
+			? ['.mgrid', '.mrows > li:first-child', '.mrows > li:last-child']
+			: ['.gridcard', '.cal tbody tr:first-child', '.cal tbody tr:last-child'];
+		const place = formOf(phone);
+		const PAGES: [string, string, string[], string[]][] = [
+			['/', '**/api/overview', list, list],
+			['/calendar', '**/api/overview', days, days],
+			// Backcountry: its avalanche line stands above the chart on a wide screen.
+			['/location/rainy', '**/api/locations/rainy', place.shape, place.real]
+		];
+		// Any page keeps the locations' names for the next visit.
+		await page.goto('/settings');
+		await expect
+			.poll(() => page.evaluate(() => localStorage.getItem('sw.places')))
+			.toContain('rainy');
+		for (const [path, api, shape, real] of PAGES) {
+			let release: () => void = () => {};
+			const held = new Promise<void>((r) => (release = r));
+			await page.route(api, async (route) => {
+				await held;
+				await route.continue();
+			});
+			await page.goto(path);
+			await expect(page.locator('main [aria-busy="true"]')).toBeVisible();
+			await settle(page);
+			const before = await places(page, shape);
+			release();
+			await loaded(page);
+			await settle(page);
+			expectStill(before, await places(page, real), path);
+			await page.unroute(api);
+		}
+	});
 });
 
 test.describe('the Avalanche layer', () => {

@@ -3,9 +3,10 @@
      amounts under the bars, the avalanche rating and the next-5-days range. -->
 <script lang="ts">
 	import ErrorNote from '../lib/components/ErrorNote.svelte';
-	import { friendlyError } from '../lib/errors';
 	import { resolve } from '$app/paths';
-	import { getOverview, getSnapshot } from '../lib/api';
+	import { getSnapshot } from '../lib/api';
+	import { forecasts } from '../lib/forecasts.svelte';
+	import { skyState } from '../lib/skystate.svelte';
 	import { prefs } from '../lib/prefs.svelte';
 	import { converters, snow, snowNum } from '../lib/units';
 	import { dangerWord } from '../lib/conditions';
@@ -26,27 +27,19 @@
 	import { reorder } from '../lib/motion';
 	import Roll from '../lib/components/Roll.svelte';
 
-	let rows = $state<OverviewRow[] | null>(null);
+	// Until the rows are in, last time's locations hold their places without their numbers.
+	const rows = $derived(forecasts.listed);
+	const pending = $derived(!forecasts.rows);
 	// Spots opened lately in this browser (points tapped on the map for a full forecast).
 	let spots = $derived<RecentSpot[]>(recentSpots());
-	let error = $state<string | null>(null);
-	let retry = $state(0);
 
 	// The bars grow in once, as the list first arrives. After that they stay put: re-sorting
 	// moves rows, and a moved row would otherwise start its bars over.
 	let grown = $state(false);
 	$effect(() => {
-		if (!rows || grown) return;
+		if (pending || grown) return;
 		const t = setTimeout(() => (grown = true), 1400);
 		return () => clearTimeout(t);
-	});
-
-	$effect(() => {
-		void retry; // the Try again button runs this again
-		error = null;
-		getOverview()
-			.then((r) => (rows = r))
-			.catch((e: Error) => (error = friendlyError(e)));
 	});
 
 	const c = $derived(converters(prefs.units));
@@ -54,14 +47,16 @@
 	// desktop rail shows the same number: weekTotal in daybars.ts).
 	const DAYS = WEEK_DAYS;
 	const href = (id: string) => resolve('/location/[id]', { id });
-	const today = new Date().toLocaleDateString('en-US', {
-		weekday: 'long',
-		month: 'long',
-		day: 'numeric'
-	});
+	const today = $derived(
+		new Date(skyState.now).toLocaleDateString('en-US', {
+			weekday: 'long',
+			month: 'long',
+			day: 'numeric'
+		})
+	);
 	// The newest forecast run among the locations, for the share image's footer.
 	const latest = $derived(
-		(rows ?? [])
+		rows
 			.map((r) => r.generated_at ?? '')
 			.sort()
 			.at(-1) ?? ''
@@ -70,15 +65,16 @@
 	const wide = $derived(!viewport.phone);
 
 	const list = $derived.by(() => {
-		const out = (rows ?? []).map((r) => {
+		const out = rows.map((r) => {
 			const days = dailyTotals(r.periods ?? [], DAYS);
-			return { r, days, total: days.reduce((a, d) => a + d.cm, 0) };
+			const total = days.reduce((a, d) => a + d.cm, 0);
+			return { r, days, total: pending ? forecasts.weekLast(r.id) : total };
 		});
 		// "My order" is the order set on the Manage page, which is how the rows arrive.
 		return prefs.sort === 'snow' ? [...out].sort((a, b) => b.total - a.total) : out;
 	});
 	// Many locations: a filter, favourites first, then a group per state or province.
-	const many = $derived((rows?.length ?? 0) >= MANY);
+	const many = $derived(rows.length >= MANY);
 	let query = $state('');
 	const groups = $derived.by(() => {
 		if (!many) return [{ label: '', rows: list }];
@@ -90,7 +86,7 @@
 	});
 	// The locations in the share image: the snowiest that fit, until some are picked.
 	let sharePick = $state<string[] | null>(null);
-	const shareDefaults = $derived(defaultShareIds(rows ?? [], DAYS));
+	const shareDefaults = $derived(defaultShareIds(rows, DAYS));
 	const shareIds = $derived(new Set(sharePick ?? shareDefaults));
 	const shareable = $derived(list.filter((x) => x.r.run_id != null));
 	const shareRows = $derived(shareable.filter((x) => shareIds.has(x.r.id)).map((x) => x.r));
@@ -103,13 +99,18 @@
 		cm > 0.1 ? Math.max(3, Math.round((cm / barMax) * tall)) : 0;
 	// A location's forecast starts loading when its row is pointed at or touched, so the
 	// page is there by the time the tap lands.
-	const prefetch = (id: string) => void getSnapshot(id).catch(() => {});
+	const prefetch = (r: OverviewRow) => void (r.name && getSnapshot(r.id).catch(() => {}));
 	// A storm, and a day picked from it, open in popups over the overview.
 	let openStorm = $state<StormCycle | null>(null);
 	let openDay = $state<{ id: string; name: string; date: string } | null>(null);
+	/** The storms' cards stood in blank first: they stay where they are. */
+	let held = $state(false);
+	$effect(() => {
+		if (pending) held = forecasts.stormsLast > 0;
+	});
 	const storms = $derived.by(() => {
-		const all = stormCycles((rows ?? []).filter((r) => r.run_id != null));
-		const todayDate = (rows ?? []).flatMap((r) => r.periods ?? [])[0]?.date ?? '';
+		const all = stormCycles(rows.filter((r) => r.run_id != null));
+		const todayDate = rows.flatMap((r) => r.periods ?? [])[0]?.date ?? '';
 		const day = (d: string) => `${weekday(d)} ${monthDay(d)}`;
 		return all.slice(0, 4).map((s, k) => {
 			const n = todayDate ? Math.round((Date.parse(s.start) - Date.parse(todayDate)) / 86400e3) : 0;
@@ -133,7 +134,7 @@
 		<span class="date">{today}</span>
 		<h1>Where the snow is</h1>
 	</div>
-	{#if rows?.length}
+	{#if !pending && rows.length}
 		<ShareButton
 			label="Share the overview"
 			filename="snow-watch-overview"
@@ -167,21 +168,33 @@
 	{/if}
 </header>
 
-{#if error}
-	<ErrorNote message={error} onretry={() => retry++} />
-{:else if !rows}
-	<p class="loading glass" aria-live="polite">Loading…</p>
+{#if forecasts.error}
+	<ErrorNote message={forecasts.error} onretry={() => forecasts.retry()} />
 {:else if !rows.length}
 	<p class="card muted">
 		No locations yet. The owner can add them under Settings → Manage locations.
 	</p>
 {:else}
+	{#if pending && forecasts.stormsLast}
+		<div class="storms" aria-hidden="true">
+			{#each { length: Math.min(4, forecasts.stormsLast) }, i (i)}
+				<div class="storm glass" class:first={i === 0} style:--i={i}>
+					<span class="eyebrow">&nbsp;</span>
+					<span class="slead"
+						><b class="num">&nbsp;</b><small>&nbsp;</small><span class="sname">&nbsp;</span></span
+					>
+					<span class="where">&nbsp;</span>
+				</div>
+			{/each}
+		</div>
+	{/if}
 	{#if storms.length}
 		<div class="storms" aria-label="Storms ahead">
 			{#each storms as s, i (s.key)}
 				<button
 					class="storm glass"
 					class:first={s.first}
+					class:held
 					style:--i={i}
 					onclick={() => (openStorm = s.cycle)}
 				>
@@ -202,7 +215,7 @@
 		</div>
 	{/if}
 
-	<section class="card listcard" aria-label="Locations">
+	<section class="card listcard" aria-label="Locations" aria-busy={pending}>
 		<div class="lhead">
 			<button
 				class="sortbtn"
@@ -244,13 +257,15 @@
 					<li class:starred={many} animate:reorder>
 						<a
 							class="lrow"
-							href={href(r.id)}
+							href={r.name ? href(r.id) : undefined}
 							style:--row={Math.min(row, 8)}
-							onpointerenter={() => prefetch(r.id)}
-							ontouchstart={() => prefetch(r.id)}
+							onpointerenter={() => prefetch(r)}
+							ontouchstart={() => prefetch(r)}
 						>
 							<span class="lname">
-								<strong>{r.name}</strong>
+								<strong
+									>{#if r.name}{r.name}{:else}<span class="mp-skel"></span>{/if}</strong
+								>
 								{#if r.alerts?.length}
 									<small class="alert">{r.alerts[0]}</small>
 								{:else}
@@ -269,7 +284,11 @@
 										>{/if}
 								</span>
 							{/if}
-							{#if r.run_id == null}
+							{#if pending}
+								<span class="lbars"></span>
+								<span class="ltotal"><span class="mp-skel"></span></span>
+								{#if wide}<span class="l5"></span><span class="l5 l16"></span>{/if}
+							{:else if r.run_id == null}
 								<small class="none">No forecast yet</small>
 							{:else}
 								<span
@@ -374,7 +393,7 @@
 {#if openStorm}
 	<StormSheet
 		cycle={openStorm}
-		rows={(rows ?? []).filter((r) => r.run_id != null)}
+		rows={rows.filter((r) => r.run_id != null)}
 		units={prefs.units}
 		onday={(id, name, date) => {
 			openStorm = null;
@@ -413,12 +432,6 @@
 		letter-spacing: -0.03em;
 		line-height: 1.05;
 		margin: 2px 0 0;
-	}
-	.loading {
-		display: inline-block;
-		padding: 8px 16px;
-		border-radius: 999px;
-		color: var(--text-2);
 	}
 	.storms {
 		display: grid;
@@ -462,12 +475,15 @@
 			box-shadow 280ms ease;
 	}
 	@media (hover: hover) {
-		.storm:hover {
+		button.storm:hover {
 			transform: translateY(-2px);
 			box-shadow: var(--glass-shadow);
 		}
 	}
-	.storm:active {
+	.storm.held {
+		animation: none;
+	}
+	button.storm:active {
 		transform: scale(0.97);
 		transition-duration: 80ms;
 	}
@@ -662,6 +678,13 @@
 	}
 	.ltotal.zero {
 		color: var(--text-3);
+	}
+	.ltotal .mp-skel {
+		width: 2.2rem;
+	}
+	.lname .mp-skel {
+		width: 9rem;
+		max-width: 100%;
 	}
 	.none {
 		flex: 0 0 auto;

@@ -36,8 +36,31 @@ describe('visibleInterval', () => {
 		// Seen again with nothing missed: nothing extra.
 		doc.show();
 		expect(fn).toHaveBeenCalledTimes(2);
+		// The next is a whole interval on, not when the old timer would have run.
+		vi.advanceTimersByTime(999);
+		expect(fn).toHaveBeenCalledTimes(2);
+		vi.advanceTimersByTime(1);
+		expect(fn).toHaveBeenCalledTimes(3);
 		stop();
 		vi.advanceTimersByTime(5000);
-		expect(fn).toHaveBeenCalledTimes(2);
+		expect(fn).toHaveBeenCalledTimes(3);
+	});
+
+	it('goes by the clock when the phone ran no timers while locked', () => {
+		vi.useFakeTimers();
+		const doc = fakeDocument();
+		const fn = vi.fn();
+		const stop = visibleInterval(fn, 1000);
+		doc.hidden = true;
+		// The clock moves on and no timer runs.
+		vi.setSystemTime(Date.now() + 60_000);
+		doc.show();
+		expect(fn).toHaveBeenCalledTimes(1);
+		// Away for less than one interval: nothing due.
+		doc.hidden = true;
+		vi.setSystemTime(Date.now() + 900);
+		doc.show();
+		expect(fn).toHaveBeenCalledTimes(1);
+		stop();
 	});
 });

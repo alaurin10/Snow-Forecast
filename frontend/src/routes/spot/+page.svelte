@@ -3,17 +3,20 @@
      page a saved location has (LocationView), without its history: no trend, scorecard
      or webcams. A cold area can take ~10 s, so the page's shape shows while it's made. -->
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { ApiError, getMe, getSpot, getSpotNearby, spotQuery } from '../../lib/api';
 	import type { NearbyOut, Snapshot } from '../../lib/types.gen';
 	import LocationView from '../../lib/components/LocationView.svelte';
+	import LocationSkeleton from '../../lib/components/LocationSkeleton.svelte';
 	import ErrorNote from '../../lib/components/ErrorNote.svelte';
 	import { friendlyError } from '../../lib/errors';
 	import { rememberSpot } from '../../lib/recentSpots';
 	import { keepSpot } from '../../lib/map/lastView';
 	import { spotTitle } from '../../lib/spotname';
 	import { prefs } from '../../lib/prefs.svelte';
+	import { visibleInterval } from '../../lib/visibleInterval';
 
 	const num = (v: string | null) => (v === null || v.trim() === '' ? NaN : Number(v));
 	const lat = $derived(num(page.url.searchParams.get('lat')));
@@ -34,15 +37,22 @@
 	let outside = $state(false);
 	let retry = $state(0);
 	let owner = $state(false);
-	// Seconds spent making it, shown while it's made (a new area takes a while).
+	// Seconds spent making it, shown while it's made (a new area takes a while), and whether
+	// its shape was on screen meanwhile (one that's already here takes no time).
 	let waited = $state(0);
+	let shape = $state(false);
 	$effect(() => {
 		if (snap && shown === key) return;
 		if (error) return;
 		waited = 0;
+		shape = false;
 		const t0 = Date.now();
+		const seen = setTimeout(() => (shape = true), 150);
 		const tick = setInterval(() => (waited = Math.floor((Date.now() - t0) / 1000)), 1000);
-		return () => clearInterval(tick);
+		return () => {
+			clearTimeout(seen);
+			clearInterval(tick);
+		};
 	});
 
 	$effect(() => {
@@ -94,13 +104,34 @@
 		return friendlyError(e);
 	}
 
-	// What's nearby is asked for once and feeds both the Observed and Backcountry tabs.
+	// Left open, it looks for a newer forecast every hour and swaps it in.
+	$effect(() => {
+		const [k, a, b] = [key, lat, lon];
+		if (!k) return;
+		let live = true;
+		const stop = visibleInterval(() => {
+			if (!untrack(() => snap)) return;
+			getSpot(a, b, { fresh: true })
+				.then((s) => live && s.generated_at !== snap?.generated_at && (snap = s))
+				.catch(() => {});
+		}, 3600_000);
+		return () => {
+			live = false;
+			stop();
+		};
+	});
+
+	// What's nearby is asked for once and feeds both the Observed and Backcountry tabs; again
+	// when the page asks for something fresher.
 	let nearbyFor = '';
+	let nearbyAt = 0;
 	let nearbyP: Promise<NearbyOut> | null = null;
-	const nearby = () => {
-		if (!nearbyP || nearbyFor !== shown) {
+	const nearby = (fresh: boolean) => {
+		// Both tabs' asks come together: the second one takes the first one's answer.
+		if (!nearbyP || nearbyFor !== shown || (fresh && Date.now() - nearbyAt > 60_000)) {
 			nearbyFor = shown;
-			nearbyP = getSpotNearby(lat, lon);
+			nearbyAt = Date.now();
+			nearbyP = getSpotNearby(lat, lon, fresh);
 		}
 		return nearbyP;
 	};
@@ -151,45 +182,10 @@
 	{/if}
 {:else if !snap || shown !== key}
 	<!-- The page's own shape while it's made (the same as app.html's first paint). -->
-	<div class="locskel" aria-busy="true">
-		<div class="ls-phone">
-			<div class="ls-head">
-				<a class="ls-btn glass back" href={resolve('/map')} aria-label="Back to the map">
-					<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"
-						><path d="M15 5l-7 7 7 7" /></svg
-					>
-				</a>
-				<span class="mp-skel ls-title"></span><span class="ls-btn glass"></span>
-			</div>
-			<p class="ls-note num">{coords}</p>
-			<div class="ls-row">
-				<span class="ls-pill glass"></span><span class="ls-elev glass"></span>
-			</div>
-			<div class="ls-tabs">
-				{#each [1, 2, 3, 4] as i (i)}<span class="mp-skel"></span>{/each}
-			</div>
-		</div>
-		<div class="ls-wide">
-			<div class="ls-lhead">
-				<div class="ls-trow">
-					<span class="ls-btn glass ls-tback"></span><span class="mp-skel ls-title"></span>
-				</div>
-				<div class="ls-pills">
-					{#each [1, 2, 3] as i (i)}<span class="ls-pill glass"></span>{/each}
-				</div>
-			</div>
-			<div class="ls-tools">
-				<span class="ls-tabpill glass"></span><span class="ls-elev glass"></span>
-			</div>
-			<div class="card ls-thin"></div>
-		</div>
-		<div class="card ls-chart">
-			<p class="loading glass" aria-live="polite">
-				Making a forecast…<span class="num wait">{waited >= 3 ? `${waited} s` : ''}</span>
-			</p>
-		</div>
-		<div class="ls-wide"><div class="card ls-outlook"></div></div>
-	</div>
+	<LocationSkeleton {coords} avalanche backHref={resolve('/map')} backLabel="Back to the map"
+		>Making a forecast…<span class="num wait">{waited >= 3 ? `${waited} s` : ''}</span
+		></LocationSkeleton
+	>
 {:else}
 	{#key shown}
 		<LocationView
@@ -197,7 +193,8 @@
 			id={snap.location.id}
 			refresh={() => getSpot(lat, lon, { fresh: true })}
 			loadNearby={nearby}
-			loadAvalanche={() => nearby().then((n) => n.avalanche ?? null)}
+			loadAvalanche={(fresh) => nearby(fresh).then((n) => n.avalanche ?? null)}
+			still={shape}
 			{mapHref}
 			backHref={mapHref}
 			backLabel="Back to the map"
@@ -216,18 +213,6 @@
 		min-width: 3.2em;
 		margin-left: 0.4em;
 		text-align: right;
-	}
-	.back {
-		display: grid;
-		place-items: center;
-		color: var(--text);
-	}
-	.back svg {
-		fill: none;
-		stroke: currentColor;
-		stroke-width: 2;
-		stroke-linecap: round;
-		stroke-linejoin: round;
 	}
 	.savelink {
 		display: inline-flex;

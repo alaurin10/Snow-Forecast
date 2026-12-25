@@ -41,6 +41,7 @@
 		getSat,
 		getStations
 	} from '../api';
+	import { forecasts } from '../forecasts.svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { spotSearch } from '../recentSpots';
@@ -319,11 +320,29 @@
 	 *  then the spot panel offers "Full forecast here", and a long press or right-click
 	 *  opens one. */
 	let anywhere = $state(false);
+	/** Something to ask the server for once. One that failed (a bad connection, a server just
+	 *  starting) is asked for again at the next call: with each check of the forecasts. */
+	function once<T>(load: () => Promise<T>, got: (v: T) => void): () => void {
+		let state: 'to ask' | 'asking' | 'in' = 'to ask';
+		return () => {
+			if (state !== 'to ask') return;
+			state = 'asking';
+			load().then(
+				(v) => {
+					state = 'in';
+					got(v);
+				},
+				(e) => {
+					state = 'to ask';
+					console.error('map data', e);
+				}
+			);
+		};
+	}
+	const askMeta = once(getMeta, (m) => (anywhere = !!m.local_forecasts));
 	$effect(() => {
-		if (!radar) return;
-		getMeta()
-			.then((m) => (anywhere = !!m.local_forecasts))
-			.catch(() => {});
+		void forecasts.checks;
+		if (radar) askMeta();
 	});
 	/** The full forecast for a point (the spot page). */
 	function openSpot(lat: number, lon: number) {
@@ -340,6 +359,8 @@
 	/** Each marker's pin and how much it matters (the snowiest first), to thin them out. */
 	let pinRanks: { el: HTMLElement; rank: number }[] = [];
 	let popups: Popup[] = [];
+	/** Each location's popup, by id. */
+	let popupOf: Record<string, Popup> = {};
 	let ready = $state(false);
 	/** Which floating panel is open (one at a time). */
 	let panel = $state<'none' | 'info' | 'offline' | 'layers'>('none');
@@ -795,6 +816,14 @@
 	$effect(() => {
 		if (recent && !offline && satState === 'idle') void loadSat();
 	});
+	// A first load that failed is tried again with the next check of the forecasts.
+	$effect(() => {
+		void forecasts.checks;
+		untrack(() => {
+			if (recent && !offline && satState === 'failed') void loadSat();
+			if (zonesState === 'failed') void loadZones();
+		});
+	});
 	$effect(() => {
 		if (!recent) return;
 		return visibleInterval(() => satState !== 'loading' && void loadSat(), 30 * 60 * 1000);
@@ -860,11 +889,10 @@
 	$effect(() => {
 		if ((zonesOn || avyOverlay || probe || exposed) && zonesState === 'idle') void loadZones();
 	});
+	const askConcern = once(getConcern, (c) => (concernCfg = c));
 	$effect(() => {
-		if (!radar) return;
-		void getConcern()
-			.then((c) => (concernCfg = c))
-			.catch((e) => console.error('avalanche settings', e));
+		void forecasts.checks;
+		if (radar) askConcern();
 	});
 
 	const centreZone = $derived(
@@ -912,36 +940,33 @@
 	let stationsData = $state.raw<StationsNowOut | null>(null);
 	let reportsData = $state.raw<ObsOut | null>(null);
 	let atesData = $state.raw<AtesOut | null>(null);
-	/** Fetched once each, when first needed; null data after a load means none on the server. */
-	let loaded = $state({ stations: false, reports: false, ates: false });
 	const atesOn = $derived(radar && prefs.mapFeatures.has('ates') && !!atesData);
 
-	async function loadFeature(which: 'stations' | 'reports' | 'ates') {
-		try {
-			if (which === 'stations') stationsData = await getStations();
-			else if (which === 'reports') reportsData = await getReports();
-			else atesData = await getAtes();
-		} catch (e) {
-			console.error(which, e);
-		} finally {
-			loaded = { ...loaded, [which]: true };
-		}
-	}
+	// Fetched once each, when first needed (no ATES data: none on this server).
+	const askStations = once(getStations, (d) => (stationsData = d));
+	const askReports = once(getReports, (d) => (reportsData = d));
+	const askAtes = once(getAtes, (d) => (atesData = d));
 	$effect(() => {
+		void forecasts.checks;
 		if (offline) return;
-		if (stationsOn && !untrack(() => loaded.stations)) void loadFeature('stations');
-		if (reportsOn && !untrack(() => loaded.reports)) void loadFeature('reports');
+		if (stationsOn) askStations();
+		if (reportsOn) askReports();
 		// Whether the server has ATES files is known once the Layers sheet has been opened.
-		if (radar && (layersOpen || prefs.mapFeatures.has('ates')) && !untrack(() => loaded.ates))
-			void loadFeature('ates');
+		if (radar && (layersOpen || prefs.mapFeatures.has('ates'))) askAtes();
 	});
 	// Stations report hourly; new field reports come in through the day.
 	$effect(() => {
 		if (!radar) return;
 		return visibleInterval(
 			() => {
-				if (stationsOn) void loadFeature('stations');
-				if (reportsOn) void loadFeature('reports');
+				if (stationsOn)
+					void getStations()
+						.then((d) => (stationsData = d))
+						.catch(() => {});
+				if (reportsOn)
+					void getReports()
+						.then((d) => (reportsData = d))
+						.catch(() => {});
 			},
 			30 * 60 * 1000
 		);
@@ -3866,12 +3891,15 @@
 	];
 	function draw() {
 		if (!map || !ml || !ready) return;
+		// An open popup stays open, with the new numbers (and the focus, if it was inside).
+		const open = Object.keys(popupOf).find((id) => popupOf[id].isOpen());
+		const focused = !!open && popupOf[open].getElement().contains(document.activeElement);
 		for (const m of markers) m.remove();
 		for (const p of popups) p.remove();
 		markers = [];
 		pinRanks = [];
 		popups = [];
-		const popupOf: Record<string, Popup> = {};
+		popupOf = {};
 		const placed = rows.filter((r) => r.lat !== null && r.lat !== undefined && r.lon != null);
 		for (const r of placed) {
 			const b = bucket(r.next5_cm);
@@ -3921,6 +3949,11 @@
 					.addTo(map)
 			);
 			pinRanks.push({ el: pin, rank: r.next5_cm ?? -1 });
+			if (r.id === open) {
+				popup.options.focusAfterOpen = focused;
+				popup.setLngLat([r.lon!, r.lat!]).addTo(map);
+				popup.options.focusAfterOpen = true;
+			}
 		}
 		thinPins();
 		// The full map opened where startCamera put it; a location's popup opens now that

@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 /**
  * Wait for the page's moving parts to come to rest (a popup growing in, a sheet rising,
@@ -20,5 +20,14 @@ export async function settle(page: Page) {
 			if (!moving.length) return;
 			await Promise.all(moving.map((a) => a.finished.catch(() => null)));
 		}
+	});
+}
+
+/** Wait for the page's own content: no "Loading…", and no row or card still standing in blank. */
+export async function loaded(page: Page) {
+	const main = page.locator('main');
+	await expect(main).not.toContainText('Loading…', { timeout: 10_000 });
+	await expect(main.locator(':is(.card, .mgrid, .locskel)[aria-busy="true"]')).toHaveCount(0, {
+		timeout: 10_000
 	});
 }
