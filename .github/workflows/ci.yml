@@ -98,7 +98,7 @@ jobs:
         env:
           # How many tests each of the five takes, so they finish about together: the
           # slow ones (stable.spec.ts) come late in the order. One number per runner.
-          PWTEST_SHARD_WEIGHTS: "90:100:93:94:37"
+          PWTEST_SHARD_WEIGHTS: "87:99:77:94:57"
 
   audit:
     # Known vulnerabilities in dependencies. Reported, not blocking: a new advisory
