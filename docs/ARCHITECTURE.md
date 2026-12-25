@@ -593,8 +593,10 @@ Every page's list of locations is one store, `lib/forecasts.svelte.ts`: `/api/ov
 the app opens, every 5 minutes while it's in view, and on return. An open location's page
 (and Compare) fetches its forecast again when that list has a newer `run_id` for it. The
 names are kept in the browser, so on the next visit the pages hold their places while the
-numbers load. The first row also has the next 72 hours of what the sky behind the pages is
-drawn from (`sky`).
+numbers load. A row is mid-mountain's and carries its base and summit too (`bands`); the
+store hands every page its rows at the chosen elevation (`prefs.band`), so switching asks for
+nothing and works offline. The first row also has the next 72 hours of what the sky behind
+the pages is drawn from (`sky`).
 
 A location's page and a spot's page are one component, `LocationView`: the route loads
 the forecast and passes loaders for the rest (nearby, avalanche, and the trend and scorecard,

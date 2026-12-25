@@ -32,6 +32,7 @@
 	import { WEEK_DAYS, weekTotal } from '../lib/daybars';
 	import { ahead } from '../lib/ahead';
 	import { getHealth, type Health } from '../lib/api';
+	import { BAND_WORD } from '../lib/bands';
 	import { forecasts } from '../lib/forecasts.svelte';
 	import { visibleInterval } from '../lib/visibleInterval';
 	import { rise } from '../lib/motion';
@@ -262,7 +263,9 @@
 			{#if located.length}
 				<div class="railhead">
 					<span>Locations</span><span class="unit"
-						>{WEEK_DAYS} days, {prefs.units === 'imperial' ? 'in' : 'cm'}</span
+						>{BAND_WORD[prefs.band]} · {WEEK_DAYS} days, {prefs.units === 'imperial'
+							? 'in'
+							: 'cm'}</span
 					>
 				</div>
 				<!-- The open location is only highlighted: its sections are the page's own tabs,

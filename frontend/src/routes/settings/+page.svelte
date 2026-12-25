@@ -2,12 +2,12 @@
 	import { glide } from '../../lib/glide';
 	import { resolve } from '$app/paths';
 	import { getHealth, getMe, getMeta, getRuns, type Health } from '../../lib/api';
+	import { BANDS, BAND_WORD } from '../../lib/bands';
 	import { friendlyError } from '../../lib/errors';
 	import { ago } from '../../lib/time';
 	import {
 		prefs,
 		THEME_FAMILIES,
-		type BandName,
 		type Motion,
 		type Theme,
 		type ThemeFamily
@@ -131,11 +131,6 @@
 				? 'Server unavailable'
 				: 'Checking the server…'
 	);
-	const bands: [BandName, string][] = [
-		['base', 'Base'],
-		['mid', 'Mid'],
-		['summit', 'Summit']
-	];
 </script>
 
 <svelte:head><title>Settings · Snow Watch</title></svelte:head>
@@ -236,8 +231,10 @@
 		</SettingRow>
 		<SettingRow label="Elevation" sub="Where forecasts open">
 			<div class="seg" role="group" use:glide aria-label="Default elevation">
-				{#each bands as [b, label] (b)}
-					<button aria-pressed={prefs.band === b} onclick={() => prefs.setBand(b)}>{label}</button>
+				{#each BANDS as b (b)}
+					<button aria-pressed={prefs.band === b} onclick={() => prefs.setBand(b)}
+						>{BAND_WORD[b]}</button
+					>
 				{/each}
 			</div>
 		</SettingRow>

@@ -84,6 +84,30 @@ class BestDay(BaseModel):
     score: int
 
 
+class BandTotals(BaseModel):
+    """A location's snow at one elevation."""
+
+    last24_cm: float | None = None
+    next5_cm: float | None = None
+    next5_p10_cm: float | None = None
+    next5_p90_cm: float | None = None
+    d6_10_cm: float | None = None
+    # Days 11–16 (milestone 4B): the consensus (the ensemble mean, that far out) and the
+    # ensembles' likely range.
+    d11_16_cm: float | None = None
+    d11_16_p10_cm: float | None = None
+    d11_16_p90_cm: float | None = None
+
+
+class OverviewBand(BandTotals):
+    """An overview row at another elevation, with the amounts of each of its periods."""
+
+    band: str  # base or summit
+    snow_cm: list[float | None]
+    rain_mm: list[float | None]
+    ptype: list[str]
+
+
 class SkyHours(BaseModel):
     """The hourly values (named as in HourlyOut) the sky behind the pages is drawn from: the
     app's lib/sky.ts."""
@@ -107,8 +131,9 @@ class OverviewSky(BaseModel):
     hours: SkyHours
 
 
-class OverviewRow(BaseModel):
-    """One location on the Overview and Calendar pages (mid band)."""
+class OverviewRow(BandTotals):
+    """One location on the Overview and Calendar pages. Its own totals and periods are at
+    mid-mountain; `bands` has them at its base and summit."""
 
     id: str
     name: str
@@ -117,16 +142,6 @@ class OverviewRow(BaseModel):
     country: str
     run_id: int | None = None
     generated_at: str | None = None
-    last24_cm: float | None = None
-    next5_cm: float | None = None
-    next5_p10_cm: float | None = None
-    next5_p90_cm: float | None = None
-    d6_10_cm: float | None = None
-    # Days 11–16 (milestone 4B): the consensus (the ensemble mean, that far out) and the
-    # ensembles' likely range.
-    d11_16_cm: float | None = None
-    d11_16_p10_cm: float | None = None
-    d11_16_p90_cm: float | None = None
     alerts: list[str] = []
     snow_depth_cm: float | None = None
     periods: list[OverviewPeriod] = []
@@ -136,6 +151,7 @@ class OverviewRow(BaseModel):
     flags: list[Flag] = []  # most important first; avalanche danger added when served
     lat: float | None = None  # mid band, for the map
     lon: float | None = None
+    bands: list[OverviewBand] = []
     sky: OverviewSky | None = None  # on the first location with a forecast
 
 

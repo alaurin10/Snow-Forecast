@@ -25,6 +25,7 @@ from snowwatch.api import respcache
 from snowwatch.api.auth import viewer_from
 from snowwatch.api.models import (
     BandSummary,
+    BandTotals,
     BestDay,
     CompareBand,
     CompareDay,
@@ -44,6 +45,7 @@ from snowwatch.api.models import (
     ModelRunOut,
     NearbyOut,
     NearbyReport,
+    OverviewBand,
     OverviewPeriod,
     OverviewRow,
     OverviewSky,
@@ -294,13 +296,30 @@ def avalanche_views(conn: sqlite3.Connection) -> dict[str, AvalancheView]:
     return avalanche.views(conn, {loc.id: loc.tz or "UTC" for loc in locs})
 
 
-def _outlook(item: LocationSummary | OverviewRow, mid: BandOut) -> None:
-    """Days 11–16 at mid (snapshots before milestone 4B have no such window)."""
-    w = mid.windows.get("d11_16")
+def _outlook(item: LocationSummary | BandTotals, band: BandOut) -> None:
+    """Days 11–16 at a band (snapshots before milestone 4B have no such window)."""
+    w = band.windows.get("d11_16")
     if w is not None:
         item.d11_16_cm = w.snow_cm
         item.d11_16_p10_cm = w.ens.p10 if w.ens else None
         item.d11_16_p90_cm = w.ens.p90 if w.ens else None
+
+
+def _overview_band(band: BandOut) -> OverviewBand:
+    w5, w10 = band.windows["next5"], band.windows["d6_10"]
+    out = OverviewBand(
+        band=band.band,
+        last24_cm=band.stats.last24_cm,
+        next5_cm=w5.snow_cm,
+        next5_p10_cm=w5.ens.p10 if w5.ens else None,
+        next5_p90_cm=w5.ens.p90 if w5.ens else None,
+        d6_10_cm=w10.snow_cm,
+        snow_cm=[p.snow_cm for p in band.periods],
+        rain_mm=[p.rain_mm for p in band.periods],
+        ptype=[p.ptype for p in band.periods],
+    )
+    _outlook(out, band)
+    return out
 
 
 # The overview's hours for the sky. The app asks for a newer overview every few minutes, so
@@ -495,7 +514,8 @@ def make_router() -> APIRouter:
 
     @router.get("/overview", response_model=list[OverviewRow])
     def overview(conn: Conn, request: Request) -> Response:
-        """Every active location with its headline numbers and 20 period totals."""
+        """Every active location with its headline numbers and its periods' totals, at
+        every elevation."""
 
         def build() -> list[OverviewRow]:
             snaps = latest_snapshots(conn)
@@ -512,16 +532,13 @@ def make_router() -> APIRouter:
                 )
                 snap = snaps.get(loc.id)
                 if snap is not None:
-                    mid = snap.bands[1]
-                    w5, w10 = mid.windows["next5"], mid.windows["d6_10"]
+                    base, mid, summit = (_overview_band(b) for b in snap.bands)
+                    row = row.model_copy(
+                        update={k: getattr(mid, k) for k in BandTotals.model_fields}
+                    )
+                    row.bands = [base, summit]
                     row.run_id = snap.run_id
                     row.generated_at = snap.generated_at
-                    row.last24_cm = mid.stats.last24_cm
-                    row.next5_cm = w5.snow_cm
-                    row.next5_p10_cm = w5.ens.p10 if w5.ens else None
-                    row.next5_p90_cm = w5.ens.p90 if w5.ens else None
-                    row.d6_10_cm = w10.snow_cm
-                    _outlook(row, mid)
                     if not any(r.sky for r in rows):
                         row.sky = _overview_sky(snap)
                     row.alerts = [a.event or "Alert" for a in snap.alerts]
@@ -536,7 +553,7 @@ def make_router() -> APIRouter:
                             ptype=p.ptype,
                             rain_mm=p.rain_mm,
                         )
-                        for p in mid.periods
+                        for p in snap.bands[1].periods
                     ]
                     row.best_day = best_day(snap)
                     row.powder_dates = [d.date for d in snap.days if d.rating == "Powder"]

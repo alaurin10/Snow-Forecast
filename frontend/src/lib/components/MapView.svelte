@@ -25,6 +25,7 @@
 		Popup
 	} from 'maplibre-gl';
 	import type { OverviewRow } from '../types.gen';
+	import { BAND_WORD } from '../bands';
 	import { bucket } from '../calendar';
 	import { dangerWord } from '../conditions';
 	import { PRESSURE_UNITS, snowNum, type UnitSystem } from '../units';
@@ -3901,6 +3902,7 @@
 		popups = [];
 		popupOf = {};
 		const placed = rows.filter((r) => r.lat !== null && r.lat !== undefined && r.lon != null);
+		const elev = BAND_WORD[prefs.band];
 		for (const r of placed) {
 			const b = bucket(r.next5_cm);
 			const danger = r.danger?.status === 'current' && r.danger.level ? r.danger.level : 0;
@@ -3912,12 +3914,15 @@
 			pin.tabIndex = 0;
 			pin.setAttribute('role', 'button');
 			pin.title = r.name;
-			pin.setAttribute('aria-label', `${r.name}: ${label} ${units === 'imperial' ? 'in' : 'cm'}`);
+			pin.setAttribute(
+				'aria-label',
+				`${r.name}: ${label} ${units === 'imperial' ? 'in' : 'cm'}, ${elev}`
+			);
 			pin.innerHTML = `<span class="dot b${b}${danger ? ` ring d${danger}` : ''}">${esc(label)}</span>`;
 			const unit = units === 'imperial' ? 'in' : 'cm';
 			const dangerLine = danger ? `<div>Avalanche ${danger} · ${dangerWord(danger)}</div>` : '';
 			const popup = new ml.Popup({ offset: 20, maxWidth: '240px' }).setHTML(
-				`<strong>${esc(r.name)}</strong><div>${esc(label)} ${unit} in the next 5 days</div>` +
+				`<strong>${esc(r.name)}</strong><div>${esc(label)} ${unit} · next 5 days · ${elev}</div>` +
 					`${dangerLine}<div class="pop-actions"><a href="${esc(href(r.id))}">Open forecast →</a>` +
 					`<button type="button" data-fly="${esc(r.id)}">3D view</button></div>`
 			);
@@ -4413,8 +4418,9 @@
 			<PopupWindow title="About this map" onclose={() => (panel = 'none')}>
 				<div class="info">
 					<p class="item">
-						<span class="pin" aria-hidden="true">1.2</span> Next 5 days of snow ({unit}). Tap one
-						for details.
+						<span class="pin" aria-hidden="true">1.2</span> Next 5 days of snow ({unit}) · {BAND_WORD[
+							prefs.band
+						]}. Tap one for details.
 					</p>
 					<p class="item">
 						<span class="pin ring" aria-hidden="true"></span> Ring: avalanche danger, when rated.
@@ -4698,7 +4704,9 @@
 {#if !radar}
 	<p class="faint small legend">
 		<span class="item"
-			><span class="pin" aria-hidden="true">1.2</span> Next 5 days of snow ({unit})</span
+			><span class="pin" aria-hidden="true">1.2</span> Next 5 days of snow ({unit}) · {BAND_WORD[
+				prefs.band
+			]}</span
 		>
 		<span class="item"
 			><span class="pin ring" aria-hidden="true"></span> Ring: avalanche danger, when rated</span

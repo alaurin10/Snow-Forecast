@@ -18,6 +18,7 @@
 	import LocationPicker from '../lib/share/LocationPicker.svelte';
 	import { viewport } from '../lib/viewport.svelte';
 	import { stormCycles, type StormCycle } from '../lib/stormcycles';
+	import ElevationButton from '../lib/components/ElevationButton.svelte';
 	import LocationDaySheet from '../lib/components/LocationDaySheet.svelte';
 	import StormSheet from '../lib/components/StormSheet.svelte';
 	import { monthDay, weekday } from '../lib/time';
@@ -46,6 +47,8 @@
 	// The row's total is the sum of its bars, so the two always cover the same days (the
 	// desktop rail shows the same number: weekTotal in daybars.ts).
 	const DAYS = WEEK_DAYS;
+	/** How far ahead the storms are looked for: every period a row has. */
+	const STORM_DAYS = 16;
 	const href = (id: string) => resolve('/location/[id]', { id });
 	const today = $derived(
 		new Date(skyState.now).toLocaleDateString('en-US', {
@@ -103,13 +106,14 @@
 	/** The storms' cards stood in blank first: they stay where they are. */
 	let held = $state(false);
 	$effect(() => {
-		if (pending) held = forecasts.stormsLast > 0;
+		if (pending) held = forecasts.stormRoom > 0;
 	});
+	const CARDS = 4;
 	const storms = $derived.by(() => {
 		const all = stormCycles(rows.filter((r) => r.run_id != null));
 		const todayDate = rows.flatMap((r) => r.periods ?? [])[0]?.date ?? '';
 		const day = (d: string) => `${weekday(d)} ${monthDay(d)}`;
-		return all.slice(0, 4).map((s, k) => {
+		return all.slice(0, CARDS).map((s, k) => {
 			const n = todayDate ? Math.round((Date.parse(s.start) - Date.parse(todayDate)) / 86400e3) : 0;
 			return {
 				key: s.start + s.end,
@@ -140,7 +144,13 @@
 					drawOverviewCard(
 						ctx,
 						shape,
-						{ rows: shareRows, units: prefs.units, days: DAYS, generatedAt: latest },
+						{
+							rows: shareRows,
+							band: prefs.band,
+							units: prefs.units,
+							days: DAYS,
+							generatedAt: latest
+						},
 						p
 					)
 				)}
@@ -172,26 +182,33 @@
 		No locations yet. The owner can add them under Settings → Manage locations.
 	</p>
 {:else}
-	{#if pending && forecasts.stormsLast}
-		<div class="storms" aria-hidden="true">
-			{#each { length: Math.min(4, forecasts.stormsLast) }, i (i)}
-				<div class="storm glass" class:first={i === 0} style:--i={i}>
-					<span class="eyebrow">&nbsp;</span>
-					<span class="slead"
-						><b class="num">&nbsp;</b><small>&nbsp;</small><span class="sname">&nbsp;</span></span
-					>
-					<span class="where">&nbsp;</span>
-				</div>
-			{/each}
+	{#snippet still(when: string, what: string, i = 0)}
+		<div class="storm glass" class:first={pending && i === 0} class:held={held || grown}>
+			<span class="eyebrow">{when}</span>
+			<!-- The blank amount keeps the line as tall as a storm's. -->
+			<span class="slead"
+				><span class="sname">{what}</span><b class="num">&nbsp;</b><small>&nbsp;</small></span
+			>
+			<span class="where">&nbsp;</span>
 		</div>
-	{/if}
-	{#if storms.length}
-		<div class="storms" aria-label="Storms ahead">
+	{/snippet}
+	{#if forecasts.stormRoom}
+		<div
+			class="storms"
+			style:--n={Math.min(CARDS, forecasts.stormRoom)}
+			aria-label="Storms ahead"
+			aria-hidden={pending}
+		>
+			{#if pending}
+				{#each { length: Math.min(CARDS, forecasts.stormsLast || 1) }, i (i)}
+					{@render still('\u00a0', '', i)}
+				{/each}
+			{/if}
 			{#each storms as s, i (s.key)}
 				<button
 					class="storm glass"
 					class:first={s.first}
-					class:held
+					class:held={held || grown}
 					style:--i={i}
 					onclick={() => (openStorm = s.cycle)}
 				>
@@ -208,6 +225,8 @@
 							>{/if}</span
 					>
 				</button>
+			{:else}
+				{#if !pending}{@render still(`Next ${STORM_DAYS} days`, 'No storms')}{/if}
 			{/each}
 		</div>
 	{/if}
@@ -230,7 +249,7 @@
 						>{wide ? d.label : weekday(d.date).slice(0, 1)}</span
 					>{/each}
 			</span>
-			<span class="ltot">{DAYS} days, {c.snowUnit}</span>
+			<span class="ltot"><ElevationButton unit="{DAYS} days, {c.snowUnit}" /></span>
 			{#if wide}<span class="l5">Next 5 days</span><span class="l5 l16" title="A rough guide"
 					>Days 11–16</span
 				>{/if}
@@ -429,10 +448,11 @@
 		line-height: 1.05;
 		margin: 2px 0 0;
 	}
+	/* As many places as the elevation with the most storms fills. */
 	.storms {
 		display: grid;
 		grid-auto-flow: column;
-		grid-auto-columns: minmax(200px, 1fr);
+		grid-template-columns: repeat(var(--n), minmax(200px, 1fr));
 		gap: 10px;
 		/* Room for the cards' shadow, which the scrolling row would otherwise clip. */
 		margin: -4px -12px 2px;
@@ -513,6 +533,9 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
+	.sname:first-child {
+		margin-left: 0;
+	}
 	.where {
 		font-size: var(--fs-xs);
 		color: var(--text-2);
@@ -581,6 +604,11 @@
 	.ltotal {
 		flex: 0 0 56px;
 		text-align: right;
+	}
+	/* The longest elevation reaches into the gap beside it rather than widening the column,
+	   so the day letters sit over their bars. */
+	.ltot {
+		min-width: 0;
 	}
 	.list {
 		list-style: none;
@@ -814,6 +842,7 @@
 			font-size: var(--fs-3xl);
 		}
 		.storms {
+			grid-template-columns: none;
 			grid-auto-columns: 78%;
 			margin: -4px -16px 0;
 			padding: 4px 16px 14px;

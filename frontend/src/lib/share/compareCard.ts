@@ -13,7 +13,6 @@ import {
 	summaryText,
 	tickText,
 	type Axis,
-	type BandName,
 	type CompareMetric,
 	type Comparison,
 	type SnowTotal,
@@ -21,6 +20,7 @@ import {
 	type Track,
 	type Win
 } from '../compare';
+import { BAND_WORD } from '../bands';
 import type { Step } from '../charts/forecast';
 import { converters, elevation, type UnitSystem } from '../units';
 import { dateOf, hourOf, monthDay, weekday } from '../time';
@@ -56,8 +56,6 @@ export interface CompareShare {
 	/** Days shown, when the timeline has stretched the window past the comparison's own. */
 	range?: number;
 }
-
-const BAND_WORD: Record<BandName, string> = { base: 'Base', mid: 'Mid', summit: 'Summit' };
 
 /** What a location's number on top means, per metric. */
 export const SUMMARY_WORDS: Record<CompareMetric, string> = {

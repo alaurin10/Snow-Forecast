@@ -11,6 +11,7 @@
 	import { datesFrom, monthDay, weekday } from '../../lib/time';
 	import { viewport } from '../../lib/viewport.svelte';
 	import type { StormCycle } from '../../lib/stormcycles';
+	import ElevationButton from '../../lib/components/ElevationButton.svelte';
 	import LocationDaySheet from '../../lib/components/LocationDaySheet.svelte';
 	import StormSheet from '../../lib/components/StormSheet.svelte';
 	import { MANY, favourites, filterRows, groupRows } from '../../lib/locgroups.svelte';
@@ -80,12 +81,16 @@
 	const storms = $derived(
 		stormCycles(shown).filter((s) => !dates.length || s.start <= dates.at(-1)!)
 	);
+	/** The storms' lists have room for as many as any elevation has (or had last time, until
+	 *  the rows are in), so the calendar under them stays put. */
+	const room = $derived(forecasts.stormRoom);
 	const dayName = (d: string) => `${weekday(d)} ${monthDay(d)}`;
 	const soon = (d: string) => {
 		if (!today) return '';
 		const n = Math.round((Date.parse(d) - Date.parse(today)) / 86400e3);
 		return n <= 0 ? 'now' : n === 1 ? 'tomorrow' : `in ${n} days`;
 	};
+	const none = $derived(`No storms of ${snow(5, prefs.units)} or more in the next ${DAYS} days.`);
 	const show = (cm: number) => Number(snowNum(cm, prefs.units)) > 0;
 	// Phones fit ten days across; with more the card scrolls sideways (the dates with the
 	// rows), each cell keeping the size ten would have.
@@ -125,9 +130,7 @@
 
 <header class="head">
 	<h1>Calendar</h1>
-	<span class="sub glass" title="Every location, next {DAYS} days · snow per day"
-		><span class="ptxt">Every location, next {DAYS} days · snow per day</span></span
-	>
+	<ElevationButton />
 </header>
 
 {#if forecasts.error}
@@ -141,22 +144,22 @@
 {:else if viewport.phone}
 	<!-- Phones: the storm cards scroll away with the page; only the dates stay pinned. Each
 	     location's name sits above its row, so all ten days fit with no sideways scrolling. -->
-	{#if pending && forecasts.stormsLast}
-		<ul class="mstorms" aria-hidden="true">
-			{#each { length: forecasts.stormsLast }, k (k)}
-				<li class:first={k === 0}>
-					<div class="sbtn">
-						<span class="ms-when">&nbsp;</span>
-						<span class="ms-top">&nbsp;</span>
-						<span class="ms-more">&nbsp;</span>
-					</div>
-				</li>
-			{/each}
-		</ul>
-	{:else if pending}
-		<p class="mnone">&nbsp;</p>
-	{:else if storms.length}
-		<ul class="mstorms">
+	{#snippet still(when: string, what: string, first = false)}
+		<li class:first>
+			<div class="sbtn">
+				<span class="ms-when">{when}</span>
+				<span class="ms-top">{what}</span>
+				<span class="ms-more">&nbsp;</span>
+			</div>
+		</li>
+	{/snippet}
+	{#if room}
+		<ul class="mstorms" aria-label="Storms ahead" aria-hidden={pending}>
+			{#if pending}
+				{#each { length: forecasts.stormsLast || 1 }, k (k)}
+					{@render still('\u00a0', '\u00a0', k === 0)}
+				{/each}
+			{/if}
 			{#each storms as s, k (s.start + s.end)}
 				<li class:first={k === 0}>
 					<button class="sbtn" onclick={() => (openStorm = s)}>
@@ -171,16 +174,18 @@
 						>
 						<span class="ms-more">
 							{#each s.locations.slice(1, 3) as l, i (l.id)}{i ? ' · ' : ''}{l.name}
-								{snowNum(l.total_cm, prefs.units)}{/each}{#if s.locations.length > 3}
+								{snowNum(l.total_cm, prefs.units)}{:else}&nbsp;{/each}{#if s.locations.length > 3}
 								· +{s.locations.length - 3} more{/if}
 						</span>
 					</button>
 				</li>
+			{:else}
+				{#if !pending}{@render still(`Next ${DAYS} days`, 'No storms')}{/if}
 			{/each}
 		</ul>
 	{:else}
 		<p class="muted mnone">
-			No storms of {snow(5, prefs.units)} or more in the next {DAYS} days.
+			{#if pending}&nbsp;{:else}{none}{/if}
 		</p>
 	{/if}
 	{#if many}
@@ -258,15 +263,7 @@
 {:else}
 	<section class="card storms">
 		<h2>Storms ahead</h2>
-		{#if pending && forecasts.stormsLast}
-			<ul aria-hidden="true">
-				{#each { length: forecasts.stormsLast }, k (k)}<li>
-						<div class="srow wait">&nbsp;</div>
-					</li>{/each}
-			</ul>
-		{:else if pending}
-			<p>&nbsp;</p>
-		{:else if storms.length}
+		{#if room}
 			<ul>
 				{#each storms as s (s.start + s.end)}
 					<li>
@@ -286,9 +283,15 @@
 						</button>
 					</li>
 				{/each}
+				{#if !pending && !storms.length}<li><p class="srow wait muted">{none}</p></li>{/if}
+				{#each { length: room - (pending ? 0 : storms.length || 1) }, k (k)}
+					<li class="blank" aria-hidden="true"><p class="srow wait">&nbsp;</p></li>
+				{/each}
 			</ul>
 		{:else}
-			<p class="muted">No storms of {snow(5, prefs.units)} or more in the next {DAYS} days.</p>
+			<p class="muted">
+				{#if pending}&nbsp;{:else}{none}{/if}
+			</p>
 		{/if}
 	</section>
 
@@ -411,22 +414,7 @@
 		line-height: 1.05;
 		margin: 0 0 10px;
 	}
-	.sub {
-		display: inline-flex;
-		max-width: 100%;
-		padding: 6px 14px;
-		border-radius: 999px;
-		font-size: var(--fs-sm);
-		font-weight: 500;
-		white-space: nowrap;
-	}
-	/* Ellipsis needs a block inside the flex pill, so a narrow screen ends it in "…". */
-	.ptxt {
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	/* Blank until the forecasts are in. */
+	/* Not (or not yet) a day or a storm to open. */
 	.wait {
 		pointer-events: none;
 	}
@@ -445,11 +433,15 @@
 	.storms li {
 		border-top: 1px solid var(--grid);
 	}
+	/* The room other elevations' storms take: no lines, no hover. */
+	.storms li.blank {
+		border-top-color: transparent;
+	}
+	/* One line each, whatever the storm, so the list is as tall at every elevation. */
 	.srow {
 		width: calc(100% + 16px);
 		display: flex;
-		flex-wrap: wrap;
-		gap: 2px 16px;
+		gap: 16px;
 		padding: 10px 8px;
 		margin: 0 -8px;
 		border: 0;
@@ -468,18 +460,23 @@
 		border-top: 0;
 	}
 	.when {
+		flex: 0 0 auto;
 		display: flex;
 		gap: 8px;
 		min-width: 230px;
 	}
 	.where {
 		color: var(--text-2);
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 	.where strong {
 		color: var(--text);
 		font-weight: 600;
 	}
-	.storms p {
+	.storms p:not(.srow) {
 		margin: 0;
 		font-size: var(--fs-sm);
 	}

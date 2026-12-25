@@ -200,6 +200,27 @@ def test_overview_rows(client: TestClient) -> None:
     assert sunshine["run_id"] is None and sunshine["periods"] == []
 
 
+def test_overview_has_every_elevation(client: TestClient) -> None:
+    """The row's own totals and periods are the location's at mid-mountain, and its bands'
+    those at the base and the summit."""
+    rows = client.get("/api/overview").json()
+    for row in (r for r in rows if r["run_id"]):
+        snap = client.get(f"/api/locations/{row['id']}").json()
+        base, summit = row["bands"]
+        amounts = ("snow_cm", "rain_mm", "ptype")
+        mid = row | {k: [p[k] for p in row["periods"]] for k in amounts}
+        for got, want in zip((base, mid, summit), snap["bands"], strict=True):
+            assert got.get("band", "mid") == want["band"]
+            assert got["next5_cm"] == want["windows"]["next5"]["snow_cm"]
+            assert got["d11_16_cm"] == want["windows"]["d11_16"]["snow_cm"]
+            assert got["last24_cm"] == want["stats"]["last24_cm"]
+            when = [(p["date"], p["kind"]) for p in want["periods"]]
+            assert when == [(p["date"], p["kind"]) for p in row["periods"]]
+            assert all(got[k] == [p[k] for p in want["periods"]] for k in amounts)
+    whistler = next(r for r in rows if r["id"] == "whistler")
+    assert whistler["bands"][0]["next5_cm"] < whistler["next5_cm"]
+
+
 def test_overview_carries_the_sky(client: TestClient) -> None:
     """The first location with a forecast has the hours the sky is drawn from."""
     rows = client.get("/api/overview").json()

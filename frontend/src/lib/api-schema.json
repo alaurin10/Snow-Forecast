@@ -4626,6 +4626,142 @@
       "title": "OverlayFile",
       "type": "object"
     },
+    "OverviewBand": {
+      "description": "An overview row at another elevation, with the amounts of each of its periods.",
+      "properties": {
+        "band": {
+          "type": "string"
+        },
+        "d11_16_cm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "d11_16_p10_cm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "d11_16_p90_cm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "d6_10_cm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "last24_cm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "next5_cm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "next5_p10_cm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "next5_p90_cm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ptype": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "rain_mm": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        "snow_cm": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "band",
+        "snow_cm",
+        "rain_mm",
+        "ptype"
+      ],
+      "title": "OverviewBand",
+      "type": "object"
+    },
     "OverviewPeriod": {
       "properties": {
         "date": {
@@ -4677,12 +4813,19 @@
       "type": "object"
     },
     "OverviewRow": {
-      "description": "One location on the Overview and Calendar pages (mid band).",
+      "description": "One location on the Overview and Calendar pages. Its own totals and periods are at\nmid-mountain; `bands` has them at its base and summit.",
       "properties": {
         "alerts": {
           "default": [],
           "items": {
             "type": "string"
+          },
+          "type": "array"
+        },
+        "bands": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/OverviewBand"
           },
           "type": "array"
         },

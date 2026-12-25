@@ -6,6 +6,7 @@ import {
 	type PressureChoice,
 	type UnitSystem
 } from './units';
+import { BANDS, type BandName } from './bands';
 import { readGroups, type Group } from './compare';
 import type { StationMetric, StationTile } from './map/stations';
 
@@ -33,7 +34,7 @@ export const THEME_FAMILIES: readonly ThemeFamily[] = [
 ] as const;
 /** Full: everything moves. Subtle: no falling snow or count-ups. Off: nothing moves. */
 export type Motion = 'full' | 'subtle' | 'off';
-export type BandName = 'base' | 'mid' | 'summit';
+export type { BandName };
 /** The one weather layer on the map. */
 export type MapWeather =
 	| 'radar'
@@ -222,7 +223,7 @@ class Prefs {
 	/** A second metric drawn over the forecast chart's own, on the right-hand scale (a card
 	 *  dragged onto the plot), or none. */
 	chartOverlay = $state<ChartOverlay>(load('sw.chartOverlay', CHART_OVERLAYS, 'none'));
-	band = $state<BandName>(load('sw.band', ['base', 'mid', 'summit'] as const, 'mid'));
+	band = $state<BandName>(load('sw.band', BANDS, 'mid'));
 	mapWeather = $state<MapWeather>(loadWeather());
 	mapWind = $state<MapWind>(load('sw.mapWind', MAP_WINDS, 'gust'));
 	mapOcean = $state<MapOcean>(load('sw.mapOcean', MAP_OCEANS, 'actual'));

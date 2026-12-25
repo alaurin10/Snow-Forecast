@@ -1113,13 +1113,15 @@ export interface ObsFeature {
 	type?: 'Feature';
 }
 /**
- * One location on the Overview and Calendar pages (mid band).
+ * One location on the Overview and Calendar pages. Its own totals and periods are at
+ * mid-mountain; `bands` has them at its base and summit.
  *
  * This interface was referenced by `ApiTypes`'s JSON-Schema
  * via the `definition` "OverviewRow".
  */
 export interface OverviewRow {
 	alerts?: string[];
+	bands?: OverviewBand[];
 	best_day?: BestDay | null;
 	country: string;
 	d11_16_cm?: number | null;
@@ -1144,6 +1146,26 @@ export interface OverviewRow {
 	run_id?: number | null;
 	sky?: OverviewSky | null;
 	snow_depth_cm?: number | null;
+}
+/**
+ * An overview row at another elevation, with the amounts of each of its periods.
+ *
+ * This interface was referenced by `ApiTypes`'s JSON-Schema
+ * via the `definition` "OverviewBand".
+ */
+export interface OverviewBand {
+	band: string;
+	d11_16_cm?: number | null;
+	d11_16_p10_cm?: number | null;
+	d11_16_p90_cm?: number | null;
+	d6_10_cm?: number | null;
+	last24_cm?: number | null;
+	next5_cm?: number | null;
+	next5_p10_cm?: number | null;
+	next5_p90_cm?: number | null;
+	ptype: string[];
+	rain_mm: (number | null)[];
+	snow_cm: (number | null)[];
 }
 /**
  * This interface was referenced by `ApiTypes`'s JSON-Schema

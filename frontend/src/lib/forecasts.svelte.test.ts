@@ -1,6 +1,7 @@
 // The forecasts' list against a fake server and clock.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { OverviewRow } from './types.gen';
+import type { BandName } from './bands';
+import type { OverviewBand, OverviewRow } from './types.gen';
 
 const row = (id: string, run_id: number | null, over: Partial<OverviewRow> = {}): OverviewRow => ({
 	id,
@@ -21,6 +22,8 @@ async function start() {
 	vi.resetModules();
 	return (await import('./forecasts.svelte')).forecasts;
 }
+/** Pick an elevation, as a page's button does. */
+const pick = async (b: BandName) => (await import('./prefs.svelte')).prefs.setBand(b);
 /** Let the answer in (and the client's second try, after a failure). */
 const answered = () => vi.advanceTimersByTimeAsync(1000);
 
@@ -136,5 +139,70 @@ describe('the forecasts’ list', () => {
 		]);
 		expect([again.alertAt('a'), again.alertAt('b')]).toEqual([true, false]);
 		expect([again.weekLast('b'), again.stormsLast]).toEqual([40, 1]);
+	});
+
+	it('is at the chosen elevation, with nothing asked for when that changes', async () => {
+		// Two storms at the summit, one at mid, and only rain at the base.
+		const days = ['2026-12-24', '2026-12-25', '2026-12-26', '2026-12-27'];
+		const snowOf = { base: [0, 0, 0, 0], mid: [20, 0, 0, 2], summit: [30, 10, 0, 12] };
+		const band = (b: 'base' | 'summit'): OverviewBand => ({
+			band: b,
+			next5_cm: snowOf[b].reduce((a, v) => a + v),
+			snow_cm: snowOf[b],
+			rain_mm: days.map(() => (b === 'base' ? 9 : 0)),
+			ptype: days.map(() => (b === 'base' ? 'rain' : 'snow'))
+		});
+		const sky = { now: '2026-12-24T08:00-08:00', sun: [], hours: {} } as unknown;
+		const periods = days.map((date, i) => ({ date, kind: 'day', snow_cm: snowOf.mid[i] }));
+		next = {
+			rows: [
+				row('new', null),
+				row('a', 1, {
+					next5_cm: 22,
+					periods: periods.map((p) => ({ ...p, ptype: 'snow' })) as OverviewRow['periods'],
+					bands: [band('base'), band('summit')],
+					sky: sky as OverviewRow['sky']
+				})
+			]
+		};
+		const f = await start();
+		void f.load();
+		await answered();
+		const seen = () => {
+			const r = f.of('a')!;
+			const { snow_cm, rain_mm, ptype } = r.periods![0];
+			return [r.next5_cm, snow_cm, rain_mm, ptype, f.weekLast('a'), f.stormsLast, f.stormRoom];
+		};
+		expect(seen()).toEqual([22, 20, undefined, 'snow', 22, 1, 2]);
+		await pick('summit');
+		expect(seen()).toEqual([52, 30, 0, 'snow', 52, 2, 2]);
+		await pick('base');
+		expect(seen()).toEqual([0, 0, 9, 'rain', 0, 0, 2]);
+		expect(f.of('new')).toMatchObject({ name: 'Mount new', run_id: null });
+		// Compare has its own elevation; the sky is mid-mountain's, whichever is picked.
+		expect(f.at('summit')?.[1].next5_cm).toBe(52);
+		expect(f.sky).toEqual(sky);
+		expect(asked).toBe(1);
+
+		// The next visit keeps the same room for the storms, at the elevation picked last.
+		const again = await start();
+		expect([again.stormsLast, again.stormRoom, again.weekLast('a')]).toEqual([0, 2, 0]);
+		await pick('summit');
+		expect([again.stormsLast, again.stormRoom, again.weekLast('a')]).toEqual([2, 2, 52]);
+	});
+
+	it('reads what it first kept: one number, for mid-mountain', async () => {
+		const place = { id: 'a', name: 'Mount a', region: 'Here', kind: 'resort', alert: false };
+		localStorage.setItem(
+			'sw.places',
+			JSON.stringify({ places: [{ ...place, week: 7 }], storms: 3 })
+		);
+		const f = await start();
+		expect([f.listed[0].name, f.weekLast('a'), f.stormsLast, f.stormRoom]).toEqual([
+			'Mount a',
+			7,
+			3,
+			3
+		]);
 	});
 });

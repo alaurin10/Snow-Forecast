@@ -1,6 +1,7 @@
 // Share image of the Overview: the picked locations' next 7 days of snow as a table.
 // The day names sit once in a header; each row is the name, a week of bars on one shared
 // scale so the rows compare, and the total. Rows and type scale to how many there are.
+import { BAND_WORD, type BandName } from '../bands';
 import type { OverviewRow } from '../types.gen';
 import { dailyTotals, HEAVY_CM, type PrecipKind } from '../daybars';
 import { converters, type UnitSystem } from '../units';
@@ -27,6 +28,8 @@ const LANDSCAPE_ONE_COLUMN = 6;
 export interface OverviewShare {
 	/** The locations to draw, in order; only the first OVERVIEW_MAX with a forecast are drawn. */
 	rows: OverviewRow[];
+	/** The elevation their numbers are at. */
+	band: BandName;
 	units: UnitSystem;
 	days: number;
 	generatedAt: string;
@@ -65,7 +68,7 @@ export function drawOverviewCard(ctx: Ctx, shape: Shape, d: OverviewShare, p: Pa
 		ctx,
 		shape,
 		{
-			eyebrow: `Snow forecast · next ${d.days} days`,
+			eyebrow: `Snow forecast · ${BAND_WORD[d.band]} · next ${d.days} days`,
 			title: 'Where the snow is',
 			subtitle: today,
 			note: d.generatedAt ? `Forecast from ${madeAt(d.generatedAt)}` : ''

@@ -12,6 +12,7 @@ import {
 	type Step
 } from './charts/forecast';
 import { COVER_AXIS, RATIO_AXIS, ratioWord } from './charts/marks';
+import { BANDS, type BandName } from './bands';
 import { compass } from './conditions';
 import { converters, elevation, snowNum, speed, type UnitSystem } from './units';
 import { ago, dateOf } from './time';
@@ -29,8 +30,7 @@ export const METRIC_NAMES: Record<CompareMetric, { long: string; short: string }
 /** Every location on one plot, or a plot each, one above another. */
 export type CompareView = 'together' | 'stacked';
 export const VIEWS: readonly CompareView[] = ['together', 'stacked'];
-export type BandName = 'base' | 'mid' | 'summit';
-export const BANDS: readonly BandName[] = ['base', 'mid', 'summit'];
+export { BANDS, type BandName };
 /** The range buttons. The timeline under the chart can also show any whole number of
  *  days between (its handles stretch the window), up to the longest, 15. */
 export const COMPARE_RANGES = [1, 3, 5, 10, 15] as const satisfies readonly Range[];
