@@ -444,6 +444,36 @@ def test_multi_location_responses_have_etags(client: TestClient, path: str) -> N
     assert again.status_code == 304 and again.content == b"" and again.headers["etag"] == etag
 
 
+ONE = "/api/locations/crystal"
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/overview",
+        ONE,
+        f"{ONE}/trend",
+        f"{ONE}/verification",
+        f"{ONE}/nearby",
+        "/api/avalanche",
+        "/api/map/concern",
+        "/api/spot/nearby?lat=47&lon=-121",
+    ],
+)
+def test_an_unchanged_answer_is_not_sent_again(client: TestClient, path: str) -> None:
+    """Whichever way the browser sends the tag back: as it was, marked weak by a proxy that
+    compressed the answer (Cloudflare), or among others."""
+    first = client.get(path)
+    tag = first.headers["etag"]
+    assert first.status_code == 200 and tag.startswith('"')
+    for sent in (tag, f"W/{tag}", f'"other", W/{tag}', "*"):
+        again = client.get(path, headers={"if-none-match": sent})
+        assert again.status_code == 304 and again.content == b""
+        assert again.headers["cache-control"] == first.headers["cache-control"]
+    changed = client.get(path, headers={"if-none-match": '"other", W/"another"'})
+    assert changed.status_code == 200 and changed.json() == first.json()
+
+
 def _new_crystal_run(conn: sqlite3.Connection, hours: float) -> None:
     run_id = repo.start_run(conn, "test")
     loc = service.get_location(conn, "crystal")

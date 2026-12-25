@@ -39,6 +39,8 @@ Python 3.12 slim stage runs it, as uid 1000, read-only, with no capabilities).
 backend/snowwatch/
   api/        app.py (routes, headers, static files) auth.py (owner sign-in)
               public.py admin.py push_api.py models.py ratelimit.py
+              respcache.py (finished answers, kept until what they're made from changes;
+              the ETag of each answer browsers keep, and the 304 when it hasn't changed)
   sources/    one module per upstream: requests and parsing
   analysis/   periods, consensus, hourly, ensemble, slr, ridge, freezing,
               backcountry, clouds (cloud layers), visibility (each band in, below or
