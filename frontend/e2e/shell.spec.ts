@@ -344,3 +344,29 @@ test.describe('a newer forecast', () => {
 		await expect(popup).toContainText('300');
 	});
 });
+
+test('an iPhone on its side: nothing under the notch or past the edge', async ({ page }, info) => {
+	test.skip(info.project.name !== 'phone', 'one size will do');
+	const side = 59;
+	const cdp = await page.context().newCDPSession(page);
+	await page.setViewportSize({ width: 852, height: 393 });
+	await cdp.send('Emulation.setSafeAreaInsetsOverride', {
+		insets: { left: side, leftMax: side, right: side, rightMax: side, bottom: 21, bottomMax: 21 }
+	});
+	for (const path of ['/', '/calendar', '/map', '/location/whistler']) {
+		await page.goto(path);
+		await loaded(page);
+		const over = await page.evaluate((side) => {
+			const out: string[] = [];
+			for (const e of document.querySelectorAll(
+				'h1, .card, .tabbar, .dock, .o-layers, .o-compass'
+			)) {
+				const r = e.getBoundingClientRect();
+				if (r.width && (r.left < side - 1 || r.right > innerWidth - side + 1))
+					out.push(`${e.className}: ${r.left} to ${r.right}`);
+			}
+			return out;
+		}, side);
+		expect(over, path).toEqual([]);
+	}
+});

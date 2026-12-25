@@ -7,8 +7,8 @@
 	"start_url": "/",
 	"scope": "/",
 	"display": "standalone",
-	"background_color": "#0a111d",
-	"theme_color": "#4b3fb5",
+	"background_color": "#e8f0f9",
+	"theme_color": "#e8f0f9",
 	"categories": ["weather", "sports", "travel"],
 	"icons": [
 		{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },

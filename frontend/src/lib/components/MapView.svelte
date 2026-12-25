@@ -4962,6 +4962,8 @@
 	   controls at the foot hide under it (keeping their place, so the map doesn't move). */
 	@media (max-width: 1099px) {
 		.dock {
+			left: calc(10px + env(safe-area-inset-left));
+			right: calc(10px + env(safe-area-inset-right));
 			bottom: calc(84px + env(safe-area-inset-bottom));
 		}
 		.wrap.sheet .dock {
@@ -4992,7 +4994,10 @@
 	@media (max-width: 1099px) {
 		.wrap {
 			--tool: 48px;
-			--tool-right: clamp(4px, calc((100vw - var(--tabbar-compact)) / 4 - var(--tool) / 2), 40px);
+			--tool-right: max(
+				clamp(4px, calc((100vw - var(--tabbar-compact)) / 4 - var(--tool) / 2), 40px),
+				calc(4px + max(env(safe-area-inset-left), env(safe-area-inset-right)))
+			);
 			--tool-foot: calc(14px + env(safe-area-inset-bottom) + (56px - var(--tool)) / 2);
 			/* Where the column (or its folded button) stands: above the row of tabs and any
 			   control open over it, or, with room beside the row, right on Layers. */
@@ -5071,7 +5076,9 @@
 			visibility: hidden;
 		}
 		.wrap .top {
-			left: 10px;
+			top: calc(10px + env(safe-area-inset-top));
+			left: calc(10px + env(safe-area-inset-left));
+			right: calc(54px + env(safe-area-inset-right));
 		}
 	}
 	/* The narrowest phones: a little smaller, so Layers still fits beside the tab bar. */

@@ -1356,12 +1356,13 @@ textarea {
 #boot .boot-main {
 	max-width: 1280px;
 	margin: 0 auto;
-	padding: calc(12px + env(safe-area-inset-top)) 16px 24px;
+	padding: calc(12px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 24px
+		calc(16px + env(safe-area-inset-left));
 }
 #boot .boot-bar {
 	position: fixed;
-	left: 16px;
-	right: 16px;
+	left: calc(16px + env(safe-area-inset-left));
+	right: calc(16px + env(safe-area-inset-right));
 	bottom: calc(14px + env(safe-area-inset-bottom));
 	max-width: 440px;
 	height: 58px;

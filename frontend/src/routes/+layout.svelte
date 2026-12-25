@@ -761,8 +761,8 @@
 	main {
 		max-width: 1280px;
 		margin: 0 auto;
-		padding: 12px 16px 24px;
-		padding-top: calc(12px + env(safe-area-inset-top));
+		padding: calc(12px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 24px
+			calc(16px + env(safe-area-inset-left));
 	}
 	.withrail main {
 		padding: 4px 0 24px;
@@ -771,7 +771,8 @@
 	footer {
 		max-width: 1280px;
 		margin: 0 auto;
-		padding: 8px 16px 120px;
+		padding: 8px calc(16px + env(safe-area-inset-right)) calc(120px + env(safe-area-inset-bottom))
+			calc(16px + env(safe-area-inset-left));
 		font-size: var(--fs-2xs);
 		color: var(--text-2);
 	}
@@ -791,8 +792,8 @@
 	/* --- Phone and tablet tab bar --- */
 	.tabbar {
 		position: fixed;
-		left: 16px;
-		right: 16px;
+		left: calc(16px + env(safe-area-inset-left));
+		right: calc(16px + env(safe-area-inset-right));
 		bottom: calc(14px + env(safe-area-inset-bottom));
 		z-index: 30;
 		max-width: 440px;
