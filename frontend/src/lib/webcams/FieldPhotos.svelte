@@ -144,10 +144,7 @@
 				{@render list(zone)}
 			</details>
 		{/if}
-		<p class="faint small note">
-			{source}, last {span} days. Public reports aren't checked; what people wrote is on the Backcountry
-			tab.
-		</p>
+		<p class="faint small note">{source} · last {span} days</p>
 	{/if}
 	{#if center && !center.shown}
 		<p class="faint small note">

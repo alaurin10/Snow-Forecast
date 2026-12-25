@@ -80,7 +80,7 @@
 <section class="terrain glass" aria-label={overlay === 'sun' ? 'Sun and shade' : 'Wind effect'}>
 	{#if overlay === 'sun'}
 		<div class="row">
-			<div class="seg" role="group" use:glide aria-label="Show">
+			<div class="seg sideways" role="group" use:glide aria-label="Show">
 				<button aria-pressed={sunMode === 'shade'} onclick={() => (sunMode = 'shade')}>Shade</button
 				>
 				<button aria-pressed={sunMode === 'hours'} onclick={() => (sunMode = 'hours')}
@@ -130,13 +130,9 @@
 				</div>
 			{/if}
 		</div>
-		<p class="foot faint">
-			{sunMode === 'shade' ? 'Shade' : 'Direct sun through the day,'} from the shape of the terrain alone.
-			Trees and cloud aren't counted.
-		</p>
 	{:else}
 		<div class="row">
-			<div class="seg" role="group" use:glide aria-label="Wind and new snow from">
+			<div class="seg sideways" role="group" use:glide aria-label="Wind and new snow from">
 				{#each WIND_WINDOWS as w (w.id)}
 					<button aria-pressed={windWindow === w.id} onclick={() => (windWindow = w.id)}
 						>{w.label}</button
@@ -189,10 +185,7 @@
 				></i>
 				<span>Loaded</span>
 			</span>
-			<span class="faint cap"
-				>Likely wind effect from model wind and terrain shape. Local gusts and trees aren't
-				modelled.</span
-			>
+			<span class="faint">Local gusts and trees aren't modelled</span>
 		</div>
 	{/if}
 </section>
@@ -326,9 +319,6 @@
 		height: 9px;
 		border-radius: 3px;
 		box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.15);
-	}
-	.cap {
-		flex: 1 1 220px;
 	}
 	.spin {
 		width: 11px;

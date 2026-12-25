@@ -99,6 +99,10 @@
 					bursts heavier than the totals{p.cape_max != null ? ` (CAPE ${p.cape_max} J/kg)` : ''}
 				</dd>
 			{/if}
+			{#if !bySlr}
+				<dt>Model snow ratio</dt>
+				<dd class="num">{modelRatio}:1</dd>
+			{/if}
 			{#if p.slr_col != null}
 				<dt>Column snow ratio</dt>
 				<dd class="num">{p.slr_col}:1</dd>
@@ -120,15 +124,6 @@
 				{/if}
 			</tbody>
 		</table>
-		<p class="faint note">
-			{#if bySlr}
-				Snow depth is the snow water times a ratio from the temperature while it snows: 8:1 near
-				freezing up to 17:1 in the cold, so colder, drier snow piles up deeper.
-			{:else}
-				Model snowfall uses a fixed {modelRatio}:1 snow-to-water ratio; colder, drier snow piles up
-				deeper.
-			{/if}
-		</p>
 	</div>
 </Popup>
 
@@ -164,9 +159,5 @@
 	dd {
 		margin: 0;
 		text-align: right;
-	}
-	.note {
-		font-size: var(--fs-xs);
-		margin: 10px 0 0;
 	}
 </style>

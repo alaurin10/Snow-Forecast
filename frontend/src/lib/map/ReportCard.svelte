@@ -61,14 +61,9 @@
 	<ObsThumbs photos={photosAll} title={report.title} onopen={open} />
 	<p class="faint small">
 		{#if nwac}
-			From NWAC’s observations page: what {report.observer === 'forecaster'
-				? 'a forecaster'
-				: 'someone in the mountains'} saw and shared{report.observer === 'forecaster'
-				? ''
-				: ', not checked'}.
+			NWAC observations{report.observer === 'forecaster' ? '' : ' · not checked'}
 		{:else}
-			From Avalanche Canada’s Mountain Information Network: what someone in the mountains saw and
-			chose to share, not checked.{flat.length ? '' : photos}
+			Mountain Information Network · not checked{flat.length ? '' : photos}
 		{/if}
 	</p>
 	{#if safeHref(report.url)}

@@ -10,7 +10,6 @@
 	import type { VerificationOut } from '../types.gen';
 	import type { LoadState } from '../load';
 	import {
-		closerMethod,
 		closest,
 		closestWater,
 		headlineRow,
@@ -72,7 +71,6 @@
 	const skipped = $derived((data?.skipped_bare ?? 0) + (data?.skipped_warm ?? 0));
 	const best = $derived(data ? closest(data.rows) : null);
 	const ours = $derived(data ? headlineRow(data) : null);
-	const better = $derived(data ? closerMethod(data) : null);
 	// The longest bar is the worst average miss.
 	const worst = $derived(Math.max(0.1, ...(data?.rows ?? []).map((r) => r.mae_cm ?? 0)));
 	const summary = $derived.by(() => {
@@ -104,21 +102,17 @@
 		<p class="muted small">
 			The scorecard fills in after about a week of forecasts{data.n_days
 				? ` (${data.n_days} day${data.n_days === 1 ? '' : 's'} so far; ${data.needs_days} to go)`
-				: ''}. It compares each day's forecast, made the evening before, with what
-			{data.station_name ?? 'the station'} measured.
+				: ''}.
 		</p>
 		{#if data.history?.length}<PastWinters {data} {units} />{/if}
 	{:else}
 		{#if summary}<p class="lede">{summary}</p>{/if}
 		{#if waterSummary}<p class="lede">{waterSummary}</p>{/if}
 		<p class="muted small">
-			Next-day forecasts since {monthDay(data.since ?? '')} ({data.n_days} days) against {data.station_name}
-			{#if data.station_elev_m !== null}
-				at {elevation(data.station_elev_m, units)} (mid-mountain is {elevation(
-					data.band_elev_m,
-					units
-				)}){/if}.
-			{#if better}<strong>Model snowfall vs temperature-based depth: {better}.</strong>{/if}
+			Next-day forecasts · since {monthDay(data.since ?? '')} · {data.n_days} days<br />
+			{data.station_name}{data.station_elev_m !== null
+				? ` ${elevation(data.station_elev_m, units)} · mid ${elevation(data.band_elev_m, units)}`
+				: ''}
 		</p>
 		{#if data.rows.length}
 			<h3>New snow</h3>
@@ -155,18 +149,8 @@
 				</table>
 			</div>
 			<p class="faint small key">
-				{c.snowUnit} per day. The app's snow totals use the
-				{headline === 'cons_cal'
-					? 'consensus calibrated from past winters'
-					: headline === 'cons_slr'
-						? 'temperature-based depth'
-						: 'model snowfall'}; models and the ensemble are their own 7:1 snowfall; settled snow is
-				the consensus's snow water at
-				{data.settled_ratio ?? 8}:1, closest to what a depth sensor sees. Bias: forecast minus
-				observed. Big days ({bigDay} or more): caught / missed / false alarms. The station sits at its
-				own elevation, so read bias over weeks, not days; the rows “at the station’s elevation” ask the
-				models for the station’s own spot, so they compare like with like.{skipped
-					? ` ${skipped} day${skipped === 1 ? '' : 's'} with no snowpack or above freezing all day are left out: the depth can't measure them.`
+				{c.snowUnit} per day · big days, {bigDay}+: caught / missed / false alarms{skipped
+					? ` · ${skipped} day${skipped === 1 ? '' : 's'} left out: no snowpack, or above freezing`
 					: ''}
 			</p>
 		{/if}
@@ -206,9 +190,8 @@
 				</table>
 			</div>
 			<p class="faint small key">
-				{c.waterUnit} of water per day, rain and snow alike, against the rise in the station's gauge ({data.n_water_days ??
-					0} days). This checks the amount without the snow ratio, on bare ground too. Gauges catch less
-				than falls in wind-driven snow. Big days ({bigWater} or more): caught / missed / false alarms.
+				{c.waterUnit} per day · {data.n_water_days ?? 0} days · big days, {bigWater}+: caught /
+				missed / false alarms
 			</p>
 		{/if}
 		{#if data.history?.length}

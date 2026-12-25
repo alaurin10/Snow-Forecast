@@ -24,7 +24,7 @@ describe('period sheet', () => {
 	it('shows the temperature-based depth and its ratio, and the 7:1 snowfall', () => {
 		expect(snap.depth_method).toBe('slr');
 		expect(cold).toBeTruthy();
-		const { getByText } = render(PeriodSheet, {
+		const { getByText, queryByText } = render(PeriodSheet, {
 			period: cold,
 			bandLabel: 'Summit',
 			units: 'metric',
@@ -36,8 +36,7 @@ describe('period sheet', () => {
 		expect(big).toContain(String(Math.round(cold.snow_cm ?? 0)));
 		expect(container.textContent).toContain(`at ${cold.slr}:1`);
 		expect(getByText('Model snowfall at 7:1')).toBeTruthy();
-		expect(container.textContent).toMatch(/ratio from the temperature while it snows/);
-		expect(container.textContent).not.toMatch(/uses a fixed 7:1/);
+		expect(queryByText('Model snow ratio')).toBeNull();
 	});
 
 	it('says 7:1 when that is the headline', () => {
@@ -52,6 +51,6 @@ describe('period sheet', () => {
 		const container = sheet();
 		expect(container.textContent).toContain('at 7:1');
 		expect(getByText(`With the snow ratio (${cold.slr}:1)`)).toBeTruthy();
-		expect(container.textContent).toMatch(/uses a fixed 7:1/);
+		expect(getByText('Model snow ratio').nextElementSibling?.textContent).toBe('7:1');
 	});
 });

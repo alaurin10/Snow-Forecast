@@ -176,10 +176,6 @@
 			</article>
 		{/each}
 	</div>
-	<p class="faint small note">
-		Pictures load from each camera's own website. Live video loads from its host (YouTube,
-		Brownrice, CamStreamer, Roundshot or Ozolio) only when you press Live or Play all.
-	</p>
 {/if}
 {#if nearby || center}
 	<FieldPhotos data={nearby} {units} {tz} {center} {name} />
@@ -275,9 +271,6 @@
 	.site {
 		font-size: var(--fs-sm);
 		white-space: nowrap;
-	}
-	.note {
-		margin: 12px 4px 0;
 	}
 	@media (max-width: 640px) {
 		.cams {

@@ -188,7 +188,7 @@ describe('forecast check, day by day', () => {
 		expect(container.querySelectorAll('path.obs').length).toBe(6);
 		expect(container.querySelectorAll('path.fc').length).toBe(8);
 		let text = container.textContent?.replace(/\s+/g, ' ');
-		expect(text).toMatch(/as settled snow \(8:1\)/);
+		expect(text).toMatch(/settled 8:1/);
 		expect(stat(container, 'Lean')).toBe('−1cm/day');
 		expect(stat(container, 'Days scored')).toBe('6');
 		expect(text).toMatch(/2 days \(2 with no snowpack on the ground\) can't be measured/);
@@ -198,7 +198,7 @@ describe('forecast check, day by day', () => {
 		expect(stat(container, 'Typical miss')).toBe('4.0mm/day');
 		expect(stat(container, 'Lean')).toBe('+3.0mm/day');
 		text = container.textContent?.replace(/\s+/g, ' ');
-		expect(text).toMatch(/Rain and melted snow in the station’s gauge/);
+		expect(text).toMatch(/Gauge at .+ · forecast for/);
 	});
 
 	it('checks the gauge alone while there is no snowpack', () => {
@@ -258,16 +258,14 @@ describe('forecast check, day by day', () => {
 		// Six days at the station: not yet; the mid band's 20 cm sets the scale.
 		const a = render(MeasuredVsForecast, { data: withStation(6), units: 'metric', width: 380 });
 		let text = a.container.textContent?.replace(/\s+/g, ' ');
-		expect(text).toMatch(/forecast for mid-mountain, as settled snow \(8:1\)/);
+		expect(text).toMatch(/forecast for mid-mountain, settled 8:1/);
 		expect(stat(a.container, 'Typical miss')).toBe('6cm/day');
 		expect(tallest(a.container)).toBeGreaterThanOrEqual(20);
 		cleanup();
 		// A week: the forecast for the station's own elevation.
 		const b = render(MeasuredVsForecast, { data: withStation(7), units: 'metric', width: 380 });
 		text = b.container.textContent?.replace(/\s+/g, ' ');
-		expect(text).toMatch(
-			/forecast for the station’s own elevation \(1,650 m\), as settled snow \(8:1\)/
-		);
+		expect(text).toMatch(/forecast for its own elevation, 1,650 m, settled 8:1/);
 		expect(stat(b.container, 'Typical miss')).toBe('1cm/day');
 		expect(stat(b.container, 'Lean')).toBe('None');
 		expect(tallest(b.container)).toBeLessThan(20);
