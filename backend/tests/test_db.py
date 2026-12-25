@@ -58,6 +58,7 @@ def test_migrate_creates_every_table_once(tmp_path: Path) -> None:
         "016_push_briefing",
         "017_revelstoke_point",
         "018_drop_past_check",
+        "019_map_jobs",
     ]
     assert table_names(conn) >= EXPECTED
     assert not table_names(conn) & {"alerts", "obs_hourly", "push_log", "past_check"}
