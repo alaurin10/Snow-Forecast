@@ -51,8 +51,9 @@
 		{#if day?.rating}
 			<div class="rated">
 				<RatingChip rating={day.rating} score={day.score} />
-				<span class="muted">{(day.reasons ?? []).map((r) => reasonText(r, units)).join(' · ')}</span
-				>
+				<span class="muted">
+					{(day.reasons ?? []).map((r) => reasonText(r, units)).join(' · ')}
+				</span>
 			</div>
 		{/if}
 
@@ -80,8 +81,8 @@
 			<dt>Lowest snow level</dt>
 			<dd class="num">
 				{elevation(p.snow_level_min_m, units)}{#if p.snow_level_how}<span class="faint">
-						· {p.snow_level_how === 'wb' ? 'from the wet-bulb' : 'from the freezing level'}</span
-					>{/if}
+						· {p.snow_level_how === 'wb' ? 'from the wet-bulb' : 'from the freezing level'}
+					</span>{/if}
 			</dd>
 			{#if p.wetbulb_min_c != null && p.wetbulb_max_c != null}
 				<dt>Wet-bulb</dt>

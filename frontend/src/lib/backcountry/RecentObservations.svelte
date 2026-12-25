@@ -68,9 +68,9 @@
 			{#if safeHref(r.report.url)}
 				<!-- External site: resolve() is only for routes in this app. -->
 				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-				<a href={safeHref(r.report.url)} target="_blank" rel="noopener noreferrer"
-					>{r.report.title || 'Field report'}</a
-				>
+				<a href={safeHref(r.report.url)} target="_blank" rel="noopener noreferrer">
+					{r.report.title || 'Field report'}
+				</a>
 			{:else}
 				<strong>{r.report.title || 'Field report'}</strong>
 			{/if}
@@ -110,12 +110,12 @@
 		{/if}
 		{#if zone.length}
 			<details class="zone" open={!near.length}>
-				<summary
-					>More in {zoneName}
-					<span class="faint small"
-						>({zone.length} observation{zone.length > 1 ? 's' : ''}, closer to other places)</span
-					></summary
-				>
+				<summary>
+					More in {zoneName}
+					<span class="faint small">
+						({zone.length} observation{zone.length > 1 ? 's' : ''}, closer to other places)
+					</span>
+				</summary>
 				<ul class="list">
 					{#each zone as r (r.report.id)}{@render item(r)}{/each}
 				</ul>
@@ -124,9 +124,9 @@
 		{#if center?.shown && safeHref(center.url)}
 			<p class="center">
 				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-				<a href={safeHref(center.url)} target="_blank" rel="noopener noreferrer"
-					>All {center.name} observations ↗</a
-				>
+				<a href={safeHref(center.url)} target="_blank" rel="noopener noreferrer">
+					All {center.name} observations ↗
+				</a>
 			</p>
 		{/if}
 	</section>

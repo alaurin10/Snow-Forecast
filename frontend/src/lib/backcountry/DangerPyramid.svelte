@@ -66,16 +66,18 @@
 			<span class="faint">{dayName(todayDay.date)}</span>
 			{#each TIERS as t (t.key)}
 				{@const lvl = todayDay[t.key]}
-				<span class="danger d{lvl ?? 0}" title={`${t.name}: ${lvl ?? '–'} ${dangerWord(lvl)}`}
-					>{t.name.split(' ')[0]} {lvl ?? '–'}{lvl ? ` · ${dangerWord(lvl)}` : ''}</span
-				>
+				<span class="danger d{lvl ?? 0}" title={`${t.name}: ${lvl ?? '–'} ${dangerWord(lvl)}`}>
+					{t.name.split(' ')[0]}
+					{lvl ?? '–'}{lvl ? ` · ${dangerWord(lvl)}` : ''}
+				</span>
 			{/each}
 			{#if held}
 				<span
 					class="faint"
 					title={`Expired ${when(doc?.expires_at)}; shown until the next bulletin`}
-					>(expired, until the next)</span
 				>
+					(expired, until the next)
+				</span>
 			{/if}
 		{:else if status === 'expired'}
 			<span class="danger d0">Expired</span>
@@ -86,9 +88,9 @@
 		{/if}
 		{#if doc?.link}
 			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-			<a href={safeHref(doc.link)} target="_blank" rel="noopener noreferrer"
-				>{center ?? 'Forecast'} ↗</a
-			>
+			<a href={safeHref(doc.link)} target="_blank" rel="noopener noreferrer">
+				{center ?? 'Forecast'} ↗
+			</a>
 		{/if}
 	</div>
 {:else}
@@ -118,9 +120,9 @@
 								{@const lvl = d[t.key]}
 								<div class="tier">
 									<span class="tname">{t.name}</span>
-									<span class="bar danger d{lvl ?? 0}" style="width: {t.width}%"
-										>{lvl ?? '–'} · {dangerWord(lvl)}</span
-									>
+									<span class="bar danger d{lvl ?? 0}" style="width: {t.width}%">
+										{lvl ?? '–'} · {dangerWord(lvl)}
+									</span>
 								</div>
 							{/each}
 						</figure>
@@ -192,8 +194,10 @@
 				class="btn primary full"
 				href={safeHref(doc.link)}
 				target="_blank"
-				rel="noopener noreferrer">Full forecast at {center} ↗</a
+				rel="noopener noreferrer"
 			>
+				Full forecast at {center} ↗
+			</a>
 			<!-- eslint-enable svelte/no-navigation-without-resolve -->
 		{/if}
 	</div>

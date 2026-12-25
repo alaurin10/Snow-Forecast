@@ -98,18 +98,18 @@
 							<div>
 								<span class="eyebrow">Strongest, next 48 h</span>
 								<span class="big num">{speed(ridgeMax.v, units)}</span>
-								<span class="muted small"
-									>{compass(ridge.dir[ridgeMax.i])}, {dayHour(hours[ridgeMax.i])}</span
-								>
+								<span class="muted small">
+									{compass(ridge.dir[ridgeMax.i])}, {dayHour(hours[ridgeMax.i])}
+								</span>
 							</div>
 						{/if}
 					{/if}
 					<div>
 						<span class="eyebrow">New snow at the summit</span>
 						<span class="big num">{snow(bc.storm.past72_cm, units)}</span>
-						<span class="muted small"
-							>in the last 72 h · {snow(bc.storm.next48_cm, units)} in the next 48</span
-						>
+						<span class="muted small">
+							in the last 72 h · {snow(bc.storm.next48_cm, units)} in the next 48
+						</span>
 					</div>
 				</div>
 				<div class="roses">

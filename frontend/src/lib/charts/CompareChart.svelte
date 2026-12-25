@@ -815,10 +815,11 @@
 		<div class="lanehead">
 			<span class="lname">{METRIC_NAMES[metric].long}</span>
 			{#if first}<span class="ltime">{when}</span>{/if}
-			<span class="lvals num"
-				>{#each laneVals as v (v.id)}<span class="s{v.slot}" class:rain={v.rain}><i></i>{v.v}</span
-					>{/each}</span
-			>
+			<span class="lvals num">
+				{#each laneVals as v (v.id)}<span class="s{v.slot}" class:rain={v.rain}>
+						<i></i>{v.v}
+					</span>{/each}
+			</span>
 		</div>
 	{:else if !tlonly}
 		<div class="boardrow">
@@ -856,8 +857,10 @@
 					class={t.cls}
 					class:under={t.under}
 					class:zero={t.zero}
-					style:top={pct(t.y)}>{t.label}</span
-				>{/each}
+					style:top={pct(t.y)}
+				>
+					{t.label}
+				</span>{/each}
 		</div>
 		<!-- A mouse leaving the plot goes back to the days; a finger lifted keeps its place. -->
 		<div
@@ -908,28 +911,31 @@
 				<path d={grid} class="grid" />
 				<path d={midnights} class="midnight" />
 				<path d={floors} class="floor" />
-				{#each drawn as w (w.id)}<g class="s{w.slot}" class:own={w.own} class:faded={faded(w.id)}
-						>{#each w.marks.filter(under) as m, j (j)}<path d={m.d} class={m.cls} />{/each}</g
-					>{/each}
+				{#each drawn as w (w.id)}<g class="s{w.slot}" class:own={w.own} class:faded={faded(w.id)}>
+						{#each w.marks.filter(under) as m, j (j)}<path d={m.d} class={m.cls} />{/each}
+					</g>{/each}
 				{#each drawn as w (w.id)}<g
 						class="lines s{w.slot}"
 						class:own={w.own}
 						class:faded={faded(w.id)}
 						class:hl={hl === w.id}
-						>{#if metric === 'snow'}<path
+					>
+						{#if metric === 'snow'}<path
 								d={w.marks[w.marks.length - 1].d}
 								class="halo"
 							/>{/if}{#each w.marks.filter((m) => !under(m)) as m, j (j)}<path
 								d={m.d}
 								class={m.cls}
-							/>{/each}</g
-					>{/each}
+							/>{/each}
+					</g>{/each}
 			</svg>
 			{#if metric === 'slr' && !stacked && !lane}
 				{#each ZONES as z (z.cls)}{@const y = scale(axes.left, panes[0])}<span
 						class="zonename"
-						style:top={pct((y(z.hi) + y(z.lo)) / 2)}>{z.name}</span
-					>{/each}
+						style:top={pct((y(z.hi) + y(z.lo)) / 2)}
+					>
+						{z.name}
+					</span>{/each}
 			{/if}
 			{#each refs as r (r.key)}<div class="ref" style:top={r.top}></div>{/each}
 			{#if conf}<div class="conf" style:left={conf}></div>{/if}
@@ -938,8 +944,10 @@
 					class="tag s{t.slot}"
 					class:faded={faded(t.id)}
 					class:laned={layers}
-					style:top={t.top}><i></i>{t.name}</span
-				>{/each}
+					style:top={t.top}
+				>
+					<i></i>{t.name}
+				</span>{/each}
 			{#if !lines.length}<p class="none">{empty}</p>{/if}
 			{#if hv !== null && lines.length}
 				<div class="cursor" style:left="{((hv + 0.5) / N) * 100}%"></div>
@@ -952,9 +960,13 @@
 			{/if}
 		</div>
 		<div class="yaxis right">
-			{#each right as t (t.key)}<span class:under={t.under} class:zero={t.zero} style:top={pct(t.y)}
-					>{t.label}</span
-				>{/each}
+			{#each right as t (t.key)}<span
+					class:under={t.under}
+					class:zero={t.zero}
+					style:top={pct(t.y)}
+				>
+					{t.label}
+				</span>{/each}
 			{#each elevTicks as f (f.id)}<i class="eltick s{f.slot}" style:top={f.top} title={f.title}
 				></i>{/each}
 		</div>
@@ -997,10 +1009,11 @@
 					onclick={full.enter}
 					aria-label="Full screen chart"
 					title="Full screen"
-					><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"
-						><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg
-					></button
-				>{/if}
+				>
+					<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
+						<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+					</svg>
+				</button>{/if}
 		</ChartControls>
 	{/if}
 </div>

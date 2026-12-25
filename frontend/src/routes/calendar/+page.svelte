@@ -163,15 +163,13 @@
 			{#each storms as s, k (s.start + s.end)}
 				<li class:first={k === 0}>
 					<button class="sbtn" onclick={() => (openStorm = s)}>
-						<span class="ms-when"
-							>{soon(s.start)} · {dayName(s.start)}{s.end !== s.start
-								? ` – ${dayName(s.end)}`
-								: ''}</span
-						>
-						<span class="ms-top"
-							>{s.locations[0].name}
-							<strong class="num">{snow(s.locations[0].total_cm, prefs.units)}</strong></span
-						>
+						<span class="ms-when">
+							{soon(s.start)} · {dayName(s.start)}{s.end !== s.start ? ` – ${dayName(s.end)}` : ''}
+						</span>
+						<span class="ms-top">
+							{s.locations[0].name}
+							<strong class="num">{snow(s.locations[0].total_cm, prefs.units)}</strong>
+						</span>
 						<span class="ms-more">
 							{#each s.locations.slice(1, 3) as l, i (l.id)}{i ? ' · ' : ''}{l.name}
 								{snowNum(l.total_cm, prefs.units)}{:else}&nbsp;{/each}{#if s.locations.length > 3}
@@ -211,9 +209,9 @@
 		<div class="mdates" aria-hidden="true">
 			<div class="mdgrid" style:--n={dates.length} bind:this={datesEl}>
 				{#each dates as d (d)}
-					<span class:weekend={['Sat', 'Sun'].includes(weekday(d))} class:today={d === today}
-						>{weekday(d).slice(0, 2)}<small>{Number(d.slice(8))}</small></span
-					>
+					<span class:weekend={['Sat', 'Sun'].includes(weekday(d))} class:today={d === today}>
+						{weekday(d).slice(0, 2)}<small>{Number(d.slice(8))}</small>
+					</span>
 				{/each}
 			</div>
 		</div>
@@ -239,11 +237,12 @@
 											class:rainy={day.rainy}
 											onclick={() => (openDay = { id: g.r.id, name: g.r.name, date: d })}
 											aria-label={`${g.r.name}, ${dayName(d)}: ${snow(day.cm, prefs.units)}${day.rainy ? ', rain' : ''}. Details`}
-											>{#if show(day.cm)}{snowNum(day.cm, prefs.units)}{:else if day.rainy}<i
+										>
+											{#if show(day.cm)}{snowNum(day.cm, prefs.units)}{:else if day.rainy}<i
 													class="drop"
 													aria-hidden="true"
-												></i>{/if}</button
-										>
+												></i>{/if}
+										</button>
 									{:else}
 										<span></span>
 									{/if}
@@ -268,17 +267,17 @@
 				{#each storms as s (s.start + s.end)}
 					<li>
 						<button class="srow" onclick={() => (openStorm = s)}>
-							<span class="when"
-								><strong>{dayName(s.start)}{s.end !== s.start ? ` – ${dayName(s.end)}` : ''}</strong
-								>
-								<span class="faint">{soon(s.start)}</span></span
-							>
+							<span class="when">
+								<strong>{dayName(s.start)}{s.end !== s.start ? ` – ${dayName(s.end)}` : ''}</strong>
+								<span class="faint">{soon(s.start)}</span>
+							</span>
 							<span class="where">
 								{#each s.locations.slice(0, 3) as l, i (l.id)}{i ? ' · ' : ''}{l.name}
-									<strong class="num">{snow(l.total_cm, prefs.units)}</strong
-									>{/each}{#if s.locations.length > 3}<span class="faint">
-										· +{s.locations.length - 3} more</span
-									>{/if}
+									<strong class="num">
+										{snow(l.total_cm, prefs.units)}
+									</strong>{/each}{#if s.locations.length > 3}<span class="faint">
+										· +{s.locations.length - 3} more
+									</span>{/if}
 							</span>
 						</button>
 					</li>
@@ -316,17 +315,18 @@
 								class="date"
 								class:weekend={['Sat', 'Sun'].includes(weekday(d))}
 								class:hot={hover?.d === d}
-								>{d === today ? 'Today' : weekday(d)}<small>{Number(d.slice(8))}</small></th
 							>
+								{d === today ? 'Today' : weekday(d)}<small>{Number(d.slice(8))}</small>
+							</th>
 						{/each}
 						<th class="tot">Total</th>
 					</tr>
 				</thead>
 				<tbody>
 					{#each groups as grp (grp.label)}
-						{#if grp.label}<tr class="ghead"
-								><th colspan={dates.length + 2} scope="colgroup">{grp.label}</th></tr
-							>{/if}
+						{#if grp.label}<tr class="ghead">
+								<th colspan={dates.length + 2} scope="colgroup">{grp.label}</th>
+							</tr>{/if}
 						{#each grp.rows as g, ri (g.r.id)}
 							<tr class:hot={hover?.id === g.r.id}>
 								<th class="loc" scope="row">{@render name(g.r)}</th>
@@ -356,11 +356,12 @@
 														text: `${g.r.name}, ${dayName(d)}: ${snow(day.cm, prefs.units)} of snow${day.rainy ? ', rain' : ''}`
 													})}
 												onblur={() => (hover = null)}
-												>{#if show(day.cm)}{snowNum(day.cm, prefs.units)}{:else if day.rainy}<i
+											>
+												{#if show(day.cm)}{snowNum(day.cm, prefs.units)}{:else if day.rainy}<i
 														class="drop"
 														aria-hidden="true"
-													></i>{/if}</button
-											>
+													></i>{/if}
+											</button>
 										{/if}
 									</td>
 								{/each}

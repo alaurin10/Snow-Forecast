@@ -92,8 +92,9 @@
 								)}{/if}
 						</span>
 					</div>
-					<button class="btn small" disabled={busy} onclick={() => (asking = f.name)}>Remove</button
-					>
+					<button class="btn small" disabled={busy} onclick={() => (asking = f.name)}>
+						Remove
+					</button>
 				</li>
 			{/each}
 		</ul>
@@ -101,9 +102,9 @@
 		<p class="small">None yet.</p>
 	{/if}
 	<div>
-		<button class="btn small" disabled={busy} onclick={() => input?.click()}
-			>{busy ? 'Working…' : 'Add a file…'}</button
-		>
+		<button class="btn small" disabled={busy} onclick={() => input?.click()}>
+			{busy ? 'Working…' : 'Add a file…'}
+		</button>
 		<input
 			bind:this={input}
 			type="file"

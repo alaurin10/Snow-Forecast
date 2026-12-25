@@ -112,11 +112,9 @@
 	</div>
 	<div class="where" title="{wind.name}, {wind.network}">
 		<b>{shortName(wind.name, place)}</b>
-		<span class="num"
-			>{elevation(wind.elev_m, units)}{wind.group === 'near'
-				? ` · ${distance(wind.km, units)}`
-				: ''}</span
-		>
+		<span class="num">
+			{elevation(wind.elev_m, units)}{wind.group === 'near' ? ` · ${distance(wind.km, units)}` : ''}
+		</span>
 	</div>
 	<dl>
 		<div>
@@ -158,9 +156,9 @@
 			{/each}
 			{#each days as d (d)}
 				{#if d}<line class="grid" x1={x(d * 24)} x2={x(d * 24)} y1="0" y2={H - 4} />{/if}
-				<text class="dayname" class:today={d === today} x={L + (d + 0.5) * dayW} y={H - 8}
-					>{d === today ? 'Today' : weekday(dates[d])}</text
-				>
+				<text class="dayname" class:today={d === today} x={L + (d + 0.5) * dayW} y={H - 8}>
+					{d === today ? 'Today' : weekday(dates[d])}
+				</text>
 			{/each}
 			{#each gusts as g, i (i)}
 				{@const b = blows[i]}

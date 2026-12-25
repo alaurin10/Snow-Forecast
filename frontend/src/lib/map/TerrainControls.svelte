@@ -81,11 +81,12 @@
 	{#if overlay === 'sun'}
 		<div class="row">
 			<div class="seg sideways" role="group" use:glide aria-label="Show">
-				<button aria-pressed={sunMode === 'shade'} onclick={() => (sunMode = 'shade')}>Shade</button
-				>
-				<button aria-pressed={sunMode === 'hours'} onclick={() => (sunMode = 'hours')}
-					>Sun hours</button
-				>
+				<button aria-pressed={sunMode === 'shade'} onclick={() => (sunMode = 'shade')}>
+					Shade
+				</button>
+				<button aria-pressed={sunMode === 'hours'} onclick={() => (sunMode = 'hours')}>
+					Sun hours
+				</button>
 			</div>
 			{#if work === 'working'}<i class="spin" aria-label="Working"></i>{/if}
 			<input class="date" type="date" bind:value={sunDate} aria-label="Date" required />
@@ -115,11 +116,11 @@
 				<div class="time">
 					<strong class="num">{clock(sunTime, true)}</strong>
 					{#if position}
-						<span
-							>{position.altitude > 0
+						<span>
+							{position.altitude > 0
 								? `Sun ${Math.round(position.altitude)}° up, ${compass16(position.azimuth)}`
-								: 'Sun is down'}</span
-						>
+								: 'Sun is down'}
+						</span>
 					{/if}
 				</div>
 			{:else}
@@ -134,9 +135,9 @@
 		<div class="row">
 			<div class="seg sideways" role="group" use:glide aria-label="Wind and new snow from">
 				{#each WIND_WINDOWS as w (w.id)}
-					<button aria-pressed={windWindow === w.id} onclick={() => (windWindow = w.id)}
-						>{w.label}</button
-					>
+					<button aria-pressed={windWindow === w.id} onclick={() => (windWindow = w.id)}>
+						{w.label}
+					</button>
 				{/each}
 			</div>
 			{#if work === 'working'}<i class="spin" aria-label="Working"></i>{/if}
@@ -164,10 +165,10 @@
 				<p class="note">{failed}</p>
 			{:else}
 				<p class="note">
-					<strong
-						>{#if wind.rose.wind_from}{wind.rose.wind_from} wind {speed(wind.rose.mean_kmh, units)},
-							{snow(wind.rose.snow_cm, units)} of new snow{:else}{wind.rose.label}: nothing to show{/if}</strong
-					>
+					<strong>
+						{#if wind.rose.wind_from}{wind.rose.wind_from} wind {speed(wind.rose.mean_kmh, units)},
+							{snow(wind.rose.snow_cm, units)} of new snow{:else}{wind.rose.label}: nothing to show{/if}
+					</strong>
 					{#if wind.model}
 						<span class="faint">· the map's forecast here (ridge-level wind, model snow)</span>
 					{:else}

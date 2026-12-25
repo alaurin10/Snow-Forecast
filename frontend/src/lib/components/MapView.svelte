@@ -4079,9 +4079,9 @@
 						title="Zoom in"
 						aria-label="Zoom in"
 					>
-						<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
-							><path d="M12 6v12M6 12h12" /></svg
-						>
+						<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+							<path d="M12 6v12M6 12h12" />
+						</svg>
 					</button>
 					<button
 						onclick={() => map?.zoomOut()}
@@ -4089,9 +4089,9 @@
 						title="Zoom out"
 						aria-label="Zoom out"
 					>
-						<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
-							><path d="M6 12h12" /></svg
-						>
+						<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+							<path d="M6 12h12" />
+						</svg>
 					</button>
 				</div>
 			{/if}
@@ -4109,9 +4109,9 @@
 							: 'Show your location'}
 					aria-label="Your location"
 				>
-					<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
-						><path d="M20 4L4 11l7 2 2 7 7-16z" class:fill={locState === 'following'} /></svg
-					>
+					<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+						<path d="M20 4L4 11l7 2 2 7 7-16z" class:fill={locState === 'following'} />
+					</svg>
 				</button>
 			{/if}
 			<button
@@ -4122,8 +4122,10 @@
 				title={terrainOn
 					? 'Back to a flat map'
 					: '3D terrain: tilt with two fingers or right-drag, turn by twisting or Ctrl-drag'}
-				aria-label="3D terrain">3D</button
+				aria-label="3D terrain"
 			>
+				3D
+			</button>
 			{#if viewport.desktop}
 				{@render layersButton()}
 				<button
@@ -4136,9 +4138,9 @@
 						: 'Measure a line: distance, climb and its profile. Or open a GPX track.'}
 					aria-label="Measure"
 				>
-					<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
-						><path d="M3.5 16.5l13-13 4 4-13 13zM7.5 12.5l2 2M10.5 9.5l1.5 1.5M13.5 6.5l2 2" /></svg
-					>
+					<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+						<path d="M3.5 16.5l13-13 4 4-13 13zM7.5 12.5l2 2M10.5 9.5l1.5 1.5M13.5 6.5l2 2" />
+					</svg>
 				</button>
 				<button
 					class="tool"
@@ -4148,9 +4150,9 @@
 					title="Save maps for use with no signal"
 					aria-label="Offline maps"
 				>
-					<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
-						><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14" /></svg
-					>
+					<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+						<path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14" />
+					</svg>
 				</button>
 				<button
 					class="tool"
@@ -4159,9 +4161,9 @@
 					onclick={() => togglePanel('info')}
 					aria-label="About this map"
 				>
-					<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
-						><circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7.5v.5" /></svg
-					>
+					<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+						<circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7.5v.5" />
+					</svg>
 				</button>
 			{:else}
 				<!-- Phones and tablets: the tools used now and then, behind one button. -->
@@ -4175,13 +4177,13 @@
 						aria-label="More map tools"
 						title="Measure, offline maps, about this map"
 					>
-						<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
-							><circle cx="5" cy="12" r="1.4" /><circle cx="12" cy="12" r="1.4" /><circle
+						<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+							<circle cx="5" cy="12" r="1.4" /><circle cx="12" cy="12" r="1.4" /><circle
 								cx="19"
 								cy="12"
 								r="1.4"
-							/></svg
-						>
+							/>
+						</svg>
 					</button>
 					<!-- Picking a tool puts the buttons away too (not just this menu): fanned out,
 					     they would sit over the panel the tool opens (Measure's Done). -->
@@ -4202,11 +4204,9 @@
 									else startMeasure();
 								}}
 							>
-								<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
-									><path
-										d="M3.5 16.5l13-13 4 4-13 13zM7.5 12.5l2 2M10.5 9.5l1.5 1.5M13.5 6.5l2 2"
-									/></svg
-								>
+								<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+									<path d="M3.5 16.5l13-13 4 4-13 13zM7.5 12.5l2 2M10.5 9.5l1.5 1.5M13.5 6.5l2 2" />
+								</svg>
 								{measuring ? 'Stop measuring' : 'Measure'}
 							</button>
 							<button
@@ -4216,9 +4216,9 @@
 									togglePanel('offline');
 								}}
 							>
-								<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
-									><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14" /></svg
-								>
+								<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+									<path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14" />
+								</svg>
 								Offline maps
 							</button>
 							<button
@@ -4228,9 +4228,9 @@
 									togglePanel('info');
 								}}
 							>
-								<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
-									><circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7.5v.5" /></svg
-								>
+								<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+									<circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7.5v.5" />
+								</svg>
 								About this map
 							</button>
 						</div>
@@ -4249,9 +4249,9 @@
 				title={layersOpen ? 'Close Layers' : "Base map, weather, terrain and what's shown"}
 				aria-label="Layers"
 			>
-				<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
-					><path d="M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5M3 17.5l9 5 9-5" /></svg
-				>
+				<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+					<path d="M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5M3 17.5l9 5 9-5" />
+				</svg>
 			</button>
 		{/snippet}
 		<!-- Phones and tablets: Layers, the most used, on its own beside the tab bar, the
@@ -4280,9 +4280,9 @@
 					title={toolsFanned ? 'Hide the map buttons' : 'Location, 3D and more'}
 					aria-label="Map buttons"
 				>
-					<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
-						><path d={toolsFanned ? 'M6 6l12 12M18 6L6 18' : 'M7 13l5-5 5 5M7 18l5-5 5 5'} /></svg
-					>
+					<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+						<path d={toolsFanned ? 'M6 6l12 12M18 6L6 18' : 'M7 13l5-5 5 5M7 18l5-5 5 5'} />
+					</svg>
 				</button>
 			{/if}
 		{/if}
@@ -4360,17 +4360,18 @@
 			</MapPanel>
 		{/if}
 		{#snippet coordsLine()}
-			<button class="coords" onclick={copyCoords} title="Copy the coordinates"
-				>{copied ? 'Copied' : coordsText}<svg
+			<button class="coords" onclick={copyCoords} title="Copy the coordinates">
+				{copied ? 'Copied' : coordsText}<svg
 					viewBox="0 0 24 24"
 					width="12"
 					height="12"
 					aria-hidden="true"
-					><rect x="8" y="8" width="12" height="12" rx="2" /><path
+				>
+					<rect x="8" y="8" width="12" height="12" rx="2" /><path
 						d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"
-					/></svg
-				></button
-			>
+					/>
+				</svg>
+			</button>
 		{/snippet}
 
 		{#if askAck && concernCfg}
@@ -4396,8 +4397,10 @@
 						<button
 							class="zoomout"
 							onclick={zoomOut}
-							aria-label="Zoom out to see {WEATHER_WORDS[weather]}">Zoom out</button
+							aria-label="Zoom out to see {WEATHER_WORDS[weather]}"
 						>
+							Zoom out
+						</button>
 					{/if}
 					{#if offline}
 						Offline: showing saved maps.
@@ -4567,8 +4570,10 @@
 								? 'Needs a connection'
 								: t.name}
 						disabled={(t.worker && noWorker) || (t.online && offline)}
-						onclick={() => pickType(t.id)}>{t.label}</button
+						onclick={() => pickType(t.id)}
 					>
+						{t.label}
+					</button>
 				{/each}
 			</div>
 		{/snippet}
@@ -4703,14 +4708,14 @@
 </div>
 {#if !radar}
 	<p class="faint small legend">
-		<span class="item"
-			><span class="pin" aria-hidden="true">1.2</span> Next 5 days of snow ({unit}) · {BAND_WORD[
+		<span class="item">
+			<span class="pin" aria-hidden="true">1.2</span> Next 5 days of snow ({unit}) · {BAND_WORD[
 				prefs.band
-			]}</span
-		>
-		<span class="item"
-			><span class="pin ring" aria-hidden="true"></span> Ring: avalanche danger, when rated</span
-		>
+			]}
+		</span>
+		<span class="item">
+			<span class="pin ring" aria-hidden="true"></span> Ring: avalanche danger, when rated
+		</span>
 	</p>
 {/if}
 

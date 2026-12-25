@@ -26,9 +26,9 @@
 	aria-label={label}
 	title={label}
 >
-	<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"
-		><path d="M12 3v12M7 8l5-5 5 5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" /></svg
-	>
+	<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
+		<path d="M12 3v12M7 8l5-5 5 5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" />
+	</svg>
 	<span>Share</span>
 </button>
 

@@ -73,9 +73,9 @@
 			<p class="line">
 				{#if safeHref(r.report.url)}
 					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-					<a href={safeHref(r.report.url)} target="_blank" rel="noopener noreferrer"
-						>{r.report.title || 'Field report'}</a
-					>
+					<a href={safeHref(r.report.url)} target="_blank" rel="noopener noreferrer">
+						{r.report.title || 'Field report'}
+					</a>
 				{:else}
 					<strong>{r.report.title || 'Field report'}</strong>
 				{/if}
@@ -119,14 +119,16 @@
 					type="button"
 					class="btn small gallery"
 					aria-haspopup="dialog"
-					onclick={() => open(0, undefined, true)}>Gallery</button
+					onclick={() => open(0, undefined, true)}
 				>
+					Gallery
+				</button>
 			{/if}
 			{#if center && safeHref(center.url)}
 				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-				<a href={safeHref(center.url)} target="_blank" rel="noopener noreferrer"
-					>{center.name} observations ↗</a
-				>
+				<a href={safeHref(center.url)} target="_blank" rel="noopener noreferrer">
+					{center.name} observations ↗
+				</a>
 			{/if}
 		</span>
 	</div>

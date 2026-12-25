@@ -69,8 +69,9 @@
 		{#snippet below({ ih })}
 			{#if pts.length >= 2}
 				<text class="tick" x="0" y={ih + 15}>{label(pts[0].issued_at)}</text>
-				<text class="tick" x={iw} y={ih + 15} text-anchor="end">{label(pts.at(-1)!.issued_at)}</text
-				>
+				<text class="tick" x={iw} y={ih + 15} text-anchor="end">
+					{label(pts.at(-1)!.issued_at)}
+				</text>
 			{/if}
 		{/snippet}
 	</Frame>

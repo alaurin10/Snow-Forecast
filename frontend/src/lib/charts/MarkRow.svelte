@@ -18,9 +18,9 @@
 	let { marks, shades = [], wrap = false, unit }: Props = $props();
 </script>
 
-{#snippet item(m: KeyMark)}<span class="mark" title={m.title}
-		><Swatch kind={m.kind} color={m.color} />{m.label}</span
-	>{/snippet}
+{#snippet item(m: KeyMark)}<span class="mark" title={m.title}>
+		<Swatch kind={m.kind} color={m.color} />{m.label}
+	</span>{/snippet}
 
 <div class="legend" class:wrap>
 	<div class="marks">

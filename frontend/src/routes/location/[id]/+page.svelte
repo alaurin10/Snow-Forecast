@@ -80,9 +80,9 @@
 	});
 </script>
 
-<svelte:head
-	><title>{snap ? `${snap.location.name} · Snow Watch` : 'Snow Watch'}</title></svelte:head
->
+<svelte:head>
+	<title>{snap ? `${snap.location.name} · Snow Watch` : 'Snow Watch'}</title>
+</svelte:head>
 
 {#if notFound}
 	<div class="card">
@@ -105,8 +105,10 @@
 		avalanche={known?.kind === 'backcountry'}
 		alert={forecasts.alertAt(id)}
 		backHref={resolve('/')}
-		backLabel="All locations">Loading…</LocationSkeleton
+		backLabel="All locations"
 	>
+		Loading…
+	</LocationSkeleton>
 {:else}
 	{#key shownId}
 		<LocationView

@@ -116,17 +116,17 @@
 		{#snippet below({ ih })}
 			{#each days as d, i (d.date)}
 				{#if i % every === 0}
-					<text class="tick" x={(x(d.date) ?? 0) + bw / 2} y={ih + 15} text-anchor="middle"
-						>{i === 0 ? 'Today' : weekday(d.date)}</text
-					>
+					<text class="tick" x={(x(d.date) ?? 0) + bw / 2} y={ih + 15} text-anchor="middle">
+						{i === 0 ? 'Today' : weekday(d.date)}
+					</text>
 				{/if}
 			{/each}
 		{/snippet}
 	</Frame>
 	{#if narrow && allDays.length > 10}
-		<button class="more" aria-pressed={all} onclick={() => (all = !all)}
-			>{all ? 'Show 10 days' : `Show all ${allDays.length} days`}</button
-		>
+		<button class="more" aria-pressed={all} onclick={() => (all = !all)}>
+			{all ? 'Show 10 days' : `Show all ${allDays.length} days`}
+		</button>
 	{/if}
 </div>
 

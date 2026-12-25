@@ -281,9 +281,9 @@
 		title="About {name}"
 		onclick={() => flip(key)}
 	>
-		<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"
-			><circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7.5v.5" /></svg
-		>
+		<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+			<circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7.5v.5" />
+		</svg>
 	</button>
 {/snippet}
 
@@ -303,8 +303,10 @@
 	>
 		{#if tick}<i class="tick" aria-hidden="true"></i>{/if}<span>{label}</span>{#if c.beta}<b
 				class="beta"
-				aria-hidden="true">beta</b
-			>{/if}
+				aria-hidden="true"
+			>
+				beta
+			</b>{/if}
 	</button>
 {/snippet}
 
@@ -337,8 +339,9 @@
 							aria-pressed={prefs.mapShade === s}
 							title="Hill shading: {s}"
 							onclick={() => prefs.setMapShade(s)}
-							>{s === 'off' ? 'Flat' : s[0].toUpperCase() + s.slice(1)}</button
 						>
+							{s === 'off' ? 'Flat' : s[0].toUpperCase() + s.slice(1)}
+						</button>
 					{/each}
 				</div>
 			</div>
@@ -363,26 +366,34 @@
 						<button
 							aria-pressed={prefs.mapRadarGaps === 'on'}
 							title="Fill radar's blind spots from the forecast, hatched"
-							onclick={() => prefs.setMapRadarGaps(true)}>Fill gaps</button
+							onclick={() => prefs.setMapRadarGaps(true)}
 						>
+							Fill gaps
+						</button>
 						<button
 							aria-pressed={prefs.mapRadarGaps === 'off'}
 							title="Show only what radar sees"
-							onclick={() => prefs.setMapRadarGaps(false)}>Radar only</button
+							onclick={() => prefs.setMapRadarGaps(false)}
 						>
+							Radar only
+						</button>
 					</div>
 				{:else if prefs.mapWeather === 'wind'}
 					<div class="seg shade" role="group" use:glide aria-label="Isobars over the wind">
 						<button
 							aria-pressed={prefs.mapWindIsobars === 'on'}
 							title="Draw the sea-level pressure's isobars over the wind, at the same time"
-							onclick={() => prefs.setMapWindIsobars(true)}>Isobars</button
+							onclick={() => prefs.setMapWindIsobars(true)}
 						>
+							Isobars
+						</button>
 						<button
 							aria-pressed={prefs.mapWindIsobars === 'off'}
 							title="Show only the wind"
-							onclick={() => prefs.setMapWindIsobars(false)}>Wind only</button
+							onclick={() => prefs.setMapWindIsobars(false)}
 						>
+							Wind only
+						</button>
 					</div>
 				{/if}
 			</div>
@@ -438,13 +449,17 @@
 					<button
 						aria-pressed={prefs.mapGlobe === 'on'}
 						title="Zoomed out, the map is a globe: round, as the Earth is"
-						onclick={() => prefs.setMapGlobe(true)}>Globe</button
+						onclick={() => prefs.setMapGlobe(true)}
 					>
+						Globe
+					</button>
 					<button
 						aria-pressed={prefs.mapGlobe === 'off'}
 						title="The map stays flat however far out it goes"
-						onclick={() => prefs.setMapGlobe(false)}>Flat map</button
+						onclick={() => prefs.setMapGlobe(false)}
 					>
+						Flat map
+					</button>
 				</div>
 			</div>
 			<!-- Four across: with ATES and Names both offered, eleven in three rows, so the
@@ -468,8 +483,10 @@
 						<button
 							aria-pressed={prefs.mapStation === m.id}
 							disabled={!prefs.mapFeatures.has('stations')}
-							onclick={() => prefs.setMapStation(m.id)}>{m.label}</button
+							onclick={() => prefs.setMapStation(m.id)}
 						>
+							{m.label}
+						</button>
 					{/each}
 				</div>
 			</div>

@@ -143,9 +143,9 @@
 {/snippet}
 
 {#snippet num(a: { n: string; u: string }, more = false)}
-	<span class:none={a.n === '–' || a.n === '0'}
-		>{a.n}<small>{units === 'metric' ? '' : a.u}{more ? '+' : ''}</small></span
-	>
+	<span class:none={a.n === '–' || a.n === '0'}>
+		{a.n}<small>{units === 'metric' ? '' : a.u}{more ? '+' : ''}</small>
+	</span>
 {/snippet}
 
 {#snippet line(r: BoardRow)}
@@ -160,11 +160,9 @@
 			>
 				<i style:background={colorOf.get(r.id) ?? 'transparent'} class:off={!colorOf.has(r.id)}></i>
 				<b>{shortName(r.name, place)}</b>
-				<span class="num"
-					>{elevation(r.elev_m, units)}{r.group === 'near'
-						? ` · ${distance(r.km, units)}`
-						: ''}</span
-				>
+				<span class="num">
+					{elevation(r.elev_m, units)}{r.group === 'near' ? ` · ${distance(r.km, units)}` : ''}
+				</span>
 			</button>
 		</th>
 		<td class="num big">{@render num(amount(v.day?.v ?? null, units), v.day?.atLeast)}</td>

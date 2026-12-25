@@ -151,8 +151,9 @@
 		>
 			<div class="seg" role="group" use:glide aria-label="Mode">
 				{#each themes as [t, label] (t)}
-					<button aria-pressed={prefs.theme === t} onclick={() => prefs.setTheme(t)}>{label}</button
-					>
+					<button aria-pressed={prefs.theme === t} onclick={() => prefs.setTheme(t)}>
+						{label}
+					</button>
 				{/each}
 			</div>
 		</SettingRow>
@@ -174,9 +175,9 @@
 		{#if prefs.themeFamily === 'sky'}
 			<SettingRow label="Sky preview" id="preview-label">
 				<div class="preview" role="group" aria-labelledby="preview-label">
-					<button class="btn small pstep" onclick={() => step(-1)} aria-label="Previous sky"
-						>‹</button
-					>
+					<button class="btn small pstep" onclick={() => step(-1)} aria-label="Previous sky">
+						‹
+					</button>
 					<span class="ptext" aria-live="polite" title={previewText}>{previewText}</span>
 					<button class="btn small pstep" onclick={() => step(1)} aria-label="Next sky">›</button>
 					<!-- Play; while playing, Stop; after stepping by hand, back to Live. -->
@@ -185,17 +186,18 @@
 						aria-pressed={playing}
 						onclick={() =>
 							playing || previewAt !== null ? stopPreview() : ((playing = true), step(1))}
-						>{playing ? 'Stop' : previewAt !== null ? 'Live' : 'Play'}</button
 					>
+						{playing ? 'Stop' : previewAt !== null ? 'Live' : 'Play'}
+					</button>
 				</div>
 			</SettingRow>
 		{/if}
 		<SettingRow label="Motion" sub="Subtle: no falling snow">
 			<div class="seg" role="group" use:glide aria-label="Motion">
 				{#each motions as [m, label] (m)}
-					<button aria-pressed={prefs.motion === m} onclick={() => prefs.setMotion(m)}
-						>{label}</button
-					>
+					<button aria-pressed={prefs.motion === m} onclick={() => prefs.setMotion(m)}>
+						{label}
+					</button>
 				{/each}
 			</div>
 		</SettingRow>
@@ -205,12 +207,15 @@
 		<h2 id="forecast-title">Forecast</h2>
 		<SettingRow label="Units">
 			<div class="seg" role="group" use:glide aria-label="Units">
-				<button aria-pressed={prefs.units === 'imperial'} onclick={() => prefs.setUnits('imperial')}
-					>in, °F, ft</button
+				<button
+					aria-pressed={prefs.units === 'imperial'}
+					onclick={() => prefs.setUnits('imperial')}
 				>
-				<button aria-pressed={prefs.units === 'metric'} onclick={() => prefs.setUnits('metric')}
-					>cm, °C, m</button
-				>
+					in, °F, ft
+				</button>
+				<button aria-pressed={prefs.units === 'metric'} onclick={() => prefs.setUnits('metric')}>
+					cm, °C, m
+				</button>
 			</div>
 		</SettingRow>
 		<SettingRow label="Pressure" sub="Its own unit, or as above" id="pressure-unit">
@@ -221,20 +226,18 @@
 				onchange={(e) => prefs.setPressureUnit(e.currentTarget.value as PressureChoice)}
 			>
 				{#each PRESSURE_CHOICES as u (u)}
-					<option value={u}
-						>{u === 'auto'
-							? `Auto (${pressureUnit(prefs.units, 'auto')})`
-							: PRESSURE_NAMES[u]}</option
-					>
+					<option value={u}>
+						{u === 'auto' ? `Auto (${pressureUnit(prefs.units, 'auto')})` : PRESSURE_NAMES[u]}
+					</option>
 				{/each}
 			</select>
 		</SettingRow>
 		<SettingRow label="Elevation" sub="Where forecasts open">
 			<div class="seg" role="group" use:glide aria-label="Default elevation">
 				{#each BANDS as b (b)}
-					<button aria-pressed={prefs.band === b} onclick={() => prefs.setBand(b)}
-						>{BAND_WORD[b]}</button
-					>
+					<button aria-pressed={prefs.band === b} onclick={() => prefs.setBand(b)}>
+						{BAND_WORD[b]}
+					</button>
 				{/each}
 			</div>
 		</SettingRow>
@@ -245,13 +248,15 @@
 				use:glide
 				aria-label="Snow total on the forecast and Compare charts"
 			>
-				<button aria-pressed={prefs.snowTotal === 'run'} onclick={() => prefs.setSnowTotal('run')}
-					>From now</button
-				>
+				<button aria-pressed={prefs.snowTotal === 'run'} onclick={() => prefs.setSnowTotal('run')}>
+					From now
+				</button>
 				<button
 					aria-pressed={prefs.snowTotal === 'window'}
-					onclick={() => prefs.setSnowTotal('window')}>In view</button
+					onclick={() => prefs.setSnowTotal('window')}
 				>
+					In view
+				</button>
 			</div>
 		</SettingRow>
 		<SettingRow label="Day timeline" sub="Under the charts">
@@ -263,12 +268,16 @@
 			>
 				<button
 					aria-pressed={prefs.showTimeline === 'on'}
-					onclick={() => prefs.setShowTimeline(true)}>Show</button
+					onclick={() => prefs.setShowTimeline(true)}
 				>
+					Show
+				</button>
 				<button
 					aria-pressed={prefs.showTimeline === 'off'}
-					onclick={() => prefs.setShowTimeline(false)}>Hide</button
+					onclick={() => prefs.setShowTimeline(false)}
 				>
+					Hide
+				</button>
 			</div>
 		</SettingRow>
 	</section>

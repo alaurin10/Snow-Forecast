@@ -23,9 +23,9 @@
 <div class="lcard glass" class:compact role="region" aria-label="Legend, {legend.title}">
 	<button class="head" onclick={onclose} title="Close" aria-label="Close the key">
 		<strong>{legend.title}</strong>
-		<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"
-			><path d="M7 10l5 5 5-5" /></svg
-		>
+		<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+			<path d="M7 10l5 5 5-5" />
+		</svg>
 	</button>
 	<div class="body">
 		{#if legend.pattern}
@@ -50,11 +50,11 @@
 			<div class="rows" role="list">
 				{#each legend.rows as r (r.label)}
 					{#if r.group}<span class="group" role="listitem">{r.group}</span>{/if}
-					<span class="row" role="listitem"
-						><i class:clear={!r.color} style:background={r.color ?? undefined}></i><span class="num"
-							>{r.label}</span
-						>{#if r.note}<span class="note">{r.note}</span>{/if}</span
-					>
+					<span class="row" role="listitem">
+						<i class:clear={!r.color} style:background={r.color ?? undefined}></i><span class="num">
+							{r.label}
+						</span>{#if r.note}<span class="note">{r.note}</span>{/if}
+					</span>
 				{/each}
 			</div>
 		{/if}

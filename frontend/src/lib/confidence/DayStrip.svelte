@@ -47,11 +47,13 @@
 				{#each g.days as d, i (d.date)}
 					{@const v = value(d)}
 					<li>
-						<span class="when"
-							><span class="wd">{g.from + i === 0 ? 'Today' : weekday(d.date)}</span><span
-								class="md">{Number(d.date.slice(8))}</span
-							></span
-						>
+						<span class="when">
+							<span class="wd">{g.from + i === 0 ? 'Today' : weekday(d.date)}</span><span
+								class="md"
+							>
+								{Number(d.date.slice(8))}
+							</span>
+						</span>
 						<span class="amt num" aria-hidden="true">{v === null ? '–' : snowNum(v, units)}</span>
 						<span class="col" aria-hidden="true">
 							{#if d.lo !== null && d.hi !== null}

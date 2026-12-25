@@ -19,12 +19,12 @@
 >
 	<span class="pick">
 		<!-- All three in one place, so the button is the same size whichever shows. -->
-		<span class="words"
-			>{#each BANDS as b (b)}<span class:on={b === prefs.band}>{BAND_WORD[b]}</span>{/each}</span
-		>
-		<svg viewBox="0 0 24 24" width={unit ? 12 : 15} height={unit ? 12 : 15} aria-hidden="true"
-			><path d="M8 5v14M8 19l-3-3M8 19l3-3M16 19V5M16 5l-3 3M16 5l3 3" /></svg
-		>
+		<span class="words">
+			{#each BANDS as b (b)}<span class:on={b === prefs.band}>{BAND_WORD[b]}</span>{/each}
+		</span>
+		<svg viewBox="0 0 24 24" width={unit ? 12 : 15} height={unit ? 12 : 15} aria-hidden="true">
+			<path d="M8 5v14M8 19l-3-3M8 19l3-3M16 19V5M16 5l-3 3M16 5l3 3" />
+		</svg>
 	</span>
 	{#if unit}<span>{unit}</span>{/if}
 </button>

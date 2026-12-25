@@ -60,14 +60,16 @@
 			{/each}
 		</div>
 		<div class="seg" role="group" use:glide aria-label="View">
-			<button aria-pressed={full.view === 'chart'} onclick={() => (full.view = 'chart')}
-				>Chart</button
-			>
+			<button aria-pressed={full.view === 'chart'} onclick={() => (full.view = 'chart')}>
+				Chart
+			</button>
 			<button
 				aria-pressed={full.view === 'all'}
 				onclick={() => (full.view = 'all')}
-				title="Every measure, stacked on one time axis">All</button
+				title="Every measure, stacked on one time axis"
 			>
+				All
+			</button>
 		</div>
 	</footer>
 </div>

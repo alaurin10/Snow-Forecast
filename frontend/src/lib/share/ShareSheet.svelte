@@ -123,12 +123,12 @@
 <Popup {title} {onclose}>
 	<div class="controls">
 		<div class="seg" role="group" use:glide aria-label="Image shape">
-			<button aria-pressed={shape === 'portrait'} onclick={() => setShape('portrait')}
-				>Portrait 3:4</button
-			>
-			<button aria-pressed={shape === 'landscape'} onclick={() => setShape('landscape')}
-				>Landscape 4:3</button
-			>
+			<button aria-pressed={shape === 'portrait'} onclick={() => setShape('portrait')}>
+				Portrait 3:4
+			</button>
+			<button aria-pressed={shape === 'landscape'} onclick={() => setShape('landscape')}>
+				Landscape 4:3
+			</button>
 		</div>
 		{#if options}{@render options()}{/if}
 	</div>
@@ -147,15 +147,15 @@
 	<div class="actions">
 		{#if canShareFiles}
 			<button class="btn primary big" onclick={share} disabled={!file}>
-				<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
-					><path d="M12 3v12M7 8l5-5 5 5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" /></svg
-				>
+				<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+					<path d="M12 3v12M7 8l5-5 5 5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" />
+				</svg>
 				Share
 			</button>
 		{/if}
-		<button class="btn big" class:primary={!canShareFiles} onclick={save} disabled={!file}
-			>Save image</button
-		>
+		<button class="btn big" class:primary={!canShareFiles} onclick={save} disabled={!file}>
+			Save image
+		</button>
 		{#if canCopy}
 			<button class="btn big" onclick={copy} disabled={!file}>Copy</button>
 		{/if}

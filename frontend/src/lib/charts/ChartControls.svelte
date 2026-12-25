@@ -30,8 +30,9 @@
 				aria-pressed={range === r}
 				aria-label="{r} {r === 1 ? 'day' : 'days'}"
 				onclick={() => onrange(r)}
-				>{viewport.phone ? `${r}d` : `${r} ${r === 1 ? 'day' : 'days'}`}</button
 			>
+				{viewport.phone ? `${r}d` : `${r} ${r === 1 ? 'day' : 'days'}`}
+			</button>
 		{/each}
 	</div>
 	<button
@@ -42,9 +43,9 @@
 		title={words}
 		onclick={() => prefs.setShowTimeline(!timeline)}
 	>
-		<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"
-			><path d="M3 18h18M6 18v-4M10 18V9M14 18v-6M18 18V7" /></svg
-		>
+		<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
+			<path d="M3 18h18M6 18v-4M10 18V9M14 18v-6M18 18V7" />
+		</svg>
 		<span>Timeline</span>
 	</button>
 	{@render children?.()}

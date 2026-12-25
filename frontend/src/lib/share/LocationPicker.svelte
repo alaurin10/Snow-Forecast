@@ -42,9 +42,9 @@
 	onclick={() => (open = !open)}
 >
 	Locations <span class="count">{picked.length} of {items.length}</span>
-	<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" class:up={open}
-		><path d="M6 9l6 6 6-6" /></svg
-	>
+	<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" class:up={open}>
+		<path d="M6 9l6 6 6-6" />
+	</svg>
 </button>
 
 {#if open}
@@ -54,9 +54,9 @@
 				{#if full}Up to {max} fit in one image.{:else}Pick up to {max}.{/if}
 			</span>
 			<span class="acts">
-				<button class="link" disabled={isDefault} onclick={() => onchange([...defaults])}
-					>{defaultsLabel}</button
-				>
+				<button class="link" disabled={isDefault} onclick={() => onchange([...defaults])}>
+					{defaultsLabel}
+				</button>
 				<button class="link" disabled={!picked.length} onclick={() => onchange([])}>Clear</button>
 			</span>
 		</div>
@@ -68,9 +68,9 @@
 					disabled={!set.has(it.id) && full}
 					onclick={() => toggle(it.id)}
 				>
-					{#if set.has(it.id)}<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"
-							><path d="M5 12.5l4.5 4.5L19 7.5" /></svg
-						>{/if}
+					{#if set.has(it.id)}<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
+							<path d="M5 12.5l4.5 4.5L19 7.5" />
+						</svg>{/if}
 					<span class="name">{it.name}</span>
 					<span class="num tot">{it.total}</span>
 				</button>

@@ -223,9 +223,9 @@
 		{/each}
 		{#each days as d (d)}
 			{#if d}<line class="grid" x1={x(d * 24)} x2={x(d * 24)} y1="0" y2={H - 4} />{/if}
-			<text class="dayname" class:today={d === today} x={L + (d + 0.5) * dayW} y={H - 8}
-				>{d === today ? 'Today' : weekday(dates[d])}</text
-			>
+			<text class="dayname" class:today={d === today} x={L + (d + 0.5) * dayW} y={H - 8}>
+				{d === today ? 'Today' : weekday(dates[d])}
+			</text>
 		{/each}
 
 		{#if view === 'snow' && !alone}
@@ -258,8 +258,10 @@
 							class:tiny={barW < 13}
 							class:none={!v?.v}
 							x={barX(d, i) + barW / 2}
-							y={y(c.snow(v?.v ?? 0) ?? 0) - 5}>{cap(v)}</text
+							y={y(c.snow(v?.v ?? 0) ?? 0) - 5}
 						>
+							{cap(v)}
+						</text>
 					{/each}
 				{/if}
 				{#if dry}<text class="cap num none" x={mid} y={foot - 6}>{text(0)}</text>{/if}
@@ -284,9 +286,9 @@
 				{@const v = sums[0]?.[d] ?? null}
 				{@const wet = series[0]?.row.rain_mm ? (daySum(series[0].row.rain_mm, d, now)?.v ?? 0) : 0}
 				{@const mid = L + (d + 0.5) * dayW}
-				<text class="sum num" class:none={!v?.v} x={mid} y="22"
-					>{v ? text(v.v) : '–'}{v?.atLeast ? '+' : ''}</text
-				>
+				<text class="sum num" class:none={!v?.v} x={mid} y="22">
+					{v ? text(v.v) : '–'}{v?.atLeast ? '+' : ''}
+				</text>
 				<text class="under num" x={mid} y="39">
 					{#if wet > 0.2}{rainTxt(wet)} rain{:else if guess[d] !== null}Fcst {text(guess[d])}{/if}
 				</text>

@@ -96,43 +96,43 @@
 	<div class="table-wrap" use:hscroll>
 		<table class="data bands">
 			<thead>
-				<tr
-					><th>Band</th><th>Label</th><th>Elevation ({imperial ? 'ft' : 'm'})</th><th>Lat</th><th
-						>Lon</th
-					></tr
-				>
+				<tr>
+					<th>Band</th><th>Label</th><th>Elevation ({imperial ? 'ft' : 'm'})</th><th>Lat</th><th>
+						Lon
+					</th>
+				</tr>
 			</thead>
 			<tbody>
 				{#each loc.bands as b, i (b.band)}
 					<tr>
 						<td>{b.band}</td>
 						<td><input bind:value={b.label} aria-label={`${b.band} label`} /></td>
-						<td
-							><input
+						<td>
+							<input
 								type="number"
 								aria-label={`${b.band} elevation (${imperial ? 'ft' : 'm'})`}
 								value={toShown(b.elev_m)}
 								onchange={(e) => setElev(i, e.currentTarget.value)}
-							/></td
-						>
-						<td
-							><input
+							/>
+						</td>
+						<td>
+							<input
 								type="number"
 								step="any"
 								aria-label={`${b.band} latitude`}
 								value={b.lat}
 								onchange={(e) => setNum(i, 'lat', e.currentTarget.value)}
-							/></td
-						>
-						<td
-							><input
+							/>
+						</td>
+						<td>
+							<input
 								type="number"
 								step="any"
 								aria-label={`${b.band} longitude`}
 								value={b.lon}
 								onchange={(e) => setNum(i, 'lon', e.currentTarget.value)}
-							/></td
-						>
+							/>
+						</td>
 					</tr>
 				{/each}
 			</tbody>
@@ -162,9 +162,9 @@
 			<span>Country</span><strong>{loc.country}</strong>
 		</div>
 		<div class="ro">
-			<span>NWS office / radar</span><strong
-				>{loc.nws_office ?? '–'} / {loc.radar_station ?? '–'}</strong
-			>
+			<span>NWS office / radar</span><strong>
+				{loc.nws_office ?? '–'} / {loc.radar_station ?? '–'}
+			</strong>
 		</div>
 		<div class="ro">
 			<span>Avalanche zone</span>
@@ -174,9 +174,9 @@
 				{:else}–{/if}
 			</strong>
 		</div>
-		<label class="check"
-			><input type="checkbox" bind:checked={loc.active} /> Active (fetch and show it)</label
-		>
+		<label class="check">
+			<input type="checkbox" bind:checked={loc.active} /> Active (fetch and show it)
+		</label>
 	</div>
 
 	{#if Object.keys(loc.links ?? {}).length}
@@ -190,8 +190,10 @@
 						type="button"
 						class="x"
 						aria-label={`Remove ${name}`}
-						onclick={() => delete loc.links![name]}>✕</button
+						onclick={() => delete loc.links![name]}
 					>
+						✕
+					</button>
 				</li>
 			{/each}
 		</ul>
@@ -201,35 +203,37 @@
 	{#each loc.webcams ?? [] as cam, i (i)}
 		<div class="cam">
 			<label>Name <input bind:value={cam.name} placeholder="e.g. Summit cam" /></label>
-			<label
-				>Page link <input
+			<label>
+				Page link <input
 					bind:value={cam.url}
 					type="url"
 					placeholder="https://… (the webcam's web page)"
-				/></label
-			>
-			<label
-				>Image link (optional) <input
+				/>
+			</label>
+			<label>
+				Image link (optional) <input
 					value={cam.image_url ?? ''}
 					oninput={(e) => (cam.image_url = e.currentTarget.value.trim() || null)}
 					type="url"
 					placeholder="https://… (a .jpg that updates)"
-				/></label
-			>
-			<label
-				>Live video link (optional) <input
+				/>
+			</label>
+			<label>
+				Live video link (optional) <input
 					value={cam.video_url ?? ''}
 					oninput={(e) => (cam.video_url = e.currentTarget.value.trim() || null)}
 					type="url"
 					placeholder="https://… (YouTube, Brownrice, CamStreamer, Roundshot or Ozolio)"
-				/></label
-			>
+				/>
+			</label>
 			<button
 				type="button"
 				class="x"
 				aria-label={`Remove ${cam.name || 'webcam'}`}
-				onclick={() => (loc.webcams = (loc.webcams ?? []).filter((_, j) => j !== i))}>✕</button
+				onclick={() => (loc.webcams = (loc.webcams ?? []).filter((_, j) => j !== i))}
 			>
+				✕
+			</button>
 		</div>
 	{/each}
 	{#if !camsOk}<p class="bad">

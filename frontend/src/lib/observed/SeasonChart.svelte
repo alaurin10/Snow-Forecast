@@ -85,9 +85,9 @@
 			<small>Median</small><strong class="num med">{fmt(medNow)}</strong>
 		</div>
 		<div class="fig">
-			<small>Of median</small><strong class="num" class:low={pct !== null && pct < 90}
-				>{pct === null ? '–' : `${pct}%`}</strong
-			>
+			<small>Of median</small><strong class="num" class:low={pct !== null && pct < 90}>
+				{pct === null ? '–' : `${pct}%`}
+			</strong>
 		</div>
 	</div>
 	<MarkRow

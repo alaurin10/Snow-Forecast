@@ -201,8 +201,10 @@
 				aria-checked={on}
 				aria-label="Alerts on this device"
 				disabled={busy || (!on && !types.length)}
-				onclick={() => (on ? disable() : enable())}><span></span></button
+				onclick={() => (on ? disable() : enable())}
 			>
+				<span></span>
+			</button>
 		{/if}
 	</div>
 	{#if support === 'ios-home-screen'}
@@ -235,8 +237,10 @@
 						onclick={() => {
 							minCm = i === 0 ? null : Math.round(s.cm * 10) / 10;
 							queueSave();
-						}}>{s.label}</button
+						}}
 					>
+						{s.label}
+					</button>
 				{/each}
 			</div>
 		</SettingRow>
@@ -249,8 +253,10 @@
 						onclick={() => {
 							types = toggle(types, t);
 							queueSave();
-						}}>{label}</button
+						}}
 					>
+						{label}
+					</button>
 				{/each}
 			</div>
 		</SettingRow>
@@ -258,19 +264,19 @@
 			<details class="where">
 				<summary>{where}</summary>
 				<div class="list">
-					<label class="check"
-						><input
+					<label class="check">
+						<input
 							type="checkbox"
 							checked={picked.length === 0}
 							onchange={() => {
 								picked = [];
 								queueSave();
 							}}
-						/> Every location</label
-					>
+						/> Every location
+					</label>
 					{#each locations as l (l.id)}
-						<label class="check"
-							><input
+						<label class="check">
+							<input
 								type="checkbox"
 								checked={picked.includes(l.id)}
 								onchange={() => {
@@ -278,8 +284,8 @@
 									queueSave();
 								}}
 							/>
-							{l.name}</label
-						>
+							{l.name}
+						</label>
 					{/each}
 				</div>
 				{#if listError}
@@ -289,14 +295,14 @@
 		</SettingRow>
 		<div class="actions">
 			{#if !on}
-				<button class="btn primary" disabled={busy || !types.length} onclick={enable}
-					>Turn on alerts</button
-				>
+				<button class="btn primary" disabled={busy || !types.length} onclick={enable}>
+					Turn on alerts
+				</button>
 				{#if !types.length}<span class="state">Pick at least one alert</span>{/if}
 			{:else}
-				<button class="btn" disabled={busy} onclick={() => run(sendTest, 'Test sent.')}
-					>Send a test</button
-				>
+				<button class="btn" disabled={busy} onclick={() => run(sendTest, 'Test sent.')}>
+					Send a test
+				</button>
 				<span class="state" aria-live="polite">{saveText}</span>
 			{/if}
 		</div>

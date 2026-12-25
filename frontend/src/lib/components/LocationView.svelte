@@ -442,9 +442,9 @@
 			{#snippet options()}
 				<div class="seg" role="group" aria-label="Days to share" use:glide>
 					{#each shareDayChoices as n (n)}
-						<button aria-pressed={shareDays === n} onclick={() => (shareDaysPick = n)}
-							>{n} days</button
-						>
+						<button aria-pressed={shareDays === n} onclick={() => (shareDaysPick = n)}>
+							{n} days
+						</button>
 					{/each}
 				</div>
 			{/snippet}
@@ -459,10 +459,11 @@
 			<ul>
 				{#each headsUp as f, i (i)}
 					<li class={f.severity}>
-						<span
-							><strong>{flagTitle(f)}</strong>{#if isNew(f, snap.run_id)}<span class="new">New</span
-								>{/if}</span
-						>
+						<span>
+							<strong>{flagTitle(f)}</strong>{#if isNew(f, snap.run_id)}<span class="new">
+									New
+								</span>{/if}
+						</span>
 						<span class="muted">{flagText(f, units)}</span>
 					</li>
 				{/each}
@@ -477,42 +478,45 @@
 		<section class="card outlook" aria-label="Outlook">
 			<div>
 				<span class="eyebrow">Next 5 days</span>
-				<span class="big num"
-					><Roll value={next5?.snow_cm} format={(v) => snowNum(v, units)} fromZero /><small
-						>{c.snowUnit}</small
-					></span
-				>
+				<span class="big num">
+					<Roll value={next5?.snow_cm} format={(v) => snowNum(v, units)} fromZero /><small>
+						{c.snowUnit}
+					</small>
+				</span>
 				{#if next5?.ens}
-					<span class="small muted"
-						>{snowNum(next5.ens.p10, units)}–{snowNum(next5.ens.p90, units)}
-						{c.snowUnit} likely{next5.ens.estimated ? ' (est.)' : ''}</span
-					>
+					<span class="small muted">
+						{snowNum(next5.ens.p10, units)}–{snowNum(next5.ens.p90, units)}
+						{c.snowUnit} likely{next5.ens.estimated ? ' (est.)' : ''}
+					</span>
 				{/if}
-				<span class="small muted"
-					><span class="nw">Days 6–10: {snow(band.windows['d6_10'].snow_cm, units)}</span> ·
-					<span class="nw">last 24 h: {snow(band.stats.last24_cm, units)}</span></span
-				>
+				<span class="small muted">
+					<span class="nw">Days 6–10: {snow(band.windows['d6_10'].snow_cm, units)}</span> ·
+					<span class="nw">last 24 h: {snow(band.stats.last24_cm, units)}</span>
+				</span>
 			</div>
 			<div class="stormcell">
 				<span class="eyebrow">Next storm</span>
 				{#if storm}
-					<span class="big num"
-						><Roll value={storm.total_cm} format={(v) => snowNum(v, units)} fromZero /><small
-							>{c.snowUnit}</small
-						></span
-					>
+					<span class="big num">
+						<Roll value={storm.total_cm} format={(v) => snowNum(v, units)} fromZero /><small>
+							{c.snowUnit}
+						</small>
+					</span>
 					<span
 						class="small"
 						title="{periodName(storm.first)}{storm.periods > 1
 							? ` → ${periodName(storm.last)}`
 							: ''} · {startsIn(dateOf(snap.now), storm.first)}"
-						><strong
-							><span class="nw">{periodName(storm.first)}</span
-							>{#if storm.periods > 1}&#32;→&#32;<span class="nw">{periodName(storm.last)}</span
-								>{/if}</strong
-						>
-						· <span class="nw">{startsIn(dateOf(snap.now), storm.first)}</span></span
 					>
+						<strong>
+							<span class="nw">
+								{periodName(storm.first)}
+							</span>{#if storm.periods > 1}&#32;→&#32;<span class="nw">
+									{periodName(storm.last)}
+								</span>{/if}
+						</strong>
+						· <span class="nw">{startsIn(dateOf(snap.now), storm.first)}</span>
+					</span>
 					<span
 						class="small muted"
 						title="Heaviest {periodName(storm.peak)}: {snow(
@@ -521,12 +525,13 @@
 						)}{storm.snow_level_min_m !== null
 							? ` · snow level ${elevation(storm.snow_level_min_m, units)}`
 							: ''}"
-						><span class="nw"
-							>Heaviest {periodName(storm.peak)}: {snow(storm.peak.snow_cm, units)}</span
-						>{#if storm.snow_level_min_m !== null}&nbsp;·&#32;<span class="nw"
-								>snow level {elevation(storm.snow_level_min_m, units)}</span
-							>{/if}</span
 					>
+						<span class="nw">
+							Heaviest {periodName(storm.peak)}: {snow(storm.peak.snow_cm, units)}
+						</span>{#if storm.snow_level_min_m !== null}&nbsp;·&#32;<span class="nw">
+								snow level {elevation(storm.snow_level_min_m, units)}
+							</span>{/if}
+					</span>
 				{:else}
 					<span class="big quiet">Quiet</span>
 					<span class="small muted">No storm of {snow(STORM_CM, units)}+ in sight</span>
@@ -535,13 +540,13 @@
 			<div>
 				<span class="eyebrow">Now</span>
 				<span class="big num">{temperature(band.hourly.temp_c[nowAt], units)}</span>
-				<span class="small muted"
-					>{compass(band.hourly.wdir[nowAt])}
+				<span class="small muted">
+					{compass(band.hourly.wdir[nowAt])}
 					{speed(band.hourly.wind_kmh[nowAt], units)}, gusts {speed(
 						band.hourly.gust_kmh[nowAt],
 						units
-					)}</span
-				>
+					)}
+				</span>
 				<span class="small muted">Freezing level {elevation(band.hourly.fl_m[nowAt], units)}</span>
 			</div>
 			<div>
@@ -549,19 +554,19 @@
 				{#if avyLoad === 'loading'}
 					<span class="big faint">…</span>
 				{:else if avyRated && avy?.today_max}
-					<span class="avyval"
-						><span class="danger d{avy.today_max}"
-							>{avy.today_max} · {DANGER_WORDS[avy.today_max] ?? ''}</span
-						></span
-					>
+					<span class="avyval">
+						<span class="danger d{avy.today_max}">
+							{avy.today_max} · {DANGER_WORDS[avy.today_max] ?? ''}
+						</span>
+					</span>
 					<span class="small muted">{avyCenter ?? 'Avalanche center'} · today’s highest</span>
 				{:else}
 					<span class="big quiet">No rating</span>
-					<span class="small muted"
-						>{avyCenter
+					<span class="small muted">
+						{avyCenter
 							? `${avyCenter}${avy?.doc?.off_season ? ' · off season' : ''}`
-							: 'None published right now'}</span
-					>
+							: 'None published right now'}
+					</span>
 				{/if}
 			</div>
 		</section>
@@ -647,9 +652,9 @@
 		<!-- eslint-disable svelte/no-navigation-without-resolve -->
 		<header class="mhead">
 			<a class="mback glass" href={backHref ?? resolve('/')} aria-label={backLabel}>
-				<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"
-					><path d="M15 5l-7 7 7 7" /></svg
-				>
+				<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+					<path d="M15 5l-7 7 7 7" />
+				</svg>
 			</a>
 			<h1 class:long={!!spot}>{title}</h1>
 			<a
@@ -658,9 +663,9 @@
 				aria-label="View {title} on the map"
 				title="View on the map"
 			>
-				<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"
-					><path d={MAP_ICON} /></svg
-				>
+				<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+					<path d={MAP_ICON} />
+				</svg>
 			</a>
 			{#if compareHref}
 				<a
@@ -669,9 +674,9 @@
 					aria-label="Compare {title} with other locations"
 					title="Compare with other locations"
 				>
-					<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"
-						><path d={COMPARE_ICON} /></svg
-					>
+					<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+						<path d={COMPARE_ICON} />
+					</svg>
 				</a>
 			{/if}
 		</header>
@@ -693,8 +698,9 @@
 						class:inklight={dotLight}
 						style:background={dotBg}
 						data-weather={sky.weather}
-						><WxIcon icon={sceneIcon(sky)} size={15} label={sky.label} /></span
 					>
+						<WxIcon icon={sceneIcon(sky)} size={15} label={sky.label} />
+					</span>
 					<span class="ptemp num">{nowTemp}</span>
 				</button>
 				{#if wxOpen}
@@ -702,15 +708,17 @@
 						class="wxpop glass"
 						id="wxpop"
 						role="status"
-						transition:pop={{ origin: 'top left', y: -4, scale: 0.9 }}>{wxLine}</span
+						transition:pop={{ origin: 'top left', y: -4, scale: 0.9 }}
 					>
+						{wxLine}
+					</span>
 				{/if}
 			</span>
 			{#if spot}
 				<p class="glass spotelev small" title="The terrain's elevation where you tapped">
-					<span class="bn">This spot</span><span class="be num"
-						>{elevation(band.elev_m, units)}</span
-					>
+					<span class="bn">This spot</span><span class="be num">
+						{elevation(band.elev_m, units)}
+					</span>
 				</p>
 			{:else}
 				<div class="seg glass elevs" role="group" use:glide aria-label="Elevation, {c.heightUnit}">
@@ -719,8 +727,10 @@
 							class="num"
 							aria-pressed={band.band === b.band}
 							aria-label="{b.label}, {elevation(b.elev_m, units)}"
-							onclick={() => setBand(b.band)}>{elevNum(b.elev_m)}</button
+							onclick={() => setBand(b.band)}
 						>
+							{elevNum(b.elev_m)}
+						</button>
 					{/each}
 				</div>
 			{/if}
@@ -734,9 +744,9 @@
 				<div class="titlerow">
 					{#if viewport.tablet}
 						<a class="mback glass" href={backHref ?? resolve('/')} aria-label={backLabel}>
-							<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"
-								><path d="M15 5l-7 7 7 7" /></svg
-							>
+							<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+								<path d="M15 5l-7 7 7 7" />
+							</svg>
 						</a>
 					{/if}
 					<h1>{title}</h1>
@@ -748,8 +758,10 @@
 							class:inklight={dotLight}
 							style:background={dotBg}
 							data-weather={sky.weather}
-							aria-hidden="true"><WxIcon icon={sceneIcon(sky)} size={14} label={sky.label} /></span
+							aria-hidden="true"
 						>
+							<WxIcon icon={sceneIcon(sky)} size={14} label={sky.label} />
+						</span>
 						<span class="ptxt">{placeLine} · {sky.label} now</span>
 					</span>
 					<span class="pill glass faintpill" title="Updated {updated}">
@@ -761,9 +773,9 @@
 						aria-label="View {title} on the map"
 						title="View on the map"
 					>
-						<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"
-							><path d={MAP_ICON} /></svg
-						>
+						<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+							<path d={MAP_ICON} />
+						</svg>
 						Map
 					</a>
 					{#if compareHref}
@@ -773,9 +785,9 @@
 							aria-label="Compare {title} with other locations"
 							title="Compare with other locations"
 						>
-							<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"
-								><path d={COMPARE_ICON} /></svg
-							>
+							<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+								<path d={COMPARE_ICON} />
+							</svg>
 							Compare
 						</a>
 					{/if}
@@ -790,18 +802,18 @@
 			{@render sectionTabs()}
 			{#if spot}
 				<p class="glass spotelev" title="The terrain's elevation where you tapped">
-					<span class="bn">This spot</span><span class="be num"
-						>{elevation(band.elev_m, units)}</span
-					>
+					<span class="bn">This spot</span><span class="be num">
+						{elevation(band.elev_m, units)}
+					</span>
 				</p>
 			{:else}
 				<div class="seg glass elev" role="group" aria-label="Elevation" use:glide>
 					{#each snap.bands as b (b.band)}
-						<button aria-pressed={band.band === b.band} onclick={() => setBand(b.band)}
-							><span class="bn">{b.label}</span><span class="be num"
-								>{elevation(b.elev_m, units)}</span
-							></button
-						>
+						<button aria-pressed={band.band === b.band} onclick={() => setBand(b.band)}>
+							<span class="bn">{b.label}</span><span class="be num">
+								{elevation(b.elev_m, units)}
+							</span>
+						</button>
 					{/each}
 				</div>
 			{/if}
@@ -812,18 +824,18 @@
 	<!-- One line whatever is in force; a tap has the words. -->
 	{#if alertLead}
 		<button class="alert" onclick={() => (alertsOpen = true)}>
-			<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"
-				><path d="M12 4L2.5 20h19L12 4zM12 10v4.5M12 17.4v.1" /></svg
-			>
-			<span class="atxt"
-				><strong>{alertLead.event ?? alertLead.headline}</strong>{#if alertLead.ends}<span
-						>&nbsp;· until {dayHour(alertLead.ends)}</span
-					>{/if}</span
-			>
+			<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+				<path d="M12 4L2.5 20h19L12 4zM12 10v4.5M12 17.4v.1" />
+			</svg>
+			<span class="atxt">
+				<strong>{alertLead.event ?? alertLead.headline}</strong>{#if alertLead.ends}<span>
+						&nbsp;· until {dayHour(alertLead.ends)}
+					</span>{/if}
+			</span>
 			{#if alerts.length > 1}<span class="amore num">+{alerts.length - 1}</span>{/if}
-			<svg class="ago" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"
-				><path d="M9 5l7 7-7 7" /></svg
-			>
+			<svg class="ago" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+				<path d="M9 5l7 7-7 7" />
+			</svg>
 		</button>
 	{/if}
 
@@ -841,8 +853,10 @@
 							aria-pressed={band!.band === b.band}
 							aria-label="{b.label}, {elevation(b.elev_m, units)}"
 							title="{b.label}, {elevation(b.elev_m, units)}"
-							onclick={() => setBand(b.band)}>{elevNum(b.elev_m)}</button
+							onclick={() => setBand(b.band)}
 						>
+							{elevNum(b.elev_m)}
+						</button>
 					{/each}
 				</div>
 			</div>
@@ -866,8 +880,10 @@
 					onkeydown={tabKey}
 					title={phone ? undefined : `${SECTION_NAMES[t]} (${i + 1})`}
 					onpointerenter={() => (confidence ||= t === 'confidence')}
-					onclick={() => (sections.tab = t)}>{SECTION_NAMES[t]}</button
+					onclick={() => (sections.tab = t)}
 				>
+					{SECTION_NAMES[t]}
+				</button>
 			{/each}
 		</div>
 	{/snippet}
@@ -912,28 +928,28 @@
 					<section class="card mout" aria-label="Outlook">
 						<div>
 							<span class="eyebrow">Next 5 days</span>
-							<span class="mnum num"
-								><Roll value={next5?.snow_cm} format={(v) => snowNum(v, units)} fromZero /><small
-									>{c.snowUnit}</small
-								></span
-							>
+							<span class="mnum num">
+								<Roll value={next5?.snow_cm} format={(v) => snowNum(v, units)} fromZero /><small>
+									{c.snowUnit}
+								</small>
+							</span>
 							{#if next5?.ens}
-								<span class="faint msub"
-									>{snowNum(next5.ens.p10, units)}–{snowNum(next5.ens.p90, units)} likely{next5.ens
+								<span class="faint msub">
+									{snowNum(next5.ens.p10, units)}–{snowNum(next5.ens.p90, units)} likely{next5.ens
 										.estimated
 										? ' (est.)'
-										: ''}</span
-								>
+										: ''}
+								</span>
 							{/if}
 						</div>
 						<div class="mstorm">
 							<span class="eyebrow">Next storm</span>
 							{#if storm}
-								<span class="mnum num"
-									><Roll value={storm.total_cm} format={(v) => snowNum(v, units)} fromZero /><small
-										>{c.snowUnit}</small
-									></span
-								>
+								<span class="mnum num">
+									<Roll value={storm.total_cm} format={(v) => snowNum(v, units)} fromZero /><small>
+										{c.snowUnit}
+									</small>
+								</span>
 								<span class="msub">{startsIn(dateOf(snap.now), storm.first)}</span>
 							{:else}
 								<span class="mnum quiet">Quiet</span>
@@ -943,10 +959,10 @@
 						<div>
 							<span class="eyebrow">Now</span>
 							<span class="mnum num">{temperature(band.hourly.temp_c[nowAt], units)}</span>
-							<span class="faint msub"
-								>{compass(band.hourly.wdir[nowAt])}
-								{speed(band.hourly.wind_kmh[nowAt], units)}</span
-							>
+							<span class="faint msub">
+								{compass(band.hourly.wdir[nowAt])}
+								{speed(band.hourly.wind_kmh[nowAt], units)}
+							</span>
 						</div>
 					</section>
 					<section class="card">

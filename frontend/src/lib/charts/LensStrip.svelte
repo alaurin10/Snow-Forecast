@@ -383,8 +383,10 @@
 						width="5"
 						height="5"
 						patternUnits="userSpaceOnUse"
-						patternTransform="rotate(45)"><rect width="2" height="5" class="hatch" /></pattern
+						patternTransform="rotate(45)"
 					>
+						<rect width="2" height="5" class="hatch" />
+					</pattern>
 				</defs>
 				<rect
 					x={x(0)}
@@ -437,15 +439,17 @@
 					{#if d.amount}<em
 							class="samt num"
 							style:left="{x(d.a)}px"
-							style:width="{x(d.b) - x(d.a)}px">{d.amount}</em
-						>{/if}
+							style:width="{x(d.b) - x(d.a)}px"
+						>
+							{d.amount}
+						</em>{/if}
 				{/each}
 			{/if}
 			<span class="sdim l" style:width="{xa}px"></span>
 			<span class="sdim r" style:width="{Math.max(0, W - xb)}px"></span>
-			<span class="swin" style:left="{xa}px" style:width="{xb - xa}px" style:--ext="{ext}px"
-				><i class="hd l"></i><i class="hd r"></i></span
-			>
+			<span class="swin" style:left="{xa}px" style:width="{xb - xa}px" style:--ext="{ext}px">
+				<i class="hd l"></i><i class="hd r"></i>
+			</span>
 		{/if}
 		{#each days as d (d.a)}
 			<span
@@ -453,8 +457,10 @@
 				class:in={d.b > va + 2 && d.a < va + span - 2}
 				class:today={d.today}
 				style:left="{x(d.a)}px"
-				style:width="{x(d.b) - x(d.a)}px"><small>{d.letter}</small><b class="num">{d.num}</b></span
+				style:width="{x(d.b) - x(d.a)}px"
 			>
+				<small>{d.letter}</small><b class="num">{d.num}</b>
+			</span>
 		{/each}
 	</div>
 </div>

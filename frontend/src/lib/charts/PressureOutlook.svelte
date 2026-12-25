@@ -106,9 +106,9 @@
 <div class="po">
 	<div class="seg sideways" role="group" aria-label="Pressure at" use:glide>
 		{#each levels as l (l.i)}
-			<button aria-pressed={level === l.i} title={l.sub} onclick={() => (picked = l.i)}
-				>{l.label}</button
-			>
+			<button aria-pressed={level === l.i} title={l.sub} onclick={() => (picked = l.i)}>
+				{l.label}
+			</button>
 		{/each}
 	</div>
 	<div bind:clientWidth={measured}>
@@ -147,9 +147,9 @@
 			{/snippet}
 			{#snippet below()}
 				{#each ticks as t (t.d)}
-					<text class="tick" x={xs[t.i]} y={ih + 15} text-anchor={t.i ? 'middle' : 'start'}
-						>{monthDay(t.d)}</text
-					>
+					<text class="tick" x={xs[t.i]} y={ih + 15} text-anchor={t.i ? 'middle' : 'start'}>
+						{monthDay(t.d)}
+					</text>
 				{/each}
 			{/snippet}
 		</Frame>
