@@ -6,3 +6,8 @@ class NoopResizeObserver {
 	disconnect() {}
 }
 globalThis.ResizeObserver ??= NoopResizeObserver as unknown as typeof ResizeObserver;
+// jsdom answers media queries, but can't animate (no element.animate). Without matchMedia
+// the app holds still and shows final states (motion.ts), at its desktop layout.
+Reflect.deleteProperty(window, 'matchMedia');
+// Nor does it take a made-up pointer event's pointer as one it can capture.
+Element.prototype.setPointerCapture = () => {};
