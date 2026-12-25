@@ -19,6 +19,15 @@ export function monthDay(date: string): string {
 	return `${MONTH[m - 1]} ${d}`;
 }
 
+/** Today and the days after it on this device's clock, `n` dates in all. */
+export function datesFrom(now: Date, n: number): string[] {
+	return Array.from({ length: n }, (_, i) =>
+		new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate() + i))
+			.toISOString()
+			.slice(0, 10)
+	);
+}
+
 /** "2 PM", "Noon", "Midnight" from a local ISO time. */
 export function hourLabel(iso: string): string {
 	const h = hourOf(iso);

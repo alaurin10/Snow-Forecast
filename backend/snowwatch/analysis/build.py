@@ -127,6 +127,8 @@ class ForecastInputs:
     # NBM's cloud base and top over the location, by frame time (maps/cloudpoint.py, from
     # the map's cloud frames), for the visibility at each band.
     nbm_clouds: dict[int, CloudAt] | None = None
+    # Whether recent field reports around the location have photos (fieldreports.py).
+    photos: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -818,6 +820,8 @@ def build_snapshot(
             lon=loc.band("mid").lon,
             links=loc.links,
             webcams=loc.webcams,
+            avy_center=loc.avy.center_id if loc.avy and loc.avy.provider == "nac" else None,
+            photos=inputs.photos,
         ),
         run_id=run_id,
         generated_at=now.isoformat(timespec="seconds"),

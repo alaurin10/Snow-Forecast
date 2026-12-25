@@ -1786,6 +1786,7 @@ export interface DailyEns {
  * via the `definition` "LocationMeta".
  */
 export interface LocationMeta {
+	avy_center?: string | null;
 	country: string;
 	id: string;
 	kind: string;
@@ -1795,6 +1796,7 @@ export interface LocationMeta {
 	};
 	lon: number;
 	name: string;
+	photos?: boolean | null;
 	region: string;
 	tz: string;
 	webcams?: Webcam[];

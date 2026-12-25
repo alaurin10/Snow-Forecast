@@ -2,6 +2,8 @@
 // grows, controls keep their size when selected, notices don't push the page down, and
 // a location's Map button opens the map on it.
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import type { OverviewRow, Snapshot } from '../src/lib/types.gen';
+import { loaded } from './settle';
 
 const rect = async (l: Locator) => {
 	const b = (await l.boundingBox())!;
@@ -25,7 +27,7 @@ test('the desktop rail is in the same place on every page', async ({ page }, inf
 	const boxes: number[][] = [];
 	for (const path of ['/', '/calendar', '/map', '/location/whistler', '/settings']) {
 		await page.goto(path, { waitUntil: 'networkidle' });
-		await expect(page.locator('main')).not.toContainText('Loading…', { timeout: 10_000 });
+		await loaded(page);
 		boxes.push(await rect(rail));
 	}
 	for (const b of boxes) expect(b).toEqual(boxes[0]);
@@ -110,6 +112,9 @@ test('phones: only the elevation sticks, as a compact pill', async ({ page }, in
 	const row = page.locator('.mrow');
 	const compact = page.locator('.bandwrap').getByRole('group');
 	await expect(compact).toHaveCount(0);
+	// The tabs' row goes from edge to edge.
+	const tabs = (await page.getByRole('tablist', { name: 'Sections' }).boundingBox())!;
+	expect([tabs.x, tabs.width]).toEqual([0, page.viewportSize()!.width]);
 	await page.evaluate(() => window.scrollTo(0, 900));
 	await expect(compact).toBeVisible();
 	// The conditions row scrolls away with the page; the pill stays at the top.
@@ -205,4 +210,48 @@ test('the phone conditions pill is an icon, the same width whatever it shows', a
 		await page.keyboard.press('Escape');
 		await expect(page.locator('#wxpop')).toHaveCount(0);
 	}
+});
+
+test.describe('a newer forecast', () => {
+	// The answers are changed on their way, which a service worker would hide.
+	test.use({ serviceWorkers: 'block' });
+
+	test('shows by itself on a page left open, and on the map', async ({ page }, info) => {
+		test.skip(info.project.name !== 'desktop', 'the same on a phone');
+		let runs = 0; // finished since the page opened
+		await page.route('**/api/overview', async (route) => {
+			const res = await route.fetch();
+			const rows = (await res.json()) as OverviewRow[];
+			const row = rows.find((r) => r.id === 'rainy')!;
+			row.run_id! += runs;
+			row.next5_cm = 254 * (runs + 1); // 100 inches more each time
+			await route.fulfill({ response: res, json: rows });
+		});
+		await page.route('**/api/locations/rainy', async (route) => {
+			const res = await route.fetch();
+			const snap = (await res.json()) as Snapshot;
+			snap.run_id! += runs;
+			snap.location.name = `Rainy, run ${runs + 1}`;
+			await route.fulfill({ response: res, json: snap });
+		});
+		/** As every few minutes while the page is in view. */
+		const check = () => page.evaluate(() => window.dispatchEvent(new Event('online')));
+
+		await page.goto('/location/rainy');
+		const title = page.getByRole('heading', { level: 1 });
+		await expect(title).toHaveText('Rainy, run 1');
+		await page.getByRole('tab', { name: 'Observed' }).click();
+		runs = 1;
+		await check();
+		await expect(title).toHaveText('Rainy, run 2');
+		await expect(page.getByRole('tab', { selected: true })).toHaveText('Observed');
+
+		// On the map, the place's popup stays open with the new number.
+		await page.getByRole('link', { name: 'View Rainy, run 2 on the map' }).click();
+		const popup = page.locator('.maplibregl-popup');
+		await expect(popup).toContainText('200', { timeout: 20_000 });
+		runs = 2;
+		await check();
+		await expect(popup).toContainText('300');
+	});
 });

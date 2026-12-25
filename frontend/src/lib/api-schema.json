@@ -3191,6 +3191,17 @@
     },
     "LocationMeta": {
       "properties": {
+        "avy_center": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "country": {
           "type": "string"
         },
@@ -3214,6 +3225,17 @@
         },
         "name": {
           "type": "string"
+        },
+        "photos": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "region": {
           "type": "string"

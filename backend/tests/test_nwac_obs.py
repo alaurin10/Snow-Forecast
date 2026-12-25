@@ -285,14 +285,25 @@ def test_api_serves_nwac_observations_with_avalanche_canadas(
     assert {x["report"]["title"] for x in body["reports"]} >= {"Silver Basin", "Pan Point"}
     # Snoqualmie (zone 3028) has neither near.
     assert client.get("/api/locations/snoqualmie/nearby").json()["photo_reports"] == []
+    # What a forecast run asks, so the Webcams tab is known with the forecast.
+    from snowwatch import fieldreports
+    from snowwatch.locations.service import list_locations
+
+    locs = {loc.id: loc for loc in list_locations(conn)}
+    others = [fieldreports.place_of(loc) for loc in locs.values()]
+    assert fieldreports.has_photos(settings, locs["crystal"], others)
+    assert not fieldreports.has_photos(settings, locs["snoqualmie"], others)
+    settings.nwac_obs_path.unlink()
+    settings.obs_path.unlink()
+    assert not fieldreports.has_photos(settings, locs["crystal"], others)
 
 
 def test_photos_go_to_the_closest_location_and_zones_come_from_outlines(tmp_path: Path) -> None:
-    from snowwatch.api import public
-    from snowwatch.api.models import NearbyReport
+    from snowwatch import fieldreports
+    from snowwatch.api.public import area_groups
 
-    def rep(rid: str, km: float, zone: str | None = None) -> NearbyReport:
-        props = observations.ObsProps(
+    def rep(rid: str, zone: str | None = None) -> observations.ObsProps:
+        return observations.ObsProps(
             id=rid,
             title=rid,
             time="2026-11-24T20:00+00:00",
@@ -303,7 +314,6 @@ def test_photos_go_to_the_closest_location_and_zones_come_from_outlines(tmp_path
             zone=zone,
             photos=[observations.ObsPhoto(url=f"{MEDIA}a.jpg", thumb=f"{MEDIA}b.jpg")],
         )
-        return NearbyReport(report=props, distance_km=km)
 
     square = {
         "type": "Polygon",
@@ -324,35 +334,30 @@ def test_photos_go_to_the_closest_location_and_zones_come_from_outlines(tmp_path
             }
         )
     )
-    index = public.read_zone_index(zfile)
+    index = fieldreports.read_zone_index(zfile)
     assert index is not None and [z[0] for z in index] == ["nac:3023"]
-    assert public.zone_at(index, 46.5, -121.5) == "nac:3023"
-    assert public.zone_at(index, 48.0, -121.5) is None
-    assert public.read_zone_index(tmp_path / "none.geojson") is None
+    assert fieldreports.zone_at(index, 46.5, -121.5) == "nac:3023"
+    assert fieldreports.zone_at(index, 48.0, -121.5) is None
+    assert fieldreports.read_zone_index(tmp_path / "none.geojson") is None
 
     crystal, paradise = ("crystal", 46.935, -121.475), ("paradise", 46.786, -121.735)
     reports = [
-        (rep("muir", 26.0), 46.83, -121.73),  # by Paradise: in the zone (by its outline)
-        (rep("silver", 2.0), 46.91, -121.49),  # by Crystal
-        (rep("paradise-near", 18.0), 46.80, -121.72),  # within 20 km, but Paradise's
-        (rep("east", 30.0, zone="nac:3027"), 46.9, -121.1),  # another zone
-        (rep("nopics", 1.0), 46.93, -121.47),
+        (rep("muir"), 26.0, ("muir", 46.83, -121.73)),  # by Paradise: in the zone (outline)
+        (rep("silver"), 2.0, ("silver", 46.91, -121.49)),  # by Crystal
+        # Within 20 km, but Paradise's.
+        (rep("paradise-near"), 18.0, ("paradise-near", 46.80, -121.72)),
+        (rep("east", zone="nac:3027"), 30.0, ("east", 46.9, -121.1)),  # another zone
     ]
-    reports[-1][0].report.photos = []
-    got = public.area_groups(
-        "crystal", "nac:3023", reports, [crystal, paradise], index, photos_only=True
-    )
+    got = area_groups("crystal", "nac:3023", reports, [crystal, paradise], index)
     assert [(r.report.id, r.group) for r in got] == [
         ("silver", "near"),
         ("muir", "zone"),
         ("paradise-near", "zone"),
     ]
-    at_paradise = public.area_groups(
-        "paradise", "nac:3023", reports, [crystal, paradise], index, photos_only=True
-    )
+    at_paradise = area_groups("paradise", "nac:3023", reports, [crystal, paradise], index)
     assert (at_paradise[0].report.id, at_paradise[0].group) == ("paradise-near", "near")
     # A location with no known zone shows only what's near it.
-    alone = public.area_groups("crystal", None, reports, [crystal], index, photos_only=True)
+    alone = area_groups("crystal", None, reports, [crystal], index)
     assert [r.report.id for r in alone] == ["silver", "paradise-near"]
 
 

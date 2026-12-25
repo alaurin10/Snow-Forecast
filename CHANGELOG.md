@@ -130,6 +130,15 @@ Notable changes to Snow Watch. The format follows
 
 ### Changed
 
+- **A page left open keeps itself current.** The forecasts are asked for every 5 minutes
+  while the app is in view, and when it's opened again, so Overview, Calendar, Compare, the
+  list of locations and a location's page show a newer forecast in place, with no reload.
+  The map keeps an open popup open. Nearby stations and avalanche ratings follow too, and a
+  spot looks for a newer forecast every hour.
+- **Pages hold still as they load.** Overview, Calendar and a location start with last
+  time's locations in their places and fill in, where a small "Loading…" used to be
+  replaced by the whole page. On an upright tablet a location's elevations are always under
+  its tabs.
 - **One popup window everywhere.** Alerts, a day hour by hour, a period's details, storms,
   sharing, Compare's lists, jump to a location, and the map's About, Offline maps and
   avalanche warning all open as the same card in the middle of the screen, a little low,
@@ -368,6 +377,14 @@ Notable changes to Snow Watch. The format follows
 
 ### Fixed
 
+- **The app opens on a weak signal.** It waited on the network however long that took; after
+  3 seconds it now opens from the copy on the device. With the server out of reach it shows
+  the saved forecast and says so, where Cloudflare's error page used to come instead.
+- **The Webcams tab is there from the start.** It came once the field reports had loaded, and
+  moved the other tabs.
+- The tabs on a phone's location page scroll to the right edge of the screen.
+- The avalanche layer's settings, ATES ratings, stations, field reports and "Full forecast
+  here" are asked for again after a failed load, not only when the map is opened again.
 - **Closing things looks right.** A popup, Layers or the map's panel drops off the foot of
   the screen when it's closed; swiped away, it no longer comes back into view and fades.
   Changing the control at the foot of the map (Base, Terrain, Weather) swaps it in place,

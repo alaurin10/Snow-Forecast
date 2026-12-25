@@ -137,6 +137,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.answer(200, blend[0] if isinstance(blend, list) else blend)
             name = "upper" if "wind_speed_850hPa" in hourly else "multi"
             return self.answer(200, one_model(ANSWERS[name], q.get("models", "")))
+        if url.path == "/alerts/active":  # the US weather service's (serve.sh): none
+            return self.answer(200, {"features": []})
         self.answer(404, {"error": True, "reason": "not here"})
 
 

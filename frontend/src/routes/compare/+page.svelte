@@ -10,13 +10,13 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { untrack } from 'svelte';
-	import { getCompareDays, getOverview, getSnapshot } from '../../lib/api';
+	import { getCompareDays, getSnapshot } from '../../lib/api';
+	import { forecasts } from '../../lib/forecasts.svelte';
 	import { prefs } from '../../lib/prefs.svelte';
 	import { viewport } from '../../lib/viewport.svelte';
-	import { friendlyError } from '../../lib/errors';
 	import { snow } from '../../lib/units';
 	import { stepHours } from '../../lib/charts/forecast';
-	import type { CompareOut, OverviewRow, Snapshot } from '../../lib/types.gen';
+	import type { CompareOut, Snapshot } from '../../lib/types.gen';
 	import {
 		addGroup,
 		addLocation,
@@ -60,16 +60,7 @@
 
 	const BAND_NAMES: Record<BandName, string> = { base: 'Base', mid: 'Mid', summit: 'Summit' };
 
-	let rows = $state<OverviewRow[] | null>(null);
-	let error = $state<string | null>(null);
-	let retry = $state(0);
-	$effect(() => {
-		void retry; // the Try again button runs this again
-		error = null;
-		getOverview()
-			.then((r) => (rows = r))
-			.catch((e: Error) => (error = friendlyError(e)));
-	});
+	const rows = $derived(forecasts.rows);
 	const nameOf = (id: string) => rows?.find((r) => r.id === id)?.name ?? id;
 
 	// --- The open comparison: in the URL; with none there, the one open last -------------
@@ -115,17 +106,26 @@
 
 	// --- Each location's forecast ----------------------------------------------------------
 	let snaps = $state.raw<Record<string, Snapshot | 'error'>>({});
-	// Asked for once each. Not reactive on purpose: the answers land in `snaps`.
+	// Each is asked for once, then again when the overview says it has a newer forecast
+	// (swapped in where the old one shows) or, after a failure, with the next check.
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, never rendered
-	const asked = new Set<string>();
+	const asking = new Set<string>();
 	$effect(() => {
-		for (const id of cmp.locs) {
-			if (asked.has(id)) continue;
-			asked.add(id);
-			getSnapshot(id)
-				.then((s) => (snaps = { ...snaps, [id]: s }))
-				.catch(() => (snaps = { ...snaps, [id]: 'error' }));
-		}
+		void forecasts.checks;
+		const locs = cmp.locs;
+		untrack(() => {
+			for (const id of locs) {
+				const had = snaps[id];
+				const run = typeof had === 'object' ? (had.run_id ?? 0) : 0;
+				const newest = rows?.find((r) => r.id === id)?.run_id ?? 0;
+				if (asking.has(id) || (run && newest <= run)) continue;
+				asking.add(id);
+				getSnapshot(id, { fresh: !!run })
+					.then((s) => (snaps = { ...snaps, [id]: s }))
+					.catch(() => run || (snaps = { ...snaps, [id]: 'error' }))
+					.finally(() => asking.delete(id));
+			}
+		});
 	});
 	const loaded = $derived(
 		cmp.locs.flatMap((id) => {
@@ -222,9 +222,10 @@
 	}
 	// Every location's days from the server, so the list can show and rank the metric
 	// being compared, over the days the chart shows, at the chosen band.
-	let allDays = $state<CompareOut | null>(null);
+	let allDays = $state.raw<CompareOut | null>(null);
 	$effect(() => {
-		getCompareDays()
+		void rows; // again when a forecast changes
+		getCompareDays(untrack(() => !!allDays))
 			.then((d) => (allDays = d))
 			.catch(() => {});
 	});
@@ -444,8 +445,8 @@
 	</button>
 {/snippet}
 
-{#if error}
-	<ErrorNote message={error} onretry={() => retry++} />
+{#if forecasts.error}
+	<ErrorNote message={forecasts.error} onretry={() => forecasts.retry()} />
 {:else if !rows}
 	<p class="loading glass" aria-live="polite">Loading…</p>
 {:else if !cmp.locs.length}

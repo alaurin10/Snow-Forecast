@@ -1,45 +1,35 @@
 <script lang="ts">
 	import ErrorNote from '../../lib/components/ErrorNote.svelte';
-	import { friendlyError } from '../../lib/errors';
 	import { hscroll } from '../../lib/hscroll';
 	import { resolve } from '$app/paths';
-	import { getOverview } from '../../lib/api';
+	import { forecasts } from '../../lib/forecasts.svelte';
 	import { prefs } from '../../lib/prefs.svelte';
 	import { converters, snow, snowNum } from '../../lib/units';
 	import { bucket, EDGES_CM } from '../../lib/calendar';
 	import { dayPairs } from '../../lib/daybars';
 	import { stormCycles } from '../../lib/stormcycles';
-	import { monthDay, weekday } from '../../lib/time';
-	import type { OverviewRow } from '../../lib/types.gen';
+	import { datesFrom, monthDay, weekday } from '../../lib/time';
 	import { viewport } from '../../lib/viewport.svelte';
 	import type { StormCycle } from '../../lib/stormcycles';
 	import LocationDaySheet from '../../lib/components/LocationDaySheet.svelte';
 	import StormSheet from '../../lib/components/StormSheet.svelte';
 	import { MANY, favourites, filterRows, groupRows } from '../../lib/locgroups.svelte';
 
-	let rows = $state<OverviewRow[] | null>(null);
-	let error = $state<string | null>(null);
-	let retry = $state(0);
+	// Until the rows are in, last time's locations hold their places with blank days.
+	const rows = $derived(forecasts.listed);
+	const pending = $derived(!forecasts.rows);
 
 	// The tiles fill in once, in a wave from the top left, as the grid first arrives.
 	let filled = $state(false);
 	$effect(() => {
-		if (!rows || filled) return;
+		if (pending || filled) return;
 		const t = setTimeout(() => (filled = true), 1400);
 		return () => clearTimeout(t);
 	});
 
-	$effect(() => {
-		void retry; // the Try again button runs this again
-		error = null;
-		getOverview()
-			.then((r) => (rows = r))
-			.catch((e: Error) => (error = friendlyError(e)));
-	});
-
 	const c = $derived(converters(prefs.units));
 	// In the order set on the Manage page.
-	const shown = $derived((rows ?? []).filter((r) => r.run_id != null));
+	const shown = $derived(pending ? rows : rows.filter((r) => r.run_id != null));
 	const DAYS = 16; // today and the next 15 (milestone 4B)
 	// A day counts as rainy with at least 1 mm (0.04 in) of rain and almost no snow.
 	const WET_MM = 1;
@@ -79,7 +69,9 @@
 			: [{ label: '', rows: grid }]
 	);
 	const dates = $derived(
-		[...new Set(grid.flatMap((g) => [...g.days.keys()]))].sort().slice(0, DAYS)
+		pending
+			? datesFrom(new Date(), DAYS)
+			: [...new Set(grid.flatMap((g) => [...g.days.keys()]))].sort().slice(0, DAYS)
 	);
 	const today = $derived(
 		shown.flatMap((r) => r.periods ?? []).find((p) => p.label === 'Today' || p.label === 'Tonight')
@@ -125,6 +117,12 @@
 
 <svelte:head><title>Calendar · Snow Watch</title></svelte:head>
 
+{#snippet name(r: { id: string; name: string })}
+	{#if r.name}<a href={resolve('/location/[id]', { id: r.id })}>{r.name}</a>{:else}<span
+			class="mp-skel"
+		></span>{/if}
+{/snippet}
+
 <header class="head">
 	<h1>Calendar</h1>
 	<span class="sub glass" title="Every location, next {DAYS} days · snow per day"
@@ -132,11 +130,9 @@
 	>
 </header>
 
-{#if error}
-	<ErrorNote message={error} onretry={() => retry++} />
-{:else if !rows}
-	<p class="loading glass" aria-live="polite">Loading…</p>
-{:else if !rows.some((r) => r.periods?.length)}
+{#if forecasts.error}
+	<ErrorNote message={forecasts.error} onretry={() => forecasts.retry()} />
+{:else if !pending && !rows.some((r) => r.periods?.length)}
 	<p class="card muted">
 		{rows.length
 			? 'No forecasts yet: the first run hasn’t finished.'
@@ -145,7 +141,21 @@
 {:else if viewport.phone}
 	<!-- Phones: the storm cards scroll away with the page; only the dates stay pinned. Each
 	     location's name sits above its row, so all ten days fit with no sideways scrolling. -->
-	{#if storms.length}
+	{#if pending && forecasts.stormsLast}
+		<ul class="mstorms" aria-hidden="true">
+			{#each { length: forecasts.stormsLast }, k (k)}
+				<li class:first={k === 0}>
+					<div class="sbtn">
+						<span class="ms-when">&nbsp;</span>
+						<span class="ms-top">&nbsp;</span>
+						<span class="ms-more">&nbsp;</span>
+					</div>
+				</li>
+			{/each}
+		</ul>
+	{:else if pending}
+		<p class="mnone">&nbsp;</p>
+	{:else if storms.length}
 		<ul class="mstorms">
 			{#each storms as s, k (s.start + s.end)}
 				<li class:first={k === 0}>
@@ -186,7 +196,13 @@
 	<!-- The card scrolls with the page (no scroll box of its own to trap a swipe); its dates
 	     row stays pinned at the top of the screen. With sixteen days the rows scroll sideways
 	     and the dates follow them; the names stay in view on the left. -->
-	<div class="mgrid" class:wide={phoneWide} style:--vw="{gridW}px" bind:clientWidth={gridW}>
+	<div
+		class="mgrid"
+		class:wide={phoneWide}
+		style:--vw="{gridW}px"
+		bind:clientWidth={gridW}
+		aria-busy={pending}
+	>
 		<div class="mdates" aria-hidden="true">
 			<div class="mdgrid" style:--n={dates.length} bind:this={datesEl}>
 				{#each dates as d (d)}
@@ -203,13 +219,15 @@
 					{#each grp.rows as g, ri (g.r.id)}
 						<li>
 							<div class="mname">
-								<a href={resolve('/location/[id]', { id: g.r.id })}>{g.r.name}</a>
-								<span class="num">{snow(g.total, prefs.units)}</span>
+								{@render name(g.r)}
+								<span class="num">{pending ? '' : snow(g.total, prefs.units)}</span>
 							</div>
 							<div class="mcells" style:--n={dates.length}>
 								{#each dates as d, j (d)}
 									{@const day = g.days.get(d)}
-									{#if day}
+									{#if pending}
+										<span class="heat wait b0"></span>
+									{:else if day}
 										<button
 											class="heat b{bucket(day.cm)}"
 											style:--wave={Math.min(ri, 10) + j}
@@ -240,7 +258,15 @@
 {:else}
 	<section class="card storms">
 		<h2>Storms ahead</h2>
-		{#if storms.length}
+		{#if pending && forecasts.stormsLast}
+			<ul aria-hidden="true">
+				{#each { length: forecasts.stormsLast }, k (k)}<li>
+						<div class="srow wait">&nbsp;</div>
+					</li>{/each}
+			</ul>
+		{:else if pending}
+			<p>&nbsp;</p>
+		{:else if storms.length}
 			<ul>
 				{#each storms as s (s.start + s.end)}
 					<li>
@@ -266,7 +292,7 @@
 		{/if}
 	</section>
 
-	<section class="card gridcard">
+	<section class="card gridcard" aria-busy={pending}>
 		{#if many}
 			<div class="lfilter">
 				<input
@@ -300,13 +326,13 @@
 							>{/if}
 						{#each grp.rows as g, ri (g.r.id)}
 							<tr class:hot={hover?.id === g.r.id}>
-								<th class="loc" scope="row"
-									><a href={resolve('/location/[id]', { id: g.r.id })}>{g.r.name}</a></th
-								>
+								<th class="loc" scope="row">{@render name(g.r)}</th>
 								{#each dates as d, j (d)}
 									{@const day = g.days.get(d)}
 									<td>
-										{#if day}
+										{#if pending}
+											<span class="tile wait b0"></span>
+										{:else if day}
 											<button
 												class="tile b{bucket(day.cm)}"
 												style:--wave={Math.min(ri, 10) + j}
@@ -335,7 +361,7 @@
 										{/if}
 									</td>
 								{/each}
-								<td class="tot num">{snowNum(g.total, prefs.units)}</td>
+								<td class="tot num">{pending ? '' : snowNum(g.total, prefs.units)}</td>
 							</tr>
 						{/each}
 					{/each}
@@ -400,11 +426,9 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
-	.loading {
-		display: inline-block;
-		padding: 8px 16px;
-		border-radius: 999px;
-		color: var(--text-2);
+	/* Blank until the forecasts are in. */
+	.wait {
+		pointer-events: none;
 	}
 	h2 {
 		margin: 0 0 6px;
@@ -549,8 +573,8 @@
 		transition-duration: 60ms;
 	}
 	/* Motion Full: the grid fills in as it arrives, a diagonal wave of tiles. */
-	:global(:root:not([data-motion])) .cal:not(.filled) .tile,
-	:global(:root:not([data-motion])) .mrows:not(.filled) .heat {
+	:global(:root:not([data-motion])) .cal:not(.filled) .tile:not(.wait),
+	:global(:root:not([data-motion])) .mrows:not(.filled) .heat:not(.wait) {
 		animation: tile-in 420ms var(--ease-out) backwards;
 		animation-delay: calc(var(--wave, 0) * 22ms + 80ms);
 	}
@@ -592,6 +616,8 @@
 		color: var(--c-ink-dark);
 	}
 	.tot {
+		box-sizing: border-box;
+		min-width: 66px; /* the biggest totals, so the columns hold still */
 		font-size: var(--fs-sm);
 		font-weight: 600;
 		padding: 0 12px !important;

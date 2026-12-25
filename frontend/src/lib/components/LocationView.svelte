@@ -9,7 +9,7 @@
      A spot (`snap.spot`) has no trend, scorecard or webcams, opens at its own band, and
      says so; the route mounts one per place (keyed), and passes loaders for the rest. -->
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
 	import { safeHref } from '../links';
 	import { resolve } from '$app/paths';
 	import { prefs, type BandName } from '../prefs.svelte';
@@ -64,23 +64,30 @@
 	import DaySheet from '../charts/DaySheet.svelte';
 	import type { LoadState } from '../load';
 	import { getMeta } from '../api';
+	import { forecasts } from '../forecasts.svelte';
+	import { visibleInterval } from '../visibleInterval';
 	import { glide } from '../glide';
 	import { scrollIntoViewMotion, pop } from '../motion';
 	import Roll from './Roll.svelte';
 	import { spotTitle } from '../spotname';
 
+	type Load<T> = (fresh: boolean) => Promise<T>;
 	interface Props {
-		/** The forecast; replaced in place when `refresh` brings a newer one. */
+		/** The forecast; replaced in place when a newer one comes. */
 		snap: Snapshot;
 		/** The location's id, or the spot's (`spot-…`): the shell's keys and rail use it. */
 		id: string;
 		/** A newer copy of the forecast, once the clock runs past its hours. */
 		refresh?: () => Promise<Snapshot>;
-		/** Each loader is optional: a section without one is hidden or says there's none. */
-		loadTrend?: () => Promise<TrendOut>;
-		loadVerification?: () => Promise<VerificationOut>;
-		loadNearby?: () => Promise<NearbyOut>;
-		loadAvalanche?: () => Promise<AvalancheView | null>;
+		/** Each loader is optional: a section without one is hidden or says there's none.
+		 *  Asked again while the page is open, `fresh` wants the newest the server has. */
+		loadTrend?: Load<TrendOut>;
+		loadVerification?: Load<VerificationOut>;
+		loadNearby?: Load<NearbyOut>;
+		loadAvalanche?: Load<AvalancheView | null>;
+		/** The page's loading shape was on screen: the cards take its place where they are,
+		 *  rather than rise in. */
+		still?: boolean;
 		/** A period to open at once (a deep link from the Calendar). */
 		openPeriod?: string | null;
 		/** Where the map button goes, and the Compare button (none for a spot). */
@@ -101,6 +108,7 @@
 		loadVerification,
 		loadNearby,
 		loadAvalanche,
+		still = false,
 		openPeriod = null,
 		mapHref,
 		compareHref = null,
@@ -135,60 +143,88 @@
 			.catch(() => {});
 	});
 
-	// The rest of the page's data, once (the route mounts a new view for another place).
-	// Answers that arrive after the page is gone are dropped.
+	// A period from the address opens at once (the route mounts a new view for another place).
 	$effect(() => {
-		let live = true;
-		crosshair.reset();
-		if (openPeriod) {
-			const s = snap;
-			const b = s.bands.find((x) => x.band === prefs.band) ?? s.bands[1];
-			selected = b.periods.find((x) => x.key === openPeriod) ?? null;
-		}
-		loadTrend?.()
-			.then((t) => live && (trend = t))
-			.catch(() => live && (trend = null));
-		if (loadVerification)
-			loadVerification()
-				.then((v) => {
-					if (!live) return;
-					scores = v;
-					scoresLoad = 'ready';
-				})
-				.catch(() => live && (scoresLoad = 'error'));
-		else scoresLoad = 'ready';
-		if (loadNearby)
-			loadNearby()
-				.then((n) => {
-					if (!live) return;
-					nearby = n;
-					nearbyLoad = 'ready';
-				})
-				.catch(() => live && (nearbyLoad = 'error'));
-		else nearbyLoad = 'ready';
-		if (loadAvalanche)
-			loadAvalanche()
-				.then((v) => {
-					if (!live) return;
-					avy = v;
-					avyLoad = 'ready';
-				})
-				.catch(() => live && (avyLoad = 'error'));
-		else avyLoad = 'ready';
-		return () => (live = false);
+		const key = openPeriod;
+		untrack(() => {
+			crosshair.reset();
+			if (!key) return;
+			const b = snap.bands.find((x) => x.band === prefs.band) ?? snap.bands[1];
+			selected = b.periods.find((x) => x.key === key) ?? null;
+		});
 	});
 
+	// The rest of the page's data, loaded beside the forecast and again with each newer one.
+	// What's shown stays until the answer is in, and stays if it fails. Answers that arrive
+	// after the page is gone are dropped.
+	const made = $derived(snap.generated_at);
+	function beside<T>(
+		loader: () => Load<T> | undefined,
+		show: (v: T) => void,
+		state: (s: LoadState) => void = () => {},
+		also: () => unknown = () => {}
+	) {
+		let have = false;
+		$effect(() => {
+			void made;
+			also();
+			const load = untrack(loader);
+			if (!load) return state('ready');
+			let live = true;
+			untrack(() => load(have)).then(
+				(v) => {
+					if (!live) return;
+					have = true;
+					show(v);
+					state('ready');
+				},
+				() => live && !have && state('error')
+			);
+			return () => (live = false);
+		});
+	}
+	// Stations report every hour, between forecasts too.
+	let halfHours = $state(0);
+	$effect(() => visibleInterval(() => halfHours++, 30 * 60_000));
+	beside(
+		() => loadTrend,
+		(t) => (trend = t)
+	);
+	beside(
+		() => loadVerification,
+		(v) => (scores = v),
+		(l) => (scoresLoad = l)
+	);
+	beside(
+		() => loadNearby,
+		(n) => (nearby = n),
+		(l) => (nearbyLoad = l),
+		() => halfHours
+	);
+	// A rating is hidden once it expires, so it's looked at again with every check.
+	beside(
+		() => loadAvalanche,
+		(v) => (avy = v),
+		(l) => (avyLoad = l),
+		() => forecasts.checks
+	);
+
+	// Webcams where the owner added some (on the Manage page), where recent field reports
+	// nearby have photos, or where the avalanche center's observations are linked. The
+	// forecast says which, so the tab is there from the start; one from before it did waits
+	// for the reports and the bulletin. Never for a spot.
+	const webcamsTab = $derived.by(() => {
+		const at = snap.location;
+		if (spot) return false;
+		if (at.webcams?.length) return true;
+		if (at.photos == null) return !!nearby?.photo_reports?.length || !!centerObservations(avy?.doc);
+		return at.photos || !!centerObservations({ provider: 'nac', center_id: at.avy_center });
+	});
 	const tabs = $derived<Section[]>([
 		...(snap.location.kind === 'backcountry'
 			? (['forecast', 'backcountry', 'confidence', 'observed'] as const)
 			: (['forecast', 'confidence', 'backcountry', 'observed'] as const)),
-		// Webcams where the owner added some (on the Manage page), where recent field
-		// reports nearby have photos, or where the avalanche center's observations are
-		// linked. Never for a spot.
-		...(!spot &&
-		(snap.location.webcams?.length || nearby?.photo_reports?.length || centerObservations(avy?.doc))
-			? (['webcams'] as const)
-			: [])
+		...(webcamsTab ? (['webcams'] as const) : [])
 	]);
 	// Webcams open, then a location without any: back to its forecast.
 	$effect(() => {
@@ -261,10 +297,12 @@
 			out.unshift({ type: 'avalanche_danger', severity: 'warning', value: avy.today_max });
 		return out;
 	});
+	/** The open period as a newer forecast has it, once one has been swapped in. */
+	const period = $derived(
+		selected && (band.periods.find((p) => p.key === selected!.key) ?? selected)
+	);
 	const selectedDay = $derived(
-		selected && selected.kind === 'day'
-			? ((snap?.days ?? []).find((d) => d.date === selected!.date) ?? null)
-			: null
+		period?.kind === 'day' ? ((snap?.days ?? []).find((d) => d.date === period.date) ?? null) : null
 	);
 	// Day by day as an image: as many days as the chart shows (at least 3), up to the data.
 	const SHARE_DAYS = [3, 5, 7, 10, 16] as const;
@@ -324,6 +362,12 @@
 	const alertLead = $derived(alerts[0] ?? null);
 	let alertsOpen = $state(false);
 	const next5 = $derived(band?.windows['next5'] ?? null);
+
+	/** The cards that take the loading shape's place don't rise in; other sections' still do. */
+	function inPlace(node: HTMLElement) {
+		if (still)
+			for (const c of node.querySelectorAll<HTMLElement>('.card')) c.style.animation = 'none';
+	}
 
 	// Once the page's elevation picker has scrolled away, the compact one slides in.
 	let stuck = $state(false);
@@ -703,7 +747,7 @@
 		</header>
 		<!-- eslint-enable svelte/no-navigation-without-resolve -->
 		<!-- Which section and which elevation: two pills that scroll with the page. -->
-		<div class="ltools" bind:this={toolsEl}>
+		<div class="ltools" class:place={!spot} bind:this={toolsEl}>
 			{@render sectionTabs()}
 			{#if spot}
 				<p class="glass spotelev" title="The terrain's elevation where you tapped">
@@ -788,7 +832,7 @@
 	{#if phone}{@render sectionTabs()}{/if}
 
 	<!-- The alert's row, for the charts' height (ForecastChart's --plot-h). -->
-	<div class="tabbody" style:--alert-h={alertLead ? 'var(--alert-row)' : '0px'}>
+	<div class="tabbody" style:--alert-h={alertLead ? 'var(--alert-row)' : '0px'} use:inPlace>
 		{#if tab === 'forecast'}
 			<div class="stackcol">
 				{#if phone}
@@ -974,9 +1018,9 @@
 			onclose={() => (hourlyDay = null)}
 		/>
 	{/if}
-	{#if selected}
+	{#if period}
 		<PeriodSheet
-			period={selected}
+			{period}
 			bandLabel={band.label}
 			{units}
 			day={selectedDay}
@@ -1202,14 +1246,22 @@
 		min-width: 104px;
 		line-height: 1.2;
 	}
-	/* Tablets: a little tighter, so the tabs and the elevation share one row. */
-	@media (max-width: 1099px) {
+	/* Narrower windows: a little tighter, so the tabs and the elevation share one row. */
+	@media (max-width: 1279px) {
 		.ltools .tabs button {
 			padding: 0 14px;
 		}
 		.seg.elev button {
 			min-width: 86px;
 			padding: 0 10px;
+		}
+	}
+	/* Upright tablets have no room for five tabs beside three elevations: a row each, for
+	   every location, however many tabs or whatever its elevations are called. */
+	@media (max-width: 899px) and (orientation: portrait) {
+		.ltools.place {
+			flex-direction: column;
+			align-items: flex-start;
 		}
 	}
 	.bn {
@@ -1640,6 +1692,7 @@
 	.tabs.under {
 		display: flex;
 		width: auto;
+		max-width: none; /* edge to edge, past the page's own margins */
 		margin: 0 -16px 12px;
 		padding: 0 6px;
 		border: 0;

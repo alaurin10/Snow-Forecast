@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { loaded } from './settle';
 
 // Milestone 4B: forecasts to 16 days (today and the next 15). The rebuilt fixtures reach
 // about 15.4 days from their capture, and the app runs at that moment.
@@ -65,7 +66,7 @@ test('the day by day lists 16 days, without ratings past day 10', async ({ page,
 
 test('the Calendar shows 16 days; a phone scrolls them sideways', async ({ page, isMobile }) => {
 	await page.goto('/calendar');
-	await expect(page.locator('main')).not.toContainText('Loading…', { timeout: 10_000 });
+	await loaded(page);
 	if (isMobile) {
 		const card = page.locator('.mgrid');
 		await expect(card).toHaveClass(/wide/);

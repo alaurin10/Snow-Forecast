@@ -5,7 +5,7 @@ from __future__ import annotations
 import gzip
 import logging
 import sqlite3
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Any
@@ -15,8 +15,8 @@ from fastapi.responses import Response
 
 from snowwatch import (
     avalanche,
+    fieldreports,
     modelwatch,
-    observations,
     spots,
 )
 from snowwatch import avalanche_zones as zones
@@ -66,9 +66,20 @@ from snowwatch.avalanche import AvalancheView
 from snowwatch.avalanche_zones import ZonesOut
 from snowwatch.config import ForecastConfig, get_forecast_config
 from snowwatch.doc import BandOut, Snapshot
-from snowwatch.geo import bbox, contains, haversine_km
+from snowwatch.fieldreports import (
+    NEAR_KM,
+    Place,
+    ZoneIndex,
+    cached,
+    group_of,
+    place_of,
+    zone_at,
+    zone_index,
+    zone_of,
+)
 from snowwatch.http import LOCAL_SUFFIX
 from snowwatch.locations import service
+from snowwatch.observations import ObsProps
 from snowwatch.settings import Settings
 from snowwatch.sources.openmeteo import SOURCE
 from snowwatch.store import repo
@@ -130,15 +141,10 @@ CONCERN_CAPTION = (
     "Ground it leaves clear isn't safe ground."
 )
 
-# Around a location (the Observed tab): how far to look, and how many to list.
-NEARBY_KM = 60.0
+# Around a location: how many field reports to list (fieldreports.py says which are its own).
 NEARBY_REPORTS = 8
 NEARBY_PHOTO_REPORTS = 24
 NEARBY_AREA_REPORTS = 16  # the Backcountry tab's recent observations
-# The Webcams tab's photos: "near" a location within this distance and closer to it than to
-# any other location; farther ones only if in the same avalanche zone (and NEARBY_KM).
-NEAR_KM = 20.0
-_obs_cache: dict[str, tuple[float, observations.ObsOut | None]] = {}
 
 # Decoded snapshots, by location: (run_id, snapshot). A newer run replaces the entry.
 _snapshots: dict[str, tuple[int, Snapshot]] = {}
@@ -164,73 +170,22 @@ def latest_snapshots(conn: sqlite3.Connection) -> dict[str, Snapshot]:
     return out
 
 
-def _cached[T](
-    cache: dict[str, tuple[float, T | None]], path: Path, read: Callable[[Path], T | None]
-) -> T | None:
-    """A file parsed once per change (its modification time), or None while it is missing."""
-    try:
-        mtime = path.stat().st_mtime
-    except OSError:
-        return None
-    hit = cache.get(str(path))
-    if hit is None or hit[0] != mtime:
-        hit = (mtime, read(path))
-        cache[str(path)] = hit
-    return hit[1]
-
-
-# Each avalanche zone's id, name, outline and its box, from the map's zones file.
-ZoneIndex = list[tuple[str, str, dict[str, Any], tuple[float, float, float, float]]]
-_zone_index_cache: dict[str, tuple[float, ZoneIndex | None]] = {}
-
-
-def read_zone_index(path: Path) -> ZoneIndex | None:
-    data = zones.read_zones(path)
-    if data is None:
-        return None
-    out: ZoneIndex = []
-    for f in data.get("features") or []:
-        geom = f.get("geometry") if isinstance(f, dict) else None
-        box = bbox(geom) if isinstance(geom, dict) else None
-        if geom is None or box is None:
-            continue
-        doc = (f.get("properties") or {}).get("doc") or {}
-        out.append((str(f.get("id")), str(doc.get("zone") or ""), geom, box))
-    return out
-
-
-def zone_at(index: ZoneIndex, lat: float, lon: float) -> str | None:
-    """The id of the avalanche zone the point is in ("nac:3023"), or None."""
-    for zid, _, geom, (w, s, e, n) in index:
-        if w <= lon <= e and s <= lat <= n and contains(geom, lat, lon):
-            return zid
-    return None
-
-
 def area_groups(
     loc_id: str,
     loc_zone: str | None,
-    reports: list[tuple[NearbyReport, float, float]],
-    others: list[tuple[str, float, float]],
+    reports: list[tuple[ObsProps, float, Place]],
+    others: list[Place],
     index: ZoneIndex,
-    *,
-    photos_only: bool = False,
 ) -> list[NearbyReport]:
     """The reports that belong to a location, each marked "near" or "zone", near first:
-    for the Backcountry tab's recent observations and (`photos_only`) the Webcams tab's
-    photos. `reports` come with their (lat, lon); `others` is every location's
-    (id, lat, lon), to give a report to the closest one."""
+    the Backcountry tab's recent observations and the Webcams tab's photos. `reports` come
+    with their distance and place; `others` is every location, to give a report to the
+    closest one."""
     out = []
-    for r, lat, lon in reports:
-        if photos_only and not r.report.photos:
-            continue
-        nearest = min(others, key=lambda o: haversine_km(o[1], o[2], lat, lon), default=None)
-        if r.distance_km <= NEAR_KM and (nearest is None or nearest[0] == loc_id):
-            out.append(r.model_copy(update={"group": "near"}))
-            continue
-        zone = r.report.zone or zone_at(index, lat, lon)
-        if loc_zone and zone == loc_zone:
-            out.append(r.model_copy(update={"group": "zone"}))
+    for report, km, at in reports:
+        group = group_of(loc_id, loc_zone, report, km, at, others, index)
+        if group is not None:
+            out.append(NearbyReport(report=report, distance_km=km, group=group))
     # Near ones first (each group stays newest first), so a cap never drops them for others.
     return sorted(out, key=lambda r: r.group != "near")
 
@@ -411,31 +366,17 @@ def nearby_at(
     *,
     location_id: str,
     loc_zone: str | None = None,
-    others: list[tuple[str, float, float]] | None = None,
+    others: list[Place] | None = None,
     the_board: BoardOut | None = None,
 ) -> NearbyOut:
     """The recent field reports around a point (local files only): a saved location's mid
     band, or a spot. `loc_zone`: its avalanche zone, when known ("nac:3023"), else looked
-    up by point; `others`: every saved location's (id, lat, lon), so a report near several
-    goes to the closest; `the_board`: its stations' last days."""
-
-    def km(p_lat: float, p_lon: float) -> float:
-        return round(haversine_km(lat, lon, p_lat, p_lon), 1)
-
-    obs = observations.merge(
-        _cached(_obs_cache, settings.obs_path, observations.read),
-        _cached(_obs_cache, settings.nwac_obs_path, observations.read),
-    )
-    located = []
-    for f in obs.features if obs else []:
-        xy = f.geometry.get("coordinates") or []
-        if len(xy) >= 2 and (d := km(float(xy[1]), float(xy[0]))) <= NEARBY_KM:
-            rep = NearbyReport(report=f.properties, distance_km=d)
-            located.append((rep, float(xy[1]), float(xy[0])))
-    located.sort(key=lambda x: x[0].report.time, reverse=True)
-    reports = [r for r, _, _ in located]
+    up by point; `others`: every saved location, so a report near several goes to the
+    closest; `the_board`: its stations' last days."""
+    obs = fieldreports.recent(settings)
+    located = fieldreports.around(obs, lat, lon)
     # The Webcams tab: near this place, or elsewhere in its avalanche zone.
-    index = _cached(_zone_index_cache, settings.zones_path, read_zone_index) or []
+    index = zone_index(settings)
     if loc_zone is None:
         loc_zone = zone_at(index, lat, lon)
     zone_name = next((name for zid, name, _, _ in index if zid == loc_zone and name), None)
@@ -448,7 +389,7 @@ def nearby_at(
         board=the_board,
         reports_at=obs.generated_at if obs else None,
         reports_days=obs.days if obs else None,
-        reports=reports[:NEARBY_REPORTS],
+        reports=[NearbyReport(report=r, distance_km=km) for r, km, _ in located[:NEARBY_REPORTS]],
         photo_reports=photos[:NEARBY_PHOTO_REPORTS],
         area_reports=area[:NEARBY_AREA_REPORTS],
         near_km=NEAR_KM,
@@ -476,7 +417,7 @@ def _read_zone_docs(path: Path) -> dict[str, tuple[str | None, Any]] | None:
 
 def zone_view(settings: Settings, zone_id: str, now: datetime) -> AvalancheView | None:
     """An avalanche zone's forecast as the map shows it, with expiry applied at `now`."""
-    docs = _cached(_zone_docs_cache, settings.zones_path, _read_zone_docs) or {}
+    docs = cached(_zone_docs_cache, settings.zones_path, _read_zone_docs) or {}
     hit = docs.get(zone_id)
     if hit is None:
         return None
@@ -495,7 +436,7 @@ def make_router() -> APIRouter:
     router = APIRouter(prefix="/api")
     _snapshots.clear()  # a new app may point at a different database
     _zones_cache.clear()
-    _obs_cache.clear()
+    fieldreports.clear_caches()
     _zone_docs_cache.clear()
     # The multi-location responses, rebuilt when a snapshot, location or bulletin changes.
     cache = ResponseCache()
@@ -838,11 +779,7 @@ def make_router() -> APIRouter:
         if loc is None:
             raise HTTPException(404, f"unknown location {location_id!r}")
         mid = loc.band("mid")
-        avy = loc.avy
-        zone = f"nac:{avy.zone_id}" if avy and avy.provider == "nac" and avy.zone_id else None
-        others = [
-            (o.id, o.band("mid").lat, o.band("mid").lon) for o in service.list_locations(conn)
-        ]
+        others = [place_of(o) for o in service.list_locations(conn)]
         response.headers["Cache-Control"] = CACHE
         settings: Settings = request.app.state.settings
         cfg: ForecastConfig = request.app.state.forecast_config
@@ -862,7 +799,7 @@ def make_router() -> APIRouter:
             mid.lat,
             mid.lon,
             location_id=loc.id,
-            loc_zone=zone,
+            loc_zone=zone_of(loc),
             others=others,
             the_board=got,
         )
@@ -926,8 +863,7 @@ def make_router() -> APIRouter:
         only, no forecast is made)."""
         settings: Settings = request.app.state.settings
         lat, lon = spots.round_point(lat, lon)
-        index = _cached(_zone_index_cache, settings.zones_path, read_zone_index) or []
-        zone = zone_at(index, lat, lon)
+        zone = zone_at(zone_index(settings), lat, lon)
         out = nearby_at(
             settings,
             lat,

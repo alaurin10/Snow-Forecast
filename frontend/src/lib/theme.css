@@ -1105,14 +1105,14 @@ textarea {
 	}
 }
 
-/* A spot page while its forecast is made: the page's own shape (LocationView), header,
-   tabs and cards at their final heights, so nothing moves when it arrives. The same
-   markup is in app.html (#boot), painted before the app's code has loaded; the layout
-   takes that copy away once it starts. Phones take the phone header, wider windows the
-   desktop one. */
+/* A forecast page while its forecast loads: the page's own shape (LocationView), header,
+   tabs and cards at their final heights, so nothing moves when it arrives
+   (LocationSkeleton.svelte). A spot's, which has to be made first, is in app.html too
+   (#boot), painted before the app's code has loaded; the layout takes that copy away once
+   it starts. Phones take the phone header, wider windows the desktop one. */
 .locskel {
 	display: grid;
-	min-width: 0;
+	grid-template-columns: minmax(0, 1fr); /* a long name is cut short, never widens it */
 }
 .locskel .ls-wide {
 	display: none;
@@ -1175,12 +1175,36 @@ textarea {
 .ls-tabs .mp-skel {
 	width: 4rem;
 }
+/* A saved location's: no coordinates under its name, and three elevations. */
+.locskel.place .ls-row {
+	height: 54.4px;
+	margin-top: -2px;
+}
+.locskel.place .ls-elev {
+	width: 168px;
+	height: 42.4px;
+}
+.locskel.place .ls-tabs {
+	height: 43.5px;
+}
+/* An alert's line, which the chart below gives its height for. */
+.locskel.alert {
+	--alert-h: 48px;
+}
+.ls-alert {
+	height: 36px;
+	margin: 0 0 12px;
+	border-radius: 999px;
+	box-sizing: border-box;
+}
 .ls-chart {
 	position: relative;
 	margin-top: 12px;
 	/* The chart card: its fixed parts and its plot. The plot's numbers are chart.css's own
 	   (--room, --short, --chrome and --plot-h): change them together. */
-	--room: calc(100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+	--room: calc(
+		100svh - var(--alert-h, 0px) - env(safe-area-inset-top) - env(safe-area-inset-bottom)
+	);
 	--short: clamp(0px, 782px - var(--room), 20px);
 	height: calc(351px - var(--short) + clamp(238px, var(--room) - (522px - var(--short)), 420px));
 }
@@ -1205,17 +1229,15 @@ textarea {
 		display: grid;
 		align-content: start;
 		gap: 10px;
-		height: 146px;
-		padding: 39px 0 0 4px;
-		box-sizing: border-box;
+		padding: 44px 4px 12px;
 	}
 	.ls-trow {
 		display: flex;
 		align-items: center;
 		gap: 14px;
-		height: 46px;
+		min-height: 45.7px;
 	}
-	.ls-tback {
+	.ls-trow .ls-btn.ls-tback {
 		display: none;
 	}
 	.ls-lhead .ls-title {
@@ -1234,6 +1256,15 @@ textarea {
 	.ls-pills .ls-pill:first-child {
 		width: 257px;
 	}
+	.locskel.place .ls-pills .ls-pill:nth-child(2) {
+		width: 169px;
+	}
+	.locskel.place .ls-pills .ls-pill:nth-child(3) {
+		width: 80px;
+	}
+	.locskel.place .ls-pills .ls-pill:nth-child(4) {
+		width: 110px;
+	}
 	.ls-tools {
 		display: flex;
 		align-items: center;
@@ -1250,6 +1281,13 @@ textarea {
 		width: 103px;
 		height: 52px;
 	}
+	.locskel.place .ls-tools .ls-elev {
+		width: 342px;
+		height: 52px;
+	}
+	.ls-alert {
+		margin: 16px 0 -4px;
+	}
 	.ls-outlook {
 		margin-top: 16px;
 		height: 128px;
@@ -1260,22 +1298,33 @@ textarea {
 	}
 	.ls-chart {
 		margin-top: 16px;
-		height: calc(404px + clamp(300px, 100svh - 567px, 460px));
+		height: calc(404px + clamp(300px, 100svh - 567px - var(--alert-h, 0px), 460px));
 	}
 }
 /* Tablets: a back button beside the name, and the outlook two by two. */
 @media (min-width: 641px) and (max-width: 1099px) {
-	.ls-tback {
-		display: block;
+	.ls-trow .ls-btn.ls-tback {
+		display: grid;
 	}
 	.ls-tabpill {
 		width: 397px;
+	}
+	.locskel.place .ls-tools .ls-elev {
+		width: 294px;
 	}
 	.ls-outlook {
 		height: 255px;
 	}
 	.ls-chart {
-		height: calc(498px + clamp(300px, 100svh - 729px, 460px));
+		height: calc(498px + clamp(300px, 100svh - 729px - var(--alert-h, 0px), 460px));
+	}
+}
+/* Upright tablets: a location's elevations are under its tabs (LocationView). */
+@media (min-width: 641px) and (max-width: 899px) and (orientation: portrait) {
+	.locskel.place .ls-tools {
+		flex-direction: column;
+		align-items: flex-start;
+		height: 112px;
 	}
 }
 

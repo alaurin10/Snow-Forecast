@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { loaded } from './settle';
 
 const PAGES = [
 	'/',
@@ -32,7 +33,7 @@ for (const path of PAGES) {
 		const res = await page.goto(path, { waitUntil: 'networkidle' });
 		expect(res?.status()).toBe(200);
 		await expect(page.locator('main')).not.toBeEmpty();
-		await expect(page.locator('main')).not.toContainText('Loading…', { timeout: 10_000 });
+		await loaded(page);
 		const sideways = await page.evaluate(
 			() => document.documentElement.scrollWidth - document.documentElement.clientWidth
 		);

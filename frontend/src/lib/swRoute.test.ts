@@ -25,6 +25,7 @@ describe('route', () => {
 		expect(at('/api/precip/world')).toBe('api');
 		expect(at('/api/sat')).toBe('api');
 		expect(at('/api/me')).toBe('network');
+		expect(at('/api/health')).toBe('network');
 		expect(at('/api/admin/locations')).toBe('network');
 		expect(at('/api/map/point?lat=1&lon=2')).toBe('network');
 		expect(at('/api/osm/ski.geojson')).toBe('network-then-saved');

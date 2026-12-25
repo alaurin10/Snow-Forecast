@@ -78,6 +78,7 @@ backend/snowwatch/
   pipeline.py scheduler.py jobs.py http.py (retries, budgets, routing to a
   self-hosted Open-Meteo with the public fallback) cli.py checks.py (check-sources,
   openmeteo status) spots.py (a forecast for any point, built on request)
+  fieldreports.py (the field reports and avalanche zones round a location)
   avalanche.py avalanche_zones.py (every zone for the map, treeline bands)
   wx/ (every weather station:
   noaa.py, canada.py, snow.py, madis.py for the snow depth NOAA's API leaves out;
@@ -440,7 +441,9 @@ older than `STALE_AFTER_H` (12 h).
   days, hour by hour on the location's clock, at the stations listed for it in
   `config/observed-stations.yaml`, or found by rule. The photos are grouped: *near* (within 20 km and closer to this location than
   to any other) and *zone* (farther, in the location's avalanche zone: NWAC's zone id, or
-  the zone outline from `zones.geojson` that holds the report).
+  the zone outline from `zones.geojson` that holds the report). Whether there are any, and
+  the avalanche center, go in the forecast itself (`fieldreports.py`), so the page knows at
+  once if it has a Webcams tab.
 
 ### Visibility (`analysis/visibility.py`)
 
@@ -580,7 +583,15 @@ See [`../SECURITY.md`](../SECURITY.md) for reporting a problem.
 A SvelteKit single-page app (`adapter-static`), hand-built SVG charts on d3
 scales, MapLibre for the map. A service worker caches the app and the last API
 answers for offline use (only the last 10 spots), saves map areas on request, shows push
-notifications, and waits for the page's "Reload" before switching to a new version.
+notifications, and waits for the page's "Reload" before switching to a new version. The
+page itself has 3 seconds to come from the network, an answer 3.5, before the saved copy is
+shown; an error page from a proxy or Cloudflare counts as no answer (`lib/swRace.ts`).
+
+Every page's list of locations is one store, `lib/forecasts.svelte.ts`: `/api/overview` when
+the app opens, every 5 minutes while it's in view, and on return. An open location's page
+(and Compare) fetches its forecast again when that list has a newer `run_id` for it. The
+names are kept in the browser, so on the next visit the pages hold their places while the
+numbers load.
 
 A location's page and a spot's page are one component, `LocationView`: the route loads
 the forecast and passes loaders for the rest (trend, scorecard, nearby, avalanche), and
