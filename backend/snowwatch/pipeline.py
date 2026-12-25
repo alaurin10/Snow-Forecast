@@ -534,6 +534,16 @@ def _pressure_outlook(loc: Location) -> Outlook | None:
     return outlook.point(get_settings().outlook_dir, mid.lat, mid.lon)
 
 
+def _photos(conn: sqlite3.Connection, loc: Location) -> bool:
+    """Whether recent field reports around the location have photos, from the worker's
+    files (snowwatch/fieldreports.py)."""
+    from snowwatch import fieldreports
+    from snowwatch.settings import get_settings
+
+    others = [fieldreports.place_of(o) for o in service.list_locations(conn)]
+    return fieldreports.has_photos(get_settings(), loc, others)
+
+
 def _nbm_clouds(loc: Location, now: datetime) -> dict[int, Any] | None:
     """NBM's cloud base and top over the location's middle, from the map's forecast cloud
     frames (maps/cloudpoint.py); None without them."""
@@ -589,6 +599,7 @@ def _build_store(
         inputs.swe_median = _swe_median(loc)
         inputs.pressure_outlook = _pressure_outlook(loc)
         inputs.nbm_clouds = nbm(loc, now) if nbm is not None else _nbm_clouds(loc, now)
+        inputs.photos = _photos(conn, loc)
         if cfg.calibration != "off":
             inputs.calibration = calibration_for(conn, loc.id)
         snap, records = build_snapshot(loc, inputs, cfg, now, run_id=run_id)

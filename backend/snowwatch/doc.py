@@ -426,6 +426,12 @@ class LocationMeta(BaseModel):
     lon: float
     links: dict[str, str]
     webcams: list[Webcam] = []
+    # Whether the page has a Webcams tab without webcams of its own, known with the forecast
+    # so the tabs are in place from the start: its US avalanche center, whose observations
+    # may be shown or linked there, and whether recent field reports near it or in its
+    # avalanche zone have photos (None in snapshots from before this was kept).
+    avy_center: str | None = None
+    photos: bool | None = None
 
     @field_validator("links")
     @classmethod
