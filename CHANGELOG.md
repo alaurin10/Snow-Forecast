@@ -8,6 +8,10 @@ Notable changes to Snow Watch. The format follows
 
 ### Added
 
+- **Overview, Calendar and the map's pins at the elevation you pick.** They were always at
+  mid-mountain. A button over Overview's totals, and at the top of the Calendar, steps
+  through Base, Mid and Summit for the whole app, with nothing to load and nothing moving.
+  The list of locations, the pins' popups and Overview's share image say which it is.
 - **Radar round the world.** The Radar layer no longer ends at the edge of North America:
   pan or zoom out anywhere, on the globe or the flat map, for the past 2 to 3 hours of the
   world's radars (RainViewer). Where no radar reaches (the oceans, much of Africa and
@@ -139,6 +143,11 @@ Notable changes to Snow Watch. The format follows
   time's locations in their places and fill in, where a small "Loading…" used to be
   replaced by the whole page. On an upright tablet a location's elevations are always under
   its tabs.
+- **Less to download.** The past runs and the track record load when Confidence is opened,
+  not with every location; scrolling Overview no longer fetches the forecasts it passes; and
+  the sky no longer takes a whole forecast on every visit. What hasn't changed isn't sent
+  again: avalanche zones and ratings, field reports, nearby stations, satellite views and
+  the app's own page.
 - **One popup window everywhere.** Alerts, a day hour by hour, a period's details, storms,
   sharing, Compare's lists, jump to a location, and the map's About, Offline maps and
   avalanche warning all open as the same card in the middle of the screen, a little low,

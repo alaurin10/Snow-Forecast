@@ -11,6 +11,7 @@
 	import { resolve } from '$app/paths';
 	import { untrack } from 'svelte';
 	import { getCompareDays, getSnapshot } from '../../lib/api';
+	import { BAND_WORD } from '../../lib/bands';
 	import { forecasts } from '../../lib/forecasts.svelte';
 	import { prefs } from '../../lib/prefs.svelte';
 	import { viewport } from '../../lib/viewport.svelte';
@@ -45,7 +46,6 @@
 		windowDays,
 		windowFor,
 		viewerOffset,
-		type BandName,
 		type Comparison,
 		type Group
 	} from '../../lib/compare';
@@ -57,8 +57,6 @@
 	import ShareButton from '../../lib/share/ShareButton.svelte';
 	import { paint, slug } from '../../lib/share/canvas';
 	import { compareColors, drawCompareCard } from '../../lib/share/compareCard';
-
-	const BAND_NAMES: Record<BandName, string> = { base: 'Base', mid: 'Mid', summit: 'Summit' };
 
 	const rows = $derived(forecasts.rows);
 	const nameOf = (id: string) => rows?.find((r) => r.id === id)?.name ?? id;
@@ -244,7 +242,7 @@
 		`${{ snow: 'Snow', temp: 'High/low', wind: 'Top gust', cloud: 'Average cloud', fl: 'Lowest freezing level', slr: 'Average ratio' }[cmp.metric]}, ${rankDates ? 'the days the chart shows' : 'next 5 days'}, ${{ base: 'base', mid: 'mid', summit: 'summit' }[cmp.band]}`
 	);
 	const addItems = $derived.by<AddItem[]>(() => {
-		const items = (rows ?? []).map((r) => {
+		const items = (forecasts.at(cmp.band) ?? []).map((r) => {
 			const s = addSummary(r.id);
 			return {
 				id: r.id,
@@ -428,7 +426,7 @@
 	<div class="seg glass bands" role="group" use:glide aria-label="Elevation">
 		{#each BANDS as b (b)}
 			<button aria-pressed={cmp.band === b} onclick={() => commit({ ...cmp, band: b })}
-				>{BAND_NAMES[b]}</button
+				>{BAND_WORD[b]}</button
 			>
 		{/each}
 	</div>
@@ -490,7 +488,7 @@
 			href={(id) => resolve('/location/[id]', { id })}
 			onopen={() => prefs.setBand(cmp.band)}
 			title={shareTitle}
-			sub={BAND_NAMES[cmp.band]}
+			sub={BAND_WORD[cmp.band]}
 		/>
 	</section>
 {/if}

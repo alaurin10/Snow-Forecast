@@ -327,6 +327,8 @@ def test_zones_endpoint(settings: Settings, conn: sqlite3.Connection) -> None:
     assert f["properties"]["view"]["location_id"] == "nac:2755"
     plain = c.get("/api/avalanche/zones.geojson", headers={"Accept-Encoding": "identity"})
     assert "content-encoding" not in plain.headers and plain.json() == out
+    same = {"If-None-Match": r.headers["etag"]}
+    assert c.get("/api/avalanche/zones.geojson", headers=same).status_code == 304
 
 
 def test_concern_settings_are_for_everyone_unless_off(

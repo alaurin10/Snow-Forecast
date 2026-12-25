@@ -10,7 +10,7 @@ import anyio
 import pytest
 from fastapi.testclient import TestClient
 
-from snowwatch.api.app import create_app
+from snowwatch.api.app import content_security_policy, create_app, inline_script_hashes
 from snowwatch.settings import Settings
 
 
@@ -54,6 +54,34 @@ def test_spa_fallback_and_static_files(settings: Settings, tmp_path: Path) -> No
     assert client.get("/assets/app.js").text == "js"
     assert client.get("/api/nope").status_code == 404
     assert client.get("/../secret").text == "<html>app</html>"
+
+
+def test_the_page_and_its_files_are_checked_not_sent_again(
+    settings: Settings, tmp_path: Path
+) -> None:
+    static = tmp_path / "static"
+    (static / "_app" / "immutable").mkdir(parents=True)
+    (static / "index.html").write_text("<html><script>one()</script></html>")
+    (static / "manifest.webmanifest").write_text("{}")
+    (static / "_app" / "immutable" / "a1.js").write_text("js")
+    client = TestClient(create_app(settings.model_copy(update={"static_dir": static})))
+    for path in ("/", "/location/crystal", "/manifest.webmanifest"):
+        first = client.get(path)
+        assert first.headers["cache-control"] == "no-cache"
+        again = client.get(path, headers={"if-none-match": f"W/{first.headers['etag']}"})
+        assert again.status_code == 304 and again.content == b""
+        assert again.headers["cache-control"] == "no-cache"
+    assert "immutable" in client.get("/_app/immutable/a1.js").headers["cache-control"]
+
+    # A new build under a running server: the new page, allowed to run its own script.
+    old = client.get("/").headers
+    (static / "index.html").write_text("<html><script>another()</script></html>")
+    new = client.get("/", headers={"if-none-match": old["etag"]})
+    assert new.status_code == 200 and "another()" in new.text
+    policies = old["content-security-policy"], new.headers["content-security-policy"]
+    assert policies[0] != policies[1]
+    assert policies[1] == content_security_policy(inline_script_hashes(static / "index.html"))
+    assert len(new.headers.get_list("content-security-policy")) == 1
 
 
 def test_security_headers_and_inline_script_hash(settings: Settings, tmp_path: Path) -> None:

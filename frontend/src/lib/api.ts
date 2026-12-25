@@ -93,12 +93,37 @@ async function get<T>(path: string, init: RequestInit = {}): Promise<T> {
 const ASK: RequestInit = { cache: 'no-cache' };
 const newest = (fresh: boolean): RequestInit => (fresh ? ASK : {});
 
-/** Forecasts asked for this session: each is used for SNAP_TTL_MS, then asked for again
- *  (a 304 when nothing changed), and only the newest SNAP_KEPT are kept (each is a few
- *  hundred kB in memory). */
-const SNAP_TTL_MS = 5 * 60_000;
-const SNAP_KEPT = 8;
-const snapshots = new Map<string, { at: number; done: boolean; p: Promise<Snapshot> }>();
+const KEPT = 8;
+const KEPT_MS = 5 * 60_000;
+/** Forecasts asked for this session: each is used for KEPT_MS, then asked for again (a 304
+ *  when nothing changed), and only the newest KEPT are kept (each is a few hundred kB in
+ *  memory). */
+class Kept {
+	private all = new Map<string, { at: number; done: boolean; p: Promise<Snapshot> }>();
+
+	/** The one on hand. One on its way serves every ask, fresh ones included. */
+	get(key: string, fresh = false): Promise<Snapshot> | undefined {
+		const hit = this.all.get(key);
+		if (!hit || (hit.done && (fresh || Date.now() - hit.at >= KEPT_MS))) return;
+		this.all.delete(key);
+		this.all.set(key, hit); // the newest last
+		return hit.p;
+	}
+
+	/** Keep this one, unless it fails. */
+	set(key: string, p: Promise<Snapshot>): Promise<Snapshot> {
+		const entry = { at: Date.now(), done: false, p };
+		p.then(
+			() => (entry.done = true),
+			() => this.all.get(key) === entry && this.all.delete(key)
+		);
+		this.all.delete(key);
+		this.all.set(key, entry);
+		while (this.all.size > KEPT) this.all.delete(this.all.keys().next().value!);
+		return p;
+	}
+}
+const snapshots = new Kept();
 
 export const getLocations = () => get<LocationSummary[]>('/api/locations');
 /** Every location's totals, and whether they are the copy the service worker saved (the
@@ -142,31 +167,12 @@ export async function getHealth(): Promise<Health> {
 }
 
 /** A location's forecast. `fresh`: the newest the server has, whatever copy is on hand. */
-export function getSnapshot(id: string, { fresh = false } = {}): Promise<Snapshot> {
-	const hit = snapshots.get(id);
-	// One on its way serves every ask, fresh ones included (the sky and the page ask at once).
-	if (hit && (!hit.done || (!fresh && Date.now() - hit.at < SNAP_TTL_MS))) {
-		snapshots.delete(id);
-		snapshots.set(id, hit); // the newest last
-		return hit.p;
-	}
-	const entry = {
-		at: Date.now(),
-		done: false,
-		p: get<Snapshot>(`/api/locations/${encodeURIComponent(id)}`, newest(fresh))
-	};
-	entry.p.then(
-		() => (entry.done = true),
-		() => snapshots.get(id) === entry && snapshots.delete(id)
-	);
-	snapshots.delete(id);
-	snapshots.set(id, entry);
-	while (snapshots.size > SNAP_KEPT) snapshots.delete(snapshots.keys().next().value!);
-	return entry.p;
-}
+export const getSnapshot = (id: string, { fresh = false } = {}): Promise<Snapshot> =>
+	snapshots.get(id, fresh) ??
+	snapshots.set(id, get(`/api/locations/${encodeURIComponent(id)}`, newest(fresh)));
 
-export const getTrend = (id: string, fresh = false) =>
-	get<TrendOut>(`/api/locations/${encodeURIComponent(id)}/trend`, newest(fresh));
+export const getTrend = (id: string) =>
+	get<TrendOut>(`/api/locations/${encodeURIComponent(id)}/trend`, ASK);
 
 // Avalanche forecasts expire on the clock, so a cached copy lives one minute.
 let avalanche: { at: number; p: Promise<Record<string, AvalancheView>> } | null = null;
@@ -216,8 +222,8 @@ export async function getConcern(): Promise<ConcernOut | null> {
 	}
 }
 
-export const getVerification = (id: string, fresh = false) =>
-	get<VerificationOut>(`/api/locations/${encodeURIComponent(id)}/verification`, newest(fresh));
+export const getVerification = (id: string) =>
+	get<VerificationOut>(`/api/locations/${encodeURIComponent(id)}/verification`, ASK);
 
 /** The closest snow stations and recent field reports around a location. */
 export const getNearby = (id: string, fresh = false) =>
@@ -228,7 +234,7 @@ export const getNearby = (id: string, fresh = false) =>
 export const spotQuery = (lat: number, lon: number) =>
 	`lat=${lat.toFixed(3)}&lon=${lon.toFixed(3)}`;
 
-const spots = new Map<string, Promise<Snapshot>>();
+const spots = new Kept();
 /** Spots started early (startSpot): the snapshot, or null if the server skipped it. */
 const early = new Map<string, Promise<Snapshot | null>>();
 
@@ -237,7 +243,7 @@ const early = new Map<string, Promise<Snapshot | null>>();
  *  that costs nothing (its own small allowance, a free build slot); otherwise nothing. */
 export function startSpot(lat: number, lon: number): void {
 	const q = spotQuery(lat, lon);
-	if (spots.has(q) || early.has(q)) return;
+	if (spots.get(q) || early.has(q)) return;
 	const p = request(`/api/spot?${q}&early=1`)
 		.then((r) => (r.status === 200 ? (r.json() as Promise<Snapshot>) : null))
 		.catch(() => null);
@@ -245,7 +251,7 @@ export function startSpot(lat: number, lon: number): void {
 	// Forgotten once settled: a skipped one may be asked for properly later.
 	void p.then((s) => {
 		early.delete(q);
-		if (s) spots.set(q, Promise.resolve(s));
+		if (s) void spots.set(q, Promise.resolve(s));
 	});
 }
 
@@ -255,13 +261,11 @@ export function startSpot(lat: number, lon: number): void {
  *  map started early is waited for instead of asked for again. */
 export function getSpot(lat: number, lon: number, { fresh = false } = {}): Promise<Snapshot> {
 	const q = spotQuery(lat, lon);
-	if (fresh || !spots.has(q)) {
+	const ask = () => {
 		const started = fresh ? undefined : early.get(q);
-		const p = started ? started.then((s) => s ?? askSpot(q)) : askSpot(q, fresh);
-		p.catch(() => spots.delete(q));
-		spots.set(q, p);
-	}
-	return spots.get(q)!;
+		return started ? started.then((s) => s ?? askSpot(q)) : askSpot(q, fresh);
+	};
+	return spots.get(q, fresh) ?? spots.set(q, ask());
 }
 
 /** The longest Retry-After a spot request waits out before trying once more. */

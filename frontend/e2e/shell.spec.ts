@@ -212,6 +212,72 @@ test('the phone conditions pill is an icon, the same width whatever it shows', a
 	}
 });
 
+test.describe('a visit', () => {
+	// What is asked for is counted, which a service worker's own asking would blur.
+	test.use({ serviceWorkers: 'block', viewport: { width: 412, height: 560 } });
+
+	test('asks only for what it shows', async ({ page, context }, info) => {
+		test.skip(info.project.name !== 'phone', 'a finger on the list');
+		const asked: string[] = [];
+		page.on('request', (r) => {
+			const at = new URL(r.url()).pathname.match(/^\/api\/locations\/(.+)/);
+			if (at) asked.push(at[1]);
+		});
+		await page.goto('/');
+		await loaded(page);
+
+		// A swipe up the list, from one row past the next: none of them is fetched. The sky's
+		// weather came with the list.
+		const row = page.getByRole('link', { name: /^Whistler/ });
+		const box = (await row.boundingBox())!;
+		const cdp = await context.newCDPSession(page);
+		const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', dy = 0) =>
+			cdp.send('Input.dispatchTouchEvent', {
+				type,
+				touchPoints: type === 'touchEnd' ? [] : [{ x: 200, y: box.y + 30 - dy }]
+			});
+		// Sent together, so they come as quickly as a finger's on a busy machine too.
+		await Promise.all([
+			touch('touchStart'),
+			...[1, 2, 3, 4, 5, 6].map((i) => touch('touchMove', i * 20)),
+			touch('touchEnd')
+		]);
+		await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(40);
+		await page.waitForTimeout(250);
+		expect(asked).toEqual([]);
+
+		// Every elevation is there already: switching works with no connection.
+		const total = row.locator('.ltotal');
+		await expect(total).toHaveText('25.9');
+		await context.setOffline(true);
+		await page.getByRole('button', { name: /^Elevation:/ }).click();
+		await expect(total).toHaveText('32.5');
+		await context.setOffline(false);
+
+		// The trend and the scorecard wait for Confidence, and say so until they are in.
+		await row.click();
+		await expect(page.getByRole('tab', { name: 'Forecast' })).toBeVisible();
+		await expect.poll(() => [...asked].sort()).toEqual(['whistler', 'whistler/nearby']);
+		let release: () => void = () => {};
+		const held = new Promise<void>((r) => (release = r));
+		await page.route(/\/(trend|verification)$/, async (route) => {
+			await held;
+			await route.continue();
+		});
+		await page.getByRole('tab', { name: 'Confidence' }).click();
+		const folds = page.locator('.fold');
+		const waiting = folds.filter({ hasText: 'Loading…' });
+		await expect(waiting).toHaveCount(2);
+		const before = await folds.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().top));
+		release();
+		await expect(waiting).toHaveCount(0);
+		expect(await folds.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().top))).toEqual(
+			before
+		);
+		expect(asked.slice(2).sort()).toEqual(['whistler/trend', 'whistler/verification']);
+	});
+});
+
 test.describe('a newer forecast', () => {
 	// The answers are changed on their way, which a service worker would hide.
 	test.use({ serviceWorkers: 'block' });
@@ -224,7 +290,8 @@ test.describe('a newer forecast', () => {
 			const rows = (await res.json()) as OverviewRow[];
 			const row = rows.find((r) => r.id === 'rainy')!;
 			row.run_id! += runs;
-			row.next5_cm = 254 * (runs + 1); // 100 inches more each time
+			const summit = row.bands!.find((b) => b.band === 'summit')!;
+			summit.next5_cm = 254 * (runs + 1); // 100 inches more each time
 			await route.fulfill({ response: res, json: rows });
 		});
 		await page.route('**/api/locations/rainy', async (route) => {
@@ -240,6 +307,15 @@ test.describe('a newer forecast', () => {
 		await page.goto('/location/rainy');
 		const title = page.getByRole('heading', { level: 1 });
 		await expect(title).toHaveText('Rainy, run 1');
+		// The elevation picked here is the one everywhere: in the rail, and on the map's pins.
+		const unit = page.locator('#rail .unit');
+		await expect(unit).toHaveText('Mid · 7 days, in');
+		await page
+			.getByRole('group', { name: /^Elevation/ })
+			.getByRole('button')
+			.last()
+			.click();
+		await expect(unit).toHaveText('Summit · 7 days, in');
 		await page.getByRole('tab', { name: 'Observed' }).click();
 		runs = 1;
 		await check();
@@ -249,7 +325,7 @@ test.describe('a newer forecast', () => {
 		// On the map, the place's popup stays open with the new number.
 		await page.getByRole('link', { name: 'View Rainy, run 2 on the map' }).click();
 		const popup = page.locator('.maplibregl-popup');
-		await expect(popup).toContainText('200', { timeout: 20_000 });
+		await expect(popup).toContainText('200.0 in · next 5 days · Summit', { timeout: 20_000 });
 		runs = 2;
 		await check();
 		await expect(popup).toContainText('300');

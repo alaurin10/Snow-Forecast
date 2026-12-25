@@ -2,8 +2,9 @@
 // Measured with bounding boxes at a small phone (360 px), a large one (412 px) and the
 // desktop: the forecast chart across its metrics, ranges and cloud views; the map's
 // bottom panel across every layer; the long range's views; the location page's cards
-// across its elevations; the map panel from its skeleton to its numbers; and the Avalanche
-// layer's controls and panel across its days, problems, runouts and empty states.
+// across its elevations; Overview and Calendar as they load and across the elevations; the
+// map panel from its skeleton to its numbers; and the Avalanche layer's controls and panel
+// across its days, problems, runouts and empty states.
 import { expect, test, type Page } from '@playwright/test';
 import {
 	avalancheGround,
@@ -428,10 +429,16 @@ test.describe('on the next visit', () => {
 
 	test('Overview, Calendar and a location load without moving', async ({ page }, info) => {
 		const phone = info.project.name === 'phone';
-		const list = ['.head', '.listcard', '.list > li:first-child', '.list > li:last-child'];
+		const list = [
+			'.head',
+			'.storms',
+			'.listcard',
+			'.list > li:first-child',
+			'.list > li:last-child'
+		];
 		const days = phone
-			? ['.mgrid', '.mrows > li:first-child', '.mrows > li:last-child']
-			: ['.gridcard', '.cal tbody tr:first-child', '.cal tbody tr:last-child'];
+			? ['.mstorms', '.mgrid', '.mrows > li:first-child', '.mrows > li:last-child']
+			: ['.storms', '.gridcard', '.cal tbody tr:first-child', '.cal tbody tr:last-child'];
 		const place = formOf(phone);
 		const PAGES: [string, string, string[], string[]][] = [
 			['/', '**/api/overview', list, list],
@@ -458,8 +465,22 @@ test.describe('on the next visit', () => {
 			release();
 			await loaded(page);
 			await settle(page);
-			expectStill(before, await places(page, real), path);
+			const after = await places(page, real);
+			expectStill(before, after, path);
 			await page.unroute(api);
+
+			// Nor at another elevation: here the bases have one storm ahead, the summits five.
+			const elevation = page.getByRole('button', { name: /^Elevation:/ });
+			if (!(await elevation.count())) continue;
+			const storms: number[] = [];
+			for (const at of ['Summit', 'Base', 'Mid']) {
+				await elevation.click();
+				await expect(elevation).toHaveAccessibleName(`Elevation: ${at}. Change.`);
+				await settle(page);
+				expectStill(after, await places(page, real), `${path}, ${at}`);
+				storms.push(await page.locator('main :is(.storms, .mstorms) button').count());
+			}
+			expect(storms[1], `storms on ${path}: ${storms}`).toBeLessThan(storms[0]);
 		}
 	});
 });

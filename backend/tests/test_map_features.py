@@ -268,6 +268,8 @@ def test_api_serves_reports_gzipped(client: TestClient, settings: Settings) -> N
     )
     r = client.get("/api/avalanche/observations.geojson")
     assert r.status_code == 200 and r.json()["features"] == []
+    same = {"If-None-Match": f"W/{r.headers['etag']}"}
+    assert client.get("/api/avalanche/observations.geojson", headers=same).status_code == 304
     # The ski map is now served the same way.
     settings.osm_path.parent.mkdir(parents=True)
     settings.osm_path.write_text('{"type":"FeatureCollection","features":[]}')
@@ -348,9 +350,12 @@ def test_owner_manages_ates_files(client: TestClient, settings: Settings) -> Non
         ("Rogers Pass.kmz", True),
         ("hand.kml", False),
     ]
-    out = client.get("/api/overlays/ates.geojson").json()
+    r = client.get("/api/overlays/ates.geojson")
+    out = r.json()
     assert len(out["features"]) == 4 and len(out["files"]) == 2
+    same = {"If-None-Match": r.headers["etag"]}
+    assert client.get("/api/overlays/ates.geojson", headers=same).status_code == 304
     assert client.delete("/api/admin/overlays/hand.kml", headers=H).json() == {"ok": True}
     assert client.delete("/api/admin/overlays/hand.kml", headers=H).status_code == 404
-    out = client.get("/api/overlays/ates.geojson").json()
-    assert [f["name"] for f in out["files"]] == ["Rogers Pass.kmz"]
+    r = client.get("/api/overlays/ates.geojson", headers=same)  # a file fewer: sent anew
+    assert [f["name"] for f in r.json()["files"]] == ["Rogers Pass.kmz"]

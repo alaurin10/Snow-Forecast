@@ -4626,6 +4626,142 @@
       "title": "OverlayFile",
       "type": "object"
     },
+    "OverviewBand": {
+      "description": "An overview row at another elevation, with the amounts of each of its periods.",
+      "properties": {
+        "band": {
+          "type": "string"
+        },
+        "d11_16_cm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "d11_16_p10_cm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "d11_16_p90_cm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "d6_10_cm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "last24_cm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "next5_cm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "next5_p10_cm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "next5_p90_cm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ptype": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "rain_mm": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        "snow_cm": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "band",
+        "snow_cm",
+        "rain_mm",
+        "ptype"
+      ],
+      "title": "OverviewBand",
+      "type": "object"
+    },
     "OverviewPeriod": {
       "properties": {
         "date": {
@@ -4677,12 +4813,19 @@
       "type": "object"
     },
     "OverviewRow": {
-      "description": "One location on the Overview and Calendar pages (mid band).",
+      "description": "One location on the Overview and Calendar pages. Its own totals and periods are at\nmid-mountain; `bands` has them at its base and summit.",
       "properties": {
         "alerts": {
           "default": [],
           "items": {
             "type": "string"
+          },
+          "type": "array"
+        },
+        "bands": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/OverviewBand"
           },
           "type": "array"
         },
@@ -4876,6 +5019,17 @@
           ],
           "default": null
         },
+        "sky": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OverviewSky"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "snow_depth_cm": {
           "anyOf": [
             {
@@ -4896,6 +5050,30 @@
         "country"
       ],
       "title": "OverviewRow",
+      "type": "object"
+    },
+    "OverviewSky": {
+      "description": "The next days' weather at mid-mountain, for the sky on pages about no one location.",
+      "properties": {
+        "hours": {
+          "$ref": "#/$defs/SkyHours"
+        },
+        "now": {
+          "type": "string"
+        },
+        "sun": {
+          "items": {
+            "$ref": "#/$defs/SunDay"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "now",
+        "sun",
+        "hours"
+      ],
+      "title": "OverviewSky",
       "type": "object"
     },
     "PeriodOut": {
@@ -6940,6 +7118,134 @@
         "vis_min_m"
       ],
       "title": "SkyDay",
+      "type": "object"
+    },
+    "SkyHours": {
+      "description": "The hourly values (named as in HourlyOut) the sky behind the pages is drawn from: the\napp's lib/sky.ts.",
+      "properties": {
+        "cloud": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        "gust_kmh": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        "is_day": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        "rain_mm": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        "snow_cm": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        "t": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "wcode": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        "wdir": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        "wind_kmh": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "t",
+        "snow_cm",
+        "rain_mm",
+        "wcode",
+        "wind_kmh",
+        "gust_kmh",
+        "wdir",
+        "cloud",
+        "is_day"
+      ],
+      "title": "SkyHours",
       "type": "object"
     },
     "SkyOut": {

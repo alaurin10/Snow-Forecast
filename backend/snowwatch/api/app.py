@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import base64
-import gzip
 import hashlib
 import json
 import logging
@@ -11,6 +10,7 @@ import re
 import secrets
 import sqlite3
 import time
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -22,6 +22,7 @@ from starlette.middleware.gzip import GZipMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from snowwatch import __version__, cpc, longrange, observations, overlays, spots, webcams
+from snowwatch.api import respcache
 from snowwatch.api.admin import make_admin_router
 from snowwatch.api.auth import MIN_PASSWORD, make_auth_router
 from snowwatch.api.models import MetaOut
@@ -443,32 +444,37 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             headers={"Cache-Control": "public, max-age=31536000, immutable"},
         )
 
-    # The satellite index as last read: (file time, JSON, gzipped JSON). The worker
-    # rewrites it every few hours; the parts' outlines make it worth compressing.
-    sat_cache: dict[str, tuple[float, bytes, bytes]] = {}
+    # Answers made from small files the worker (or the owner) rewrites now and then: each
+    # with what it was made from (file times), and made again once that changes.
+    kept: dict[str, tuple[Any, respcache.Body]] = {}
+
+    def keep(name: str, made_from: Any, make: Callable[[], bytes]) -> respcache.Body:
+        hit = kept.get(name)
+        if hit is None or hit[0] != made_from:
+            hit = (made_from, respcache.packed(make()))
+            kept[name] = hit
+        return hit[1]
 
     @app.get("/api/sat", response_model=SatOut)
     def sat(request: Request) -> Response:
         """Recent satellite imagery: each location's stitched newest-clear view and whole
         clear scenes, and the newest daily VIIRS day (see snowwatch/maps/sat.py)."""
         path = settings.sat_dir / "index.json"
+        missing = "satellite views not drawn yet"
+
+        def make() -> bytes:
+            index = read_index(path)
+            if index is None:
+                raise HTTPException(503, missing)
+            return respcache.dump(index)
+
         try:
             mtime = path.stat().st_mtime
         except OSError as e:
-            raise HTTPException(503, "satellite views not drawn yet") from e
-        hit = sat_cache.get("index")
-        if hit is None or hit[0] != mtime:
-            index = read_index(path)
-            if index is None:
-                raise HTTPException(503, "satellite views not drawn yet")
-            body = index.model_dump_json().encode()
-            hit = (mtime, body, gzip.compress(body, 6))
-            sat_cache["index"] = hit
-        headers = {"Cache-Control": "public, max-age=300", "Vary": "Accept-Encoding"}
-        if "gzip" in request.headers.get("accept-encoding", ""):
-            headers["Content-Encoding"] = "gzip"
-            return Response(hit[2], media_type="application/json", headers=headers)
-        return Response(hit[1], media_type="application/json", headers=headers)
+            raise HTTPException(503, missing) from e
+        return respcache.send(
+            request, keep("sat", mtime, make), cache_control="public, max-age=300"
+        )
 
     @app.get("/api/sat/tiles/{view}/{mode}/{z}/{x}/{y}.webp")
     def sat_tile(view: str, mode: str, z: int, x: int, y: int) -> FileResponse:
@@ -515,10 +521,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             headers={"Cache-Control": "public, max-age=2592000"},
         )
 
-    # Small JSON files the worker rewrites now and then, as last read: (file time, JSON,
-    # gzipped JSON, ETag). Glaciers and runs compress to about a quarter.
-    json_files: dict[Path, tuple[float, bytes, bytes, str]] = {}
-
     def json_file(
         path: Path,
         request: Request,
@@ -527,35 +529,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         media_type: str = "application/geo+json",
         cache_control: str | None = None,
     ) -> Response:
-        """The file, gzipped when the browser takes gzip, and a 304 when it has it already
-        (the ETag is a hash of the file)."""
+        """A JSON file as it is. Glaciers and runs compress to about a quarter."""
         try:
-            mtime = path.stat().st_mtime
-        except OSError as e:
+            body = keep(str(path), path.stat().st_mtime, path.read_bytes)
+        except OSError as e:  # missing, or replaced between the stat and the read
             raise HTTPException(503, missing) from e
-        hit = json_files.get(path)
-        if hit is None or hit[0] != mtime:
-            try:
-                body = path.read_bytes()
-            except OSError as e:  # replaced between the stat and the read: try again
-                raise HTTPException(503, missing) from e
-            etag = f'"{hashlib.sha256(body).hexdigest()[:20]}"'
-            hit = (mtime, body, gzip.compress(body, 6), etag)
-            json_files[path] = hit
-        headers = {
-            "Cache-Control": cache_control or f"public, max-age={max_age}",
-            "Vary": "Accept-Encoding",
-            "ETag": hit[3],
-        }
-        if request.headers.get("if-none-match") == hit[3]:
-            return Response(status_code=304, headers=headers)
-        if "gzip" in request.headers.get("accept-encoding", ""):
-            headers["Content-Encoding"] = "gzip"
-            return Response(hit[2], media_type=media_type, headers=headers)
-        return Response(hit[1], media_type=media_type, headers=headers)
-
-    # The weather stations as last merged: (tag, JSON, gzipped JSON).
-    weather_cache: dict[str, tuple[str, bytes, bytes]] = {}
+        return respcache.send(
+            request,
+            body,
+            cache_control=cache_control or f"public, max-age={max_age}",
+            media_type=media_type,
+        )
 
     @app.get("/api/map/weather-stations", response_model=StationsNowOut)
     def map_weather_stations(request: Request) -> Response:
@@ -565,34 +549,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         got = store.json(settings.weather_stations_dir)
         if got is None:
             raise HTTPException(503, "weather stations not fetched yet")
-        body, tag = got
-        hit = weather_cache.get("all")
-        if hit is None or hit[0] != tag:
-            hit = (tag, body, gzip.compress(body, 6))
-            weather_cache["all"] = hit
-        headers = {
-            "Cache-Control": "public, max-age=600",
-            "Vary": "Accept-Encoding",
-            "ETag": f'"{tag}"',
-        }
-        if request.headers.get("if-none-match") == headers["ETag"]:
-            return Response(status_code=304, headers=headers)
-        if "gzip" in request.headers.get("accept-encoding", ""):
-            headers["Content-Encoding"] = "gzip"
-            return Response(hit[2], media_type="application/json", headers=headers)
-        return Response(hit[1], media_type="application/json", headers=headers)
+        body, made_from = got
+        return respcache.send(
+            request,
+            keep("stations", made_from, lambda: body),
+            cache_control="public, max-age=600",
+        )
 
-    @app.get("/api/map/weather-stations/{station_id}")
-    def map_weather_station(station_id: str, response: Response) -> StationDaysOut:
+    @app.get("/api/map/weather-stations/{station_id}", response_model=StationDaysOut)
+    def map_weather_station(station_id: str, request: Request) -> Response:
         """One station's last five days, a value an hour."""
         got = read_station(settings.weather_stations_dir, station_id)
         if got is None:
             raise HTTPException(404, "no such station")
-        response.headers["Cache-Control"] = "public, max-age=300"
-        return got
-
-    # The two report files as last merged: (their modification times, JSON, gzipped JSON).
-    reports_cache: dict[str, tuple[Any, bytes, bytes]] = {}
+        return respcache.reply(request, got, cache_control="public, max-age=300")
 
     @app.get("/api/avalanche/observations.geojson", response_model=ObsOut)
     def field_reports(request: Request) -> Response:
@@ -606,42 +576,33 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 stamps.append(path.stat().st_mtime)
             except OSError:
                 stamps.append(None)
-        if all(t is None for t in stamps):
-            raise HTTPException(503, "field reports not fetched yet")
-        hit = reports_cache.get("all")
-        if hit is None or hit[0] != stamps:
+
+        def make() -> bytes:
             merged = observations.merge(*(observations.read(p) for p in paths))
             if merged is None:
                 raise HTTPException(503, "field reports not fetched yet")
-            body = merged.model_dump_json().encode()
-            hit = (stamps, body, gzip.compress(body, 6))
-            reports_cache["all"] = hit
-        headers = {"Cache-Control": "public, max-age=600", "Vary": "Accept-Encoding"}
-        if "gzip" in request.headers.get("accept-encoding", ""):
-            headers["Content-Encoding"] = "gzip"
-            return Response(hit[2], media_type="application/geo+json", headers=headers)
-        return Response(hit[1], media_type="application/geo+json", headers=headers)
+            return respcache.dump(merged)
 
-    # The owner's ATES files as last read: (file listing, JSON, gzipped JSON).
-    ates_cache: dict[str, tuple[Any, bytes, bytes]] = {}
+        return respcache.send(
+            request,
+            keep("reports", stamps, make),
+            cache_control="public, max-age=600",
+            media_type="application/geo+json",
+        )
 
     @app.get("/api/overlays/ates.geojson", response_model=AtesOut)
     def ates(request: Request) -> Response:
         """ATES terrain ratings from the files the owner put in data/overlays/ (see
         snowwatch/overlays.py). 404 when there are none, so the map doesn't offer them."""
-        k = overlays.key(settings.overlays_dir)
-        if not k:
+        files = overlays.key(settings.overlays_dir)
+        if not files:
             raise HTTPException(404, "no ATES files on this server")
-        hit = ates_cache.get("ates")
-        if hit is None or hit[0] != k:
-            body = overlays.build(settings.overlays_dir).model_dump_json().encode()
-            hit = (k, body, gzip.compress(body, 6))
-            ates_cache["ates"] = hit
-        headers = {"Cache-Control": "public, max-age=300", "Vary": "Accept-Encoding"}
-        if "gzip" in request.headers.get("accept-encoding", ""):
-            headers["Content-Encoding"] = "gzip"
-            return Response(hit[2], media_type="application/geo+json", headers=headers)
-        return Response(hit[1], media_type="application/geo+json", headers=headers)
+        return respcache.send(
+            request,
+            keep("ates", files, lambda: respcache.dump(overlays.build(settings.overlays_dir))),
+            cache_control="public, max-age=300",
+            media_type="application/geo+json",
+        )
 
     @app.get("/api/osm/ski.geojson")
     def ski_map(request: Request) -> Response:
@@ -674,19 +635,40 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     if static is not None and (static / "index.html").exists():
         root = static.resolve()
-        fresh = {"Cache-Control": "no-cache"}  # always check for a new version
+        index = root / "index.html"
         forever = {"Cache-Control": "public, max-age=31536000, immutable"}
+        # The headers of each file that is checked every time, with its time and size.
+        checked: dict[Path, tuple[tuple[int, int], dict[str, str]]] = {}
+
+        def headers_of(path: Path) -> dict[str, str]:
+            """Always checked for a new version: tagged by its content, so an unchanged one
+            is a 304. The page also carries its own security policy, as its start-up code
+            changes with each build (a new build under a running test server)."""
+            st = path.stat()
+            hit = checked.get(path)
+            if hit is None or hit[0] != (st.st_mtime_ns, st.st_size):
+                headers = {"Cache-Control": "no-cache", "ETag": respcache.tag(path.read_bytes())}
+                if path == index:
+                    headers["Content-Security-Policy"] = content_security_policy(
+                        inline_script_hashes(index)
+                    )
+                hit = ((st.st_mtime_ns, st.st_size), headers)
+                checked[path] = hit
+            return hit[1]
 
         @app.get("/{path:path}", include_in_schema=False)
-        def spa(path: str) -> FileResponse:
+        def spa(path: str, request: Request) -> Response:
             if path.startswith("api/") or path == "api":
                 raise HTTPException(status_code=404)
             target = (root / path).resolve()
-            if path and target.is_file() and target.is_relative_to(root):
-                # File names under _app/immutable carry a content hash.
-                headers = forever if path.startswith("_app/immutable/") else fresh
-                return FileResponse(target, headers=headers)
-            return FileResponse(root / "index.html", headers=fresh)
+            if not (path and target.is_file() and target.is_relative_to(root)):
+                target = index
+            elif path.startswith("_app/immutable/"):  # their names carry a content hash
+                return FileResponse(target, headers=forever)
+            headers = headers_of(target)
+            if respcache.unchanged(request, headers["ETag"]):
+                return Response(status_code=304, headers=headers)
+            return FileResponse(target, headers=headers)
 
     return app
 

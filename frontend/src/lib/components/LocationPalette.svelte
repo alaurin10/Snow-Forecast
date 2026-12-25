@@ -3,7 +3,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { getSnapshot } from '../api';
+	import { ahead } from '../ahead';
 	import { recentSpots, spotSearch } from '../recentSpots';
 	import { favourites, regionGroup } from '../locgroups.svelte';
 	import Popup from './Popup.svelte';
@@ -52,10 +52,6 @@
 		void at;
 		list?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
 	});
-	// Pointed at: start loading its forecast, so it's there by the click.
-	const prefetch = (item: Item) => {
-		if (!item.key.startsWith('spot:')) getSnapshot(item.key).catch(() => {});
-	};
 	const open = (item: Item) => {
 		onclose();
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved above
@@ -96,10 +92,8 @@
 						href={l.href}
 						class:on={i === at}
 						onclick={onclose}
-						onmouseenter={() => {
-							at = i;
-							prefetch(l);
-						}}
+						onmouseenter={() => (at = i)}
+						use:ahead={l.key.startsWith('spot:') ? null : l.key}
 					>
 						<strong>{l.name}</strong><span class="faint">{l.region}</span>
 					</a>

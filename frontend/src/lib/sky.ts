@@ -4,7 +4,7 @@
 // you scrub; it follows the clock (see skystate.svelte.ts), so an open tab goes from day
 // to dusk to night on its own.
 import type { WxIcon } from './periodwx';
-import type { HourlyOut, Snapshot, SunDay } from './types.gen';
+import type { HourlyOut, OverviewSky, SkyHours, Snapshot, SunDay } from './types.gen';
 
 export type Weather =
 	| 'clear'
@@ -142,7 +142,7 @@ const isCode = (c: number | null | undefined, ...ranges: [number, number][]) =>
 	typeof c === 'number' && ranges.some(([a, b]) => c >= a && c <= b);
 
 /** The weather at hour `i`: what falls first, then how cloudy. */
-export function weatherAt(h: HourlyOut, i: number): Weather {
+export function weatherAt(h: SkyHours, i: number): Weather {
 	const snow = num(h.snow_cm[i]);
 	const rain = num(h.rain_mm[i]);
 	const code = h.wcode[i];
@@ -220,7 +220,7 @@ export function sunAt(
 
 /** The sky at hour `at` of the hourly series, at time `t` (ms; the hour's start if not
  *  given) for the sun. */
-export function pickScene(h: HourlyOut, sun: SunDay[] = [], at = 0, t?: number): SkyState {
+export function pickScene(h: SkyHours, sun: SunDay[] = [], at = 0, t?: number): SkyState {
 	if (!h.t.length) return DEFAULT_SKY;
 	const i = clamp(at, 0, h.t.length - 1);
 	const weather = weatherAt(h, i);
@@ -234,30 +234,39 @@ export function pickScene(h: HourlyOut, sun: SunDay[] = [], at = 0, t?: number):
 	};
 }
 
-/** The time a snapshot is shown at: the clock, but never before the forecast's own "now"
+/** What a sky is drawn from: the hours at mid-mountain, the sun's times, and the forecast's
+ *  "now". The overview has the first location's for the next days; a location's page uses
+ *  its own forecast's. */
+export type SkySource = OverviewSky;
+
+export function skySource(snap: Snapshot): SkySource | null {
+	const band = snap.bands[1] ?? snap.bands[0];
+	return band ? { now: snap.now, sun: snap.sun ?? [], hours: band.hourly } : null;
+}
+
+/** The time a forecast is shown at: the clock, but never before the forecast's own "now"
  *  (a clock running slow mustn't show an hour that's already gone from the data). */
-export function shownAt(snap: Snapshot, clock: number): number {
-	return Math.max(Date.parse(snap.now) || 0, clock);
+export function shownAt(forecast: Pick<SkySource, 'now'>, clock: number): number {
+	return Math.max(Date.parse(forecast.now) || 0, clock);
 }
 
-/** A location's sky at time `clock` (ms; the forecast's "now" if not given), at
- *  mid-mountain. */
-export function skyOf(snap: Snapshot, clock?: number): SkyState {
-	const band = snap.bands[1] ?? snap.bands[0];
-	if (!band) return DEFAULT_SKY;
-	const t = clock === undefined ? Date.parse(snap.now) : shownAt(snap, clock);
-	return pickScene(band.hourly, snap.sun ?? [], hourIndex(band.hourly, t), t);
+/** The sky at time `clock` (ms; the forecast's "now" if not given). */
+export function skyOf(s: SkySource, clock?: number): SkyState {
+	const t = clock === undefined ? Date.parse(s.now) : shownAt(s, clock);
+	return pickScene(s.hours, s.sun, hourIndex(s.hours, t), t);
 }
 
-/** The clock has run past the snapshot's hours: time to fetch a newer one. */
-export function pastData(snap: Snapshot, clock: number): boolean {
-	const band = snap.bands[1] ?? snap.bands[0];
-	const last = band?.hourly.t.at(-1);
+/** The clock has run past the hours: time to fetch a newer forecast. */
+export function pastData(s: SkySource, clock: number): boolean {
+	const last = s.hours.t.at(-1);
 	return !!last && clock >= Date.parse(last) + 3600e3;
 }
 
 /** Index of the hour holding `now` (an ISO time or ms; 0 if none). */
-export function hourIndex(h: HourlyOut, now: string | number | null | undefined): number {
+export function hourIndex(
+	h: Pick<HourlyOut, 't'>,
+	now: string | number | null | undefined
+): number {
 	if (now === null || now === undefined) return 0;
 	const t = typeof now === 'number' ? now : Date.parse(now);
 	let k = 0;

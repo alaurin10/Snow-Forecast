@@ -1,13 +1,17 @@
 // Every location with its totals (the overview), in one place for the rail, the palette and
 // every page that lists locations. It's asked for again every few minutes while the app is in
 // view, when it's seen again after a while, and when the connection returns, so a page left
-// open shows a newer forecast by itself. The locations' names are kept in this browser, so
-// the lists hold their places from the first moment of the next visit.
+// open shows a newer forecast by itself. Every page's numbers are at the chosen elevation;
+// all three come with each answer, so switching asks for nothing. The locations' names are
+// kept in this browser, so the lists hold their places from the first moment of the next
+// visit.
 import { getOverview } from './api';
+import { atBand, eachBand, type BandName } from './bands';
 import { weekTotal } from './daybars';
 import { friendlyError } from './errors';
+import { prefs } from './prefs.svelte';
 import { stormCycles } from './stormcycles';
-import type { OverviewRow } from './types.gen';
+import type { OverviewRow, OverviewSky } from './types.gen';
 import { visibleInterval } from './visibleInterval';
 
 /** How often the rows are asked for while the app is in view. */
@@ -27,39 +31,37 @@ interface Place {
 	name: string;
 	region: string;
 	kind: string;
-	/** Its week's snow (cm), for the order by most snow. */
-	week: number;
+	/** Its week's snow (cm) at each elevation, for the order by most snow. */
+	week: Record<BandName, number>;
 	/** An alert's line stood on its page. */
 	alert: boolean;
 }
 interface Kept {
 	places: Place[];
-	/** Storms ahead across the locations. */
-	storms: number;
+	/** Storms ahead across the locations, at each elevation. */
+	storms: Record<BandName, number>;
 }
+
+/** A number for each elevation, from storage: a single one (as first kept, mid-mountain's)
+ *  stands for all three. */
+const numbers = (v: unknown): Record<BandName, number> =>
+	eachBand((b) => Number(typeof v === 'object' ? (v as Record<BandName, unknown>)?.[b] : v) || 0);
 
 function readKept(): Kept {
 	try {
 		const k = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<Kept> | null;
 		if (k && Array.isArray(k.places))
 			return {
-				places: k.places.filter((p) => typeof p?.id === 'string' && typeof p.name === 'string'),
-				storms: Number(k.storms) || 0
+				places: k.places
+					.filter((p) => typeof p?.id === 'string' && typeof p.name === 'string')
+					.map((p) => ({ ...p, week: numbers(p.week) })),
+				storms: numbers(k.storms)
 			};
 	} catch {
 		// Storage blocked, or not ours: as on a first visit.
 	}
-	return { places: [], storms: 0 };
+	return { places: [], storms: numbers(0) };
 }
-
-const place = (r: OverviewRow): Place => ({
-	id: r.id,
-	name: r.name,
-	region: r.region,
-	kind: r.kind,
-	week: weekTotal(r.periods ?? []),
-	alert: !!r.alerts?.length
-});
 
 /** A row with a name and no forecast yet. */
 const waiting = (p: Pick<Place, 'id' | 'name' | 'region' | 'kind'>): OverviewRow => ({
@@ -72,9 +74,13 @@ const waiting = (p: Pick<Place, 'id' | 'name' | 'region' | 'kind'>): OverviewRow
 });
 
 class Forecasts {
-	/** Null until the first answer. Replaced only when something in it changed, so a check
-	 *  that finds nothing new redraws nothing. */
-	rows = $state.raw<OverviewRow[] | null>(null);
+	/** As the server sent them. Null until the first answer. Replaced only when something in
+	 *  them changed, so a check that finds nothing new redraws nothing. */
+	private sent = $state.raw<OverviewRow[] | null>(null);
+	/** Every location at the chosen elevation. */
+	readonly rows: OverviewRow[] | null = $derived(this.at(prefs.band));
+	/** The first location's next days, for the sky on pages that aren't about one. */
+	readonly sky: OverviewSky | null = $derived(this.sent?.find((r) => r.sky)?.sky ?? null);
 	/** Why there are no rows, once asking has failed. */
 	error = $state<string | null>(null);
 	/** The rows came from the copy saved on this device: the server is out of reach or slow. */
@@ -94,11 +100,14 @@ class Forecasts {
 						waiting({ id: `-${i}`, name: '', region: '', kind: 'resort' })
 					))
 	);
-	/** Storms ahead, as last time until the rows arrive. */
-	readonly stormsLast: number = $derived(this.kept.storms);
+	/** Storms ahead at the chosen elevation, as last time until the rows arrive. */
+	readonly stormsLast: number = $derived(this.kept.storms[prefs.band]);
+	/** The most at any elevation: the lists of storms keep room for these, so nothing under
+	 *  them moves with the elevation. */
+	readonly stormRoom: number = $derived(Math.max(...Object.values(this.kept.storms)));
 
 	private asking: Promise<void> | null = null;
-	private at = 0;
+	private asked = 0;
 	private print = '';
 	private soon: ReturnType<typeof setTimeout> | undefined;
 
@@ -113,12 +122,16 @@ class Forecasts {
 	}
 	/** Last time's week of snow at a location, for the order while the rows load. */
 	weekLast(id: string): number {
-		return this.kept.places.find((p) => p.id === id)?.week ?? 0;
+		return this.kept.places.find((p) => p.id === id)?.week[prefs.band] ?? 0;
+	}
+	/** Every location at one elevation (Compare has its own). */
+	at(band: BandName): OverviewRow[] | null {
+		return this.sent?.map((r) => atBand(r, band)) ?? null;
 	}
 
 	/** Ask for the rows, unless they were just now (`now`: even then). */
 	load({ now = false } = {}): Promise<void> {
-		if (!now && this.rows && Date.now() - this.at < FRESH_MS) return Promise.resolve();
+		if (!now && this.sent && Date.now() - this.asked < FRESH_MS) return Promise.resolve();
 		this.asking ??= this.ask().finally(() => (this.asking = null));
 		return this.asking;
 	}
@@ -133,12 +146,12 @@ class Forecasts {
 		clearTimeout(this.soon);
 		try {
 			const { rows, saved } = await getOverview();
-			this.at = Date.now();
+			this.asked = Date.now();
 			const print = JSON.stringify(rows);
 			if (print !== this.print) {
 				this.print = print;
-				this.rows = rows;
-				this.keep(rows);
+				this.sent = rows;
+				this.keep();
 			}
 			// Once more soon, but only once: with no connection the next check will do.
 			if (saved && !this.saved && navigator.onLine)
@@ -148,14 +161,22 @@ class Forecasts {
 			this.checks++;
 		} catch (e) {
 			// What's shown stays; the next check tries again.
-			if (!this.rows) this.error = friendlyError(e);
+			if (!this.sent) this.error = friendlyError(e);
 		}
 	}
 
-	private keep(rows: OverviewRow[]) {
+	private keep() {
+		const rows = eachBand((b) => this.at(b) ?? []);
 		this.kept = {
-			places: rows.map(place),
-			storms: stormCycles(rows.filter((r) => r.run_id != null)).length
+			places: rows.mid.map((r, i) => ({
+				id: r.id,
+				name: r.name,
+				region: r.region,
+				kind: r.kind,
+				week: eachBand((b) => weekTotal(rows[b][i].periods ?? [])),
+				alert: !!r.alerts?.length
+			})),
+			storms: eachBand((b) => stormCycles(rows[b].filter((r) => r.run_id != null)).length)
 		};
 		try {
 			localStorage.setItem(KEY, JSON.stringify(this.kept));

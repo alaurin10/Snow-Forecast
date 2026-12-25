@@ -18,7 +18,7 @@ from snowwatch.api.admin import (
 from snowwatch.api.auth import Me
 from snowwatch.avalanche import AvalancheView
 from snowwatch.avalanche_zones import ZonesOut
-from snowwatch.doc import CloudsOut, DayOut, Flag, RoseOut, Snapshot
+from snowwatch.doc import CloudsOut, DayOut, Flag, RoseOut, Snapshot, SunDay
 from snowwatch.locations.resolve import ResolveIn, ResolveOut
 from snowwatch.maps.point import PointOut
 from snowwatch.maps.sat import SatOut
@@ -84,16 +84,9 @@ class BestDay(BaseModel):
     score: int
 
 
-class OverviewRow(BaseModel):
-    """One location on the Overview and Calendar pages (mid band)."""
+class BandTotals(BaseModel):
+    """A location's snow at one elevation."""
 
-    id: str
-    name: str
-    kind: str
-    region: str
-    country: str
-    run_id: int | None = None
-    generated_at: str | None = None
     last24_cm: float | None = None
     next5_cm: float | None = None
     next5_p10_cm: float | None = None
@@ -104,6 +97,51 @@ class OverviewRow(BaseModel):
     d11_16_cm: float | None = None
     d11_16_p10_cm: float | None = None
     d11_16_p90_cm: float | None = None
+
+
+class OverviewBand(BandTotals):
+    """An overview row at another elevation, with the amounts of each of its periods."""
+
+    band: str  # base or summit
+    snow_cm: list[float | None]
+    rain_mm: list[float | None]
+    ptype: list[str]
+
+
+class SkyHours(BaseModel):
+    """The hourly values (named as in HourlyOut) the sky behind the pages is drawn from: the
+    app's lib/sky.ts."""
+
+    t: list[str]
+    snow_cm: list[float | None]
+    rain_mm: list[float | None]
+    wcode: list[float | None]
+    wind_kmh: list[float | None]
+    gust_kmh: list[float | None]
+    wdir: list[float | None]
+    cloud: list[float | None]
+    is_day: list[float | None]
+
+
+class OverviewSky(BaseModel):
+    """The next days' weather at mid-mountain, for the sky on pages about no one location."""
+
+    now: str
+    sun: list[SunDay]
+    hours: SkyHours
+
+
+class OverviewRow(BandTotals):
+    """One location on the Overview and Calendar pages. Its own totals and periods are at
+    mid-mountain; `bands` has them at its base and summit."""
+
+    id: str
+    name: str
+    kind: str
+    region: str
+    country: str
+    run_id: int | None = None
+    generated_at: str | None = None
     alerts: list[str] = []
     snow_depth_cm: float | None = None
     periods: list[OverviewPeriod] = []
@@ -113,6 +151,8 @@ class OverviewRow(BaseModel):
     flags: list[Flag] = []  # most important first; avalanche danger added when served
     lat: float | None = None  # mid band, for the map
     lon: float | None = None
+    bands: list[OverviewBand] = []
+    sky: OverviewSky | None = None  # on the first location with a forecast
 
 
 class WidgetBand(BaseModel):

@@ -200,6 +200,38 @@ def test_overview_rows(client: TestClient) -> None:
     assert sunshine["run_id"] is None and sunshine["periods"] == []
 
 
+def test_overview_has_every_elevation(client: TestClient) -> None:
+    """The row's own totals and periods are the location's at mid-mountain, and its bands'
+    those at the base and the summit."""
+    rows = client.get("/api/overview").json()
+    for row in (r for r in rows if r["run_id"]):
+        snap = client.get(f"/api/locations/{row['id']}").json()
+        base, summit = row["bands"]
+        amounts = ("snow_cm", "rain_mm", "ptype")
+        mid = row | {k: [p[k] for p in row["periods"]] for k in amounts}
+        for got, want in zip((base, mid, summit), snap["bands"], strict=True):
+            assert got.get("band", "mid") == want["band"]
+            assert got["next5_cm"] == want["windows"]["next5"]["snow_cm"]
+            assert got["d11_16_cm"] == want["windows"]["d11_16"]["snow_cm"]
+            assert got["last24_cm"] == want["stats"]["last24_cm"]
+            when = [(p["date"], p["kind"]) for p in want["periods"]]
+            assert when == [(p["date"], p["kind"]) for p in row["periods"]]
+            assert all(got[k] == [p[k] for p in want["periods"]] for k in amounts)
+    whistler = next(r for r in rows if r["id"] == "whistler")
+    assert whistler["bands"][0]["next5_cm"] < whistler["next5_cm"]
+
+
+def test_overview_carries_the_sky(client: TestClient) -> None:
+    """The first location with a forecast has the hours the sky is drawn from."""
+    rows = client.get("/api/overview").json()
+    assert [r["id"] for r in rows if r["sky"]] == ["crystal"]
+    sky, snap = rows[0]["sky"], client.get("/api/locations/crystal").json()
+    hours = snap["bands"][1]["hourly"]
+    assert len(sky["hours"]["t"]) == public.SKY_HOURS and sky["now"] == snap["now"]
+    assert all(v == hours[k][: public.SKY_HOURS] for k, v in sky["hours"].items())
+    assert sky["sun"][0] == snap["sun"][0] and sky["sun"][-1]["date"] > sky["hours"]["t"][-1][:10]
+
+
 def test_map_wind_has_every_window(client: TestClient) -> None:
     out = client.get("/api/map/wind").json()
     assert out["min_snow_cm"] == 2 and out["min_wind_kmh"] == 15
@@ -442,6 +474,36 @@ def test_multi_location_responses_have_etags(client: TestClient, path: str) -> N
     assert zipped.content == plain.content  # httpx unzips
     again = client.get(path, headers={"if-none-match": etag})
     assert again.status_code == 304 and again.content == b"" and again.headers["etag"] == etag
+
+
+ONE = "/api/locations/crystal"
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/overview",
+        ONE,
+        f"{ONE}/trend",
+        f"{ONE}/verification",
+        f"{ONE}/nearby",
+        "/api/avalanche",
+        "/api/map/concern",
+        "/api/spot/nearby?lat=47&lon=-121",
+    ],
+)
+def test_an_unchanged_answer_is_not_sent_again(client: TestClient, path: str) -> None:
+    """Whichever way the browser sends the tag back: as it was, marked weak by a proxy that
+    compressed the answer (Cloudflare), or among others."""
+    first = client.get(path)
+    tag = first.headers["etag"]
+    assert first.status_code == 200 and tag.startswith('"')
+    for sent in (tag, f"W/{tag}", f'"other", W/{tag}', "*"):
+        again = client.get(path, headers={"if-none-match": sent})
+        assert again.status_code == 304 and again.content == b""
+        assert again.headers["cache-control"] == first.headers["cache-control"]
+    changed = client.get(path, headers={"if-none-match": '"other", W/"another"'})
+    assert changed.status_code == 200 and changed.json() == first.json()
 
 
 def _new_crystal_run(conn: sqlite3.Connection, hours: float) -> None:

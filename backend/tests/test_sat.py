@@ -876,6 +876,8 @@ def test_api_serves_the_index_compressed_and_the_drawn_tiles(
     body = r.json()
     assert body["viirs_date"] == "2026-11-10" and body["zooms"] == [9, 10]
     assert "Copernicus" in " ".join(body["attribution"])
+    same = {"if-none-match": r.headers["etag"]}
+    assert client.get("/api/sat", headers=same).status_code == 304
     view = body["locations"][0]["composite"]["view"]
     tile = next((settings.sat_dir / "views" / view / "natural").rglob("*.webp"))
     z, x, y = tile.parent.parent.name, tile.parent.name, tile.stem

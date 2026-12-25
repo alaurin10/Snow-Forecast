@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import gzip
 import logging
 import sqlite3
 from collections.abc import Iterator
@@ -22,9 +21,11 @@ from snowwatch import (
 from snowwatch import avalanche_zones as zones
 from snowwatch import ensembles as ens
 from snowwatch.analysis.flags import SEVERITY, avalanche_flag
+from snowwatch.api import respcache
 from snowwatch.api.auth import viewer_from
 from snowwatch.api.models import (
     BandSummary,
+    BandTotals,
     BestDay,
     CompareBand,
     CompareDay,
@@ -44,13 +45,16 @@ from snowwatch.api.models import (
     ModelRunOut,
     NearbyOut,
     NearbyReport,
+    OverviewBand,
     OverviewPeriod,
     OverviewRow,
+    OverviewSky,
     PlanDate,
     PlanOut,
     PlanRow,
     RunOut,
     ShadowOut,
+    SkyHours,
     SourceRow,
     StatusOut,
     TrendOut,
@@ -133,8 +137,8 @@ def db(request: Request) -> Iterator[sqlite3.Connection]:
 
 Conn = Annotated[sqlite3.Connection, Depends(db)]
 
-# The map's avalanche zones as last served: (file times, when, JSON, gzipped JSON).
-_zones_cache: dict[str, tuple[tuple[float, float], datetime, bytes, bytes]] = {}
+# The map's avalanche zones as last served: (file times, when, the answer).
+_zones_cache: dict[str, tuple[tuple[float, float], datetime, respcache.Body]] = {}
 WET_FLAGS = {"rapid_warming", "rain_on_snow"}
 CONCERN_CAPTION = (
     "Experimental estimate from the bulletin and terrain shape. Not a forecast. "
@@ -292,13 +296,45 @@ def avalanche_views(conn: sqlite3.Connection) -> dict[str, AvalancheView]:
     return avalanche.views(conn, {loc.id: loc.tz or "UTC" for loc in locs})
 
 
-def _outlook(item: LocationSummary | OverviewRow, mid: BandOut) -> None:
-    """Days 11–16 at mid (snapshots before milestone 4B have no such window)."""
-    w = mid.windows.get("d11_16")
+def _outlook(item: LocationSummary | BandTotals, band: BandOut) -> None:
+    """Days 11–16 at a band (snapshots before milestone 4B have no such window)."""
+    w = band.windows.get("d11_16")
     if w is not None:
         item.d11_16_cm = w.snow_cm
         item.d11_16_p10_cm = w.ens.p10 if w.ens else None
         item.d11_16_p90_cm = w.ens.p90 if w.ens else None
+
+
+def _overview_band(band: BandOut) -> OverviewBand:
+    w5, w10 = band.windows["next5"], band.windows["d6_10"]
+    out = OverviewBand(
+        band=band.band,
+        last24_cm=band.stats.last24_cm,
+        next5_cm=w5.snow_cm,
+        next5_p10_cm=w5.ens.p10 if w5.ens else None,
+        next5_p90_cm=w5.ens.p90 if w5.ens else None,
+        d6_10_cm=w10.snow_cm,
+        snow_cm=[p.snow_cm for p in band.periods],
+        rain_mm=[p.rain_mm for p in band.periods],
+        ptype=[p.ptype for p in band.periods],
+    )
+    _outlook(out, band)
+    return out
+
+
+# The overview's hours for the sky. The app asks for a newer overview every few minutes, so
+# this is how long the sky keeps up on a phone with no connection.
+SKY_HOURS = 72
+
+
+def _overview_sky(snap: Snapshot) -> OverviewSky:
+    """What the sky is drawn from, at mid-mountain, with each day's sunrise and sunset up to
+    the day after the last hour."""
+    h = snap.bands[1].hourly
+    hours = SkyHours.model_validate({k: getattr(h, k)[:SKY_HOURS] for k in SkyHours.model_fields})
+    last = date.fromisoformat(hours.t[-1][:10]) + timedelta(days=1)
+    sun = [d for d in snap.sun if d.date <= last.isoformat()]
+    return OverviewSky(now=snap.now, sun=sun, hours=hours)
 
 
 def _model_runs_out(conn: sqlite3.Connection, cfg: ForecastConfig) -> list[ModelRunOut]:
@@ -478,12 +514,13 @@ def make_router() -> APIRouter:
 
     @router.get("/overview", response_model=list[OverviewRow])
     def overview(conn: Conn, request: Request) -> Response:
-        """Every active location with its headline numbers and 20 period totals."""
+        """Every active location with its headline numbers and its periods' totals, at
+        every elevation."""
 
         def build() -> list[OverviewRow]:
             snaps = latest_snapshots(conn)
             avy = avalanche_views(conn)
-            rows = []
+            rows: list[OverviewRow] = []
             for loc in service.list_locations(conn):
                 row = OverviewRow(
                     id=loc.id,
@@ -495,16 +532,15 @@ def make_router() -> APIRouter:
                 )
                 snap = snaps.get(loc.id)
                 if snap is not None:
-                    mid = snap.bands[1]
-                    w5, w10 = mid.windows["next5"], mid.windows["d6_10"]
+                    base, mid, summit = (_overview_band(b) for b in snap.bands)
+                    row = row.model_copy(
+                        update={k: getattr(mid, k) for k in BandTotals.model_fields}
+                    )
+                    row.bands = [base, summit]
                     row.run_id = snap.run_id
                     row.generated_at = snap.generated_at
-                    row.last24_cm = mid.stats.last24_cm
-                    row.next5_cm = w5.snow_cm
-                    row.next5_p10_cm = w5.ens.p10 if w5.ens else None
-                    row.next5_p90_cm = w5.ens.p90 if w5.ens else None
-                    row.d6_10_cm = w10.snow_cm
-                    _outlook(row, mid)
+                    if not any(r.sky for r in rows):
+                        row.sky = _overview_sky(snap)
                     row.alerts = [a.event or "Alert" for a in snap.alerts]
                     row.snow_depth_cm = snap.snotel.depth_cm if snap.snotel else None
                     row.periods = [
@@ -517,7 +553,7 @@ def make_router() -> APIRouter:
                             ptype=p.ptype,
                             rain_mm=p.rain_mm,
                         )
-                        for p in mid.periods
+                        for p in snap.bands[1].periods
                     ]
                     row.best_day = best_day(snap)
                     row.powder_dates = [d.date for d in snap.days if d.rating == "Powder"]
@@ -597,14 +633,13 @@ def make_router() -> APIRouter:
         return cache.respond(request, "map_clouds", forecast_version(conn), build)
 
     @router.get("/map/concern", response_model=ConcernOut)
-    def map_concern(request: Request, response: Response) -> ConcernOut:
+    def map_concern(request: Request) -> Response:
         """The Avalanche layer's settings (see MAP-PLAN B7.3); 404 when HAZARD_INDEX is off."""
         settings: Settings = request.app.state.settings
         if settings.hazard_index == "off":
             raise HTTPException(404, "the concern index is off on this server")
         t = request.app.state.forecast_config.terrain
-        response.headers["Cache-Control"] = CACHE
-        return ConcernOut(
+        out = ConcernOut(
             caption=CONCERN_CAPTION,
             slope=[list(x) for x in t.concern_slope],
             likelihood=t.concern_likelihood,
@@ -624,6 +659,7 @@ def make_router() -> APIRouter:
             runout_angle=[list(x) for x in t.runout_angle],
             runout_max_head_m=t.runout_max_head_m,
         )
+        return respcache.reply(request, out, cache_control=CACHE)
 
     @router.get("/avalanche/zones.geojson", response_model=ZonesOut)
     def avalanche_zones(conn: Conn, request: Request) -> Response:
@@ -647,21 +683,20 @@ def make_router() -> APIRouter:
                 zones.treeline_spots(treeline, service.list_locations(conn)),
                 request.app.state.forecast_config.terrain.problem_slope_deg,
             )
-            body = out.model_dump_json().encode()
-            hit = (key, now, body, gzip.compress(body, 6))
+            hit = (key, now, respcache.packed(respcache.dump(out)))
             _zones_cache["zones"] = hit
         # Expiry is checked against the clock, so this is only cached for a minute.
-        headers = {"Cache-Control": "public, max-age=60", "Vary": "Accept-Encoding"}
-        if "gzip" in request.headers.get("accept-encoding", ""):
-            headers["Content-Encoding"] = "gzip"
-            return Response(hit[3], media_type="application/geo+json", headers=headers)
-        return Response(hit[2], media_type="application/geo+json", headers=headers)
+        return respcache.send(
+            request,
+            hit[2],
+            cache_control="public, max-age=60",
+            media_type="application/geo+json",
+        )
 
     @router.get("/avalanche", response_model=dict[str, AvalancheView])
-    def avalanche_all(conn: Conn, response: Response) -> dict[str, AvalancheView]:
+    def avalanche_all(conn: Conn, request: Request) -> Response:
         """Every location's avalanche forecast, with expiry applied at request time."""
-        response.headers["Cache-Control"] = "public, max-age=60"
-        return avalanche_views(conn)
+        return respcache.reply(request, avalanche_views(conn), cache_control="public, max-age=60")
 
     @router.get("/plan", response_model=PlanOut)
     def plan(conn: Conn, request: Request, day: str | None = Query(None, alias="date")) -> Response:
@@ -696,16 +731,11 @@ def make_router() -> APIRouter:
         ).fetchone()
         if row is None:
             raise HTTPException(404, f"no forecast for {location_id!r}")
-        etag = f'"{row["run_id"]}"'
-        headers = {"ETag": etag, "Cache-Control": CACHE, "Vary": "Accept-Encoding"}
-        if request.headers.get("if-none-match") == etag:
-            return Response(status_code=304, headers=headers)
-        body: bytes = row["doc_gz"]
-        if "gzip" in request.headers.get("accept-encoding", ""):
-            headers["Content-Encoding"] = "gzip"
-        else:
-            body = gzip.decompress(body)
-        return Response(body, media_type="application/json", headers=headers)
+        return respcache.send(
+            request,
+            respcache.Body(etag=f'"{row["run_id"]}"', gz=row["doc_gz"]),
+            cache_control=CACHE,
+        )
 
     @router.get("/widget/{location_id}", response_model=WidgetOut)
     def widget(location_id: str, conn: Conn, request: Request) -> Response:
@@ -724,7 +754,7 @@ def make_router() -> APIRouter:
     @router.get("/locations/{location_id}/trend", response_model=TrendOut)
     def trend(
         location_id: str, conn: Conn, request: Request, runs: int = Query(10, ge=1, le=40)
-    ) -> TrendOut:
+    ) -> Response:
         if service.get_location(conn, location_id) is None:
             raise HTTPException(404, f"unknown location {location_id!r}")
         # Every run stores the consensus both ways, so the trend follows the headline
@@ -753,16 +783,17 @@ def make_router() -> APIRouter:
                 tr.next5_cm = (
                     None if any(v is None for v in vals) else round(sum(v or 0 for v in vals), 1)
                 )
-        return TrendOut(location_id=location_id, runs=list(by_run.values()))
+        out = TrendOut(location_id=location_id, runs=list(by_run.values()))
+        return respcache.reply(request, out)
 
     @router.get("/locations/{location_id}/verification", response_model=VerificationOut)
-    def scorecard(location_id: str, conn: Conn, request: Request) -> VerificationOut:
+    def scorecard(location_id: str, conn: Conn, request: Request) -> Response:
         """Next-day forecasts against the snow station, per source."""
         loc = service.get_location(conn, location_id)
         if loc is None:
             raise HTTPException(404, f"unknown location {location_id!r}")
         cfg = request.app.state.forecast_config
-        return verification(
+        out = verification(
             conn,
             loc,
             swe_ratio=cfg.verify_swe_ratio,
@@ -771,16 +802,16 @@ def make_router() -> APIRouter:
             settled_ratio=cfg.verify_settled_ratio,
             calibration=cfg.calibration,
         )
+        return respcache.reply(request, out)
 
     @router.get("/locations/{location_id}/nearby", response_model=NearbyOut)
-    def nearby(location_id: str, conn: Conn, request: Request, response: Response) -> NearbyOut:
+    def nearby(location_id: str, conn: Conn, request: Request) -> Response:
         """Its stations' last days and recent field reports (local files only)."""
         loc = service.get_location(conn, location_id)
         if loc is None:
             raise HTTPException(404, f"unknown location {location_id!r}")
         mid = loc.band("mid")
         others = [place_of(o) for o in service.list_locations(conn)]
-        response.headers["Cache-Control"] = CACHE
         settings: Settings = request.app.state.settings
         cfg: ForecastConfig = request.app.state.forecast_config
         elevs = [b.elev_m for b in loc.bands]
@@ -794,7 +825,7 @@ def make_router() -> APIRouter:
             fc = day_ahead(conn, loc, board.days_of(got), headline_source(cfg))
             if any(v is not None for v in fc):
                 got.forecast = BoardForecast(elev_m=mid.elev_m, snow_cm=[*fc, None])
-        return nearby_at(
+        out = nearby_at(
             settings,
             mid.lat,
             mid.lon,
@@ -803,6 +834,7 @@ def make_router() -> APIRouter:
             others=others,
             the_board=got,
         )
+        return respcache.reply(request, out, cache_control=CACHE)
 
     @router.get("/spot")
     def spot(
@@ -854,10 +886,9 @@ def make_router() -> APIRouter:
     @router.get("/spot/nearby", response_model=NearbyOut)
     def spot_nearby(
         request: Request,
-        response: Response,
         lat: float = Query(ge=-90, le=90),
         lon: float = Query(ge=-180, le=180),
-    ) -> NearbyOut:
+    ) -> Response:
         """A spot's Observed and Backcountry extras: nearby stations' last days, recent field
         reports, and the avalanche zone it's in with its current forecast (local files
         only, no forecast is made)."""
@@ -874,8 +905,7 @@ def make_router() -> APIRouter:
         )
         out.zone_id = zone
         out.avalanche = zone_view(settings, zone, datetime.now(UTC)) if zone else None
-        response.headers["Cache-Control"] = "public, max-age=300"
-        return out
+        return respcache.reply(request, out, cache_control="public, max-age=300")
 
     @router.get("/status", response_model=StatusOut)
     def status(conn: Conn, request: Request) -> StatusOut:
@@ -984,20 +1014,9 @@ def _plan(conn: sqlite3.Connection, day: str | None) -> PlanOut:
 
 
 def _spot_response(built: spots.Built, request: Request) -> Response:
-    """A built spot as sent: gzipped when the browser takes it, with its ETag."""
-    headers = {
-        "ETag": built.etag,
-        "Cache-Control": "public, max-age=600",
-        "Vary": "Accept-Encoding",
-    }
-    if request.headers.get("if-none-match") == built.etag:
-        return Response(status_code=304, headers=headers)
-    body = built.gz
-    if "gzip" in request.headers.get("accept-encoding", ""):
-        headers["Content-Encoding"] = "gzip"
-    else:
-        body = gzip.decompress(body)
-    return Response(body, media_type="application/json", headers=headers)
+    """A built spot as sent."""
+    body = respcache.Body(built.etag, built.gz)
+    return respcache.send(request, body, cache_control="public, max-age=600")
 
 
 def _mean(xs: list[float]) -> float | None:

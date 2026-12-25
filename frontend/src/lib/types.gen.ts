@@ -1113,13 +1113,15 @@ export interface ObsFeature {
 	type?: 'Feature';
 }
 /**
- * One location on the Overview and Calendar pages (mid band).
+ * One location on the Overview and Calendar pages. Its own totals and periods are at
+ * mid-mountain; `bands` has them at its base and summit.
  *
  * This interface was referenced by `ApiTypes`'s JSON-Schema
  * via the `definition` "OverviewRow".
  */
 export interface OverviewRow {
 	alerts?: string[];
+	bands?: OverviewBand[];
 	best_day?: BestDay | null;
 	country: string;
 	d11_16_cm?: number | null;
@@ -1142,7 +1144,28 @@ export interface OverviewRow {
 	powder_dates?: string[];
 	region: string;
 	run_id?: number | null;
+	sky?: OverviewSky | null;
 	snow_depth_cm?: number | null;
+}
+/**
+ * An overview row at another elevation, with the amounts of each of its periods.
+ *
+ * This interface was referenced by `ApiTypes`'s JSON-Schema
+ * via the `definition` "OverviewBand".
+ */
+export interface OverviewBand {
+	band: string;
+	d11_16_cm?: number | null;
+	d11_16_p10_cm?: number | null;
+	d11_16_p90_cm?: number | null;
+	d6_10_cm?: number | null;
+	last24_cm?: number | null;
+	next5_cm?: number | null;
+	next5_p10_cm?: number | null;
+	next5_p90_cm?: number | null;
+	ptype: string[];
+	rain_mm: (number | null)[];
+	snow_cm: (number | null)[];
 }
 /**
  * This interface was referenced by `ApiTypes`'s JSON-Schema
@@ -1176,6 +1199,45 @@ export interface OverviewPeriod {
 	ptype?: string;
 	rain_mm?: number | null;
 	snow_cm: number | null;
+}
+/**
+ * The next days' weather at mid-mountain, for the sky on pages about no one location.
+ *
+ * This interface was referenced by `ApiTypes`'s JSON-Schema
+ * via the `definition` "OverviewSky".
+ */
+export interface OverviewSky {
+	hours: SkyHours;
+	now: string;
+	sun: SunDay[];
+}
+/**
+ * The hourly values (named as in HourlyOut) the sky behind the pages is drawn from: the
+ * app's lib/sky.ts.
+ *
+ * This interface was referenced by `ApiTypes`'s JSON-Schema
+ * via the `definition` "SkyHours".
+ */
+export interface SkyHours {
+	cloud: (number | null)[];
+	gust_kmh: (number | null)[];
+	is_day: (number | null)[];
+	rain_mm: (number | null)[];
+	snow_cm: (number | null)[];
+	t: string[];
+	wcode: (number | null)[];
+	wdir: (number | null)[];
+	wind_kmh: (number | null)[];
+}
+/**
+ * This interface was referenced by `ApiTypes`'s JSON-Schema
+ * via the `definition` "SunDay".
+ */
+export interface SunDay {
+	date: string;
+	daylight_s: number | null;
+	sunrise: string | null;
+	sunset: string | null;
 }
 /**
  * Plan a day: every location on one date.
@@ -1957,16 +2019,6 @@ export interface SpotPeak {
 	bearing?: string | null;
 	km: number;
 	name: string;
-}
-/**
- * This interface was referenced by `ApiTypes`'s JSON-Schema
- * via the `definition` "SunDay".
- */
-export interface SunDay {
-	date: string;
-	daylight_s: number | null;
-	sunrise: string | null;
-	sunset: string | null;
 }
 /**
  * The Status page: per-source health, runs, usage and data age.

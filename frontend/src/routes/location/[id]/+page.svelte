@@ -113,8 +113,8 @@
 			bind:snap
 			id={shownId}
 			refresh={() => getSnapshot(shownId, { fresh: true })}
-			loadTrend={(fresh) => getTrend(shownId, fresh)}
-			loadVerification={(fresh) => getVerification(shownId, fresh)}
+			loadTrend={() => getTrend(shownId)}
+			loadVerification={() => getVerification(shownId)}
 			loadNearby={(fresh) => getNearby(shownId, fresh)}
 			loadAvalanche={() => getAvalanche().then((all) => all[shownId] ?? null)}
 			still={waited}

@@ -116,6 +116,15 @@ describe('forecasts kept this session', () => {
 		asked.length = 0;
 		await getSnapshot('kept-a'); // the oldest, gone
 		expect(asked).toEqual(['/api/locations/kept-a']);
+		// Spots, the same.
+		asked.length = 0;
+		for (let i = 0; i < 9; i++) await getSpot(40 + i, -100);
+		await getSpot(48, -100);
+		expect(asked).toHaveLength(9);
+		await getSpot(40, -100); // the oldest, gone
+		await vi.advanceTimersByTimeAsync(5 * 60_000 + 1);
+		await getSpot(48, -100);
+		expect(asked).toHaveLength(11);
 	});
 });
 

@@ -39,6 +39,8 @@ Python 3.12 slim stage runs it, as uid 1000, read-only, with no capabilities).
 backend/snowwatch/
   api/        app.py (routes, headers, static files) auth.py (owner sign-in)
               public.py admin.py push_api.py models.py ratelimit.py
+              respcache.py (finished answers, kept until what they're made from changes;
+              the ETag of each answer browsers keep, and the 304 when it hasn't changed)
   sources/    one module per upstream: requests and parsing
   analysis/   periods, consensus, hourly, ensemble, slr, ridge, freezing,
               backcountry, clouds (cloud layers), visibility (each band in, below or
@@ -591,12 +593,16 @@ Every page's list of locations is one store, `lib/forecasts.svelte.ts`: `/api/ov
 the app opens, every 5 minutes while it's in view, and on return. An open location's page
 (and Compare) fetches its forecast again when that list has a newer `run_id` for it. The
 names are kept in the browser, so on the next visit the pages hold their places while the
-numbers load.
+numbers load. A row is mid-mountain's and carries its base and summit too (`bands`); the
+store hands every page its rows at the chosen elevation (`prefs.band`), so switching asks for
+nothing and works offline. The first row also has the next 72 hours of what the sky behind
+the pages is drawn from (`sky`).
 
 A location's page and a spot's page are one component, `LocationView`: the route loads
-the forecast and passes loaders for the rest (trend, scorecard, nearby, avalanche), and
-a section with no loader is left out, so a spot shows no trend, scorecard or webcams,
-and only its own elevation (its other two bands still feed the Backcountry outlook).
+the forecast and passes loaders for the rest (nearby, avalanche, and the trend and scorecard,
+which wait until Confidence is opened or its tab pointed at), and a section with no loader
+is left out, so a spot shows no trend, scorecard or webcams, and only its own elevation (its
+other two bands still feed the Backcountry outlook).
 With `/api/meta`'s `local_forecasts`, the map's spot panel offers "Full forecast here"
 and a right-click or long press opens one (`/spot?lat=…&lon=…`); the owner can save a
 spot as a location from its page (Manage's zone form, with the spot as the mid pin, to
