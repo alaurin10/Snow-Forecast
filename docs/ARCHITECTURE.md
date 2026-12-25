@@ -506,6 +506,7 @@ and recorded by name. Nightly (`store/retention.py`):
 | `forecast_daily` | everything for 14 days, then the forecasts up to 2 days ahead (what the scorecard uses), for 400 days |
 | `runs`, `jobs`, `flag_log` | 90 days (runs still referenced are kept) |
 | `obs_daily` | 400 days |
+| `map_jobs` (how long the map's heavy jobs waited and ran) | 7 days |
 | `obs_history`, `model_history`, `model_skill` | for good (calibration's past winters, by station; rewritten as they're brought up to date) |
 | Avalanche forecasts | 30 days |
 | Raw responses | 24 h |

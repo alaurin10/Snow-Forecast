@@ -10,6 +10,7 @@
 - flag_log: flags last raised more than HISTORY_DAYS ago.
 - push_told: what push briefings told, a week after the event's last day.
 - obs_daily: observations older than FORECAST_DAYS.
+- map_jobs: the map jobs' times older than MAP_JOBS_DAYS.
 - ensemble_shadow: comparisons older than HISTORY_DAYS.
 
 Snapshots (newest 24 per location), avalanche forecasts, the raw cache and map
@@ -29,6 +30,7 @@ FULL_DETAIL_DAYS = 14
 SCORED_LEAD_DAYS = 2
 THIN_AFTER_H = 48
 THIN_GAP_H = 6
+MAP_JOBS_DAYS = 7
 TOLD_KEEP_DAYS = 7  # push_told: an event needs only its last day or two to be matched
 
 
@@ -112,6 +114,10 @@ def prune(conn: sqlite3.Connection, *, now: datetime | None = None) -> dict[str,
         out["push_told"] = conn.execute(
             "DELETE FROM push_told WHERE last_day < ?",
             ((now - timedelta(days=TOLD_KEEP_DAYS)).date().isoformat(),),
+        ).rowcount
+        out["map_jobs"] = conn.execute(
+            "DELETE FROM map_jobs WHERE finished_at < ?",
+            ((now - timedelta(days=MAP_JOBS_DAYS)).isoformat(timespec="seconds"),),
         ).rowcount
         out["api_usage"] = conn.execute(
             "DELETE FROM api_usage WHERE day < ?", (history_day,)

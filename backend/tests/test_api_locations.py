@@ -391,7 +391,11 @@ def test_overview_has_coordinates_and_flags(client: TestClient, conn: sqlite3.Co
     assert rainy[0]["type"] == "avalanche_danger" and rainy[0]["value"] == 4
 
 
-def test_status_page(client: TestClient) -> None:
+def test_status_page(client: TestClient, conn: sqlite3.Connection) -> None:
+    assert client.get("/api/status").json()["map_jobs"] == []
+    repo.save_map_job(conn, "radar", 130.04, 41)
+    [job] = client.get("/api/status").json()["map_jobs"]
+    assert (job["job"], job["runs"], job["waited_max_s"], job["ran_max_s"]) == ("radar", 1, 130, 41)
     body = client.get("/api/status").json()
     assert body["budget"] == 10_000 and len(body["runs"]) >= 2
     ages = {a["id"]: a for a in body["locations"]}

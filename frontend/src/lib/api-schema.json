@@ -3746,6 +3746,35 @@
       "title": "MapCloudsOut",
       "type": "object"
     },
+    "MapJobOut": {
+      "description": "One of the map's heavy jobs over the last 24 hours: they share two threads, so one\ncan wait behind another.",
+      "properties": {
+        "job": {
+          "type": "string"
+        },
+        "last_at": {
+          "type": "string"
+        },
+        "ran_max_s": {
+          "type": "number"
+        },
+        "runs": {
+          "type": "integer"
+        },
+        "waited_max_s": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "job",
+        "last_at",
+        "runs",
+        "waited_max_s",
+        "ran_max_s"
+      ],
+      "title": "MapJobOut",
+      "type": "object"
+    },
     "MapWindLocation": {
       "description": "A location's loading roses, placed at its summit (where the wind is taken).",
       "properties": {
@@ -8465,6 +8494,13 @@
         "locations": {
           "items": {
             "$ref": "#/$defs/LocationAge"
+          },
+          "type": "array"
+        },
+        "map_jobs": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/MapJobOut"
           },
           "type": "array"
         },

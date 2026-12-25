@@ -531,6 +531,31 @@ def save_model_runs(
             )
 
 
+def save_map_job(
+    conn: sqlite3.Connection, job: str, waited_s: float, ran_s: float, now: datetime | None = None
+) -> None:
+    """One run of a heavy map job (scheduler.HeavyTimes)."""
+    stamp = (now or datetime.now(UTC)).isoformat(timespec="seconds")
+    with conn:
+        conn.execute(
+            "INSERT INTO map_jobs (job, finished_at, waited_s, ran_s) VALUES (?, ?, ?, ?)",
+            (job, stamp, round(waited_s, 1), round(ran_s, 1)),
+        )
+
+
+def map_jobs(conn: sqlite3.Connection, since: datetime) -> list[sqlite3.Row]:
+    """Each heavy map job's runs since then: how many, the last, and the longest times."""
+    try:
+        return conn.execute(
+            "SELECT job, COUNT(*) AS runs, MAX(finished_at) AS last_at, "
+            "MAX(waited_s) AS waited_max_s, MAX(ran_s) AS ran_max_s "
+            "FROM map_jobs WHERE finished_at >= ? GROUP BY job ORDER BY job",
+            (since.isoformat(timespec="seconds"),),
+        ).fetchall()
+    except sqlite3.OperationalError:  # not migrated yet
+        return []
+
+
 @dataclass(frozen=True)
 class ModelRunRow:
     folder: str

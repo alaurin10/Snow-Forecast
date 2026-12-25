@@ -6,7 +6,7 @@ import sqlite3
 from datetime import UTC, datetime, timedelta
 
 from snowwatch.locations import service
-from snowwatch.store import retention
+from snowwatch.store import repo, retention
 from tests.conftest import make_location
 
 NOW = datetime(2027, 6, 1, 12, tzinfo=UTC)
@@ -91,7 +91,10 @@ def test_prune_old_jobs_and_flags(conn: sqlite3.Connection) -> None:
                 )
             ],
         )
+    for days in (8, 6):
+        repo.save_map_job(conn, "radar", 5, 40, now=NOW - timedelta(days=days))
     out = retention.prune(conn, now=NOW)
+    assert out["map_jobs"] == 1  # a week of the map jobs' times
     keys = {r[0] for r in conn.execute("SELECT key FROM flag_log")}
     assert keys == {"b", NOW.date().isoformat()}
     assert out["jobs"] == 1

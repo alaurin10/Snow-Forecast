@@ -12,6 +12,8 @@ Notable changes to Snow Watch. The format follows
   mid-mountain. A button over Overview's totals, and at the top of the Calendar, steps
   through Base, Mid and Summit for the whole app, with nothing to load and nothing moving.
   The list of locations, the pins' popups and Overview's share image say which it is.
+- **The map's jobs on the Status page:** how often each ran in the last 24 hours, the
+  longest it waited for a free thread and the longest it took.
 - **Radar round the world.** The Radar layer no longer ends at the edge of North America:
   pan or zoom out anywhere, on the globe or the flat map, for the past 2 to 3 hours of the
   world's radars (RainViewer). Where no radar reaches (the oceans, much of Africa and

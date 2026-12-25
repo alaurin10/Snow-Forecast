@@ -374,6 +374,13 @@ class Worker:
         log.info("added %s (%s) from the catalog", loc.id, loc.name)
         return self._pull(conn, loc.id)
 
+    def save_map_job(self, job: str, waited_s: float, ran_s: float) -> None:
+        """Keep a heavy job's times for the Status page. Never raises."""
+        try:
+            repo.save_map_job(connect(self.settings.database), job, waited_s, ran_s)
+        except sqlite3.Error:
+            log.exception("the times of %s weren't saved", job)
+
     def nightly(self) -> None:
         with self.lock:
             conn = connect(self.settings.database)
@@ -923,10 +930,11 @@ HEAVY_JOBS = frozenset(
 
 class HeavyTimes:
     """How long each heavy job waited for one of the HEAVY_THREADS and how long it ran,
-    logged as it finishes: with two threads, radar (every 6 minutes) can wait behind a
-    slow build, and this shows how often and how long."""
+    logged and kept (`save`, for the Status page) as it finishes: with two threads, radar
+    (every 6 minutes) can wait behind a slow build, and this shows how often and how long."""
 
-    def __init__(self) -> None:
+    def __init__(self, save: Callable[[str, float, float], None] | None = None) -> None:
+        self._save = save
         self._started: dict[str, float] = {}
         self.last: dict[str, tuple[float, float]] = {}  # job id: (waited s, ran s)
 
@@ -947,6 +955,8 @@ class HeavyTimes:
         ran = time.time() - started
         self.last[event.job_id] = (waited, ran)
         log.info("%s waited %.0f s for a heavy thread and ran %.0f s", event.job_id, waited, ran)
+        if self._save is not None:
+            self._save(event.job_id, waited, ran)
 
 
 def build_scheduler(worker: Worker, times: HeavyTimes | None = None) -> BlockingScheduler:
@@ -959,7 +969,7 @@ def build_scheduler(worker: Worker, times: HeavyTimes | None = None) -> Blocking
         },
     )
     opts = {"max_instances": 1, "coalesce": True, "misfire_grace_time": 1800}
-    times = times or HeavyTimes()
+    times = times or HeavyTimes(worker.save_map_job)
 
     def add(func: Callable[..., Any], trigger: Any, *, id: str, **kw: Any) -> None:
         if id in HEAVY_JOBS:
