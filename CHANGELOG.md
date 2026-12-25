@@ -148,6 +148,10 @@ Notable changes to Snow Watch. The format follows
   the sky no longer takes a whole forecast on every visit. What hasn't changed isn't sent
   again: avalanche zones and ratings, field reports, nearby stations, satellite views and
   the app's own page.
+- **Manage answers sooner.** Refreshing a location no longer waits for every location's
+  avalanche forecast, only its own, and a ski area added from the list has its avalanche
+  forecast from the start. A new name, region, type or snow station fetches a new forecast,
+  so the location's own page shows it within minutes.
 - **One popup window everywhere.** Alerts, a day hour by hour, a period's details, storms,
   sharing, Compare's lists, jump to a location, and the map's About, Offline maps and
   avalanche warning all open as the same card in the middle of the screen, a little low,
