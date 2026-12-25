@@ -407,9 +407,9 @@
 			<dd>
 				{fmtTemp(air.now, units)}
 				{#if air.low != null && air.high != null}
-					<span class="faint"
-						>· {fmtTemp(air.low, units)} to {fmtTemp(air.high, units)} in 3 days</span
-					>
+					<span class="faint">
+						· {fmtTemp(air.low, units)} to {fmtTemp(air.high, units)} in 3 days
+					</span>
 				{/if}
 			</dd>
 		</div>
@@ -424,9 +424,9 @@
 			<dt>Pressure</dt>
 			<dd>
 				{fmtPressure(farPressure.msl, units)} <span class="faint">at sea level</span>
-				{#if farPressure.day != null}<span class="faint"
-						>· {pressureChange(farPressure.day, units)} in 24 h</span
-					>{/if}
+				{#if farPressure.day != null}<span class="faint">
+						· {pressureChange(farPressure.day, units)} in 24 h
+					</span>{/if}
 			</dd>
 		</div>
 	{/if}
@@ -447,8 +447,10 @@
 						style:background={w.color}
 						style:color={w.ink}
 						title={w.title}
-						aria-label={w.title}>{w.text}</b
+						aria-label={w.title}
 					>
+						{w.text}
+					</b>
 				{/each}
 			</span>
 		</div>
@@ -466,8 +468,10 @@
 						style:background={m.color}
 						style:color={m.ink}
 						title={m.title}
-						aria-label={m.title}><small>{m.tick}</small>{m.text}</b
+						aria-label={m.title}
 					>
+						<small>{m.tick}</small>{m.text}
+					</b>
 				{/each}
 			</span>
 		</div>
@@ -504,8 +508,8 @@
 		<dt>Radar now</dt>
 		<dd>
 			{r.now}{#if r.filled}<span class="faint" title="No radar sees the ground well here">
-					· from the forecast</span
-				>{/if}{#if r.change}<span class="faint"> · {r.change}</span>{/if}
+					· from the forecast
+				</span>{/if}{#if r.change}<span class="faint"> · {r.change}</span>{/if}
 		</dd>
 	</div>
 {/snippet}
@@ -589,9 +593,9 @@
 					<div>
 						<dt>On a glacier</dt>
 						<dd>
-							<button class="link" onclick={() => onglacier?.()} title={glacier.name}
-								>{glacier.name}{glacier.area ? ` · ${areaText(glacier.area, units)}` : ''} ›</button
-							>
+							<button class="link" onclick={() => onglacier?.()} title={glacier.name}>
+								{glacier.name}{glacier.area ? ` · ${areaText(glacier.area, units)}` : ''} ›
+							</button>
 						</dd>
 					</div>
 				{/if}
@@ -605,9 +609,9 @@
 			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved by the map -->
 			<a class="btn primary fullfc" href={forecastHref}>
 				Full forecast here
-				<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"
-					><path d="M9 6l6 6-6 6" /></svg
-				>
+				<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+					<path d="M9 6l6 6-6 6" />
+				</svg>
 			</a>
 		{/if}
 		{#if pointState === 'loading'}
@@ -715,9 +719,9 @@
 							{#if wx.pressure != null}{fmtPressure(wx.pressure, units)}
 								<span class="faint">· sea level {fmtPressure(wx.msl, units)}</span>
 							{:else}{fmtPressure(wx.msl, units)} <span class="faint">at sea level</span>{/if}
-							{#if wx.pressureDay != null}<span class="faint"
-									>· {pressureChange(wx.pressureDay, units)} in 24 h</span
-								>{/if}
+							{#if wx.pressureDay != null}<span class="faint">
+									· {pressureChange(wx.pressureDay, units)} in 24 h
+								</span>{/if}
 						</dd>
 					</div>
 				{/if}
@@ -826,8 +830,9 @@
 							{#if above}
 								{`${above.problem ?? 'Slide'} ${size(above.size)} · ${fmtElevation(above.up, units)} up`}
 							{:else}
-								<span class="faint">{avalanche === undefined ? '…' : avalanche ? 'None' : '–'}</span
-								>
+								<span class="faint">
+									{avalanche === undefined ? '…' : avalanche ? 'None' : '–'}
+								</span>
 							{/if}
 						</dd>
 					</div>

@@ -145,21 +145,19 @@
 				onpointerleave={() => onhoverdate?.(null)}
 			>
 				<span role="cell" class="day">
-					<strong
-						>{r.name}{#if r.ice}<i class="ice" title={r.ice}>{ICE_SHORT[r.ice] ?? r.ice}</i
-							>{/if}</strong
-					>
-					<small
-						>{r.md}{#if r.rating}<b class={RATE_CLASS[r.rating] ?? 'poor'}>{r.rating}</b
-							>{/if}</small
-					>
+					<strong>
+						{r.name}{#if r.ice}<i class="ice" title={r.ice}>{ICE_SHORT[r.ice] ?? r.ice}</i>{/if}
+					</strong>
+					<small>
+						{r.md}{#if r.rating}<b class={RATE_CLASS[r.rating] ?? 'poor'}>{r.rating}</b>{/if}
+					</small>
 				</span>
 				<span role="cell" class="sky">
 					<WxIcon icon={r.icon} label={ICON_WORD[r.icon]} />
 				</span>
-				<span role="cell" class="num temp"
-					><strong>{num(r.hi, c.temp)}°</strong> <span>/ {num(r.lo, c.temp)}°</span></span
-				>
+				<span role="cell" class="num temp">
+					<strong>{num(r.hi, c.temp)}°</strong> <span>/ {num(r.lo, c.temp)}°</span>
+				</span>
 				<span role="cell" class="cells">
 					{#each [r.d, r.n] as h, k (k)}
 						{#if h}
@@ -172,18 +170,19 @@
 									? 'no snow'
 									: h.cell === 'rain'
 										? 'rain'
-										: `${h.cell} ${c.snowUnit} of snow`}. Details">{h.cell}</button
+										: `${h.cell} ${c.snowUnit} of snow`}. Details"
 							>
+								{h.cell}
+							</button>
 						{:else}
 							<span class="heat b0 empty" aria-hidden="true"></span>
 						{/if}
 					{/each}
 				</span>
 				{#each cols as k (k.name)}
-					<span role="cell" class="num r stack"
-						><span>{r.d ? k.v(r.d) : '–'}</span><span class="night">{r.n ? k.v(r.n) : '–'}</span
-						></span
-					>
+					<span role="cell" class="num r stack">
+						<span>{r.d ? k.v(r.d) : '–'}</span><span class="night">{r.n ? k.v(r.n) : '–'}</span>
+					</span>
 				{/each}
 			</div>
 		{/each}

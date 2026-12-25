@@ -45,9 +45,9 @@
 				{#each notes as n (n.label)}<p><strong>{n.label}:</strong> {n.text}</p>{/each}
 			</div>
 			{#if clamp && long}
-				<button type="button" class="more" aria-expanded={open} onclick={() => (open = !open)}
-					>{open ? 'Less' : 'More'}</button
-				>
+				<button type="button" class="more" aria-expanded={open} onclick={() => (open = !open)}>
+					{open ? 'Less' : 'More'}
+				</button>
 			{/if}
 		{/if}
 	</div>

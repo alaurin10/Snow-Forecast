@@ -319,9 +319,9 @@
 						/>
 						<div class="ticks" aria-hidden="true">
 							{#each marks as h, i (h)}
-								<span class:now={Math.abs(at - i) < 0.05} style:left="{(i / last) * 100}%"
-									>{named(i, marks.length) || Math.abs(at - i) < 0.05 ? markTick(h) : ''}</span
-								>
+								<span class:now={Math.abs(at - i) < 0.05} style:left="{(i / last) * 100}%">
+									{named(i, marks.length) || Math.abs(at - i) < 0.05 ? markTick(h) : ''}
+								</span>
 							{/each}
 						</div>
 					</div>
@@ -329,11 +329,9 @@
 						class="time"
 						title={adjusted ? `${TERRAIN_NOTE} ${pick?.sources ?? ''}` : pick?.sources}
 					>
-						<strong class="num"
-							>{#if waiting}<i class="spin" aria-label="Loading"></i>{/if}{totalWords(
-								totalHours
-							)}</strong
-						>
+						<strong class="num">
+							{#if waiting}<i class="spin" aria-label="Loading"></i>{/if}{totalWords(totalHours)}
+						</strong>
 						<span>{totalUntil(steps.start, totalHours)}</span>
 						{#if adjusted}<span class="adj">adjusted to terrain</span>{/if}
 					</div>
@@ -363,9 +361,9 @@
 						</div>
 					</div>
 					<div class="time" title={adjusted ? `${TERRAIN_NOTE} ${pick.sources}` : pick.sources}>
-						<strong class="num"
-							>{#if waiting}<i class="spin" aria-label="Loading"></i>{/if}{pick.name}</strong
-						>
+						<strong class="num">
+							{#if waiting}<i class="spin" aria-label="Loading"></i>{/if}{pick.name}
+						</strong>
 						<span>{pick.until ?? pick.span}</span>
 						{#if adjusted}<span class="adj">adjusted to terrain</span>{/if}
 					</div>
@@ -378,8 +376,10 @@
 								<button
 									aria-pressed={p.id === pick.id}
 									aria-label={p.name}
-									onclick={() => (pickId = p.id)}>{p.label}</button
+									onclick={() => (pickId = p.id)}
 								>
+									{p.label}
+								</button>
 							{/each}
 						</div>
 					{:else}
@@ -388,10 +388,12 @@
 					<span
 						class="span faint"
 						title={adjusted ? `${TERRAIN_NOTE} ${pick.sources}` : pick.sources}
-						>{#if waiting}<i class="spin" aria-label="Loading"
-							></i>{/if}{pick.span}{#if adjusted}<span class="adj">&nbsp;· adjusted to terrain</span
-							>{/if}</span
 					>
+						{#if waiting}<i class="spin" aria-label="Loading"
+							></i>{/if}{pick.span}{#if adjusted}<span class="adj">
+								&nbsp;· adjusted to terrain
+							</span>{/if}
+					</span>
 				</div>
 			{:else if loadError}
 				<p class="note">{loadError}</p>
@@ -445,10 +447,9 @@
 								class:firm={i === field.stop}
 								style:left="{(i / last) * 100}%"
 								title={i === field.stop ? 'Less certain after 10 days' : undefined}
-								>{named(i, field.marks.length) || Math.abs(at - i) < 0.05
-									? field.ticks[i]
-									: ''}</span
 							>
+								{named(i, field.marks.length) || Math.abs(at - i) < 0.05 ? field.ticks[i] : ''}
+							</span>
 						{/each}
 					</div>
 				</div>
@@ -458,9 +459,9 @@
 					title={adjusted ? 'Adjusted to the terrain: each spot at its own height' : undefined}
 				>
 					<strong class="num">{fieldWhen.when}</strong>
-					<span class="fc"
-						>{#if waiting}<i class="spin" aria-label="Loading"></i>{/if}{fieldWhen.rel}</span
-					>
+					<span class="fc">
+						{#if waiting}<i class="spin" aria-label="Loading"></i>{/if}{fieldWhen.rel}
+					</span>
 					{#if adjusted}<span class="adj">adjusted to terrain</span>{/if}
 				</div>
 			</div>
@@ -534,9 +535,9 @@
 							<span class:now={d.now} style:left="{d.at}%">{d.name}</span>
 						{/each}
 						{#if lessCertain}
-							<span class="lc" style:left="{lessCertain.at}%" title="Less certain after 10 days"
-								>{lessCertain.after ? 'Less certain →' : ''}</span
-							>
+							<span class="lc" style:left="{lessCertain.at}%" title="Less certain after 10 days">
+								{lessCertain.after ? 'Less certain →' : ''}
+							</span>
 						{/if}
 					</div>
 				</div>
@@ -546,13 +547,15 @@
 						class:fc={current.kind === 'forecast'}
 						class:nc={current.kind === 'nowcast'}
 						title={label.about}
-						>{#if waiting}<i class="spin" aria-label="Loading"></i>{/if}{label.rel}</span
 					>
+						{#if waiting}<i class="spin" aria-label="Loading"></i>{/if}{label.rel}
+					</span>
 					{#if adjusted && weather === 'clouds'}<span
 							class="adj"
 							title="Summits above the cloud's top show through. Cloud tops from NOAA's National Blend of Models: an estimate."
-							>at cloud height</span
-						>{/if}
+						>
+							at cloud height
+						</span>{/if}
 				</div>
 			</div>
 		{:else if loadError}
@@ -567,15 +570,18 @@
 				<button
 					aria-pressed={prefs.mapWind === 'gust'}
 					onclick={() => prefs.setMapWind('gust')}
-					title="Gusts near the ground">Gusts</button
+					title="Gusts near the ground"
 				>
+					Gusts
+				</button>
 				{#each WIND_LEVELS as l (l.id)}
 					<button
 						aria-pressed={prefs.mapWind === l.id}
 						onclick={() => prefs.setMapWind(l.id)}
 						title={`The wind at ${aloftHeight(l.m, units)} (${l.hpa} hPa), round the world`}
-						>{l.label}</button
 					>
+						{l.label}
+					</button>
 				{/each}
 			</div>
 		{/if}
@@ -583,13 +589,17 @@
 			<div class="seg sideways sub" role="group" use:glide aria-label="Ocean temperature">
 				<button
 					aria-pressed={prefs.mapOcean === 'actual'}
-					onclick={() => prefs.setMapOcean('actual')}>Actual</button
+					onclick={() => prefs.setMapOcean('actual')}
 				>
+					Actual
+				</button>
 				<button
 					aria-pressed={prefs.mapOcean === 'anomaly'}
 					onclick={() => prefs.setMapOcean('anomaly')}
-					title="Against the day's average, 1991–2020">vs average</button
+					title="Against the day's average, 1991–2020"
 				>
+					vs average
+				</button>
 			</div>
 		{/if}
 		{#if weather === 'longrange'}
@@ -598,8 +608,10 @@
 					<button
 						aria-pressed={prefs.mapLongRange === v.id}
 						onclick={() => prefs.setMapLongRange(v.id)}
-						title={v.title}>{v.label}</button
+						title={v.title}
 					>
+						{v.label}
+					</button>
 				{/each}
 			</div>
 		{/if}
@@ -635,14 +647,14 @@
 			     height where snow starts at the map's centre. -->
 				<span class="key line-key" aria-label="Key">
 					{#each [...SNOWLINE_KINDS].reverse() as k (k.kind)}
-						<span class="kind"
-							><i class="sw" style:background={k.color} aria-hidden="true"></i>{`${k.label} `}</span
-						>
+						<span class="kind">
+							<i class="sw" style:background={k.color} aria-hidden="true"></i>{`${k.label} `}
+						</span>
 					{/each}
 					<!-- Where snow starts at the map's centre; its slot stays at every zoom. -->
-					<span class="frz num" title="Snow line at the map's centre"
-						>Snow line {snowLine == null ? '–' : elevation(snowLine + MIX_BAND_M, units)}</span
-					>
+					<span class="frz num" title="Snow line at the map's centre">
+						Snow line {snowLine == null ? '–' : elevation(snowLine + MIX_BAND_M, units)}
+					</span>
 				</span>
 			{:else if cells}
 				<span class="key total-key" aria-label="Key, {cells.unit}">
@@ -658,17 +670,19 @@
 										? oceanCell(s.from)
 										: weather === 'pressure'
 											? pressureCell(s.from)
-											: s.color}>{cells.tick(s.from)}</span
+											: s.color}
 							>
+								{cells.tick(s.from)}
+							</span>
 						{/each}
 					</span>
 					{#if weather === 'temp'}
 						<!-- The colours' freezing line as a height at the map's centre, to read beside
 					     the snow level (usually lower); its slot stays at every zoom. -->
-						<span class="frz num" title="At the map's centre"
-							>{units === 'imperial' ? '32°F' : '0°C'}
-							{freezeLine == null ? '–' : elevation(Math.max(0, freezeLine), units)}</span
-						>
+						<span class="frz num" title="At the map's centre">
+							{units === 'imperial' ? '32°F' : '0°C'}
+							{freezeLine == null ? '–' : elevation(Math.max(0, freezeLine), units)}
+						</span>
 					{/if}
 				</span>
 			{:else if weather === 'clouds'}
@@ -677,8 +691,9 @@
 						class="key"
 						aria-label="Key"
 						title="GOES-West: true colour by day, infrared at night"
-						><span class="name">Satellite</span></span
 					>
+						<span class="name">Satellite</span>
+					</span>
 				{:else}
 					<!-- The pictures' greys, clear to overcast (cloudgl.ts coverColor). -->
 					<span class="key cloud-key" aria-label="Key, cloud cover">
@@ -719,14 +734,17 @@
 				aria-expanded={keyOpen}
 				title={keyOpen ? 'Close the key' : 'Show the key'}
 				onclick={onkey}
-				>{@render keys()}<svg
+			>
+				{@render keys()}<svg
 					class="chev"
 					viewBox="0 0 24 24"
 					width="14"
 					height="14"
-					aria-hidden="true"><path d={keyOpen ? 'M7 10l5 5 5-5' : 'M7 14l5-5 5 5'} /></svg
-				></button
-			>
+					aria-hidden="true"
+				>
+					<path d={keyOpen ? 'M7 10l5 5 5-5' : 'M7 14l5-5 5 5'} />
+				</svg>
+			</button>
 		{:else}
 			{@render keys()}
 		{/if}

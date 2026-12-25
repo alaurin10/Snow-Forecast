@@ -154,9 +154,9 @@
 								aria-label={`Play ${cam.name} live`}
 								onclick={() => play(i)}
 							>
-								<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"
-									><path d="M7 5v14l12-7z" fill="currentColor" /></svg
-								>
+								<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+									<path d="M7 5v14l12-7z" fill="currentColor" />
+								</svg>
 								Live
 							</button>
 						{/if}
@@ -169,9 +169,9 @@
 					{/if}
 					<!-- External sites: resolve() is only for routes in this app. -->
 					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-					<a class="site" href={safeHref(cam.url)} target="_blank" rel="noopener noreferrer"
-						>Open site ↗</a
-					>
+					<a class="site" href={safeHref(cam.url)} target="_blank" rel="noopener noreferrer">
+						Open site ↗
+					</a>
 				</div>
 			</article>
 		{/each}

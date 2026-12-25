@@ -48,11 +48,11 @@
 <figure class="rose">
 	<figcaption>
 		<span class="t">{title}</span>
-		<span class="muted"
-			>{snow(rose.snow_cm, units)} snow{rose.mean_kmh !== null
+		<span class="muted">
+			{snow(rose.snow_cm, units)} snow{rose.mean_kmh !== null
 				? ` · ${speed(rose.mean_kmh, units)} wind`
-				: ''}</span
-		>
+				: ''}
+		</span>
 	</figcaption>
 	<svg width={size} height={size} viewBox="0 0 {size} {size}" role="img" aria-label={described}>
 		<g class="plot" data-iw={size} data-ih={size}>

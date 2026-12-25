@@ -186,9 +186,9 @@
 		<div class="storm glass" class:first={pending && i === 0} class:held={held || grown}>
 			<span class="eyebrow">{when}</span>
 			<!-- The blank amount keeps the line as tall as a storm's. -->
-			<span class="slead"
-				><span class="sname">{what}</span><b class="num">&nbsp;</b><small>&nbsp;</small></span
-			>
+			<span class="slead">
+				<span class="sname">{what}</span><b class="num">&nbsp;</b><small>&nbsp;</small>
+			</span>
 			<span class="where">&nbsp;</span>
 		</div>
 	{/snippet}
@@ -214,16 +214,19 @@
 				>
 					<!-- The biggest amount leads, as a number; when, and who else, under it. -->
 					<span class="eyebrow">{s.soon}</span>
-					<span class="slead"
-						><b class="num">{snowNum(s.top[0].total_cm, prefs.units)}</b><small>{c.snowUnit}</small
-						><span class="sname">{s.top[0].name}</span></span
-					>
-					<span class="where"
-						>{s.when}{#each s.top.slice(1) as l (l.id)}&ensp;·&ensp;{l.name}
+					<span class="slead">
+						<b class="num">{snowNum(s.top[0].total_cm, prefs.units)}</b><small>
+							{c.snowUnit}
+						</small><span class="sname">{s.top[0].name}</span>
+					</span>
+					<span class="where">
+						{s.when}{#each s.top.slice(1) as l (l.id)}&ensp;·&ensp;{l.name}
 							<b class="num">{snowNum(l.total_cm, prefs.units)}</b>{/each}{#if s.more}<span
-								class="faint">&ensp;·&ensp;+{s.more} more</span
-							>{/if}</span
-					>
+								class="faint"
+							>
+								&ensp;·&ensp;+{s.more} more
+							</span>{/if}
+					</span>
 				</button>
 			{:else}
 				{#if !pending}{@render still(`Next ${STORM_DAYS} days`, 'No storms')}{/if}
@@ -238,21 +241,21 @@
 				onclick={() => prefs.setSort(prefs.sort === 'mine' ? 'snow' : 'mine')}
 				aria-label="Sort: {prefs.sort === 'mine' ? 'my order' : 'most snow first'}. Change."
 			>
-				<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"
-					><path d="M8 5v14M8 19l-3-3M8 19l3-3M16 19V5M16 5l-3 3M16 5l3 3" /></svg
-				>
+				<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+					<path d="M8 5v14M8 19l-3-3M8 19l3-3M16 19V5M16 5l-3 3M16 5l3 3" />
+				</svg>
 				{prefs.sort === 'mine' ? 'My order' : 'Most snow'}
 			</button>
 			{#if wide && anyRated}<span class="lavy"></span>{/if}
 			<span class="ldays" aria-hidden="true">
-				{#each dayLabels as d, i (d.date)}<span class:today={i === 0} class:weekend={d.weekend}
-						>{wide ? d.label : weekday(d.date).slice(0, 1)}</span
-					>{/each}
+				{#each dayLabels as d, i (d.date)}<span class:today={i === 0} class:weekend={d.weekend}>
+						{wide ? d.label : weekday(d.date).slice(0, 1)}
+					</span>{/each}
 			</span>
 			<span class="ltot"><ElevationButton unit="{DAYS} days, {c.snowUnit}" /></span>
-			{#if wide}<span class="l5">Next 5 days</span><span class="l5 l16" title="A rough guide"
-					>Days 11–16</span
-				>{/if}
+			{#if wide}<span class="l5">Next 5 days</span><span class="l5 l16" title="A rough guide">
+					Days 11–16
+				</span>{/if}
 			<!-- The rows' star column, so the day letters sit over their bars. -->
 			{#if many}<span class="lstar"></span>{/if}
 		</div>
@@ -278,25 +281,25 @@
 							use:ahead={r.name ? r.id : null}
 						>
 							<span class="lname">
-								<strong
-									>{#if r.name}{r.name}{:else}<span class="mp-skel"></span>{/if}</strong
-								>
+								<strong>
+									{#if r.name}{r.name}{:else}<span class="mp-skel"></span>{/if}
+								</strong>
 								{#if r.alerts?.length}
 									<small class="alert">{r.alerts[0]}</small>
 								{:else}
-									<small
-										>{r.region}{r.kind === 'backcountry'
+									<small>
+										{r.region}{r.kind === 'backcountry'
 											? ' · Backcountry'
 											: ''}{#if rated(r) && !wide}
-											· Avalanche {r.danger?.level}{/if}</small
-									>
+											· Avalanche {r.danger?.level}{/if}
+									</small>
 								{/if}
 							</span>
 							{#if wide && anyRated}
 								<span class="lavy">
-									{#if rated(r)}<span class="danger d{r.danger?.level}"
-											>{r.danger?.level} · {dangerWord(r.danger?.level)}</span
-										>{/if}
+									{#if rated(r)}<span class="danger d{r.danger?.level}">
+											{r.danger?.level} · {dangerWord(r.danger?.level)}
+										</span>{/if}
 								</span>
 							{/if}
 							{#if pending}
@@ -311,45 +314,49 @@
 									role="img"
 									aria-label={`${r.name}, snow by day: ${describeDays(days, (cm) => snow(cm, prefs.units))}`}
 								>
-									{#each days as d, j (d.date)}<span class="bar"
-											><i
+									{#each days as d, j (d.date)}<span class="bar">
+											<i
 												class={d.kind}
 												style:height="{barH(d.cm, wide ? 40 : 34)}px"
 												style:--col={j}
-											></i>{#if wide}<small class="num" class:zero={d.cm < 0.1}
-													>{d.cm >= 0.1 ? snowNum(d.cm, prefs.units) : '–'}</small
-												>{/if}</span
-										>{/each}
+											></i>{#if wide}<small class="num" class:zero={d.cm < 0.1}>
+													{d.cm >= 0.1 ? snowNum(d.cm, prefs.units) : '–'}
+												</small>{/if}
+										</span>{/each}
 								</span>
-								<span class="ltotal num" class:zero={Number(snowNum(total, prefs.units)) === 0}
-									><Roll
+								<span class="ltotal num" class:zero={Number(snowNum(total, prefs.units)) === 0}>
+									<Roll
 										value={total}
 										format={(v) => snowNum(v, prefs.units)}
 										fromZero
 										delay={Math.min(row, 8) * 35 + 60}
-									/></span
-								>
+									/>
+								</span>
 								{#if wide}
-									<span class="l5 num"
-										><b>{snowNum(r.next5_cm, prefs.units)} {c.snowUnit}</b
-										>{#if r.next5_p90_cm}<small
-												>{snowNum(r.next5_p10_cm, prefs.units)}–{snowNum(
+									<span class="l5 num">
+										<b>
+											{snowNum(r.next5_cm, prefs.units)}
+											{c.snowUnit}
+										</b>{#if r.next5_p90_cm}<small>
+												{snowNum(r.next5_p10_cm, prefs.units)}–{snowNum(
 													r.next5_p90_cm,
 													prefs.units
-												)} likely</small
-											>{/if}</span
-									>
+												)} likely
+											</small>{/if}
+									</span>
 									<!-- Days 11–16 (milestone 4B): a rough guide, so shown on wide screens
 									     only, as the ensembles' likely range. -->
-									<span class="l5 l16 num"
-										>{#if r.d11_16_cm != null}<b>{snowNum(r.d11_16_cm, prefs.units)} {c.snowUnit}</b
-											>{#if r.d11_16_p90_cm}<small
-													>{snowNum(r.d11_16_p10_cm, prefs.units)}–{snowNum(
+									<span class="l5 l16 num">
+										{#if r.d11_16_cm != null}<b>
+												{snowNum(r.d11_16_cm, prefs.units)}
+												{c.snowUnit}
+											</b>{#if r.d11_16_p90_cm}<small>
+													{snowNum(r.d11_16_p10_cm, prefs.units)}–{snowNum(
 														r.d11_16_p90_cm,
 														prefs.units
-													)} likely</small
-												>{/if}{:else}<small>–</small>{/if}</span
-									>
+													)} likely
+												</small>{/if}{:else}<small>–</small>{/if}
+									</span>
 								{/if}
 							{/if}
 						</a>
@@ -359,8 +366,10 @@
 								class:on={favourites.has(r.id)}
 								aria-pressed={favourites.has(r.id)}
 								aria-label="Favorite: {r.name}"
-								onclick={() => favourites.toggle(r.id)}>{favourites.has(r.id) ? '★' : '☆'}</button
+								onclick={() => favourites.toggle(r.id)}
 							>
+								{favourites.has(r.id) ? '★' : '☆'}
+							</button>
 						{/if}
 					</li>
 				{/each}
@@ -371,10 +380,10 @@
 	</section>
 	<div class="legend">
 		<span><i style:background="var(--snow)"></i>Snow</span>
-		<span
-			><i style:background="var(--snow-heavy)"></i>{c.snowUnit === 'in' ? '6 in' : '15 cm'} or more in
-			a day</span
-		>
+		<span>
+			<i style:background="var(--snow-heavy)"></i>{c.snowUnit === 'in' ? '6 in' : '15 cm'} or more in
+			a day
+		</span>
 		<span><i style:background="var(--mix)"></i>Mixed</span>
 		<span><i style:background="var(--rain)"></i>Rain</span>
 	</div>
@@ -389,16 +398,18 @@
 				onclick={() => {
 					forgetSpots();
 					spots = [];
-				}}>Clear</button
+				}}
 			>
+				Clear
+			</button>
 		</div>
 		<ul>
 			{#each spots as sp (`${sp.lat},${sp.lon}`)}
 				<li>
-					<a href="{resolve('/spot')}{spotSearch(sp.lat, sp.lon)}"
-						><strong>{sp.name}</strong>
-						<span class="faint num">{elevation(sp.elev_m, prefs.units)}</span></a
-					>
+					<a href="{resolve('/spot')}{spotSearch(sp.lat, sp.lon)}">
+						<strong>{sp.name}</strong>
+						<span class="faint num">{elevation(sp.elev_m, prefs.units)}</span>
+					</a>
 				</li>
 			{/each}
 		</ul>

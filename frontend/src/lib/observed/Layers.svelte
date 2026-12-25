@@ -69,9 +69,9 @@
 			<div class="pit">
 				<div class="name">
 					<b>{p.name}</b>
-					<span class="num"
-						>{elevation(p.elev_m, units)}{p.km === null ? '' : ` · ${distance(p.km, units)}`}</span
-					>
+					<span class="num">
+						{elevation(p.elev_m, units)}{p.km === null ? '' : ` · ${distance(p.km, units)}`}
+					</span>
 				</div>
 				<div class="hole" style:height="{H}px">
 					{#each p.layers as x, i (i)}
@@ -100,10 +100,10 @@
 				</div>
 				<div class="old num">
 					<i></i>
-					<span
-						><b>{amount(p.old_cm, units).n}<em>{amount(p.old_cm, units).u}</em></b>
-						<small>Older</small></span
-					>
+					<span>
+						<b>{amount(p.old_cm, units).n}<em>{amount(p.old_cm, units).u}</em></b>
+						<small>Older</small>
+					</span>
 				</div>
 			</div>
 		{/each}

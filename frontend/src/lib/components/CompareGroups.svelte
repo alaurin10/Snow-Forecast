@@ -48,9 +48,9 @@
 
 <div class="groups">
 	<button class="new" onclick={onnew}>
-		<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"
-			><path d="M12 5v14M5 12h14" /></svg
-		>
+		<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+			<path d="M12 5v14M5 12h14" />
+		</svg>
 		New comparison
 	</button>
 
@@ -67,9 +67,9 @@
 								aria-invalid={error ? 'true' : undefined}
 							/>
 							<button class="small" type="submit">Save</button>
-							<button class="small plain" type="button" onclick={() => (renaming = null)}
-								>Cancel</button
-							>
+							<button class="small plain" type="button" onclick={() => (renaming = null)}>
+								Cancel
+							</button>
 							{#if error}<p class="err" role="alert">{error}</p>{/if}
 						</form>
 					{:else}
@@ -84,26 +84,32 @@
 						</button>
 						{#if editing}
 							<div class="tools">
-								<button class="small" onclick={() => startRename(g)} aria-label="Rename {g.name}"
-									>Rename</button
-								>
+								<button class="small" onclick={() => startRename(g)} aria-label="Rename {g.name}">
+									Rename
+								</button>
 								<button
 									class="small"
 									onclick={() => onmove(g.name, -1)}
 									disabled={i === 0}
-									aria-label="Move {g.name} up">↑</button
+									aria-label="Move {g.name} up"
 								>
+									↑
+								</button>
 								<button
 									class="small"
 									onclick={() => onmove(g.name, 1)}
 									disabled={i === groups.length - 1}
-									aria-label="Move {g.name} down">↓</button
+									aria-label="Move {g.name} down"
 								>
+									↓
+								</button>
 								<button
 									class="small danger"
 									onclick={() => ondelete(g.name)}
-									aria-label="Delete {g.name}">Delete</button
+									aria-label="Delete {g.name}"
 								>
+									Delete
+								</button>
 							</div>
 						{/if}
 					{/if}
@@ -114,8 +120,9 @@
 			class="edit"
 			aria-pressed={editing}
 			onclick={() => ((editing = !editing), (renaming = null))}
-			>{editing ? 'Done' : 'Edit groups'}</button
 		>
+			{editing ? 'Done' : 'Edit groups'}
+		</button>
 	{:else}
 		<p class="faint empty">
 			No groups yet. Choose some locations, then “Save as group” to open them again later.

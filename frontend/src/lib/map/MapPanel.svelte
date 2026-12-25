@@ -206,9 +206,9 @@
 	{#if chips.length > 1}
 		<div class="chips" role="group" aria-label="Here" use:glide>
 			{#each chips as c, i (i)}
-				<button class="chip" aria-pressed={i === active} onclick={() => onchip?.(i)} title={c}
-					>{c}</button
-				>
+				<button class="chip" aria-pressed={i === active} onclick={() => onchip?.(i)} title={c}>
+					{c}
+				</button>
 			{/each}
 		</div>
 	{/if}

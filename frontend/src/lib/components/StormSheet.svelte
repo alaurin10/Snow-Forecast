@@ -58,16 +58,17 @@
 			{/each}
 			<span class="dh tot">Total</span>
 			{#each lines as { s, cells } (s.id)}
-				<span class="name"
-					>{s.name}{#if s.wet}<small> · some rain</small>{/if}</span
-				>
+				<span class="name">
+					{s.name}{#if s.wet}<small> · some rain</small>{/if}
+				</span>
 				{#each cells as { d, cm } (d)}
 					<button
 						class="heat b{shown(cm) ? bucket(cm) : 0}"
 						onclick={() => onday(s.id, s.name, d)}
 						aria-label="{s.name}, {day(d)}: {snow(cm, units)}. Details"
-						>{shown(cm) ? snowNum(cm, units) : ''}</button
 					>
+						{shown(cm) ? snowNum(cm, units) : ''}
+					</button>
 				{/each}
 				<strong class="num tot">{snowNum(s.total_cm, units)}</strong>
 			{/each}

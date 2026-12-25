@@ -245,9 +245,9 @@
 			{/if}
 			{#if item.link && safeHref(item.link)}
 				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-				<a href={safeHref(item.link)} target="_blank" rel="noopener noreferrer"
-					>See it on OpenStreetMap ↗</a
-				>
+				<a href={safeHref(item.link)} target="_blank" rel="noopener noreferrer">
+					See it on OpenStreetMap ↗
+				</a>
 			{/if}
 		{/if}
 	</p>

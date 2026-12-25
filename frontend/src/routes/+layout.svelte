@@ -224,11 +224,11 @@
 			<div class="brandrow">
 				<a class="brand" href={resolve('/')}>
 					<span class="mark" aria-hidden="true">
-						<svg viewBox="0 0 24 24" width="18" height="18"
-							><path
+						<svg viewBox="0 0 24 24" width="18" height="18">
+							<path
 								d="M12 2v20M4.9 6.5l14.2 11M19.1 6.5L4.9 17.5M9.5 3.5L12 6l2.5-2.5M9.5 20.5L12 18l2.5 2.5"
-							/></svg
-						>
+							/>
+						</svg>
 					</span>
 					Snow Watch
 				</a>
@@ -244,9 +244,9 @@
 					aria-label="Hide navigation"
 					title="Hide navigation: more room for the map"
 				>
-					<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
-						><path d="M15 6l-6 6 6 6" /></svg
-					>
+					<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+						<path d="M15 6l-6 6 6 6" />
+					</svg>
 				</button>
 			</div>
 			<nav class="railnav" aria-label="Main" use:glide>
@@ -255,20 +255,18 @@
 						href={resolve(t.href)}
 						aria-current={active(t.href) && (t.href !== '/' || !openId) ? 'page' : undefined}
 					>
-						<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
-							><path d={t.icon} /></svg
-						>
+						<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+							<path d={t.icon} />
+						</svg>
 						{t.label}
 					</a>
 				{/each}
 			</nav>
 			{#if located.length}
 				<div class="railhead">
-					<span>Locations</span><span class="unit"
-						>{BAND_WORD[prefs.band]} · {WEEK_DAYS} days, {prefs.units === 'imperial'
-							? 'in'
-							: 'cm'}</span
-					>
+					<span>Locations</span><span class="unit">
+						{BAND_WORD[prefs.band]} · {WEEK_DAYS} days, {prefs.units === 'imperial' ? 'in' : 'cm'}
+					</span>
 				</div>
 				<!-- The open location is only highlighted: its sections are the page's own tabs,
 				     so this list never changes height. -->
@@ -286,18 +284,18 @@
 								use:ahead={r.id}
 							>
 								<span class="lname">{r.name}</span>
-								<span class="ltot num" class:zero={!week}
-									>{week != null ? snowNum(week, prefs.units) : forecasts.rows ? '–' : ''}</span
-								>
+								<span class="ltot num" class:zero={!week}>
+									{week != null ? snowNum(week, prefs.units) : forecasts.rows ? '–' : ''}
+								</span>
 							</a>
 						</li>
 					{/each}
 				</ul>
 			{/if}
 			<button class="jump" onclick={() => (palette = true)}>
-				<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"
-					><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg
-				>
+				<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+					<circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" />
+				</svg>
 				<span>Jump to a location</span>
 				<kbd>{mac ? '⌘ K' : 'Ctrl K'}</kbd>
 			</button>
@@ -313,9 +311,9 @@
 				aria-label="Show navigation"
 				title="Show navigation and locations"
 			>
-				<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"
-					><path d="M4 6h16M4 12h16M4 18h16" /></svg
-				>
+				<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+					<path d="M4 6h16M4 12h16M4 18h16" />
+				</svg>
 			</button>
 		{/if}
 	{/if}
@@ -346,9 +344,9 @@
 					{/if}
 				</span>
 				<button class="bclose" onclick={() => (closed = notice)} aria-label="Close notice">
-					<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"
-						><path d="M6 6l12 12M18 6L6 18" /></svg
-					>
+					<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+						<path d="M6 6l12 12M18 6L6 18" />
+					</svg>
 				</button>
 			</div>
 		{/if}
@@ -360,11 +358,11 @@
 		<!-- The map credits its sources in its own (i) corner. -->
 		{#if page.route.id !== '/map'}
 			<footer>
-				<span class="glass"
-					>Data: <a href="https://open-meteo.com/">Open-Meteo.com</a> (CC BY 4.0), NWS, NRCS SNOTEL
+				<span class="glass">
+					Data: <a href="https://open-meteo.com/">Open-Meteo.com</a> (CC BY 4.0), NWS, NRCS SNOTEL
 					and <a href={resolve('/about')}>others</a>. Model snowfall is an estimate, never a
-					substitute for your avalanche center.</span
-				>
+					substitute for your avalanche center.
+				</span>
 			</footer>
 		{/if}
 	</div>

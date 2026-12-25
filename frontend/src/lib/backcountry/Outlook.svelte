@@ -57,9 +57,9 @@
 </script>
 
 {#snippet meter(n: number)}
-	<span class="meter m{n}" aria-hidden="true"
-		>{#each [1, 2, 3] as i (i)}<i class:on={i <= n}></i>{/each}</span
-	>
+	<span class="meter m{n}" aria-hidden="true">
+		{#each [1, 2, 3] as i (i)}<i class:on={i <= n}></i>{/each}
+	</span>
 {/snippet}
 
 <div class="outlook" class:plain={!graded}>
@@ -83,9 +83,9 @@
 						<strong class="name">{name}</strong>
 						<span class="date">{monthDay(d.date)}</span>
 						{#if lvl}
-							<span class="danger d{lvl}" title="{center ?? 'Avalanche center'} danger rating"
-								>{lvl} · {dangerWord(lvl)}</span
-							>
+							<span class="danger d{lvl}" title="{center ?? 'Avalanche center'} danger rating">
+								{lvl} · {dangerWord(lvl)}
+							</span>
 						{/if}
 						{#if graded}<span class="chip s{d.stress}">{stressWord(d.stress)}</span>{/if}
 					</div>

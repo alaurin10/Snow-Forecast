@@ -185,8 +185,10 @@
 							class="est"
 							class:on={est}
 							aria-hidden={!est}
-							title="Range estimated from the mid-mountain ensemble">Est.</span
+							title="Range estimated from the mid-mountain ensemble"
 						>
+							Est.
+						</span>
 					</h3>
 					<ConfidenceMeter level={w.confidence} variant="hero" />
 					<p class="say">
@@ -223,10 +225,9 @@
 		<h2 id="more-h">The details</h2>
 
 		<details class="fold" bind:open={open.models}>
-			<summary
-				><span class="ftitle">What each model says</span><span class="fsum">{modelsSummary}</span
-				></summary
-			>
+			<summary>
+				<span class="ftitle">What each model says</span><span class="fsum">{modelsSummary}</span>
+			</summary>
 			{#if open.models}
 				<div class="fbody">
 					<div class="spreads">
@@ -245,12 +246,12 @@
 					<div class="subhead">
 						<h3>Each model, day by day</h3>
 						<div class="seg" role="group" use:glide aria-label="Chart">
-							<button aria-pressed={view === 'days'} onclick={() => (view = 'days')}
-								>Each day</button
-							>
-							<button aria-pressed={view === 'total'} onclick={() => (view = 'total')}
-								>Running total</button
-							>
+							<button aria-pressed={view === 'days'} onclick={() => (view = 'days')}>
+								Each day
+							</button>
+							<button aria-pressed={view === 'total'} onclick={() => (view = 'total')}>
+								Running total
+							</button>
 						</div>
 					</div>
 					{#if view === 'days'}
@@ -272,10 +273,9 @@
 		</details>
 
 		<details class="fold" bind:open={open.chance}>
-			<summary
-				><span class="ftitle">Chance of at least…</span><span class="fsum">{chanceSummary}</span
-				></summary
-			>
+			<summary>
+				<span class="ftitle">Chance of at least…</span><span class="fsum">{chanceSummary}</span>
+			</summary>
 			{#if open.chance}
 				<div class="fbody">
 					<ChanceLadder
@@ -292,11 +292,11 @@
 
 		{#if history}
 			<details class="fold" bind:open={open.trend}>
-				<summary
-					><span class="ftitle">How the forecast has moved</span><span class="fsum"
-						>{trendSummary}</span
-					></summary
-				>
+				<summary>
+					<span class="ftitle">How the forecast has moved</span><span class="fsum">
+						{trendSummary}
+					</span>
+				</summary>
 				{#if open.trend}
 					<div class="fbody">
 						{#if trendLoad === 'loading'}
@@ -319,10 +319,9 @@
 			</details>
 
 			<details class="fold" bind:open={open.track}>
-				<summary
-					><span class="ftitle">Track record here</span><span class="fsum">{trackSummary}</span
-					></summary
-				>
+				<summary>
+					<span class="ftitle">Track record here</span><span class="fsum">{trackSummary}</span>
+				</summary>
 				{#if open.track}
 					<div class="fbody">
 						<TrackRecord heading={false} data={scores} {units} load={scoresLoad} />

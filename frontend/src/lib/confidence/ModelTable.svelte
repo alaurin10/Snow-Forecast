@@ -52,15 +52,15 @@
 			<tr>
 				<th scope="col">{c.snowUnit} per day</th>
 				{#each cols as d, i (d.date)}
-					<th scope="col"
-						><span class="wd">{i === 0 ? 'Today' : weekday(d.date)}</span><span class="md faint"
-							>{monthDay(d.date).split(' ')[1]}</span
-						></th
-					>
+					<th scope="col">
+						<span class="wd">{i === 0 ? 'Today' : weekday(d.date)}</span><span class="md faint">
+							{monthDay(d.date).split(' ')[1]}
+						</span>
+					</th>
 				{/each}
-				<th scope="col" class="tot"
-					>{cols.length > TOTAL_DAYS ? `${TOTAL_DAYS}-day total` : 'Total'}</th
-				>
+				<th scope="col" class="tot">
+					{cols.length > TOTAL_DAYS ? `${TOTAL_DAYS}-day total` : 'Total'}
+				</th>
 			</tr>
 		</thead>
 		<tbody>
@@ -72,9 +72,9 @@
 			{#each shown as m (m)}
 				{@const t = total(m)}
 				<tr>
-					<th scope="row"
-						><i class="key" style="background: {modelColor(m)}"></i>{MODEL_NAMES[m] ?? m}</th
-					>
+					<th scope="row">
+						<i class="key" style="background: {modelColor(m)}"></i>{MODEL_NAMES[m] ?? m}
+					</th>
 					{#each cols as d (d.date)}
 						{@const v = d.models[m]}
 						<td>

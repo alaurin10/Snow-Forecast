@@ -104,10 +104,10 @@
 				<WxIcon icon={d.icon} size={24} label={ICON_WORD[d.icon]} />
 				<span class="grow temps">
 					<span class="num">{d.hi ?? '–'}° <span class="faint">/ {d.lo ?? '–'}°</span></span>
-					<small
-						>{#if d.ice}<b class="ice">{d.ice}</b> ·
-						{/if}{d.wind}</small
-					>
+					<small>
+						{#if d.ice}<b class="ice">{d.ice}</b> ·
+						{/if}{d.wind}
+					</small>
 				</span>
 				{#each [d.day, d.night] as h, i (i)}
 					{#if h}
@@ -122,8 +122,10 @@
 					viewBox="0 0 24 24"
 					width="16"
 					height="16"
-					aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg
+					aria-hidden="true"
 				>
+					<path d="M6 9l6 6 6-6" />
+				</svg>
 			</button>
 			{#if isOpen}
 				<div class="halves">
@@ -133,39 +135,39 @@
 								<strong>{h.night ? 'Night' : 'Day'}</strong>
 								<WxIcon icon={h.icon} size={20} label={ICON_WORD[h.icon]} />
 							</span>
-							<span class="hbig num"
-								>{h.rainy
+							<span class="hbig num">
+								{h.rainy
 									? c.water(h.p.rain_mm)?.toFixed(c.waterDigits)
 									: snowNum(h.p.snow_cm, units)}
-								<small>{h.rainy ? `${c.waterUnit} of rain` : `${c.snowUnit} of snow`}</small></span
-							>
+								<small>{h.rainy ? `${c.waterUnit} of rain` : `${c.snowUnit} of snow`}</small>
+							</span>
 							<span class="hnote">{h.note}</span>
-							{#if h.ice}<span class="hnote ice"
-									>{h.ice} likely{h.p.frz_h ? ` · ${h.p.frz_h} h` : ''}</span
-								>{/if}
+							{#if h.ice}<span class="hnote ice">
+									{h.ice} likely{h.p.frz_h ? ` · ${h.p.frz_h} h` : ''}
+								</span>{/if}
 							<span class="stats">
-								<span
-									><small>{h.night ? 'Low' : 'High'}</small>{Math.round(
+								<span>
+									<small>{h.night ? 'Low' : 'High'}</small>{Math.round(
 										c.temp(h.night ? h.p.tmin_c : h.p.tmax_c) ?? 0
-									)}{c.tempUnit}</span
-								>
+									)}{c.tempUnit}
+								</span>
 								<span><small>Chance</small>{pct(h.p.pop_max)}</span>
-								<span class="wide"
-									><small>Wind</small>{compass(h.dir)}
-									{speed(h.p.wind_max_kmh, units)}, gusts {speed(h.p.gust_max_kmh, units)}</span
-								>
-								<span class="wide"
-									><small>Snow level</small>{elevation(h.p.snow_level_min_m, units)}</span
-								>
+								<span class="wide">
+									<small>Wind</small>{compass(h.dir)}
+									{speed(h.p.wind_max_kmh, units)}, gusts {speed(h.p.gust_max_kmh, units)}
+								</span>
+								<span class="wide">
+									<small>Snow level</small>{elevation(h.p.snow_level_min_m, units)}
+								</span>
 							</span>
 							<span class="more">Each model ›</span>
 						</button>
 					{/each}
 				</div>
 				<button class="hourly" onclick={() => onhourly?.(d.date, d.start)}>
-					<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"
-						><path d="M4 19V5M4 19h16M8 15v-4M12 15V8M16 15v-6" /></svg
-					>
+					<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+						<path d="M4 19V5M4 19h16M8 15v-4M12 15V8M16 15v-6" />
+					</svg>
 					Hour by hour
 				</button>
 			{/if}

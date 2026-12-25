@@ -88,8 +88,10 @@
 				aria-pressed={bands === 'snow'}
 				aria-label="Snow vs cloud"
 				title="Snow vs cloud"
-				onclick={() => onbands('snow')}>Snow</button
+				onclick={() => onbands('snow')}
 			>
+				Snow
+			</button>
 		</div>
 		<div class="main">
 			{#if loadState === 'loading' && !data}
@@ -99,27 +101,27 @@
 			{:else if spot && stitched}
 				<p class="note" role="status">
 					<strong>{stitchedSpan(stitched)}</strong>
-					<span class="faint"
-						>· {stitched.at_location
+					<span class="faint">
+						· {stitched.at_location
 							? `${spot.name} seen ${ago(stitched.at_location, now)}`
 							: `${spot.name} under cloud in every pass`} · {stitched.layers.length === 1
 							? '1 pass'
-							: `${stitched.layers.length} passes`}{zoomIn}</span
-					>
+							: `${stitched.layers.length} passes`}{zoomIn}
+					</span>
 				</p>
 			{:else if spot && scene}
 				<p class="note" role="status">
 					<strong>{sceneLabel(scene, now)}</strong>
-					<span class="faint"
-						>· {spot.name}{scene.snow_pct ? `, ${scene.snow_pct}% snow` : ''}{zoomIn}</span
-					>
+					<span class="faint">
+						· {spot.name}{scene.snow_pct ? `, ${scene.snow_pct}% snow` : ''}{zoomIn}
+					</span>
 				</p>
 			{:else if spot && wide}
 				<p class="note" role="status">
 					<strong>{stitchedSpan(wide)}</strong>
-					<span class="faint"
-						>· 30 m round {spot.name}; no clear 10 m view in {data.scene_days ?? 60} days</span
-					>
+					<span class="faint">
+						· 30 m round {spot.name}; no clear 10 m view in {data.scene_days ?? 60} days
+					</span>
 				</p>
 			{:else if spot}
 				<p class="note">
@@ -140,15 +142,19 @@
 					onclick={() => (index = Math.min(views.length - 1, index + 1))}
 					disabled={index >= views.length - 1}
 					aria-label="Older view"
-					title="Older view">‹</button
+					title="Older view"
 				>
+					‹
+				</button>
 				<span class="num">{index + 1}/{views.length}</span>
 				<button
 					onclick={() => (index = Math.max(0, index - 1))}
 					disabled={index <= 0}
 					aria-label="Newer view"
-					title="Newer view">›</button
+					title="Newer view"
 				>
+					›
+				</button>
 			</div>
 		{/if}
 		<button
@@ -159,9 +165,9 @@
 			title="About this view"
 			onclick={() => (more = !more)}
 		>
-			<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"
-				><circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7.5v.5" /></svg
-			>
+			<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+				<circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7.5v.5" />
+			</svg>
 		</button>
 	</div>
 	{#if more}

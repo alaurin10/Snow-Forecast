@@ -54,9 +54,9 @@
 			></button>{/each}
 		{#each edges as f (f)}<i class="xtick" style:left="{(f * 100).toFixed(2)}%"></i>{/each}
 		{#each labels as x (x.key)}
-			<span style:left="{x.x.toFixed(1)}px" class:cur={x.day && x.key === current}
-				>{#if x.a}<b>{x.a}</b>{/if}{x.b}</span
-			>
+			<span style:left="{x.x.toFixed(1)}px" class:cur={x.day && x.key === current}>
+				{#if x.a}<b>{x.a}</b>{/if}{x.b}
+			</span>
 		{/each}
 	</div>
 	<div class="yaxis right xspace"></div>

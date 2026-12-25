@@ -162,11 +162,9 @@
 		transition:scrim={{ duration: 220 }}
 	>
 		<header>
-			<span class="count" aria-live="polite"
-				>{mode === 'grid'
-					? `${count} photo${count === 1 ? '' : 's'}`
-					: `${at + 1} of ${count}`}</span
-			>
+			<span class="count" aria-live="polite">
+				{mode === 'grid' ? `${count} photo${count === 1 ? '' : 's'}` : `${at + 1} of ${count}`}
+			</span>
 			<span class="tools">
 				{#if count > 1}
 					<button
@@ -178,16 +176,13 @@
 						onclick={() => (mode = mode === 'grid' ? 'one' : 'grid')}
 					>
 						{#if mode === 'grid'}
-							<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
-								><rect x="4" y="5" width="16" height="14" rx="2" fill="currentColor" /></svg
-							>
+							<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+								<rect x="4" y="5" width="16" height="14" rx="2" fill="currentColor" />
+							</svg>
 						{:else}
-							<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"
-								><path
-									d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"
-									fill="currentColor"
-								/></svg
-							>
+							<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+								<path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" fill="currentColor" />
+							</svg>
 						{/if}
 					</button>
 				{/if}
@@ -207,9 +202,9 @@
 								referrerpolicy="no-referrer"
 								use:fadein
 							/>
-							<span class="label"
-								>{p.report.title || 'Field report'} · {reportWhen(p.report, tz)}</span
-							>
+							<span class="label">
+								{p.report.title || 'Field report'} · {reportWhen(p.report, tz)}
+							</span>
 						</button>
 					</li>
 				{/each}
@@ -247,11 +242,13 @@
 						type="button"
 						class="nav prev"
 						onclick={() => arrow(-1)}
-						aria-label="Previous photo"><span aria-hidden="true">‹</span></button
+						aria-label="Previous photo"
 					>
-					<button type="button" class="nav next" onclick={() => arrow(1)} aria-label="Next photo"
-						><span aria-hidden="true">›</span></button
-					>
+						<span aria-hidden="true">‹</span>
+					</button>
+					<button type="button" class="nav next" onclick={() => arrow(1)} aria-label="Next photo">
+						<span aria-hidden="true">›</span>
+					</button>
 				{/if}
 			</div>
 			{#if cur}
@@ -262,9 +259,9 @@
 							{#if safeHref(cur.report.url)}
 								<!-- External site: resolve() is only for routes in this app. -->
 								<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-								<a href={safeHref(cur.report.url)} target="_blank" rel="noopener noreferrer"
-									>Full report ↗</a
-								>
+								<a href={safeHref(cur.report.url)} target="_blank" rel="noopener noreferrer">
+									Full report ↗
+								</a>
 							{/if}
 						</p>
 						<p class="meta">{meta(cur)}</p>

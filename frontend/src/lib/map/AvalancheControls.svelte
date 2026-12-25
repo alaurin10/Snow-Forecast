@@ -122,20 +122,22 @@
 <section class="avy glass" aria-label="Avalanche">
 	<div class="row top">
 		{#if zone}
-			<button class="zone" onclick={() => onzone?.()} title={zoneName(zone)}
-				><span class="name"
-					>{#if who}<span class="who">{`${who} · `}</span>{/if}{zone.properties.view.doc?.zone ??
-						zoneName(zone)}</span
-				><span aria-hidden="true">›</span></button
-			>
+			<button class="zone" onclick={() => onzone?.()} title={zoneName(zone)}>
+				<span class="name">
+					{#if who}<span class="who">{`${who} · `}</span>{/if}{zone.properties.view.doc?.zone ??
+						zoneName(zone)}
+				</span><span aria-hidden="true">›</span>
+			</button>
 		{/if}
 		<div class="seg sideways days" role="group" use:glide aria-label="Day">
 			{#each DAYS as d (d.id)}
 				<button
 					aria-pressed={day === d.id}
 					disabled={d.id === 'tomorrow' && !rated('tomorrow')}
-					onclick={() => (day = d.id)}>{d.label}</button
+					onclick={() => (day = d.id)}
 				>
+					{d.label}
+				</button>
 			{/each}
 		</div>
 	</div>
@@ -149,8 +151,9 @@
 				class:dark={lvl === 5}
 				style:background={lvl ? DANGER_COLORS[lvl] : null}
 				title={`${BAND_WORDS[b]}: ${lvl ?? '–'} ${dangerWord(lvl)}`}
-				>{BAND_WORDS[b].split(' ')[0]}<b>{lvl ?? '–'}</b></span
 			>
+				{BAND_WORDS[b].split(' ')[0]}<b>{lvl ?? '–'}</b>
+			</span>
 		{/each}
 	</div>
 
@@ -158,9 +161,9 @@
 		{#if why}
 			<span class="why">{why}</span>
 		{:else if problems.length === 1}
-			<span class="one"
-				><b>{problems[0].name}</b>{#if lone}<span class="lone">{lone}</span>{/if}</span
-			>
+			<span class="one">
+				<b>{problems[0].name}</b>{#if lone}<span class="lone">{lone}</span>{/if}
+			</span>
 		{:else if problems.length}
 			<div class="seg sideways probs" role="group" use:glide aria-label="Problem">
 				<button aria-pressed={pick === null} onclick={() => (pick = null)}>All</button>
@@ -175,8 +178,10 @@
 							p.elevations?.join(', ')
 						]
 							.filter(Boolean)
-							.join(' · ')}>{p.name}</button
+							.join(' · ')}
 					>
+						{p.name}
+					</button>
 				{/each}
 			</div>
 		{/if}
@@ -217,9 +222,9 @@
 				<span class="toggle" aria-hidden="true"><i></i></span>
 			</button>
 		{:else}
-			<span class="part"
-				><span class="steps"><i style:background={MATCH_COLOR}></i></span>Matches</span
-			>
+			<span class="part">
+				<span class="steps"><i style:background={MATCH_COLOR}></i></span>Matches
+			</span>
 		{/if}
 	</div>
 </section>

@@ -1409,11 +1409,11 @@
 {#snippet readoutRow()}
 	<div class="readout">
 		<span class="faint">{RESOLUTION[SH]}</span>
-		{#if s}<strong
-				>{sumRead
+		{#if s}<strong>
+				{sumRead
 					? `${sumRead.when} · ${sumRead.value} ${sumRead.note}`
-					: stepWhen(s, hourly.t)}{#if certainty}<span class="zchip">{certainty}</span>{/if}</strong
-			>{/if}
+					: stepWhen(s, hourly.t)}{#if certainty}<span class="zchip">{certainty}</span>{/if}
+			</strong>{/if}
 	</div>
 {/snippet}
 
@@ -1430,8 +1430,9 @@
 	{#if phone && s && reading}
 		<div class="mread">
 			<div class="mwhen">
-				{sumRead?.when ?? stepWhen(s, hourly.t)}{#if certainty}<span class="zchip">{certainty}</span
-					>{/if}
+				{sumRead?.when ?? stepWhen(s, hourly.t)}{#if certainty}<span class="zchip">
+						{certainty}
+					</span>{/if}
 			</div>
 			<div class="mmain">
 				<span class="mbig num">{sumRead?.value ?? reading.value}</span>
@@ -1463,9 +1464,9 @@
 					aria-label="Full screen chart"
 					title="Full screen"
 				>
-					<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"
-						><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg
-					>
+					<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
+						<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+					</svg>
 				</button>
 			{/if}
 			{#if place && !fullscreen}
@@ -1536,13 +1537,15 @@
 					onend: () => (drag = null)
 				}}
 			>
-				<span class="mlabel"
-					><i style:background={k.color}></i><span class="mtxt long">{k.label}</span><span
-						class="mtxt short">{phone ? k.tiny : k.short}</span
-					></span
-				>
-				<span class="mval num"
-					>{#if phone && 'from' in k}<svg
+				<span class="mlabel">
+					<i style:background={k.color}></i><span class="mtxt long">{k.label}</span><span
+						class="mtxt short"
+					>
+						{phone ? k.tiny : k.short}
+					</span>
+				</span>
+				<span class="mval num">
+					{#if phone && 'from' in k}<svg
 							class="marr"
 							viewBox="0 0 12 12"
 							width="10"
@@ -1550,9 +1553,10 @@
 							aria-hidden="true"
 							style:transform="rotate({(k.from ?? 0) + 180}deg)"
 							style:visibility={k.from === null ? 'hidden' : null}
-							><path d="M6 11V1.5M2.5 5L6 1.5 9.5 5" /></svg
-						><span class="sr-only">{compass(k.from)} </span>{/if}{phone ? k.chip : k.value}</span
-				>
+						>
+							<path d="M6 11V1.5M2.5 5L6 1.5 9.5 5" />
+						</svg><span class="sr-only">{compass(k.from)} </span>{/if}{phone ? k.chip : k.value}
+				</span>
 				<span class="msub">{k.sub}</span>
 				{#if fullscreen}<span class="mone">{k.sub.split(' · ')[0]}</span>{/if}
 			</button>
@@ -1570,12 +1574,16 @@
 			<span class="seg viewseg" role="group" aria-label="Cloud view" use:glide>
 				<button
 					aria-pressed={prefs.cloudView === 'mountain'}
-					onclick={() => prefs.setCloudView('mountain')}>Detailed</button
+					onclick={() => prefs.setCloudView('mountain')}
 				>
+					Detailed
+				</button>
 				<button
 					aria-pressed={prefs.cloudView === 'layers'}
-					onclick={() => prefs.setCloudView('layers')}>Layers</button
+					onclick={() => prefs.setCloudView('layers')}
 				>
+					Layers
+				</button>
 			</span>
 		{/if}
 	</ChartKey>
@@ -1586,8 +1594,9 @@
 					class:under={t.ly !== undefined || t.y < TOP_IN}
 					class:zero={isZero(t.label, t.y)}
 					style:top={toPct(t.ly ?? t.y)}
-					>{t.label}{#if t.sub}<small>{t.sub}</small>{/if}</span
-				>{/each}
+				>
+					{t.label}{#if t.sub}<small>{t.sub}</small>{/if}
+				</span>{/each}
 			<!-- Where the scale closes up above the mountain's own heights. -->
 			{#if mountain && tall}<i class="brk" style:top={toPct(ySplit)} aria-hidden="true"></i>{/if}
 		</div>
@@ -1665,9 +1674,9 @@
 				<path d={paths.line2} class="line2 m-{metric}" />
 				<path d={paths.line} class="line m-{metric}" />
 			</svg>
-			{#each rainMarks as m (m.left)}<span class="rainlbl" style:left={m.left} style:top={m.top}
-					>{m.label}</span
-				>{/each}
+			{#each rainMarks as m (m.left)}<span class="rainlbl" style:left={m.left} style:top={m.top}>
+					{m.label}
+				</span>{/each}
 			{#if noSnow}<p class="nosnow">
 					No snow in these days{noSnowRain ? ': rain only' : ''}
 				</p>{/if}
@@ -1675,8 +1684,10 @@
 				{#each ZONES as z (z.cls)}<span
 						class="zonename {z.cls}"
 						class:off={!!ov}
-						style:top={toPct((y(z.hi) + y(z.lo)) / 2)}>{z.name}</span
-					>{/each}
+						style:top={toPct((y(z.hi) + y(z.lo)) / 2)}
+					>
+						{z.name}
+					</span>{/each}
 			{/if}
 			{#if conf}<div class="conf" class:bare={metric === 'cloud'} style:left={conf.left}></div>{/if}
 			{#if conf2}<div
@@ -1705,9 +1716,9 @@
 			{/if}
 			{#each refs as r (r.key)}
 				{#if r.line}<div class="ref" style:top={r.top}></div>{/if}
-				<span class="reflbl" class:tag={r.tag} style:top={r.labelTop} style:left={r.labelLeft}
-					>{r.name}{#if r.elev}<b class="num">{r.elev}</b>{/if}</span
-				>
+				<span class="reflbl" class:tag={r.tag} style:top={r.labelTop} style:left={r.labelLeft}>
+					{r.name}{#if r.elev}<b class="num">{r.elev}</b>{/if}
+				</span>
 			{/each}
 			{#if s}
 				<div class="cursor" style:left="{((hv + 0.5) / N) * 100}%"></div>
@@ -1739,14 +1750,18 @@
 				{#each ov.axis.ticks as v (v)}<span
 						class:under={yOv(v) < TOP_IN}
 						class:zero={isZero(ovTick(v), yOv(v))}
-						style:top={toPct(yOv(v))}>{ovTick(v)}</span
-					>{/each}
+						style:top={toPct(yOv(v))}
+					>
+						{ovTick(v)}
+					</span>{/each}
 			{:else if metric === 'precip'}
 				{#each cumAxis.ticks as v (v)}<span
 						class:under={yCum(v) < TOP_IN}
 						class:zero={isZero(`${v}`, yCum(v))}
-						style:top={toPct(yCum(v))}>{v}</span
-					>{/each}
+						style:top={toPct(yCum(v))}
+					>
+						{v}
+					</span>{/each}
 			{/if}
 		</div>
 	</div>

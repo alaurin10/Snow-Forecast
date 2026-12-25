@@ -151,18 +151,17 @@
 	});
 </script>
 
-<svelte:head
-	><title>{snap ? `${spotTitle(snap, prefs.units)} · Snow Watch` : 'A spot · Snow Watch'}</title
-	></svelte:head
->
+<svelte:head>
+	<title>{snap ? `${spotTitle(snap, prefs.units)} · Snow Watch` : 'A spot · Snow Watch'}</title>
+</svelte:head>
 
 {#snippet saveAction()}
 	{#if owner && saveHref}
 		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved above -->
 		<a class="pill glass savelink" href={saveHref} title="Keep this spot as a saved location">
-			<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"
-				><path d="M6 3h12v18l-6-4-6 4z" /></svg
-			>
+			<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+				<path d="M6 3h12v18l-6-4-6 4z" />
+			</svg>
 			Save as location
 		</a>
 	{/if}
@@ -182,10 +181,9 @@
 	{/if}
 {:else if !snap || shown !== key}
 	<!-- The page's own shape while it's made (the same as app.html's first paint). -->
-	<LocationSkeleton {coords} avalanche backHref={resolve('/map')} backLabel="Back to the map"
-		>Making a forecast…<span class="num wait">{waited >= 3 ? `${waited} s` : ''}</span
-		></LocationSkeleton
-	>
+	<LocationSkeleton {coords} avalanche backHref={resolve('/map')} backLabel="Back to the map">
+		Making a forecast…<span class="num wait">{waited >= 3 ? `${waited} s` : ''}</span>
+	</LocationSkeleton>
 {:else}
 	{#key shown}
 		<LocationView

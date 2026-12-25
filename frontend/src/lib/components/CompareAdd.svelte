@@ -54,8 +54,8 @@
 	<div class="bar">
 		<p class="count" aria-live="polite">
 			{picked.length} of {MAX_LOCS} picked{#if full}<span class="faint">
-					· that’s the most in one comparison</span
-				>{/if}
+					· that’s the most in one comparison
+				</span>{/if}
 		</p>
 		{#if rank}
 			<button
@@ -63,9 +63,9 @@
 				onclick={rank.ontoggle}
 				aria-label="Order: {rank.on ? rank.label.toLowerCase() + ' first' : 'my order'}. Change."
 			>
-				<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"
-					><path d="M8 5v14M8 19l-3-3M8 19l3-3M16 19V5M16 5l-3 3M16 5l3 3" /></svg
-				>
+				<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+					<path d="M8 5v14M8 19l-3-3M8 19l3-3M16 19V5M16 5l-3 3M16 5l3 3" />
+				</svg>
 				{rank.on ? rank.label : 'My order'}
 			</button>
 		{/if}
@@ -82,15 +82,16 @@
 					onclick={() => ontoggle(it.id)}
 				>
 					<span class="box" class:on aria-hidden="true">
-						{#if on}<svg viewBox="0 0 24 24" width="14" height="14"><path d="M5 12l5 5 9-10" /></svg
-							>{/if}
+						{#if on}<svg viewBox="0 0 24 24" width="14" height="14">
+								<path d="M5 12l5 5 9-10" />
+							</svg>{/if}
 					</span>
 					<span class="text">
 						<strong>{it.name}</strong>
-						<small
-							>{it.region}{it.kind === 'backcountry' ? ' · Backcountry' : ''}{#if !it.ready}
-								· No forecast yet{/if}</small
-						>
+						<small>
+							{it.region}{it.kind === 'backcountry' ? ' · Backcountry' : ''}{#if !it.ready}
+								· No forecast yet{/if}
+						</small>
 					</span>
 					{#if it.ready}<span class="amt num" title={statTitle}>{it.stat}</span>{/if}
 				</button>

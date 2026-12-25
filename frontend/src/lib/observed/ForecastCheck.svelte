@@ -68,10 +68,10 @@
 			<ul class="models">
 				{#each check.models as m, i (m.model)}
 					<li class:best={i === 0}>
-						<span class="name"
-							><i class="dot" style:background={modelColor(m.model)}></i>{MODEL_NAMES[m.model] ??
-								m.model}</span
-						>
+						<span class="name">
+							<i class="dot" style:background={modelColor(m.model)}></i>{MODEL_NAMES[m.model] ??
+								m.model}
+						</span>
 						<span class="track" aria-hidden="true">
 							<i
 								class="fill"

@@ -508,9 +508,9 @@
 		{/if}
 		<div class="actions">
 			{#if picked.length}
-				<button class="btn primary" disabled={busy || atCap} onclick={addPicked}
-					>Add {picked.length} ski area{picked.length === 1 ? '' : 's'}</button
-				>
+				<button class="btn primary" disabled={busy || atCap} onclick={addPicked}>
+					Add {picked.length} ski area{picked.length === 1 ? '' : 's'}
+				</button>
 			{/if}
 			<button class="btn" onclick={() => (mode = 'list')}>Cancel</button>
 		</div>
@@ -518,19 +518,19 @@
 {:else if mode === 'zone'}
 	<section class="card">
 		<h2>Add a backcountry zone</h2>
-		<label class="name"
-			>Name <input bind:value={zoneName} placeholder="e.g. Maple Pass loop" /></label
-		>
+		<label class="name">
+			Name <input bind:value={zoneName} placeholder="e.g. Maple Pass loop" />
+		</label>
 		<div class="seg pinseg" role="group" use:glide aria-label="Pin to place">
-			<button aria-pressed={activePin === 'base'} onclick={() => (activePin = 'base')}
-				>Trailhead{pins.base ? ' ✓' : ''}</button
-			>
-			<button aria-pressed={activePin === 'summit'} onclick={() => (activePin = 'summit')}
-				>High point{pins.summit ? ' ✓' : ''}</button
-			>
-			<button aria-pressed={activePin === 'mid'} onclick={() => (activePin = 'mid')}
-				>Mid (optional){pins.mid ? ' ✓' : ''}</button
-			>
+			<button aria-pressed={activePin === 'base'} onclick={() => (activePin = 'base')}>
+				Trailhead{pins.base ? ' ✓' : ''}
+			</button>
+			<button aria-pressed={activePin === 'summit'} onclick={() => (activePin = 'summit')}>
+				High point{pins.summit ? ' ✓' : ''}
+			</button>
+			<button aria-pressed={activePin === 'mid'} onclick={() => (activePin = 'mid')}>
+				Mid (optional){pins.mid ? ' ✓' : ''}
+			</button>
 		</div>
 		{#if fromSpotNote}
 			<p class="small">
@@ -568,15 +568,15 @@
 		</section>
 	{/if}
 	<div class="addbar">
-		<button class="btn primary" disabled={atCap} onclick={() => (mode = 'resort')}
-			>+ Add a resort</button
-		>
-		<button class="btn primary" disabled={atCap} onclick={() => (mode = 'zone')}
-			>+ Add a backcountry zone</button
-		>
-		{#if atCap}<span class="faint small"
-				>At the limit of {budget?.max_locations} active locations; pause one first.</span
-			>{/if}
+		<button class="btn primary" disabled={atCap} onclick={() => (mode = 'resort')}>
+			+ Add a resort
+		</button>
+		<button class="btn primary" disabled={atCap} onclick={() => (mode = 'zone')}>
+			+ Add a backcountry zone
+		</button>
+		{#if atCap}<span class="faint small">
+				At the limit of {budget?.max_locations} active locations; pause one first.
+			</span>{/if}
 	</div>
 	<ul class="list" class:settled>
 		{#each locs as l, i (l.id)}
@@ -586,14 +586,18 @@
 						class="btn small"
 						aria-label={`Move ${l.name} up`}
 						disabled={i === 0}
-						onclick={() => move(i, -1)}>↑</button
+						onclick={() => move(i, -1)}
 					>
+						↑
+					</button>
 					<button
 						class="btn small"
 						aria-label={`Move ${l.name} down`}
 						disabled={i === locs.length - 1}
-						onclick={() => move(i, 1)}>↓</button
+						onclick={() => move(i, 1)}
 					>
+						↓
+					</button>
 				</div>
 				<div class="info">
 					<strong>{l.name}</strong>
@@ -606,11 +610,12 @@
 				</div>
 				<div class="btns">
 					<button class="btn small" onclick={() => edit(l)}>Edit</button>
-					<button class="btn small" onclick={() => toggle(l)}
-						>{l.active ? 'Pause' : 'Resume'}</button
-					>
-					{#if l.active}<button class="btn small" onclick={() => refreshNow(l)}>Refresh now</button
-						>{/if}
+					<button class="btn small" onclick={() => toggle(l)}>
+						{l.active ? 'Pause' : 'Resume'}
+					</button>
+					{#if l.active}<button class="btn small" onclick={() => refreshNow(l)}>
+							Refresh now
+						</button>{/if}
 					<button class="btn small" onclick={() => (asking = l)}>Remove</button>
 				</div>
 			</li>

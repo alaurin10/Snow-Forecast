@@ -314,9 +314,9 @@
 				onclick={() => prefs.setStationTile(t.id)}
 			>
 				<span class="eyebrow">{t.label}</span>
-				<span class="v"
-					>{q.v}{#if q.v !== '–'}<small>{q.unit}</small>{/if}</span
-				>
+				<span class="v">
+					{q.v}{#if q.v !== '–'}<small>{q.unit}</small>{/if}
+				</span>
 				<span class="sub">{q.sub}</span>
 			</button>
 		{/each}
@@ -324,14 +324,14 @@
 	<div class="head">
 		<strong>{title}</strong>
 		<span class="unit">{cells[tile].unit}</span>
-		<span class="key" class:off={tile !== 'wind'}
-			><Swatch kind="line" color="color-mix(in srgb, var(--wind) 45%, transparent)" />Gusts</span
-		>
+		<span class="key" class:off={tile !== 'wind'}>
+			<Swatch kind="line" color="color-mix(in srgb, var(--wind) 45%, transparent)" />Gusts
+		</span>
 		<div class="seg" role="group" aria-label="Days" use:glide>
 			{#each [2, 5] as const as d (d)}
-				<button aria-pressed={span === d} onclick={() => ((span = d), (picked = null))}
-					>{d} days</button
-				>
+				<button aria-pressed={span === d} onclick={() => ((span = d), (picked = null))}>
+					{d} days
+				</button>
 			{/each}
 		</div>
 	</div>
@@ -358,15 +358,16 @@
 					<rect class="band" x={x(b.i)} width={Math.max(0, x(b.to) - x(b.i))} y="0" height={H} />
 				{/if}
 				{#if x(b.to) - x(b.i) > 30}
-					<text class="day" x={(x(b.i) + x(b.to)) / 2} y={H + 34} text-anchor="middle">{b.day}</text
-					>
+					<text class="day" x={(x(b.i) + x(b.to)) / 2} y={H + 34} text-anchor="middle">
+						{b.day}
+					</text>
 				{/if}
 			{/each}
 			{#each scale.ticks as t (t)}
 				<line class="grid" x1={LEFT} x2={width - RIGHT} y1={y(t)} y2={y(t)} />
-				<text class="tick" x={LEFT - 6} y={y(t) + 4} text-anchor="end"
-					>{t}{tile === 'temp' ? '°' : ''}</text
-				>
+				<text class="tick" x={LEFT - 6} y={y(t) + 4} text-anchor="end">
+					{t}{tile === 'temp' ? '°' : ''}
+				</text>
 			{/each}
 			{#each ticks as t (t.i)}
 				<line class="grid" x1={x(t.i)} x2={x(t.i)} y1={H} y2={H + 4} />
@@ -374,9 +375,9 @@
 			{/each}
 			{#if freezing !== null}
 				<line class="frz" x1={LEFT} x2={width - RIGHT} y1={y(freezing)} y2={y(freezing)} />
-				<text class="frzt halo" x={width - RIGHT} y={y(freezing) - 4} text-anchor="end"
-					>{freezing}°</text
-				>
+				<text class="frzt halo" x={width - RIGHT} y={y(freezing) - 4} text-anchor="end">
+					{freezing}°
+				</text>
 			{/if}
 			{#if tile === 'precip'}
 				{#each rain as b (b.to)}
@@ -418,9 +419,9 @@
 				{/each}
 			{/if}
 			{#if (days || failed) && !got.length}
-				<text class="tick" x={(LEFT + width - RIGHT) / 2} y={H / 2} text-anchor="middle"
-					>{failed ? 'Couldn’t load' : 'No readings'}</text
-				>
+				<text class="tick" x={(LEFT + width - RIGHT) / 2} y={H / 2} text-anchor="middle">
+					{failed ? 'Couldn’t load' : 'No readings'}
+				</text>
 			{/if}
 		</svg>
 	</div>

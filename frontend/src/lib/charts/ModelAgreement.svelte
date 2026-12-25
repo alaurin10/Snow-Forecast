@@ -121,17 +121,17 @@
 			{/each}
 			{#each ends as e (e.m)}
 				<circle cx={e.x} cy={e.y} r="2.5" fill={modelColor(e.m)} />
-				<text class="end" x={Math.min(e.x + 5, iw + 6)} y={e.y} dy="0.32em"
-					>{MODEL_NAMES[e.m] ?? e.m}</text
-				>
+				<text class="end" x={Math.min(e.x + 5, iw + 6)} y={e.y} dy="0.32em">
+					{MODEL_NAMES[e.m] ?? e.m}
+				</text>
 			{/each}
 		{/snippet}
 		{#snippet below({ ih })}
 			{#each daily as d, i (d.date)}
 				{#if i % every === 0}
-					<text class="tick" x={x(i)} y={ih + 15} text-anchor="middle"
-						>{i === 0 ? 'Today' : weekday(d.date)}</text
-					>
+					<text class="tick" x={x(i)} y={ih + 15} text-anchor="middle">
+						{i === 0 ? 'Today' : weekday(d.date)}
+					</text>
 				{/if}
 			{/each}
 		{/snippet}

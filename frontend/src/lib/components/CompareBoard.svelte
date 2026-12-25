@@ -106,16 +106,15 @@
 	};
 </script>
 
-{#snippet drop()}<svg class="drop" viewBox="0 0 10 12" width="7" height="8" aria-hidden="true"
-		><path d="M5 .8C6.6 3.4 8.6 5.4 8.6 7.6a3.6 3.6 0 0 1-7.2 0C1.4 5.4 3.4 3.4 5 .8z" /></svg
-	><span class="sr-only">rain </span>{/snippet}
+{#snippet drop()}<svg class="drop" viewBox="0 0 10 12" width="7" height="8" aria-hidden="true">
+		<path d="M5 .8C6.6 3.4 8.6 5.4 8.6 7.6a3.6 3.6 0 0 1-7.2 0C1.4 5.4 3.4 3.4 5 .8z" />
+	</svg><span class="sr-only">rain </span>{/snippet}
 
 <div class="board" class:compact style:--rows={places.length}>
 	<div class="rl" class:linked={!!picked}>
-		<strong class="when" aria-live="off"
-			><span class="wtxt">{when}</span>{#if certainty}<span class="zchip">{certainty}</span
-				>{/if}</strong
-		>
+		<strong class="when" aria-live="off">
+			<span class="wtxt">{when}</span>{#if certainty}<span class="zchip">{certainty}</span>{/if}
+		</strong>
 		{#if picked && href}
 			<!-- eslint-disable svelte/no-navigation-without-resolve -- the page resolves it -->
 			<a
@@ -123,17 +122,23 @@
 				href={href(picked.id)}
 				onclick={onopen}
 				title="Open its forecast"
-				><span>{pickedName}</span><svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"
-					><path d="M4 1.5L8.5 6 4 10.5" /></svg
-				></a
 			>
+				<span>{pickedName}</span><svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true">
+					<path d="M4 1.5L8.5 6 4 10.5" />
+				</svg>
+			</a>
 			<!-- eslint-enable svelte/no-navigation-without-resolve -->
 		{/if}
-		<button class="clr" class:off={!reading} onclick={onclear} aria-label="Back to the days in view"
-			><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"
-				><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" /></svg
-			></button
+		<button
+			class="clr"
+			class:off={!reading}
+			onclick={onclear}
+			aria-label="Back to the days in view"
 		>
+			<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
+				<path d="M2.5 2.5l7 7M9.5 2.5l-7 7" />
+			</svg>
+		</button>
 	</div>
 	<table>
 		<colgroup>
@@ -150,8 +155,9 @@
 							aria-pressed={m === metric}
 							aria-label={METRIC_NAMES[m].long}
 							onclick={() => onmetric(m)}
-							>{METRIC_NAMES[m].short}<small>{unitOf[m]}&#8203;</small></button
 						>
+							{METRIC_NAMES[m].short}<small>{unitOf[m]}&#8203;</small>
+						</button>
 					</th>
 				{/each}
 			</tr>
@@ -172,53 +178,57 @@
 							<button class="who" aria-pressed={selected === p.id} onclick={() => onselect?.(p.id)}>
 								<i class="ckey"></i>
 								<span class="nm">{names[i]}</span>
-								<small class="wh"
-									>{#if !(compact && (r.stale || r.ahead))}<span class="wt"
-											>{brief ? r.elev : r.where}</span
-										>{/if}{#if r.ahead}<span class="chip" title={r.ahead.title}>{r.ahead.text}</span
-										>{/if}{#if r.stale && !(compact && r.ahead)}<span
+								<small class="wh">
+									{#if !(compact && (r.stale || r.ahead))}<span class="wt">
+											{brief ? r.elev : r.where}
+										</span>{/if}{#if r.ahead}<span class="chip" title={r.ahead.title}>
+											{r.ahead.text}
+										</span>{/if}{#if r.stale && !(compact && r.ahead)}<span
 											class="chip old"
-											title="Forecast updated {r.stale}">{r.stale}</span
-										>{/if}</small
-								>
+											title="Forecast updated {r.stale}"
+										>
+											{r.stale}
+										</span>{/if}
+								</small>
 							</button>
 						</th>
 						{#each METRICS as m (m)}
 							{@const cell = r.cells[m]}
 							<td data-m={m} class:cur={m === metric} class:best={cell.best}>
-								<span class="v" class:rain={cell.rain}
-									>{#if cell.rain}{@render drop()}{/if}{text(m, cell)}</span
-								>
+								<span class="v" class:rain={cell.rain}>
+									{#if cell.rain}{@render drop()}{/if}{text(m, cell)}
+								</span>
 								{#if m === 'snow'}
 									<!-- On a phone there's room for one: the rain, else the total by then. -->
 									{@const wet = r.rain !== null && !cell.rain}
-									<small
-										>{#if r.by !== null && !(compact && wet)}<span
-												>{r.by} {compact ? 'tot' : 'total'}</span
-											>{/if}{#if wet}<span class="rain">{@render drop()}{r.rain}</span>{/if}</small
-									>
+									<small>
+										{#if r.by !== null && !(compact && wet)}<span>
+												{r.by}
+												{compact ? 'tot' : 'total'}
+											</span>{/if}{#if wet}<span class="rain">{@render drop()}{r.rain}</span>{/if}
+									</small>
 								{:else if !compact}<small>{cell.sub}</small>{/if}
 							</td>
 						{/each}
 					</tr>
 				{:else}
 					<tr class="idle s{p.slot}">
-						<th scope="row"
-							><span class="who"><i class="ckey"></i><span class="nm">{names[i]}</span></span></th
-						>
+						<th scope="row">
+							<span class="who"><i class="ckey"></i><span class="nm">{names[i]}</span></span>
+						</th>
 						<td colspan="6" class="note">{p.note}</td>
 					</tr>
 				{/if}
 			{/each}
 			{#each { length: spare }, i (i)}
 				<tr class="spare" aria-hidden={i > 0 || !onadd}>
-					<td colspan="7"
-						>{#if i === 0 && onadd}<button class="add" onclick={onadd} aria-haspopup="dialog"
-								><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"
-									><path d="M12 5v14M5 12h14" /></svg
-								>Add location</button
-							>{/if}</td
-					>
+					<td colspan="7">
+						{#if i === 0 && onadd}<button class="add" onclick={onadd} aria-haspopup="dialog">
+								<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+									<path d="M12 5v14M5 12h14" />
+								</svg>Add location
+							</button>{/if}
+					</td>
 				</tr>
 			{/each}
 		</tbody>

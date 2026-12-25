@@ -38,9 +38,9 @@
 						{/each}
 					</span>
 					<span class="sectors">
-						{#each SECTORS as s (s)}<span class="row"
-								><i style:background={ASPECT_COLORS[s]}></i>{s}</span
-							>{/each}
+						{#each SECTORS as s (s)}<span class="row">
+								<i style:background={ASPECT_COLORS[s]}></i>{s}
+							</span>{/each}
 					</span>
 				{:else}
 					<strong>Elevation</strong>

@@ -110,8 +110,9 @@ describe('the timeline to 16 days', () => {
 		render(Timeline, props);
 		const mark = screen.getByTitle('Less certain after 10 days');
 		expect(mark.classList.contains('lc')).toBe(true);
+		// (jsdom keeps six digits of a percentage.)
 		const at = (Number(mark.style.left.replace('%', '')) / 100) * (view.frames.length - 1);
-		expect(at).toBeCloseTo(view.lessCertain, 5);
+		expect(at).toBeCloseTo(view.lessCertain, 3);
 		// Without the room for them after it (this slider is ~300 px), the tick alone.
 		expect(mark.textContent).toBe('');
 		cleanup();

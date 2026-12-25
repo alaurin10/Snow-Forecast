@@ -35,10 +35,9 @@
 		{#if variant === 'hero'}
 			<span class="hword"><strong>{word}</strong> confidence</span>
 		{:else}
-			<span class="word"
-				>{word}{#if !short}&nbsp;confidence{:else}<span class="sr-only">&nbsp;confidence</span
-					>{/if}</span
-			>
+			<span class="word">
+				{word}{#if !short}&nbsp;confidence{:else}<span class="sr-only">&nbsp;confidence</span>{/if}
+			</span>
 		{/if}
 	</span>
 {/if}

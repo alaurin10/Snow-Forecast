@@ -157,9 +157,9 @@
 		{#if data?.ready && hasSnow && hasWater}
 			<div class="seg" role="group" use:glide aria-label="What to check">
 				<button aria-pressed={view === 'snow'} onclick={() => (choice = 'snow')}>New snow</button>
-				<button aria-pressed={view === 'water'} onclick={() => (choice = 'water')}
-					>Precipitation</button
-				>
+				<button aria-pressed={view === 'water'} onclick={() => (choice = 'water')}>
+					Precipitation
+				</button>
 			</div>
 		{/if}
 	</div>
@@ -182,9 +182,9 @@
 				{#each stats as s (s.label)}
 					<div>
 						<span class="eyebrow">{s.label}</span>
-						<span class="stat num"
-							>{s.value}{#if s.unit}<small>{s.unit}</small>{/if}</span
-						>
+						<span class="stat num">
+							{s.value}{#if s.unit}<small>{s.unit}</small>{/if}
+						</span>
 					</div>
 				{/each}
 			</div>

@@ -44,9 +44,9 @@
 </script>
 
 <div class="content">
-	<span class="faint where"
-		>{when} · {reportFrom(report)}{report.region ? ` · ${report.region}` : ''}</span
-	>
+	<span class="faint where">
+		{when} · {reportFrom(report)}{report.region ? ` · ${report.region}` : ''}
+	</span>
 	{#if report.kinds.length}
 		<ul class="kinds" aria-label="What it reports">
 			{#each report.kinds as k (k)}
@@ -68,9 +68,9 @@
 	</p>
 	{#if safeHref(report.url)}
 		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-		<a href={safeHref(report.url)} target="_blank" rel="noopener noreferrer"
-			>Read it on {nwac ? 'nwac.us' : 'avalanche.ca'} →</a
-		>
+		<a href={safeHref(report.url)} target="_blank" rel="noopener noreferrer">
+			Read it on {nwac ? 'nwac.us' : 'avalanche.ca'} →
+		</a>
 	{/if}
 </div>
 

@@ -35,9 +35,9 @@
 {#snippet back(tablet: boolean)}
 	<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved by the page -->
 	<a class="ls-btn glass back" class:ls-tback={tablet} href={backHref} aria-label={backLabel}>
-		<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"
-			><path d="M15 5l-7 7 7 7" /></svg
-		>
+		<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+			<path d="M15 5l-7 7 7 7" />
+		</svg>
 	</a>
 {/snippet}
 {#snippet title()}

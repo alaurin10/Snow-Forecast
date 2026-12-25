@@ -132,12 +132,12 @@
 							<tr class:hl={r.source === headline}>
 								<th scope="row">{name(r.source)}</th>
 								<td class="miss">
-									<span class="bar" aria-hidden="true"
-										><i
+									<span class="bar" aria-hidden="true">
+										<i
 											class:best={best?.source === r.source}
 											style:width="{(100 * (r.mae_cm ?? 0)) / worst}%"
-										></i></span
-									>
+										></i>
+									</span>
 									<span class="num">{num(r.mae_cm)}</span>
 								</td>
 								<td class="num">{signed(r.bias_cm)}</td>
@@ -163,8 +163,9 @@
 							<th>Source</th>
 							<th title="Average size of the miss">Average miss</th>
 							<th title="Average forecast minus observed">Bias</th>
-							<th title={`Days of ${bigWater} or more: caught / missed / false alarms`}>Big days</th
-							>
+							<th title={`Days of ${bigWater} or more: caught / missed / false alarms`}>
+								Big days
+							</th>
 							<th title="Days compared">Days</th>
 						</tr>
 					</thead>
@@ -173,12 +174,12 @@
 							<tr class:hl={r.source === wOurs?.source}>
 								<th scope="row">{waterSourceName(r.source)}</th>
 								<td class="miss">
-									<span class="bar" aria-hidden="true"
-										><i
+									<span class="bar" aria-hidden="true">
+										<i
 											class:best={wBest?.source === r.source}
 											style:width="{(100 * (r.mae_mm ?? 0)) / wWorst}%"
-										></i></span
-									>
+										></i>
+									</span>
 									<span class="num">{wnum(r.mae_mm)}</span>
 								</td>
 								<td class="num">{wsigned(r.bias_mm)}</td>

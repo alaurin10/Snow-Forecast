@@ -59,19 +59,19 @@
 				<tr>
 					<th></th>
 					{#each days as d (d.date)}
-						<th scope="col"
-							>{d.date === today ? 'Today' : weekday(d.date)}
-							<span class="faint md">{monthDay(d.date)}</span></th
-						>
+						<th scope="col">
+							{d.date === today ? 'Today' : weekday(d.date)}
+							<span class="faint md">{monthDay(d.date)}</span>
+						</th>
 					{/each}
 				</tr>
 			</thead>
 			<tbody>
-				<tr class="group"
-					><th colspan={cols} scope="colgroup"
-						><span class="gl">Sky at the summit, in daylight</span></th
-					></tr
-				>
+				<tr class="group">
+					<th colspan={cols} scope="colgroup">
+						<span class="gl">Sky at the summit, in daylight</span>
+					</th>
+				</tr>
 				<tr>
 					<th scope="row">High cloud</th>
 					{#each days as d (d.date)}<td class="num">{pct(d.sky?.cloud_high)}</td>{/each}
@@ -91,15 +91,15 @@
 				{#if humid}
 					<tr>
 						<th scope="row">Fog or flat light</th>
-						{#each days as d (d.date)}<td class="num"
-								>{d.sky?.fog_h ? `${d.sky.fog_h} h` : 'unlikely'}</td
-							>{/each}
+						{#each days as d (d.date)}<td class="num">
+								{d.sky?.fog_h ? `${d.sky.fog_h} h` : 'unlikely'}
+							</td>{/each}
 					</tr>
 					<tr>
 						<th scope="row">Rime or icing</th>
-						{#each days as d (d.date)}<td class="num"
-								>{d.sky?.rime_h ? `${d.sky.rime_h} h` : 'unlikely'}</td
-							>{/each}
+						{#each days as d (d.date)}<td class="num">
+								{d.sky?.rime_h ? `${d.sky.rime_h} h` : 'unlikely'}
+							</td>{/each}
 					</tr>
 				{/if}
 				{#if hasCorn}
@@ -109,10 +109,9 @@
 					</tr>
 				{/if}
 
-				<tr class="group"
-					><th colspan={cols} scope="colgroup"><span class="gl">Wind and cold up high</span></th
-					></tr
-				>
+				<tr class="group">
+					<th colspan={cols} scope="colgroup"><span class="gl">Wind and cold up high</span></th>
+				</tr>
 				<tr>
 					<th scope="row">Ridge wind</th>
 					{#each days as d (d.date)}
@@ -129,9 +128,9 @@
 					<th scope="row">Summit high / low</th>
 					{#each days as d (d.date)}
 						{@const p = dayPeriod(d.date)}
-						<td class="num"
-							>{p ? `${temperature(p.tmax_c, units)} / ${temperature(p.tmin_c, units)}` : '–'}</td
-						>
+						<td class="num">
+							{p ? `${temperature(p.tmax_c, units)} / ${temperature(p.tmin_c, units)}` : '–'}
+						</td>
 					{/each}
 				</tr>
 				<tr>
@@ -139,29 +138,29 @@
 					{#each days as d (d.date)}<td class="num">{elevation(d.fl_max_m, units)}</td>{/each}
 				</tr>
 
-				<tr class="group"
-					><th colspan={cols} scope="colgroup"
-						><span class="gl">Refreeze, the night before</span></th
-					></tr
-				>
+				<tr class="group">
+					<th colspan={cols} scope="colgroup">
+						<span class="gl">Refreeze, the night before</span>
+					</th>
+				</tr>
 				{#each ['summit', 'mid', 'base'] as b (b)}
 					<tr>
 						<th scope="row">{bandLabel(b)}</th>
 						{#each days as d (d.date)}
 							{@const n = (d.refreeze ?? []).find((x) => x.band === b)}
 							<td>
-								<span class="rf rf-{(n?.status ?? 'Unknown').toLowerCase()}"
-									>{n?.status ?? '–'}</span
-								>
+								<span class="rf rf-{(n?.status ?? 'Unknown').toLowerCase()}">
+									{n?.status ?? '–'}
+								</span>
 								<span class="faint num low">{temperature(n?.low_c, units)}</span>
 							</td>
 						{/each}
 					</tr>
 				{/each}
 
-				<tr class="group"
-					><th colspan={cols} scope="colgroup"><span class="gl">Daylight</span></th></tr
-				>
+				<tr class="group">
+					<th colspan={cols} scope="colgroup"><span class="gl">Daylight</span></th>
+				</tr>
 				<tr>
 					<th scope="row">Sunrise</th>
 					{#each days as d (d.date)}<td class="num">{clock(sun(d.date)?.sunrise)}</td>{/each}

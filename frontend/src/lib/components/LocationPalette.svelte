@@ -70,9 +70,9 @@
 	<div class="palette">
 		<label class="field">
 			<span class="sr-only">Jump to a location</span>
-			<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"
-				><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg
-			>
+			<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
+				<circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" />
+			</svg>
 			<!-- svelte-ignore a11y_autofocus -->
 			<input
 				type="search"

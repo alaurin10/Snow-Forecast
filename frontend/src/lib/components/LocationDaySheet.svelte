@@ -75,9 +75,9 @@
 		{#if snap.bands.length > 1}
 			<div class="seg elev" role="group" use:glide aria-label="Elevation">
 				{#each snap.bands as b (b.band)}
-					<button aria-pressed={band.band === b.band} onclick={() => (pick = b.band)}
-						>{b.label}</button
-					>
+					<button aria-pressed={band.band === b.band} onclick={() => (pick = b.band)}>
+						{b.label}
+					</button>
 				{/each}
 			</div>
 		{/if}
@@ -94,9 +94,9 @@
 			</div>
 			<div>
 				<span class="eyebrow">High / low</span>
-				<strong class="num"
-					>{temp(day?.tmax_c ?? night?.tmax_c)} / {temp(night?.tmin_c ?? day?.tmin_c)}</strong
-				>
+				<strong class="num">
+					{temp(day?.tmax_c ?? night?.tmax_c)} / {temp(night?.tmin_c ?? day?.tmin_c)}
+				</strong>
 			</div>
 		</div>
 		{#if start}

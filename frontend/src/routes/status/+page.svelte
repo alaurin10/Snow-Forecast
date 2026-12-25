@@ -137,9 +137,9 @@
 								<tr class:bad={publicNow.includes(s)}>
 									<th scope="row">{s.label}</th>
 									<td>{s.source === 'self-hosted' ? 'Self-hosted' : 'Public API'}</td>
-									<td class="age"
-										>{s.run ? `${runName(s.run)}, ${Math.round(s.age_h ?? 0)} h` : '–'}</td
-									>
+									<td class="age">
+										{s.run ? `${runName(s.run)}, ${Math.round(s.age_h ?? 0)} h` : '–'}
+									</td>
 								</tr>
 							{/each}
 						</tbody>
@@ -163,16 +163,17 @@
 								{#each ens.shadow as r (r.system)}
 									<tr>
 										<th scope="row">{r.label}</th>
-										<td class="num"
-											>{r.same_run} of {r.comparisons}{r.errors ? ` (${r.errors} failed)` : ''}</td
-										>
-										<td class="num">{r.members_local_min ?? '–'} / {r.members_public_max ?? '–'}</td
-										>
-										<td class="num"
-											>{r.mean_diff_cm === null
+										<td class="num">
+											{r.same_run} of {r.comparisons}{r.errors ? ` (${r.errors} failed)` : ''}
+										</td>
+										<td class="num">
+											{r.members_local_min ?? '–'} / {r.members_public_max ?? '–'}
+										</td>
+										<td class="num">
+											{r.mean_diff_cm === null
 												? '–'
-												: `${r.mean_diff_cm.toFixed(1)} / ${(r.max_diff_cm ?? 0).toFixed(1)}`}</td
-										>
+												: `${r.mean_diff_cm.toFixed(1)} / ${(r.max_diff_cm ?? 0).toFixed(1)}`}
+										</td>
 									</tr>
 								{/each}
 							</tbody>
@@ -255,18 +256,18 @@
 						<tbody>
 							{#each status.sources as s (s.source)}
 								<tr class:bad={late(s.last_ok_at)}>
-									<th scope="row"
-										>{NAMES[s.source] ?? s.source}{#if late(s.last_ok_at)}<span class="sr-only">
-												(no success for a day)</span
-											>{/if}</th
-									>
+									<th scope="row">
+										{NAMES[s.source] ?? s.source}{#if late(s.last_ok_at)}<span class="sr-only">
+												(no success for a day)
+											</span>{/if}
+									</th>
 									<td>{ago(s.last_ok_at)}</td>
-									<td class="num"
-										>{s.calls_today}{s.errors_today ? ` (${s.errors_today} failed)` : ''}</td
-									>
-									<td class="err" title={s.last_error ?? ''}
-										>{s.last_error ? `${ago(s.last_error_at)}: ${s.last_error}` : '–'}</td
-									>
+									<td class="num">
+										{s.calls_today}{s.errors_today ? ` (${s.errors_today} failed)` : ''}
+									</td>
+									<td class="err" title={s.last_error ?? ''}>
+										{s.last_error ? `${ago(s.last_error_at)}: ${s.last_error}` : '–'}
+									</td>
 								</tr>
 							{/each}
 						</tbody>

@@ -46,26 +46,34 @@
 			title="{t.title}: {t.status}"
 			onclick={() => onpick(open === t.id ? null : t.id)}
 		>
-			{#if t.icon}<svg class="icon" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"
-					><path d={t.icon} /></svg
-				>{/if}<span class="name">{t.title}</span><span class="slot"
-				>{#each valuesOf(t) as v (v)}<b
+			{#if t.icon}<svg class="icon" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
+					<path d={t.icon} />
+				</svg>{/if}<span class="name">{t.title}</span><span class="slot">
+				{#each valuesOf(t) as v (v)}<b
 						class="v"
 						class:off={v === 'Off'}
-						class:on={!isOpen && v === t.value}>{v}</b
-					>{/each}<b class="ph" class:on={isOpen || (!t.value && !t.icon)}>{t.title}</b
-				>{#if valuesOf(t).includes('Off')}<b class="ph off" class:on={!isOpen && t.value === 'Off'}
-						>{t.title} Off</b
-					>{/if}</span
-			>
+						class:on={!isOpen && v === t.value}
+					>
+						{v}
+					</b>{/each}<b class="ph" class:on={isOpen || (!t.value && !t.icon)}>
+					{t.title}
+				</b>{#if valuesOf(t).includes('Off')}<b
+						class="ph off"
+						class:on={!isOpen && t.value === 'Off'}
+					>
+						{t.title} Off
+					</b>{/if}
+			</span>
 			<svg
 				class="chev"
 				class:down={open === t.id}
 				viewBox="0 0 24 24"
 				width="13"
 				height="13"
-				aria-hidden="true"><path d="M6 15l6-6 6 6" /></svg
+				aria-hidden="true"
 			>
+				<path d="M6 15l6-6 6 6" />
+			</svg>
 		</button>
 	{/each}
 </div>

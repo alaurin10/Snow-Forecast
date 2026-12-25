@@ -22,9 +22,9 @@
 	let { left, right = null, marks, shades, onswap, children }: Props = $props();
 </script>
 
-{#snippet named(k: KeyName)}<Swatch kind={k.kind} color={k.color} /><span class="words"
-		>{k.unit ? `${k.name} ` : k.name}{#if k.unit}<small>{k.unit}</small>{/if}</span
-	>{/snippet}
+{#snippet named(k: KeyName)}<Swatch kind={k.kind} color={k.color} /><span class="words">
+		{k.unit ? `${k.name} ` : k.name}{#if k.unit}<small>{k.unit}</small>{/if}
+	</span>{/snippet}
 
 <div class="key">
 	<span class="name" aria-hidden="true">{@render named(left)}</span>
@@ -34,8 +34,10 @@
 			class="name right"
 			onclick={onswap}
 			aria-label="Swap {left.name} and {right.name}"
-			title="Swap">{@render named(right)}</button
+			title="Swap"
 		>
+			{@render named(right)}
+		</button>
 	{:else if right}
 		<span class="name right" aria-hidden="true">{@render named(right)}</span>
 	{/if}

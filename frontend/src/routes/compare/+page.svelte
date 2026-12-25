@@ -361,9 +361,9 @@
 	<h1>
 		<button class="gpill" onclick={() => (groupsOpen = true)} aria-haspopup="dialog" title="Groups">
 			<span class="gname">{shareTitle}</span>
-			<svg class="chev" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"
-				><path d="M6 9l6 6 6-6" /></svg
-			>
+			<svg class="chev" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+				<path d="M6 9l6 6 6-6" />
+			</svg>
 		</button>
 	</h1>
 	{#if cmp.locs.length}
@@ -376,9 +376,9 @@
 				aria-label={group ? 'Saved group' : urlName ? 'Save group' : 'Save as group'}
 				title={group ? 'Saved' : 'Save'}
 			>
-				<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"
-					><path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4.5L6 20V5a1 1 0 0 1 1-1z" /></svg
-				>
+				<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
+					<path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4.5L6 20V5a1 1 0 0 1 1-1z" />
+				</svg>
 				<span>{group ? 'Saved' : 'Save'}</span>
 			</button>
 			<button
@@ -388,13 +388,13 @@
 				aria-haspopup="dialog"
 				title="Locations"
 			>
-				<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"
-					><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z" /><circle
+				<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
+					<path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z" /><circle
 						cx="12"
 						cy="10"
 						r="2.2"
-					/></svg
-				>
+					/>
+				</svg>
 				<span>Locations</span>
 			</button>
 			<ShareButton
@@ -425,20 +425,20 @@
 	{/if}
 	<div class="seg glass bands" role="group" use:glide aria-label="Elevation">
 		{#each BANDS as b (b)}
-			<button aria-pressed={cmp.band === b} onclick={() => commit({ ...cmp, band: b })}
-				>{BAND_WORD[b]}</button
-			>
+			<button aria-pressed={cmp.band === b} onclick={() => commit({ ...cmp, band: b })}>
+				{BAND_WORD[b]}
+			</button>
 		{/each}
 	</div>
 </header>
 
 {#snippet linkOption()}
 	<button class="btn" onclick={copyLink} aria-label="Copy a link to this comparison">
-		<svg class="lk" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"
-			><path
+		<svg class="lk" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+			<path
 				d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"
-			/></svg
-		>
+			/>
+		</svg>
 		Copy link
 	</button>
 {/snippet}
@@ -459,11 +459,11 @@
 			rank={addRank}
 		/>
 		<div class="go">
-			<button class="btn" disabled={!draft.length} onclick={startCompare}
-				>{draft.length
+			<button class="btn" disabled={!draft.length} onclick={startCompare}>
+				{draft.length
 					? `Compare ${draft.length} ${draft.length === 1 ? 'location' : 'locations'}`
-					: 'Compare'}</button
-			>
+					: 'Compare'}
+			</button>
 		</div>
 	</section>
 {:else}
@@ -552,8 +552,10 @@
 				onclick={() => {
 					note?.action?.run();
 					note = null;
-				}}>{note.action.label}</button
+				}}
 			>
+				{note.action.label}
+			</button>
 		{/if}
 	</div>
 {/if}

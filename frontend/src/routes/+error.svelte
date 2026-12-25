@@ -7,9 +7,9 @@
 	const detail = $derived(missing ? '' : (page.error?.message ?? ''));
 </script>
 
-<svelte:head
-	><title>{missing ? 'Not found' : 'Something went wrong'} · Snow Watch</title></svelte:head
->
+<svelte:head>
+	<title>{missing ? 'Not found' : 'Something went wrong'} · Snow Watch</title>
+</svelte:head>
 
 <section class="card err">
 	<h1>{missing ? 'There’s nothing here' : 'Something went wrong'}</h1>
