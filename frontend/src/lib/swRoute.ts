@@ -3,10 +3,11 @@
 
 /** Owner endpoints: they depend on who is signed in, so never cached. */
 export const PRIVATE = ['/api/me', '/api/auth/', '/api/admin/', '/api/push/'];
-/** A tap on the map asks for its own spot each time: not worth keeping for offline use.
+/** The health check says how the server is now: an old answer is worse than none.
+ *  A tap on the map asks for its own spot each time: not worth keeping for offline use.
  *  Snow-total and satellite tiles are many, and named by content: the browser's own
  *  cache keeps them a year, so copying them here only filled the API cache. */
-export const UNCACHED = ['/api/map/point', '/api/snowtiles/', '/api/sat/tiles/'];
+export const UNCACHED = ['/api/health', '/api/map/point', '/api/snowtiles/', '/api/sat/tiles/'];
 /** The map's frames (`/api/precip/<file>`, `/api/precip/wide/<file>`, `/api/precip/world/<file>`):
  *  named by content and kept a year by the browser's own cache, as above. The indexes themselves are kept. */
 const FRAME = /^\/api\/precip\/((wide|world)\/)?[^/]+\.[a-z]+$/;

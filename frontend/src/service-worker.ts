@@ -2,10 +2,12 @@
 // - App files (hashed JS/CSS, icons) are cached at install and served from cache (the
 //   spare font files when first used).
 // - /api/* is network-first, falling back to the last good response (up to 2 days
-//   old) when offline, or when the network hasn't answered in 3.5 s (15 s for a spot). Owner endpoints (/api/me, /api/auth, /api/admin) are never
-//   cached: they depend on who is signed in. Nor are the map's tap-for-numbers answers
-//   (/api/map/point): every tap is a new spot. A spot's full forecast (/api/spot, a point
-//   tapped on the map) is network-first too, keeping only the last 10.
+//   old) when offline, when the server is out of reach (Cloudflare's own error pages), or
+//   when the network hasn't answered in 3.5 s (15 s for a spot). Owner endpoints (/api/me,
+//   /api/auth, /api/admin) are never cached: they depend on who is signed in. Nor are the
+//   map's tap-for-numbers answers (/api/map/point: every tap is a new spot) or the health
+//   check. A spot's full forecast (/api/spot, a point tapped on the map) is network-first
+//   too, keeping only the last 10.
 //   The copy is written in the background, so the page never waits for it; entries past
 //   2 days are pruned. Files named by content (map frames, snow-total and satellite
 //   tiles) aren't copied: the browser's own cache keeps them a year.
@@ -13,11 +15,12 @@
 //   maps; see lib/offlineMaps.ts) are answered from that cache first. Other map tiles
 //   go straight to the network: they are many and big, and the server caches them. With
 //   no area saved (most visitors), tiles don't pass through the service worker at all.
-// - Page loads go to the network first (so a new version shows up) and fall back to
-//   the cached app shell only when the network is unreachable.
+// - Page loads go to the network first (so a new version shows up) and fall back to the
+//   cached app shell when it fails, is slow (3 s) or brings an error page.
 /// <reference lib="webworker" />
 import { self } from '$app/service-worker';
 import { assets, immutable } from '$app/manifest';
+import { netOrSaved } from './lib/swRace';
 import { route, spotsToDrop } from './lib/swRoute';
 
 const shellFiles = [
@@ -119,10 +122,11 @@ async function keep(request: Request, copy: Response) {
 	if (Date.now() - prunedAt > PRUNE_EVERY_MS) await pruneOld();
 }
 
-/** How long a page waits on the network before a saved copy is shown instead (the answer
- *  still goes into the cache when it comes, for next time). On a weak signal the page
- *  otherwise sat on "Loading…" for a minute with a forecast on hand. A spot can take a
- *  while to be made, so it waits longer. With no saved copy it waits for the network. */
+/** How long the network has before a saved copy is shown instead (its answer still goes into
+ *  the cache when it comes, for next time). On a weak signal the app otherwise sat blank, or
+ *  on "Loading…", for a minute with a forecast on hand. A spot can take a while to be made,
+ *  so it waits longer. With no saved copy it waits for the network. */
+const PAGE_WAIT_MS = 3000;
 const API_WAIT_MS = 3500;
 const SPOT_WAIT_MS = 15_000;
 
@@ -132,19 +136,11 @@ async function apiFirst(event: FetchEvent, waitMs: number): Promise<Response> {
 		if (res.ok && res.type === 'basic') event.waitUntil(keep(request, res.clone()).catch(() => {}));
 		return res;
 	});
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	const slow = new Promise<'slow'>((done) => (timer = setTimeout(() => done('slow'), waitMs)));
+	event.waitUntil(net.then(noop, noop)); // let a late one land in the cache
 	try {
-		const first = await Promise.race([net, slow]);
-		if (first !== 'slow') return first;
-		const copy = await savedCopy(request);
-		if (!copy) return await net;
-		event.waitUntil(net.then(noop, noop)); // let it land in the cache
-		return copy;
+		return await netOrSaved(net, () => savedCopy(request), waitMs);
 	} catch {
-		return (await savedCopy(request)) ?? offline();
-	} finally {
-		clearTimeout(timer);
+		return offline();
 	}
 }
 
@@ -203,11 +199,16 @@ async function shellFirst(event: FetchEvent): Promise<Response> {
 	return res;
 }
 
-async function pageNetworkFirst(request: Request): Promise<Response> {
+/** Page loads: the network, so a new version shows up; the installed app's own page when the
+ *  network fails or is slow, or when what comes is an error page (the server is down). */
+async function pageFirst(event: FetchEvent): Promise<Response> {
+	const net = fetch(event.request);
+	event.waitUntil(net.then(noop, noop));
+	const installed = () => caches.match('/index.html', { cacheName: SHELL });
 	try {
-		return await fetch(request);
+		return await netOrSaved(net, installed, PAGE_WAIT_MS, (status) => status >= 500);
 	} catch {
-		return (await caches.match('/index.html', { cacheName: SHELL })) ?? Response.error();
+		return Response.error();
 	}
 }
 
@@ -224,7 +225,7 @@ self.addEventListener('fetch', (event: FetchEvent) => {
 	else if (how === 'network-then-saved') event.respondWith(networkThenSaved(request));
 	else if (how === 'api') event.respondWith(apiFirst(event, API_WAIT_MS));
 	else if (how === 'spot') event.respondWith(apiFirst(event, SPOT_WAIT_MS));
-	else if (how === 'page') event.respondWith(pageNetworkFirst(request));
+	else if (how === 'page') event.respondWith(pageFirst(event));
 	else if (how === 'shell') event.respondWith(shellFirst(event));
 	// 'network': not answered here, so the browser goes straight to the network.
 });
