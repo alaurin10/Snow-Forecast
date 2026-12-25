@@ -6,21 +6,28 @@ for longer each time, and stops all logins when failures pile up from many
 addresses at once.
 
 `client_key` reads the visitor's address from the proxy headers only when
-TRUSTED_PROXY is on (the app sits behind Cloudflare or a reverse proxy);
-otherwise anyone could pick their own address by sending the header.
+TRUSTED_PROXY says who may set them; otherwise anyone could pick their own address by
+sending the header. With 1, that's whoever connects: Cloudflare's header, or the address
+the proxy added to X-Forwarded-For (the last: a visitor can write the ones before it).
+With proxies' addresses, only requests from those machines are believed, and only
+X-Forwarded-For is read: its last address that isn't one of them.
 """
 
 from __future__ import annotations
 
+import functools
+import logging
 import threading
 import time
 from collections import deque
 from collections.abc import Callable
+from ipaddress import IPv4Network, IPv6Address, IPv6Network, ip_address, ip_network
 
 from fastapi import HTTPException, Request
 
 from snowwatch.settings import Settings
 
+log = logging.getLogger("snowwatch.api")
 Clock = Callable[[], float]
 
 
@@ -32,16 +39,43 @@ def now() -> float:
 MAX_KEYS = 10_000  # forget the oldest clients beyond this, so memory stays bounded
 
 
+@functools.lru_cache(maxsize=8)
+def _networks(proxies: str) -> tuple[IPv4Network | IPv6Network, ...]:
+    return tuple(ip_network(p, strict=False) for p in proxies.split(","))
+
+
+def _listed(address: str, proxies: str) -> bool:
+    try:
+        ip = ip_address(address)
+    except ValueError:
+        return False
+    if isinstance(ip, IPv6Address) and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    return any(ip in net for net in _networks(proxies))
+
+
+@functools.lru_cache(maxsize=1)  # said once, not with every request
+def _unlisted(peer: str) -> None:
+    log.warning(
+        "%s sends X-Forwarded-For but isn't in TRUSTED_PROXY: its visitors share one limit", peer
+    )
+
+
 def client_key(request: Request) -> str:
     settings: Settings = request.app.state.settings
-    if settings.trusted_proxy:
-        cf = request.headers.get("cf-connecting-ip")
-        if cf:
-            return cf.strip()
-        fwd = request.headers.get("x-forwarded-for")
-        if fwd:
-            return fwd.split(",")[0].strip()
-    return request.client.host if request.client else "unknown"
+    peer = request.client.host if request.client else "unknown"
+    if not settings.trusted_proxy:
+        return peer
+    sent = ",".join(request.headers.getlist("x-forwarded-for")).split(",")
+    hops = [h.strip() for h in sent if h.strip()]
+    if settings.trusted_proxy == "any":
+        cf = request.headers.get("cf-connecting-ip", "").strip()
+        return cf or (hops[-1] if hops else peer)
+    if not _listed(peer, settings.trusted_proxy):
+        if hops:
+            _unlisted(peer)
+        return peer
+    return next((h for h in reversed(hops) if not _listed(h, settings.trusted_proxy)), peer)
 
 
 class RateLimiter:

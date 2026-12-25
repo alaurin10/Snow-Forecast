@@ -152,6 +152,9 @@ Notable changes to Snow Watch. The format follows
   avalanche forecast, only its own, and a ski area added from the list has its avalanche
   forecast from the start. A new name, region, type or snow station fetches a new forecast,
   so the location's own page shows it within minutes.
+- **`TRUSTED_PROXY` can name the proxy.** With its address, only that machine can say who a
+  visitor is. `1` still works; without Cloudflare's header it now reads the address the
+  proxy added, not one a visitor can write.
 - **One popup window everywhere.** Alerts, a day hour by hour, a period's details, storms,
   sharing, Compare's lists, jump to a location, and the map's About, Offline maps and
   avalanche warning all open as the same card in the middle of the screen, a little low,

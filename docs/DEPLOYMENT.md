@@ -25,7 +25,7 @@ Edit `.env` (every setting is explained in the file):
 | `NWS_CONTACT` | An email or URL. The US National Weather Service asks API users for one; it is sent only to them |
 | `OWNER_PASSWORD` | A long password (12+ characters) for Manage locations. Leave empty to manage locations from the command line only |
 | `PUBLIC_URL` | The site's address, e.g. `https://snow.example.com` |
-| `TRUSTED_PROXY` | `1` if a reverse proxy or Cloudflare sits in front (so rate limits see real visitor addresses) |
+| `TRUSTED_PROXY` | The address of the reverse proxy or tunnel in front, as the app sees it (if it's wrong, the `api` log names the right one), or `1` to believe any. Rate limits then see real visitor addresses |
 | `CONTACT_EMAIL` | An email for push services (needed only for push alerts) |
 
 The containers run as uid 1000. If that isn't your user, run
@@ -67,7 +67,7 @@ snow.example.com {
 }
 ```
 
-Then set `PUBLIC_URL` and `TRUSTED_PROXY=1` in `.env` and run
+Then set `PUBLIC_URL` and `TRUSTED_PROXY` in `.env` and run
 `docker compose up -d`.
 
 In production (`ENV=prod`, which `docker-compose.yml` sets) the owner cookie is
