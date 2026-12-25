@@ -92,4 +92,11 @@ for _ in $(seq 1 50); do
 done
 export OPEN_METEO_URL=http://127.0.0.1:8029 OPEN_METEO_ENSEMBLES=local OPEN_METEO_DATA_DIR="$data/openmeteo"
 export TILES_UPSTREAM=http://127.0.0.1:8039
-uv run --frozen uvicorn --factory snowwatch.api.app:production_app --port 8019
+# A US spot asks the weather service for its alerts: from the stand-in, never the real ones
+# (a storm warning in force would add a line to the page under test).
+uv run --frozen python -c '
+import uvicorn
+from snowwatch.sources import nws
+nws.BASE = "http://127.0.0.1:8029"
+uvicorn.run("snowwatch.api.app:production_app", factory=True, port=8019)
+'
