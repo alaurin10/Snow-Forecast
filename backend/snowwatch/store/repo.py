@@ -19,7 +19,7 @@ SNAPSHOTS_KEPT = 24
 
 
 def _gz(data: Any) -> bytes:
-    return gzip.compress(json.dumps(data, separators=(",", ":")).encode(), mtime=0)
+    return gzip.compress(json.dumps(data, separators=(",", ":")).encode(), 6, mtime=0)
 
 
 def _ungz(blob: bytes) -> Any:
@@ -53,7 +53,7 @@ def recent_runs(conn: sqlite3.Connection, limit: int = 20) -> list[dict[str, Any
 
 def save_snapshot(conn: sqlite3.Connection, location_id: str, run_id: int, snap: Snapshot) -> int:
     """Store the document and keep the newest SNAPSHOTS_KEPT. Returns the gzipped size."""
-    blob = gzip.compress(snap.model_dump_json().encode(), mtime=0)
+    blob = gzip.compress(snap.model_dump_json().encode(), 6, mtime=0)
     with conn:
         conn.execute(
             "INSERT OR REPLACE INTO snapshots (location_id, run_id, created_at, doc_gz) "

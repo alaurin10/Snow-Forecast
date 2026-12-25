@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import date, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 
 from snowwatch.locations import service
-from snowwatch.verify import MIN_DAYS, verification
+from snowwatch.verify import MIN_DAYS, _forecasts, verification
 from tests.conftest import make_location
 
 STATION = "999:WA:SNTL"
@@ -80,6 +81,17 @@ def test_bias_mae_and_big_days(hill: sqlite3.Connection) -> None:
     assert (slr.bias_cm, slr.mae_cm) == (0.0, 3.0)
     assert [p.observed_cm for p in out.pairs] == [10, 0, 20, 5]
     assert all(not p.from_swe for p in out.pairs)
+
+
+def test_the_last_run_before_the_day_counts_whole(hill: sqlite3.Connection) -> None:
+    day = START + timedelta(days=5)
+    before = (day - timedelta(days=1)).isoformat()
+    add_forecast(hill, 10, f"{before}T03:00:00+00:00", day, cons=1.0, cons_slr=2.0)
+    add_forecast(hill, 11, f"{before}T15:00:00+00:00", day, cons=3.0)
+    add_forecast(hill, 12, f"{before}T21:00:00+00:00", day, cons=None)  # type: ignore[arg-type]
+    add_forecast(hill, 13, f"{day.isoformat()}T09:00:00+00:00", day, cons=9.0)  # 1 AM there
+    got = _forecasts(hill, "testhill", ZoneInfo("America/Los_Angeles"), START)
+    assert got == {day.isoformat(): {"cons": (3.0, None)}}
 
 
 def test_snow_water_stands_in_without_a_depth_sensor(hill: sqlite3.Connection) -> None:

@@ -26,6 +26,7 @@ import os
 import re
 import threading
 import time
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -169,9 +170,28 @@ class TileCache:
             return None
         return r.content
 
-    def _lock(self, key: str) -> threading.Lock:
+    @contextlib.contextmanager
+    def _alone(self, key: str) -> Iterator[None]:
+        """One at a time per key. The key's lock goes when it's done with, so the locks
+        held are those in use, not one for every tile ever asked for."""
         with self._guard:
-            return self._locks.setdefault(key, threading.Lock())
+            lock = self._locks.setdefault(key, threading.Lock())
+        try:
+            with lock:
+                yield
+        finally:
+            with self._guard:
+                if self._locks.get(key) is lock:
+                    del self._locks[key]
+
+    @staticmethod
+    def _saved(path: Path) -> bytes | None:
+        """A file from the cache, marked as used now (for pruning)."""
+        try:
+            os.utime(path)
+            return path.read_bytes()
+        except FileNotFoundError:
+            return None
 
     def get(self, layer: str, z: int, x: int, y: int) -> tuple[bytes, str] | None:
         """The tile's bytes and media type, from the cache or upstream. None if it has none."""
@@ -195,7 +215,7 @@ class TileCache:
             asked, url = self._templates.get(layer, (0.0, up.urls[0]))
         if now - asked < TILEJSON_HOURS * 3600 or up.tilejson is None:
             return url
-        with self._lock(f"tilejson:{layer}"):
+        with self._alone(f"tilejson:{layer}"):
             with self._guard:
                 asked, url = self._templates.get(layer, (0.0, up.urls[0]))
             if now - asked < TILEJSON_HOURS * 3600:
@@ -226,12 +246,12 @@ class TileCache:
         the upstream couldn't be reached), so "it has no such tile" (404) can be told
         apart from "it didn't answer". Images are checked to be images; vector tiles
         (`media_type` VECTOR) only to have come with a 200."""
-        key = str(path.relative_to(self.root))
+        if (saved := self._saved(path)) is not None:
+            return saved, 200
         # One upstream fetch per tile even when several requests arrive together.
-        with self._lock(key):
-            if path.exists():
-                os.utime(path)  # remember it was used, for pruning
-                return path.read_bytes(), 200
+        with self._alone(str(path.relative_to(self.root))):
+            if (saved := self._saved(path)) is not None:
+                return saved, 200
             with self._upstream:
                 try:
                     r = self.client.get(url)
@@ -245,8 +265,6 @@ class TileCache:
                 with contextlib.suppress(OSError):  # keep the tile as it came
                     data = repair_edges(data)
             self._store(path, data)
-        with self._guard:
-            self._locks.pop(key, None)
         return data, 200
 
 
@@ -311,13 +329,22 @@ def gibs_tile(
 
 GLYPHS = "https://demotiles.maplibre.org/font/{stack}/{range}.pbf"
 FONTS = {"Open Sans Semibold", "Noto Sans Regular"}
+GLYPH_RANGES = frozenset(f"{n}-{n + 255}" for n in range(0, 65536, 256))
+
+
+def glyph_path(cache: TileCache, stack: str, rng: str) -> Path | None:
+    """Where a range of a label font is cached; None unless it's a font the map uses and
+    one of the 256 ranges MapLibre asks for ("0-255", "256-511" … "65280-65535")."""
+    if stack not in FONTS or rng not in GLYPH_RANGES:
+        return None
+    return cache.root / "glyphs" / stack.replace(" ", "_") / f"{rng}.pbf"
 
 
 def glyphs(cache: TileCache, stack: str, rng: str) -> bytes | None:
     """Map label fonts (MapLibre glyph ranges), cached like tiles."""
-    if stack not in FONTS or not re.fullmatch(r"\d{1,5}-\d{1,5}", rng):
+    path = glyph_path(cache, stack, rng)
+    if path is None:
         return None
-    path = cache.root / "glyphs" / stack.replace(" ", "_") / f"{rng}.pbf"
     if path.exists():
         return path.read_bytes()
     data = cache.fetch(GLYPHS.format(stack=stack.replace(" ", "%20"), range=rng))

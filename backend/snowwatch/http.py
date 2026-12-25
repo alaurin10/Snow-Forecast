@@ -577,7 +577,7 @@ class Fetcher:
         stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S")
         path = self.raw_dir / source / key / f"{stamp}.json.gz"
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(gzip.compress(json.dumps(data, separators=(",", ":")).encode()))
+        path.write_bytes(gzip.compress(json.dumps(data, separators=(",", ":")).encode(), 6))
 
 
 def _system(params: dict[str, str] | None) -> str:

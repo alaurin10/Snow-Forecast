@@ -195,33 +195,45 @@ def _observed(
 
 
 Forecast = tuple[float | None, float | None]  # snow cm, water mm
+# The rows a score can use: a total of some kind, made at most two days ahead.
+_SCORED = (
+    "(snow_cm IS NOT NULL OR water_mm IS NOT NULL) AND target_date <= date(issued_at, '+2 days')"
+)
 
 
 def _forecasts(
     conn: sqlite3.Connection, loc_id: str, tz: ZoneInfo, since: date | None = None
 ) -> dict[str, dict[str, Forecast]]:
-    """{date: {source: (snow_cm, water_mm)}} from the last run issued before that date began."""
+    """{date: {source: (snow_cm, water_mm)}} from the last run issued before that date began.
+    Each date's run is picked first, then only that run's rows are read: a season holds
+    tens of runs per date, with a row for every source in each."""
     since = since or date.today() - timedelta(days=SCORE_DAYS)
-    rows = conn.execute(
-        "SELECT run_id, issued_at, target_date, source, snow_cm, water_mm FROM forecast_daily "
-        "WHERE location_id = ? AND (snow_cm IS NOT NULL OR water_mm IS NOT NULL) "
-        "AND target_date >= ? AND target_date <= date(issued_at, '+2 days')",
-        (loc_id, since.isoformat()),
-    ).fetchall()
     best: dict[str, int] = {}
-    for r in rows:
+    for r in conn.execute(
+        "SELECT DISTINCT target_date, run_id, issued_at FROM forecast_daily "
+        f"WHERE location_id = ? AND {_SCORED} AND target_date >= ? ORDER BY run_id DESC",
+        (loc_id, since.isoformat()),
+    ):
+        if r["target_date"] in best:
+            continue
         d = date.fromisoformat(r["target_date"])
         start = datetime(d.year, d.month, d.day, tzinfo=tz)
         issued = datetime.fromisoformat(r["issued_at"])
         if issued.tzinfo is None:
             issued = issued.replace(tzinfo=UTC)
-        if issued < start and r["run_id"] > best.get(r["target_date"], -1):
+        if issued < start:
             best[r["target_date"]] = r["run_id"]
-    out: dict[str, dict[str, Forecast]] = defaultdict(dict)
-    for r in rows:
-        if best.get(r["target_date"]) == r["run_id"]:
-            out[r["target_date"]][r["source"]] = (r["snow_cm"], r["water_mm"])
-    return out
+    return {
+        day: {
+            r["source"]: (r["snow_cm"], r["water_mm"])
+            for r in conn.execute(
+                "SELECT source, snow_cm, water_mm FROM forecast_daily "
+                f"WHERE location_id = ? AND run_id = ? AND target_date = ? AND {_SCORED}",
+                (loc_id, run_id, day),
+            )
+        }
+        for day, run_id in best.items()
+    }
 
 
 def day_ahead(

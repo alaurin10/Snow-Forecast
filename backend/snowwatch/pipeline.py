@@ -151,7 +151,9 @@ class RunMemo:
     """Responses kept between runs (the worker holds one): sources refreshed less often
     than forecasts. SNOTEL's daily values change once a day, so with hourly runs they're
     fetched every `snotel_daily_s` (6 h); its hourly values, NWS alerts and the BC CSV
-    are fetched every run."""
+    are fetched every run. Entries over a day old go as new ones come (keys are by date)."""
+
+    KEEP_S = 24 * 3600
 
     def __init__(
         self,
@@ -172,8 +174,10 @@ class RunMemo:
         return hit[1]
 
     def put(self, key: str, data: Any) -> None:
+        now = self.clock()
         with self._lock:
-            self._items[key] = (self.clock(), data)
+            self._items = {k: v for k, v in self._items.items() if now - v[0] <= self.KEEP_S}
+            self._items[key] = (now, data)
 
 
 @dataclass
