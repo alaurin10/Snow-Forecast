@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ago, datesFrom, dayHour, instant, weekday } from './time';
+import { ago, datesFrom, dayHour, instant, took, weekday } from './time';
 
 describe('time helpers', () => {
 	const now = Date.parse('2026-11-09T12:00:00Z');
@@ -10,6 +10,17 @@ describe('time helpers', () => {
 		expect(ago('2026-11-06T12:00:00Z', now)).toBe('3 days ago');
 		expect(ago('2026-11-09T12:10:00Z', now)).toBe('0 min ago'); // clock skew
 		expect(ago(null, now)).toBe('never');
+	});
+
+	it('says how long something took', () => {
+		expect([0.4, 41.2, 59.6, 130, 3569, 5400].map(took)).toEqual([
+			'0 s',
+			'41 s',
+			'1 min',
+			'2 min',
+			'59 min',
+			'1.5 h'
+		]);
 	});
 
 	it('names the zone of an instant', () => {

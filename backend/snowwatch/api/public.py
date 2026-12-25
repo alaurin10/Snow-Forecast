@@ -40,6 +40,7 @@ from snowwatch.api.models import (
     LocationSummary,
     MapCloudsLocation,
     MapCloudsOut,
+    MapJobOut,
     MapWindLocation,
     MapWindOut,
     ModelRunOut,
@@ -970,6 +971,10 @@ def make_router() -> APIRouter:
             refresh="data"
             if cfg.schedule.refresh == "data" and settings.local_open_meteo
             else "fixed",
+            map_jobs=[
+                MapJobOut.model_validate(dict(r))
+                for r in repo.map_jobs(conn, datetime.now(UTC) - timedelta(days=1))
+            ],
         )
 
     @router.get("/runs", response_model=list[RunOut])

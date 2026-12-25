@@ -272,6 +272,18 @@ def test_snapshots_carry_the_model_runs(seeded: sqlite3.Connection) -> None:
     }
 
 
+def test_the_memo_drops_what_is_over_a_day_old() -> None:
+    t = [0.0]
+    memo = RunMemo(clock=lambda: t[0])
+    memo.put("snotel_daily/1/2026-12-01", "old")
+    t[0] += 23 * 3600
+    memo.put("snotel_daily/1/2026-12-02", "new")
+    assert len(memo._items) == 2
+    t[0] += 2 * 3600
+    memo.put("snotel_daily/2/2026-12-02", "newer")
+    assert memo._items.keys() == {"snotel_daily/1/2026-12-02", "snotel_daily/2/2026-12-02"}
+
+
 def test_snotel_daily_is_fetched_every_6_hours(seeded: sqlite3.Connection) -> None:
     calls: list[str] = []
     t = [0.0]

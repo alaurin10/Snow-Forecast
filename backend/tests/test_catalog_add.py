@@ -91,10 +91,25 @@ def test_the_worker_adds_then_fetches(
         ran.append(kw.get("only"))
         return 1, []
 
+    # Its own avalanche forecast, before the job says done; not the other places'.
+    avalanche_for: list[tuple[list[str], str]] = []
+
+    def fake_refresh(c: sqlite3.Connection, f: Fetcher, locs: Any, memo: Any) -> Any:
+        status = conn.execute("SELECT status FROM jobs ORDER BY id LIMIT 1").fetchone()[0]
+        avalanche_for.append(([loc.id for loc in locs], status))
+        return scheduler.avalanche.RefreshResult(saved=1)
+
     monkeypatch.setattr(scheduler, "run_all", fake_run_all)
+    monkeypatch.setattr(scheduler.avalanche, "refresh", fake_refresh)
+    monkeypatch.setattr(Worker, "_avalanche_zones", lambda *a: pytest.fail("the map's zones"))
     ok = jobs.enqueue(conn, "catalog", None, "owner", arg="ski-1")
     bad = jobs.enqueue(conn, "catalog", None, "owner", arg="ski-1")  # a second click
     w.process_jobs()
+    assert avalanche_for == [(["testpeak-ski-area"], "running")]
+    assert w._avalanche_at < 0  # a new place: the next run draws the map's zones again
+    jobs.enqueue(conn, "pull", "crystal", "owner")
+    w.process_jobs()
+    assert avalanche_for[1][0] == ["crystal"] and ran.pop() == ["crystal"]
     rows = {r["id"]: dict(r) for r in conn.execute("SELECT * FROM jobs")}
     assert rows[ok]["status"] == "done" and ran == [["testpeak-ski-area"]]
     assert rows[bad]["status"] == "failed" and "already added" in rows[bad]["error"]

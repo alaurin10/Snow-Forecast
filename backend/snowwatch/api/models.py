@@ -417,6 +417,17 @@ class ModelRunOut(BaseModel):
     available_at: str | None  # when it became available
 
 
+class MapJobOut(BaseModel):
+    """One of the map's heavy jobs over the last 24 hours: they share two threads, so one
+    can wait behind another."""
+
+    job: str  # the scheduler's id, e.g. radar
+    last_at: str
+    runs: int
+    waited_max_s: float  # the longest it waited for a thread
+    ran_max_s: float
+
+
 class LocalServerOut(BaseModel):
     """The self-hosted Open-Meteo server (OPEN_METEO_URL), from today's requests."""
 
@@ -485,6 +496,7 @@ class StatusOut(BaseModel):
     # how runs are scheduled: "data" (when models update) or "fixed" (schedule.runs_utc).
     model_runs: list[ModelRunOut] = []
     refresh: str = "fixed"
+    map_jobs: list[MapJobOut] = []
 
 
 class MetaOut(BaseModel):

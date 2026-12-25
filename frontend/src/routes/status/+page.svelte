@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ago, instant } from '../../lib/time';
+	import { ago, instant, took } from '../../lib/time';
 	import ErrorNote from '../../lib/components/ErrorNote.svelte';
 	import { friendlyError } from '../../lib/errors';
 	import { hscroll } from '../../lib/hscroll';
@@ -35,6 +35,25 @@
 		'avalanche-ca': 'Avalanche Canada',
 		catalog: 'Ski-area list (OpenSkiMap)'
 	};
+	// The map's heavy jobs, by the scheduler's names, in the order they're listed.
+	const JOBS: Record<string, string> = {
+		radar: 'Radar',
+		wide_radar: 'Radar, N. America',
+		world_radar: 'Radar, world',
+		forecast_frames: 'Radar forecast',
+		totals_fields: 'Snow totals',
+		weather_layers: 'Weather layers',
+		pressure_outlook: 'Pressure outlook',
+		long_range: 'Long range',
+		noaa_long_range: 'NOAA outlooks',
+		swe_median: 'Snowpack averages',
+		satellite: 'Satellite',
+		satellite_new: 'Satellite, new'
+	};
+	const order = Object.keys(JOBS);
+	const mapJobs = $derived(
+		(status?.map_jobs ?? []).toSorted((a, b) => order.indexOf(a.job) - order.indexOf(b.job))
+	);
 	// A source is "late" when its last success is older than a day.
 	const late = (iso: string | null) => !iso || Date.now() - Date.parse(iso) > 26 * 3600 * 1000;
 	// A model run as "27 Nov 00z" (UTC, as runs are named).
@@ -191,6 +210,32 @@
 									<th scope="row">{m.label}</th>
 									<td>{m.init_time ? `${runName(m.init_time)}` : '–'}</td>
 									<td class="age">{ago(m.available_at)}</td>
+								</tr>
+							{/each}
+						</tbody>
+					</table>
+				</div>
+			</section>
+		{/if}
+
+		{#if mapJobs.length}
+			<section class="card">
+				<h2>Map jobs, last 24 hours</h2>
+				<div class="table-wrap" use:hscroll>
+					<table class="data">
+						<thead>
+							<tr>
+								<th>Job</th><th>Max wait</th><th>Max time</th><th>Runs</th><th>Last</th>
+							</tr>
+						</thead>
+						<tbody>
+							{#each mapJobs as j (j.job)}
+								<tr>
+									<th scope="row">{JOBS[j.job] ?? j.job}</th>
+									<td class="num">{took(j.waited_max_s)}</td>
+									<td class="num">{took(j.ran_max_s)}</td>
+									<td class="num">{j.runs}</td>
+									<td class="age">{ago(j.last_at)}</td>
 								</tr>
 							{/each}
 						</tbody>

@@ -19,7 +19,7 @@ SNAPSHOTS_KEPT = 24
 
 
 def _gz(data: Any) -> bytes:
-    return gzip.compress(json.dumps(data, separators=(",", ":")).encode(), mtime=0)
+    return gzip.compress(json.dumps(data, separators=(",", ":")).encode(), 6, mtime=0)
 
 
 def _ungz(blob: bytes) -> Any:
@@ -53,7 +53,7 @@ def recent_runs(conn: sqlite3.Connection, limit: int = 20) -> list[dict[str, Any
 
 def save_snapshot(conn: sqlite3.Connection, location_id: str, run_id: int, snap: Snapshot) -> int:
     """Store the document and keep the newest SNAPSHOTS_KEPT. Returns the gzipped size."""
-    blob = gzip.compress(snap.model_dump_json().encode(), mtime=0)
+    blob = gzip.compress(snap.model_dump_json().encode(), 6, mtime=0)
     with conn:
         conn.execute(
             "INSERT OR REPLACE INTO snapshots (location_id, run_id, created_at, doc_gz) "
@@ -529,6 +529,31 @@ def save_model_runs(
                 "checked_at = excluded.checked_at",
                 (folder, init, available, stamp, stamp),
             )
+
+
+def save_map_job(
+    conn: sqlite3.Connection, job: str, waited_s: float, ran_s: float, now: datetime | None = None
+) -> None:
+    """One run of a heavy map job (scheduler.HeavyTimes)."""
+    stamp = (now or datetime.now(UTC)).isoformat(timespec="seconds")
+    with conn:
+        conn.execute(
+            "INSERT INTO map_jobs (job, finished_at, waited_s, ran_s) VALUES (?, ?, ?, ?)",
+            (job, stamp, round(waited_s, 1), round(ran_s, 1)),
+        )
+
+
+def map_jobs(conn: sqlite3.Connection, since: datetime) -> list[sqlite3.Row]:
+    """Each heavy map job's runs since then: how many, the last, and the longest times."""
+    try:
+        return conn.execute(
+            "SELECT job, COUNT(*) AS runs, MAX(finished_at) AS last_at, "
+            "MAX(waited_s) AS waited_max_s, MAX(ran_s) AS ran_max_s "
+            "FROM map_jobs WHERE finished_at >= ? GROUP BY job ORDER BY job",
+            (since.isoformat(timespec="seconds"),),
+        ).fetchall()
+    except sqlite3.OperationalError:  # not migrated yet
+        return []
 
 
 @dataclass(frozen=True)

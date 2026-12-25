@@ -56,7 +56,7 @@ def shared_capture_requests(locs: list[Location]) -> list[Request]:
 
 def write_gz(path: Path, data: Any) -> int:
     path.parent.mkdir(parents=True, exist_ok=True)
-    blob = gzip.compress(json.dumps(data, separators=(",", ":")).encode(), mtime=0)
+    blob = gzip.compress(json.dumps(data, separators=(",", ":")).encode(), 6, mtime=0)
     path.write_bytes(blob)
     return len(blob)
 

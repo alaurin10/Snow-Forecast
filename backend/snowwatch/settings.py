@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from functools import lru_cache
+from ipaddress import ip_network
 from pathlib import Path
 from typing import Literal
 
@@ -60,9 +61,10 @@ class Settings(BaseSettings):
     # The site's public address, e.g. https://snow.example.com (used to check that
     # owner requests come from the site itself when a proxy rewrites the Host header).
     public_url: str = ""
-    # Trust CF-Connecting-IP / X-Forwarded-For for the visitor's address (rate limits).
-    # Turn on only behind Cloudflare or a reverse proxy that sets them.
-    trusted_proxy: bool = False
+    # Who may name the visitor's address (rate limits), in CF-Connecting-IP or
+    # X-Forwarded-For: "" nobody (0), "any" whoever connects (1: only behind Cloudflare or
+    # a reverse proxy), or a proxy's address or network, or several with commas.
+    trusted_proxy: str = ""
     # An email for push services (the VAPID contact). Falls back to NWS_CONTACT.
     contact_email: str = ""
     # Web Push alerts: `snowwatch push keys` prints a pair. Empty = push is off.
@@ -98,6 +100,19 @@ class Settings(BaseSettings):
             if w in ("off", "false", "0", "no"):
                 return "off"
         return v
+
+    @field_validator("trusted_proxy", mode="before")
+    @classmethod
+    def _proxies(cls, v: object) -> str:
+        w = str(v).strip().lower()
+        if w in ("", "0", "false", "no", "off"):
+            return ""
+        if w in ("1", "true", "yes", "on", "any"):
+            return "any"
+        proxies = [p.strip() for p in w.split(",") if p.strip()]
+        for p in proxies:
+            ip_network(p, strict=False)  # a typo stops the app here, saying which
+        return ",".join(proxies)
 
     @field_validator("open_meteo_ensembles", mode="before")
     @classmethod

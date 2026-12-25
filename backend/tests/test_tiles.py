@@ -379,6 +379,32 @@ def test_glyph_names_are_checked(tmp_path: Path) -> None:
     assert (tmp_path / "glyphs" / "Open_Sans_Semibold" / "0-255.pbf").exists()
     assert glyphs(cache, "../../etc", "0-255") is None
     assert glyphs(cache, "Open Sans Semibold", "../x") is None
+    assert glyphs(cache, "Open Sans Semibold", "65280-65535") == b"font"
+    for made_up in ("0-1", "1-256", "256-512", "00-255", "65536-65791"):
+        assert glyphs(cache, "Open Sans Semibold", made_up) is None
+
+
+def test_tiles_leave_no_locks_behind(tmp_path: Path) -> None:
+    import httpx
+
+    from snowwatch.tiles import TileCache
+
+    asked: list[str] = []
+
+    def answer(req: httpx.Request) -> httpx.Response:
+        asked.append(str(req.url))
+        if len(asked) == 2:
+            return httpx.Response(404)
+        if len(asked) == 3:
+            raise httpx.ConnectError("offline")
+        return httpx.Response(200, content=b"tile", headers={"content-type": "image/png"})
+
+    cache = TileCache(tmp_path, "t", httpx.Client(transport=httpx.MockTransport(answer)))
+    assert cache.get("otm", 10, 1, 1) == (b"tile", "image/png")  # new
+    assert cache.get("otm", 10, 1, 1) == (b"tile", "image/png")  # saved
+    assert cache.get("otm", 10, 1, 2) is None  # missing
+    assert cache.get("otm", 10, 1, 3) is None  # no answer
+    assert len(asked) == 3 and cache._locks == {}
 
 
 def test_full_cache_serves_but_stops_storing(tmp_path: Path) -> None:
@@ -438,6 +464,9 @@ def test_tile_misses_are_rate_limited(settings: Settings, monkeypatch: Any) -> N
     client = TestClient(create_app(settings))
     codes = [client.get(f"/api/tiles/otm/10/{i}/0.png").status_code for i in range(310)]
     assert codes.count(200) == 300 and codes[-1] == 429
+    # Fonts not kept yet count towards the same limit.
+    assert client.get("/api/glyphs/Noto Sans Regular/0-255.pbf").status_code == 429
+    assert client.get("/api/glyphs/Noto Sans Regular/0-1.pbf").status_code == 404
 
 
 def test_osm_to_geojson_keeps_mountain_features() -> None:

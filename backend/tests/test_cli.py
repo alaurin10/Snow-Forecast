@@ -7,6 +7,8 @@ import pytest
 from snowwatch import cli
 from snowwatch.scheduler import Worker, build_scheduler
 from snowwatch.settings import Settings
+from snowwatch.store import repo
+from snowwatch.store.db import connect
 from tests.helpers import FIXTURES, config
 
 
@@ -248,14 +250,17 @@ def test_heavy_jobs_share_a_small_pool(env: Settings) -> None:
     assert sched._executors["heavy"]._pool._max_workers == scheduler.HEAVY_THREADS
 
 
-def test_heavy_jobs_log_how_long_they_waited_and_ran(caplog: pytest.LogCaptureFixture) -> None:
+def test_heavy_jobs_keep_how_long_they_waited_and_ran(
+    env: Settings, caplog: pytest.LogCaptureFixture
+) -> None:
     import logging
     from datetime import UTC, datetime, timedelta
     from types import SimpleNamespace
 
     from snowwatch.scheduler import HeavyTimes
 
-    times = HeavyTimes()
+    worker = Worker(env, config())
+    times = HeavyTimes(worker.save_map_job)
     ran: list[int] = []
     job = times.wrap("radar", lambda: ran.append(1))
     job()  # it starts now; it was due 90 s ago (both threads were busy)
@@ -268,6 +273,14 @@ def test_heavy_jobs_log_how_long_they_waited_and_ran(caplog: pytest.LogCaptureFi
     # A light job (not wrapped) is left alone.
     times.finished(SimpleNamespace(job_id="heartbeat", scheduled_run_time=due))  # type: ignore[arg-type]
     assert "heartbeat" not in times.last
+    # Kept for the Status page: how many runs, and the longest wait of them.
+    conn = connect(env.database)
+    repo.save_map_job(conn, "radar", 12, 34)
+    since = datetime.now(UTC) - timedelta(hours=1)
+    [row] = repo.map_jobs(conn, since)
+    assert (row["job"], row["runs"], row["ran_max_s"]) == ("radar", 2, 34)
+    assert 89 <= row["waited_max_s"] <= 92
+    assert repo.map_jobs(conn, since + timedelta(hours=2)) == []
 
 
 def test_layers_asked_for_while_drawing_draw_once_more(

@@ -2031,6 +2031,7 @@ export interface StatusOut {
 	ensembles?: EnsemblesOut | null;
 	local?: LocalServerOut | null;
 	locations: LocationAge[];
+	map_jobs?: MapJobOut[];
 	model_runs?: ModelRunOut[];
 	refresh?: string;
 	runs: RunOut[];
@@ -2108,6 +2109,20 @@ export interface LocationAge {
 	name: string;
 	station: string | null;
 	station_obs_time: string | null;
+}
+/**
+ * One of the map's heavy jobs over the last 24 hours: they share two threads, so one
+ * can wait behind another.
+ *
+ * This interface was referenced by `ApiTypes`'s JSON-Schema
+ * via the `definition` "MapJobOut".
+ */
+export interface MapJobOut {
+	job: string;
+	last_at: string;
+	ran_max_s: number;
+	runs: number;
+	waited_max_s: number;
 }
 /**
  * One model's latest run, as the model watcher last read it (milestone 4).

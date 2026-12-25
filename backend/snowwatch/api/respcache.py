@@ -108,6 +108,11 @@ class ResponseCache:
         with self._guard:
             return self._locks.setdefault(name, threading.Lock())
 
+    def _forget(self, name: str) -> None:
+        """Drop a name's lock. One still waiting on it goes ahead when it's released."""
+        with self._guard:
+            self._locks.pop(name, None)
+
     def _fresh(self, name: str, key: Hashable, ttl: float | None) -> Entry | None:
         hit = self._entries.get(name)
         if hit is None or hit.key != key:
@@ -131,7 +136,11 @@ class ResponseCache:
             hit = self._fresh(name, key, ttl)
             if hit is not None:
                 return hit
-            body = packed(dump(build()))
+            try:
+                body = packed(dump(build()))
+            except BaseException:
+                self._forget(name)  # a made-up date leaves nothing behind
+                raise
             hit = Entry(body.etag, body.gz, body.raw, key=key, built_at=time.monotonic())
             self._entries[name] = hit
             # Entries of the same family ("plan:2026-12-11") built on an older key are
@@ -140,6 +149,7 @@ class ResponseCache:
             for other in [n for n in self._entries if n.split(":", 1)[0] == family]:
                 if self._entries[other].key != key:
                     del self._entries[other]
+                    self._forget(other)
             return hit
 
     def respond(

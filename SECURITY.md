@@ -18,9 +18,10 @@ Only the latest release on `main` gets fixes.
 - With a long, unique `OWNER_PASSWORD`. Anyone with it can add, change and remove
   locations; nobody else can change anything. After changing it, run
   `snowwatch owner logout-all`.
-- With `TRUSTED_PROXY=1` only when a proxy that sets `X-Forwarded-For` or
-  `CF-Connecting-IP` sits in front; otherwise visitors could pick their own
-  address for the rate limits.
+- With `TRUSTED_PROXY` set to the address of the proxy or tunnel in front, so only that
+  machine can say who a visitor is (from `X-Forwarded-For`). `TRUSTED_PROXY=1` believes
+  whoever connects: use it only when everyone comes through Cloudflare, since anyone else
+  could pick their own address for the rate limits and the sign-in lockout.
 - Keep `VAPID_PRIVATE_KEY` secret: it signs push notifications.
 - With `OPEN_METEO_URL` set, any visitor can ask for a forecast for a point on the map
   (`/api/spot`), which makes the API call the self-hosted Open-Meteo server, NWS and the

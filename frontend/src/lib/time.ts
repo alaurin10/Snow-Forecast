@@ -50,6 +50,13 @@ export function ago(iso: string | null | undefined, now: number = Date.now()): s
 	return h < 48 ? `${h} h ago` : `${Math.round(h / 24)} days ago`;
 }
 
+/** "41 s", "3 min", "1.5 h": how long something took. */
+export function took(seconds: number): string {
+	if (seconds < 59.5) return `${Math.round(seconds)} s`;
+	if (seconds < 3570) return `${Math.round(seconds / 60)} min`;
+	return `${Math.round(seconds / 360) / 10} h`;
+}
+
 /** "Nov 4, 2:00 PM PST" for an instant, in `tz` (the location's) or the browser's zone.
  * The zone is named, so times from different places never look alike. */
 export function instant(iso: string | null | undefined, tz?: string): string {

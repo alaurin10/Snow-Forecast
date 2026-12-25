@@ -11,6 +11,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from snowwatch.analysis.build import DailyRecord
@@ -338,6 +339,21 @@ def test_plan_a_day(client: TestClient) -> None:
     assert client.get("/api/plan?date=1999-01-01").status_code == 400
 
 
+def test_an_answer_that_fails_leaves_nothing_behind() -> None:
+    cache = respcache.ResponseCache()
+
+    def fail() -> list[OverviewPeriod]:
+        raise HTTPException(400, "no forecast for that date")
+
+    for name in ("plan:1999-01-01", "plan:1999-01-02"):
+        with pytest.raises(HTTPException):
+            cache.get(name, 1, fail)
+    assert cache._locks == {} and cache._entries == {}
+    cache.get("plan:2026-12-11", 1, list)
+    cache.get("plan:2026-12-12", 2, list)  # newer data: the date before it goes, lock and all
+    assert cache._locks.keys() == cache._entries.keys() == {"plan:2026-12-12"}
+
+
 def test_overview_best_day(client: TestClient) -> None:
     rows = {row["id"]: row for row in client.get("/api/overview").json()}
     best = rows["whistler"]["best_day"]
@@ -375,7 +391,11 @@ def test_overview_has_coordinates_and_flags(client: TestClient, conn: sqlite3.Co
     assert rainy[0]["type"] == "avalanche_danger" and rainy[0]["value"] == 4
 
 
-def test_status_page(client: TestClient) -> None:
+def test_status_page(client: TestClient, conn: sqlite3.Connection) -> None:
+    assert client.get("/api/status").json()["map_jobs"] == []
+    repo.save_map_job(conn, "radar", 130.04, 41)
+    [job] = client.get("/api/status").json()["map_jobs"]
+    assert (job["job"], job["runs"], job["waited_max_s"], job["ran_max_s"]) == ("radar", 1, 130, 41)
     body = client.get("/api/status").json()
     assert body["budget"] == 10_000 and len(body["runs"]) >= 2
     ages = {a["id"]: a for a in body["locations"]}

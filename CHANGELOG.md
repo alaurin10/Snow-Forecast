@@ -12,6 +12,8 @@ Notable changes to Snow Watch. The format follows
   mid-mountain. A button over Overview's totals, and at the top of the Calendar, steps
   through Base, Mid and Summit for the whole app, with nothing to load and nothing moving.
   The list of locations, the pins' popups and Overview's share image say which it is.
+- **The map's jobs on the Status page:** how often each ran in the last 24 hours, the
+  longest it waited for a free thread and the longest it took.
 - **Radar round the world.** The Radar layer no longer ends at the edge of North America:
   pan or zoom out anywhere, on the globe or the flat map, for the past 2 to 3 hours of the
   world's radars (RainViewer). Where no radar reaches (the oceans, much of Africa and
@@ -148,6 +150,13 @@ Notable changes to Snow Watch. The format follows
   the sky no longer takes a whole forecast on every visit. What hasn't changed isn't sent
   again: avalanche zones and ratings, field reports, nearby stations, satellite views and
   the app's own page.
+- **Manage answers sooner.** Refreshing a location no longer waits for every location's
+  avalanche forecast, only its own, and a ski area added from the list has its avalanche
+  forecast from the start. A new name, region, type or snow station fetches a new forecast,
+  so the location's own page shows it within minutes.
+- **`TRUSTED_PROXY` can name the proxy.** With its address, only that machine can say who a
+  visitor is. `1` still works; without Cloudflare's header it now reads the address the
+  proxy added, not one a visitor can write.
 - **One popup window everywhere.** Alerts, a day hour by hour, a period's details, storms,
   sharing, Compare's lists, jump to a location, and the map's About, Offline maps and
   avalanche warning all open as the same card in the middle of the screen, a little low,

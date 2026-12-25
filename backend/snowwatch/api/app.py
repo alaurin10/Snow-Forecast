@@ -40,7 +40,7 @@ from snowwatch.observations import ObsOut
 from snowwatch.overlays import AtesOut
 from snowwatch.settings import Settings, get_settings
 from snowwatch.store.db import connect
-from snowwatch.tiles import TileCache, gibs_path, gibs_tile, glyphs
+from snowwatch.tiles import TileCache, gibs_path, gibs_tile, glyph_path, glyphs
 from snowwatch.wx.model import StationDaysOut, StationsNowOut
 from snowwatch.wx.store import read_station, store
 
@@ -510,8 +510,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
     @app.get("/api/glyphs/{stack}/{rng}.pbf")
-    def glyph(stack: str, rng: str) -> Response:
+    def glyph(stack: str, rng: str, request: Request) -> Response:
         """Fonts for the map's labels, cached here."""
+        path = glyph_path(tiles(), stack, rng)
+        if path is None:
+            raise HTTPException(404)
+        if not path.exists():
+            tile_misses.check(request)
         data = glyphs(tiles(), stack, rng)
         if data is None:
             raise HTTPException(404)

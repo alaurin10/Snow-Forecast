@@ -103,7 +103,7 @@ Everything is set in `.env` ([`.env.example`](.env.example) explains each line):
 | `OWNER_PASSWORD` | empty (Manage off) | Unlocks Manage locations; 12+ characters |
 | `NWS_CONTACT` | | Email or URL the US National Weather Service asks for |
 | `PUBLIC_URL` | | The site's HTTPS address |
-| `TRUSTED_PROXY` | `0` | `1` behind a reverse proxy or Cloudflare |
+| `TRUSTED_PROXY` | `0` | `1` behind a reverse proxy or Cloudflare, or that proxy's address |
 | `MAX_LOCATIONS` | `25` (`50` with `OPEN_METEO_URL`) | Cap on active locations (each uses ~316 public Open-Meteo calls a day, or ~24 with a self-hosted server) |
 | `OPEN_METEO_URL` | empty (public API only) | A self-hosted Open-Meteo server for forecasts and elevation, e.g. `http://openmeteo:8080` with `COMPOSE_PROFILES=openmeteo` ([DEPLOYMENT.md](docs/DEPLOYMENT.md) step 5); ensembles stay public |
 | `OPEN_METEO_FALLBACK` | `1` | When the self-hosted server fails, retry a saved location's requests on the public API (within the daily budget) |

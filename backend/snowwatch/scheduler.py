@@ -5,6 +5,7 @@ from __future__ import annotations
 import ctypes
 import functools
 import logging
+import math
 import sqlite3
 import threading
 import time
@@ -227,14 +228,18 @@ class Worker:
         finally:
             self.briefing_lock.release()
 
-    def _avalanche(self, conn: sqlite3.Connection, fetcher: Fetcher) -> None:
-        """Avalanche forecasts. A failure is logged and never fails the run."""
+    def _avalanche(
+        self, conn: sqlite3.Connection, fetcher: Fetcher, only: str | None = None
+    ) -> None:
+        """Avalanche forecasts, and the map's zones; or just one location's forecast
+        (`only`: two requests). A failure is logged and never fails the run."""
         try:
-            locs = list_locations(conn)
+            locs = [loc for loc in list_locations(conn) if only in (None, loc.id)]
             memo: avalanche.Memo = {}
             res = avalanche.refresh(conn, fetcher, locs, memo)
             log.info("avalanche forecasts: %d saved, %d errors", res.saved, len(res.errors))
-            self._avalanche_zones(fetcher, locs, memo)
+            if only is None:
+                self._avalanche_zones(fetcher, locs, memo)
             repo.save_source_status(conn, fetcher.sources)
             fetcher.sources.clear()
         except Exception:
@@ -317,22 +322,7 @@ class Worker:
             error = None
             try:
                 if job["kind"] == "pull" and job["location_id"]:
-                    with self._fetcher() as fetcher:
-                        _, results = run_all(
-                            conn,
-                            fetcher,
-                            self.cfg,
-                            kind="job",
-                            only=[job["location_id"]],
-                            ensembles=None,
-                            spacing_s=0,
-                            memo=self.memo,
-                        )
-                    self.planner.ran([r.location_id for r in results], datetime.now(UTC))
-                    failed = [e for r in results if not r.ok for e in r.errors]
-                    error = "; ".join(failed) or None
-                    with self._fetcher() as fetcher:
-                        self._avalanche(conn, fetcher)
+                    error = self._pull(conn, job["location_id"])
                 elif job["kind"] == "catalog" and job.get("arg"):
                     error = self._add_from_catalog(conn, job["arg"])
                 elif job["kind"] == "lookups":
@@ -343,6 +333,30 @@ class Worker:
                 log.exception("job %s failed", job["id"])
                 error = f"{type(e).__name__}: {e}"
             jobs.finish(conn, job["id"], error=error)
+
+    def _pull(self, conn: sqlite3.Connection, loc_id: str) -> str | None:
+        """One location's forecast for a queued job, with its own avalanche forecast: the
+        others' and the map's zones keep their schedule. Returns the errors, if any."""
+        new = not conn.execute(
+            "SELECT 1 FROM snapshots WHERE location_id = ? LIMIT 1", (loc_id,)
+        ).fetchone()
+        with self._fetcher() as fetcher:
+            _, results = run_all(
+                conn,
+                fetcher,
+                self.cfg,
+                kind="job",
+                only=[loc_id],
+                ensembles=None,
+                spacing_s=0,
+                memo=self.memo,
+            )
+            self._avalanche(conn, fetcher, only=loc_id)
+        self.planner.ran([r.location_id for r in results], datetime.now(UTC))
+        if new:  # it may be outside the map's box: the next run draws the zones again
+            self._avalanche_at = -math.inf
+        failed = [e for r in results if not r.ok for e in r.errors]
+        return "; ".join(failed) or None
 
     def _add_from_catalog(self, conn: sqlite3.Connection, catalog_id: str) -> str | None:
         """A queued catalog ski area: resolve and save it, then its first forecast (and
@@ -358,20 +372,14 @@ class Worker:
         except (CatalogAddError, service.LocationLimitError) as e:
             return str(e)
         log.info("added %s (%s) from the catalog", loc.id, loc.name)
-        with self._fetcher() as fetcher:
-            _, results = run_all(
-                conn,
-                fetcher,
-                self.cfg,
-                kind="job",
-                only=[loc.id],
-                ensembles=None,
-                spacing_s=0,
-                memo=self.memo,
-            )
-        self.planner.ran([loc.id], datetime.now(UTC))
-        failed = [e for r in results if not r.ok for e in r.errors]
-        return "; ".join(failed) or None
+        return self._pull(conn, loc.id)
+
+    def save_map_job(self, job: str, waited_s: float, ran_s: float) -> None:
+        """Keep a heavy job's times for the Status page. Never raises."""
+        try:
+            repo.save_map_job(connect(self.settings.database), job, waited_s, ran_s)
+        except sqlite3.Error:
+            log.exception("the times of %s weren't saved", job)
 
     def nightly(self) -> None:
         with self.lock:
@@ -922,10 +930,11 @@ HEAVY_JOBS = frozenset(
 
 class HeavyTimes:
     """How long each heavy job waited for one of the HEAVY_THREADS and how long it ran,
-    logged as it finishes: with two threads, radar (every 6 minutes) can wait behind a
-    slow build, and this shows how often and how long."""
+    logged and kept (`save`, for the Status page) as it finishes: with two threads, radar
+    (every 6 minutes) can wait behind a slow build, and this shows how often and how long."""
 
-    def __init__(self) -> None:
+    def __init__(self, save: Callable[[str, float, float], None] | None = None) -> None:
+        self._save = save
         self._started: dict[str, float] = {}
         self.last: dict[str, tuple[float, float]] = {}  # job id: (waited s, ran s)
 
@@ -946,6 +955,8 @@ class HeavyTimes:
         ran = time.time() - started
         self.last[event.job_id] = (waited, ran)
         log.info("%s waited %.0f s for a heavy thread and ran %.0f s", event.job_id, waited, ran)
+        if self._save is not None:
+            self._save(event.job_id, waited, ran)
 
 
 def build_scheduler(worker: Worker, times: HeavyTimes | None = None) -> BlockingScheduler:
@@ -958,7 +969,7 @@ def build_scheduler(worker: Worker, times: HeavyTimes | None = None) -> Blocking
         },
     )
     opts = {"max_instances": 1, "coalesce": True, "misfire_grace_time": 1800}
-    times = times or HeavyTimes()
+    times = times or HeavyTimes(worker.save_map_job)
 
     def add(func: Callable[..., Any], trigger: Any, *, id: str, **kw: Any) -> None:
         if id in HEAVY_JOBS:
