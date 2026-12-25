@@ -50,6 +50,19 @@ test('sections are the page’s tabs on desktop, by click or 1–4', async ({ pa
 	await expect(tabs.getByRole('tab', { selected: true })).toHaveText('Observed');
 	await tabs.getByRole('tab', { name: 'Forecast' }).click();
 	await expect(tabs.getByRole('tab', { selected: true })).toHaveText('Forecast');
+	// Arrows, Home and End move along the tabs, round the ends.
+	for (const [key, name] of [
+		['ArrowRight', 'Confidence'],
+		['Home', 'Forecast'],
+		['ArrowLeft', 'Observed'],
+		['ArrowRight', 'Forecast']
+	]) {
+		await page.keyboard.press(key);
+		const on = tabs.getByRole('tab', { selected: true });
+		await expect(on).toHaveText(name);
+		await expect(on).toBeFocused();
+		await expect(page.getByRole('tabpanel', { name })).toBeVisible();
+	}
 	expect(await tabRects(page)).toEqual(rects);
 	expect(await rect(list)).toEqual(before);
 });

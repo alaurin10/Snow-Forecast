@@ -385,7 +385,7 @@
 		<div class="spotshead">
 			<h2 id="spots-h">Recent spots</h2>
 			<button
-				class="link small"
+				class="btn small"
 				onclick={() => {
 					forgetSpots();
 					spots = [];

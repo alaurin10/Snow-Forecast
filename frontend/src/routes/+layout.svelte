@@ -179,6 +179,8 @@
 		return () => window.removeEventListener('scroll', on);
 	});
 
+	const mac = typeof navigator !== 'undefined' && /Mac|iPad|iPhone/.test(navigator.platform);
+
 	function onkey(e: KeyboardEvent) {
 		if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
 			e.preventDefault();
@@ -297,7 +299,7 @@
 					><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg
 				>
 				<span>Jump to a location</span>
-				<kbd>Ctrl K</kbd>
+				<kbd>{mac ? '⌘ K' : 'Ctrl K'}</kbd>
 			</button>
 		</aside>
 		{#if overMap}

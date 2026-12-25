@@ -373,7 +373,7 @@
 			{:else if pick}
 				<div class="totals">
 					{#if view.picks.length > 1}
-						<div class="seg" role="group" use:glide use:dragscroll aria-label="Window">
+						<div class="seg sideways" role="group" use:glide use:dragscroll aria-label="Window">
 							{#each view.picks as p (p.id)}
 								<button
 									aria-pressed={p.id === pick.id}
@@ -563,7 +563,7 @@
 	</div>
 	<div class="foot">
 		{#if weather === 'wind'}
-			<div class="seg sub" role="group" use:glide aria-label="Wind">
+			<div class="seg sideways sub" role="group" use:glide aria-label="Wind">
 				<button
 					aria-pressed={prefs.mapWind === 'gust'}
 					onclick={() => prefs.setMapWind('gust')}
@@ -580,7 +580,7 @@
 			</div>
 		{/if}
 		{#if weather === 'ocean'}
-			<div class="seg sub" role="group" use:glide aria-label="Ocean temperature">
+			<div class="seg sideways sub" role="group" use:glide aria-label="Ocean temperature">
 				<button
 					aria-pressed={prefs.mapOcean === 'actual'}
 					onclick={() => prefs.setMapOcean('actual')}>Actual</button
@@ -593,7 +593,7 @@
 			</div>
 		{/if}
 		{#if weather === 'longrange'}
-			<div class="seg sub" role="group" use:glide aria-label="Long range view">
+			<div class="seg sideways sub" role="group" use:glide aria-label="Long range view">
 				{#each LONG_VIEWS as v (v.id)}
 					<button
 						aria-pressed={prefs.mapLongRange === v.id}

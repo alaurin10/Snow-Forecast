@@ -104,7 +104,7 @@
 </script>
 
 <div class="po">
-	<div class="seg" role="group" aria-label="Pressure at" use:glide>
+	<div class="seg sideways" role="group" aria-label="Pressure at" use:glide>
 		{#each levels as l (l.i)}
 			<button aria-pressed={level === l.i} title={l.sub} onclick={() => (picked = l.i)}
 				>{l.label}</button

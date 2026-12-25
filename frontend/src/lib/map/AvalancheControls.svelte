@@ -129,7 +129,7 @@
 				><span aria-hidden="true">›</span></button
 			>
 		{/if}
-		<div class="seg days" role="group" use:glide aria-label="Day">
+		<div class="seg sideways days" role="group" use:glide aria-label="Day">
 			{#each DAYS as d (d.id)}
 				<button
 					aria-pressed={day === d.id}
@@ -162,7 +162,7 @@
 				><b>{problems[0].name}</b>{#if lone}<span class="lone">{lone}</span>{/if}</span
 			>
 		{:else if problems.length}
-			<div class="seg probs" role="group" use:glide aria-label="Problem">
+			<div class="seg sideways probs" role="group" use:glide aria-label="Problem">
 				<button aria-pressed={pick === null} onclick={() => (pick = null)}>All</button>
 				{#each problems as p (p.name)}
 					<button

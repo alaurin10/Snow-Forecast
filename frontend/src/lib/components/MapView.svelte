@@ -4548,7 +4548,7 @@
 			noWorker: boolean
 		)}
 			<div
-				class="types seg glass"
+				class="types seg sideways glass"
 				role="group"
 				use:glide
 				aria-label={name}
