@@ -95,6 +95,10 @@ jobs:
         working-directory: frontend
       - run: npm run e2e -- ${{ matrix.args }}
         working-directory: frontend
+        env:
+          # How many tests each of the five takes, so they finish about together: the
+          # slow ones (stable.spec.ts) come late in the order. One number per runner.
+          PWTEST_SHARD_WEIGHTS: "90:100:93:94:37"
 
   audit:
     # Known vulnerabilities in dependencies. Reported, not blocking: a new advisory
