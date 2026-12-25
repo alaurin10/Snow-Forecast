@@ -113,8 +113,11 @@ jobs:
         working-directory: backend
         run: |
           uv export --frozen --no-dev --no-hashes --no-emit-project --format requirements-txt > /tmp/req.txt
-          uvx pip-audit -r /tmp/req.txt
+          # Pillow: a crash in ImageMath, which the app never uses. No fixed version yet.
+          # Drop this once there is one.
+          uvx pip-audit -r /tmp/req.txt --ignore-vuln GHSA-rr9w-vmjp-9cg9
       - name: npm dependencies
+        if: ${{ !cancelled() }}
         working-directory: frontend
         run: npm audit --omit=dev
 
