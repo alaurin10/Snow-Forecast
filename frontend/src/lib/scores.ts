@@ -81,15 +81,6 @@ export function closestWater(rows: WaterRow[], minDays = 7): WaterRow | null {
 	return scored.reduce((best, r) => (r.mae_mm! < best.mae_mm! ? r : best));
 }
 
-/** Which depth method has been closer, or null when either is missing. */
-export function closerMethod(data: VerificationOut): string | null {
-	const raw = data.rows.find((r) => r.source === 'cons');
-	const slr = data.rows.find((r) => r.source === 'cons_slr');
-	if (!raw || !slr || raw.mae_cm === null || slr.mae_cm === null) return null;
-	if (Math.abs(raw.mae_cm - slr.mae_cm) < 0.5) return 'about the same';
-	return slr.mae_cm < raw.mae_cm ? 'temperature-based depth is closer' : 'model snowfall is closer';
-}
-
 // Past winters (milestone 5): each model's record at the station, from the server's
 // history. A seamless model's history is its first two days (HRRR for GFS in the US,
 // HRDPS for GEM); its longer range is learnt from its global model.

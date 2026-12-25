@@ -45,13 +45,12 @@ const wind: WindSource = {
 afterEach(cleanup);
 
 describe('terrain controls', () => {
-	it('shows the time of day, where the sun is, and that trees are not counted', () => {
+	it('shows the time of day, and where the sun is', () => {
 		const { container } = render(TerrainControls, { ...base, overlay: 'sun' });
 		const slider = screen.getByLabelText('Time of day') as HTMLInputElement;
 		expect(Number(slider.min)).toBeGreaterThanOrEqual(day.sunrise!);
 		expect(Number(slider.max)).toBeLessThanOrEqual(day.sunset!);
 		expect(container.textContent).toMatch(/Sun 1[67]° up, S\b/);
-		expect(container.textContent).toContain("Trees and cloud aren't counted");
 		expect((screen.getByLabelText('Date') as HTMLInputElement).value).toBe('2026-12-21');
 	});
 

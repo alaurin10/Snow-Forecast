@@ -31,7 +31,7 @@ browser ─► reverse proxy or tunnel (HTTPS) ─► api :8000 (FastAPI: the ap
 | `./data` | `snowwatch.db`, `raw/` (6 h of upstream responses, for `snowwatch rebuild`), `backups/`, `precip/`, `maps/` (model grid maps, cached NOAA GRIB messages and GeoMet grids, snow totals as numbers and by elevation, the terrain-adjusted snow tiles drawn so far), `tiles/`, `osm/`, `outlook/` (the sea-level pressure past the forecast: GEFS's ensemble average to 35 days, then CFS's four newest runs averaged to 60, the whole world at 1°, the newest two 00z GEFS runs), `longrange/` (EC46's six weeks and SEAS5's months over the map's box, or the wider `map.long_range_local_region` from a self-hosted server, as tenths, the newest two runs of each kept (`ec46-<YYYYMMDD>.npz`, `seas5-<YYYYMMDD>.npz`); on the public API a SEAS5 run fills a month a day in `seas5-<YYYYMMDD>.part.npz`; `failed-<system>.json` holds a failed run back from a retry for an hour, or six on the public API; `public-day.json` the last day the layer asked the public API; NOAA's NMME, the newest two runs, over that box and `map.long_range_ocean_region` at 1° (`nmme-<YYYYMM>.npz`), CPC's outlooks and heavy-snow risk as 0.1° grids (`cpc-<814|wk34|snow>.npz`) and the ENSO status (`enso.json`)), `avalanche/zones.geojson` (every forecast zone in the map's box, rewritten with each avalanche check), `sat/` (the satellite index, the passes already judged and their grids, cached pass pictures, and each drawn view's tiles) |
 
 Both run from one image (`docker/Dockerfile`: a Node stage builds the app, a
-Python 3.12 slim stage runs it, as uid 1000, read-only, with no capabilities).
+Python 3.13 slim stage runs it, as uid 1000, read-only, with no capabilities).
 
 ## Code map
 
@@ -280,7 +280,7 @@ older than `STALE_AFTER_H` (12 h).
 ## The analysis
 
 - **Periods**: day 06–18 and night 18–06 in the location's time (a night belongs
-  to its evening's date); 20 periods, the first may be partial.
+  to its evening's date); 32 periods, the first may be partial.
 - **Consensus** per period: the median of the deterministic models while at least
   three cover it; the short-range models (HRRR, NBM, HRDPS) and the blend join in
   the first 48 h; after that, the ensemble mean. The basis is shown in the app.
@@ -502,14 +502,14 @@ and recorded by name. Nightly (`store/retention.py`):
 
 | Data | Kept |
 |---|---|
-| Snapshots | newest 8 per location |
+| Snapshots | newest 24 per location |
 | `forecast_daily` | everything for 14 days, then the forecasts up to 2 days ahead (what the scorecard uses), for 400 days |
 | `runs`, `jobs`, `flag_log` | 90 days (runs still referenced are kept) |
 | `obs_daily` | 400 days |
 | `map_jobs` (how long the map's heavy jobs waited and ran) | 7 days |
 | `obs_history`, `model_history`, `model_skill` | for good (calibration's past winters, by station; rewritten as they're brought up to date) |
 | Avalanche forecasts | 30 days |
-| Raw responses | 24 h |
+| Raw responses | 6 h |
 | `spot_ensembles` | 6 h (`spots.ensemble_cache_h`), dropped as new ones are written |
 | Map tiles | 45 days unused, and at most `TILES_MAX_MB` |
 | Backups | 14 nightly copies |

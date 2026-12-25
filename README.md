@@ -14,7 +14,8 @@ snow stations measured, and the official avalanche rating.
 ## Features
 
 - **Forecasts at base, mid and summit**: a consensus of GFS, ECMWF, GEM and ICON,
-  plus HRRR, NBM and HRDPS for the first 48 h, updated four times a day.
+  plus HRRR, NBM and HRDPS for the first 48 h, updated every 3
+  hours, or after each model's own update with an Open-Meteo server of your own.
 - **Uncertainty you can see**: ensemble ranges, chance-of-snow curves, model
   agreement, outliers flagged, and how the forecast changed over the last runs.
 - **Compare**: up to 4 locations on one chart at one band (base, mid or summit), drawn

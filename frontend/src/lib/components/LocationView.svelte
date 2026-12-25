@@ -274,6 +274,18 @@
 		skyState.open(null);
 	});
 	const tab = $derived(sections.tab);
+	/** Arrows, Home and End move along the sections' tabs, opening each. */
+	function tabKey(e: KeyboardEvent & { currentTarget: HTMLElement }) {
+		if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+		const at = tabs.indexOf(tab);
+		const n = tabs.length;
+		const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: n - 1 }[e.key];
+		if (to === undefined) return;
+		e.preventDefault();
+		const next = (to + n) % n;
+		sections.tab = tabs[next];
+		(e.currentTarget.parentElement?.children[next] as HTMLElement | undefined)?.focus();
+	}
 	// Switching section (keys 1–5) from further down: back up to the tabs, so the new
 	// section starts at its top rather than somewhere in its middle.
 	let toolsEl = $state<HTMLElement>();
@@ -847,7 +859,11 @@
 			{#each tabs as t, i (t)}
 				<button
 					role="tab"
+					id="tab-{t}"
+					aria-controls="section"
 					aria-selected={tab === t}
+					tabindex={tab === t ? 0 : -1}
+					onkeydown={tabKey}
 					title={phone ? undefined : `${SECTION_NAMES[t]} (${i + 1})`}
 					onpointerenter={() => (confidence ||= t === 'confidence')}
 					onclick={() => (sections.tab = t)}>{SECTION_NAMES[t]}</button
@@ -860,7 +876,14 @@
 	{#if phone}{@render sectionTabs()}{/if}
 
 	<!-- The alert's row, for the charts' height (ForecastChart's --plot-h). -->
-	<div class="tabbody" style:--alert-h={alertLead ? 'var(--alert-row)' : '0px'} use:inPlace>
+	<div
+		class="tabbody"
+		id="section"
+		role="tabpanel"
+		aria-labelledby="tab-{tab}"
+		style:--alert-h={alertLead ? 'var(--alert-row)' : '0px'}
+		use:inPlace
+	>
 		{#if tab === 'forecast'}
 			<div class="stackcol">
 				{#if phone}
@@ -1291,6 +1314,16 @@
 		.seg.elev button {
 			min-width: 86px;
 			padding: 0 10px;
+		}
+	}
+	/* The narrowest with the rail beside the page: tighter again. */
+	@media (min-width: 1100px) and (max-width: 1179px) {
+		.ltools .tabs button {
+			padding: 0 8px;
+		}
+		.seg.elev button {
+			min-width: 76px;
+			padding: 0 8px;
 		}
 	}
 	/* Upright tablets have no room for five tabs beside three elevations: a row each, for

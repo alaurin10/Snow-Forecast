@@ -136,6 +136,14 @@ Notable changes to Snow Watch. The format follows
 
 ### Changed
 
+- **Fewer words on the page.** The explanations that always stood under the scorecard, past
+  winters, forecast check, webcams, a period's details and some of the map's cards are gone;
+  units, dates and sources are short labels. What's folded under "How" stays, as do the
+  avalanche safety lines and the credits.
+- **The app fills an iPhone's whole screen,** clear of the notch and the home bar, upright
+  and on its side. Installed, it opens in the page's own colours, not the old dark ones.
+- **Easier to reach.** Arrow keys, Home and End move along a location's tabs; the smaller
+  buttons answer to a taller area under a finger; a Mac shows ⌘ K.
 - **A page left open keeps itself current.** The forecasts are asked for every 5 minutes
   while the app is in view, and when it's opened again, so Overview, Calendar, Compare, the
   list of locations and a location's page show a newer forecast in place, with no reload.
@@ -395,6 +403,9 @@ Notable changes to Snow Watch. The format follows
 
 ### Fixed
 
+- A location with five tabs and long elevation names keeps them on one row in a window just
+  wide enough for the side list.
+- The map's Reports layer names NWAC beside Canada as its source.
 - **The app opens on a weak signal.** It waited on the network however long that took; after
   3 seconds it now opens from the copy on the device. With the server out of reach it shows
   the saved forecast and says so, where Cloudflare's error page used to come instead.

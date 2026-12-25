@@ -429,6 +429,7 @@
 		margin: 0;
 		padding: 0;
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 	}
 	.storms li {
 		border-top: 1px solid var(--grid);

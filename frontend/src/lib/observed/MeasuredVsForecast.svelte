@@ -38,8 +38,8 @@
 	const wAtStation = $derived(data ? waterAtStation(data) : false);
 	const where = $derived(
 		data?.station_elev_m != null
-			? `the station’s own elevation (${elevation(data.station_elev_m, units)})`
-			: 'the station’s own spot'
+			? `its own elevation, ${elevation(data.station_elev_m, units)}`
+			: 'its own spot'
 	);
 	const num = (cm: number | null | undefined) => c.snow(cm ?? null)?.toFixed(c.snowDigits) ?? '–';
 	const wnum = (mm: number | null | undefined) =>
@@ -193,9 +193,9 @@
 			{#if view === 'snow'}
 				{#if hasSnow}
 					<p class="muted small lede">
-						The depth gain at {data.station_name ?? 'the station'} beside the forecast for {atStation
+						Depth gain at {data.station_name ?? 'the station'} · forecast for {atStation
 							? where
-							: 'mid-mountain'}{settled ? `, as settled snow (${ratio}:1)` : ''}.
+							: 'mid-mountain'}{settled ? `, settled ${ratio}:1` : ''}
 					</p>
 					<MarkRow wrap marks={[MEASURED, FORECAST, ...(skipped ? [SKIPPED] : [])]} />
 					<Frame
@@ -233,9 +233,9 @@
 				{/if}
 			{:else}
 				<p class="muted small lede">
-					Rain and melted snow in the station’s gauge beside the forecast for {wAtStation
+					Gauge at {data.station_name ?? 'the station'} · forecast for {wAtStation
 						? where
-						: 'mid-mountain'}.
+						: 'mid-mountain'}
 				</p>
 				<MarkRow wrap marks={[{ ...MEASURED, label: 'Gauge' }, FORECAST]} />
 				<Frame

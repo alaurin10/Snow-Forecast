@@ -797,6 +797,19 @@ table.data thead th {
 	font-size: var(--fs-xs);
 }
 
+/* Under a finger, the smaller buttons answer to a taller area than they show (44 px).
+   Not in a row that scrolls sideways (.sideways): it would scroll up and down too. */
+@media (pointer: coarse) {
+	:where(.btn.small, .seg:not(.sideways) button, .star, .bclose) {
+		position: relative;
+	}
+	:where(.btn.small, .seg:not(.sideways) button, .star, .bclose)::after {
+		content: '';
+		position: absolute;
+		inset: -7px 0;
+	}
+}
+
 /* Text inputs and selects share one look. */
 input[type='text'],
 input[type='password'],
@@ -1343,12 +1356,13 @@ textarea {
 #boot .boot-main {
 	max-width: 1280px;
 	margin: 0 auto;
-	padding: calc(12px + env(safe-area-inset-top)) 16px 24px;
+	padding: calc(12px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 24px
+		calc(16px + env(safe-area-inset-left));
 }
 #boot .boot-bar {
 	position: fixed;
-	left: 16px;
-	right: 16px;
+	left: calc(16px + env(safe-area-inset-left));
+	right: calc(16px + env(safe-area-inset-right));
 	bottom: calc(14px + env(safe-area-inset-bottom));
 	max-width: 440px;
 	height: 58px;

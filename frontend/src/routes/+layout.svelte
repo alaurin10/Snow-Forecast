@@ -179,6 +179,8 @@
 		return () => window.removeEventListener('scroll', on);
 	});
 
+	const mac = typeof navigator !== 'undefined' && /Mac|iPad|iPhone/.test(navigator.platform);
+
 	function onkey(e: KeyboardEvent) {
 		if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
 			e.preventDefault();
@@ -297,7 +299,7 @@
 					><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg
 				>
 				<span>Jump to a location</span>
-				<kbd>Ctrl K</kbd>
+				<kbd>{mac ? '⌘ K' : 'Ctrl K'}</kbd>
 			</button>
 		</aside>
 		{#if overMap}
@@ -759,8 +761,8 @@
 	main {
 		max-width: 1280px;
 		margin: 0 auto;
-		padding: 12px 16px 24px;
-		padding-top: calc(12px + env(safe-area-inset-top));
+		padding: calc(12px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 24px
+			calc(16px + env(safe-area-inset-left));
 	}
 	.withrail main {
 		padding: 4px 0 24px;
@@ -769,7 +771,8 @@
 	footer {
 		max-width: 1280px;
 		margin: 0 auto;
-		padding: 8px 16px 120px;
+		padding: 8px calc(16px + env(safe-area-inset-right)) calc(120px + env(safe-area-inset-bottom))
+			calc(16px + env(safe-area-inset-left));
 		font-size: var(--fs-2xs);
 		color: var(--text-2);
 	}
@@ -789,8 +792,8 @@
 	/* --- Phone and tablet tab bar --- */
 	.tabbar {
 		position: fixed;
-		left: 16px;
-		right: 16px;
+		left: calc(16px + env(safe-area-inset-left));
+		right: calc(16px + env(safe-area-inset-right));
 		bottom: calc(14px + env(safe-area-inset-bottom));
 		z-index: 30;
 		max-width: 440px;

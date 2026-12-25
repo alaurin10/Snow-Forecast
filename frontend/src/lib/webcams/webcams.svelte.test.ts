@@ -233,7 +233,7 @@ describe('webcams tab', () => {
 			tz: 'America/Los_Angeles',
 			avy: { provider: 'nac', center_id: 'NWAC' }
 		});
-		expect(getByText(/^NWAC observations, last 14 days\./)).toBeTruthy();
+		expect(getByText('NWAC observations · last 14 days')).toBeTruthy();
 		expect(queryByText(/Avalanche Canada/)).toBeNull();
 		// One short line: the day only (NWAC's observations have no time of day) and how far.
 		expect(getByText('Tue Nov 24 · 2 km')).toBeTruthy();

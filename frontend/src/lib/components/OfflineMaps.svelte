@@ -102,10 +102,7 @@
 	{#if !ok}
 		<p>This browser can't save maps. On iPhone, use Safari or the app on your home screen.</p>
 	{:else}
-		<p class="faint">
-			Saves the topo map, 3D terrain and ski runs for about {RADIUS_KM * 2} km around each location, so
-			the Map works with no signal. Satellite and precipitation still need a connection.
-		</p>
+		<p class="faint">Topo, 3D and ski runs · {RADIUS_KM * 2} km around each</p>
 		<ul>
 			{#each places as p (p.id)}
 				{@const s = saved[p.id]}

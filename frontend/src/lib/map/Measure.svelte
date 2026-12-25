@@ -125,10 +125,7 @@
 			{/if}
 		</dl>
 		<Profile {samples} {exposure} {units} {onhover} />
-		<p class="faint small">
-			Ground slope from about 10 m terrain, so short steps and cornices don’t show. A line on the
-			map, not a judgement of the terrain.
-		</p>
+		<p class="faint small">Short steps and cornices don’t show. Not a judgement of the terrain.</p>
 	{/if}
 
 	<div class="actions">

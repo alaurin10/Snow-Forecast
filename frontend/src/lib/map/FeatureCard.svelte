@@ -236,10 +236,9 @@
 			{ateNote}
 		{:else}
 			{#if icy}
-				Heights, slope and direction from the terrain model over the outline as mapped; snow from
-				the map's weather at the top's and the toe's heights. Crevasses aren't mapped.
+				Crevasses aren't mapped.
 			{/if}
-			From OpenStreetMap, as mapped by volunteers.
+			From OpenStreetMap.
 			{#if item.wiki && safeHref(item.wiki)}
 				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
 				<a href={safeHref(item.wiki)} target="_blank" rel="noopener noreferrer">Wikipedia ↗</a>

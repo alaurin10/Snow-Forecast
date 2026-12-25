@@ -64,11 +64,7 @@
 				{/each}
 			</tbody>
 		</table>
-		<p class="faint small">
-			The share of ensemble members with at least that much{estimated
-				? ', estimated from the mid-mountain ensemble'
-				: ''}.
-		</p>
+		{#if estimated}<p class="faint small">Estimated from mid-mountain</p>{/if}
 	{/if}
 </div>
 

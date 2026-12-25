@@ -10,7 +10,7 @@ RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
 RUN npm run build
 
-# 2. Runtime: Python 3.12 with the backend, the config and the built frontend.
+# 2. Runtime: Python 3.13 with the backend, the config and the built frontend.
 FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
 # MALLOC_ARENA_MAX: with jobs on several threads, glibc kept a memory pool per thread,
 # so the worker held ~2 GB while idle. Two pools, plus the worker's malloc_trim after

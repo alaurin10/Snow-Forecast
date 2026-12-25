@@ -225,7 +225,7 @@
 			id: 'obs',
 			label: 'Reports',
 			name: 'Field reports',
-			about: 'Field reports: Canada (MIN), the last 2 weeks.'
+			about: 'Field reports: NWAC and Canada (MIN), the last 2 weeks.'
 		},
 		...(ates
 			? [

@@ -246,8 +246,7 @@ describe('track record', () => {
 		const { container, getByText } = render(TrackRecord, { data, units: 'metric' });
 		expect(getByText('Past winters')).toBeTruthy();
 		const text = container.textContent?.replace(/\s+/g, ' ') ?? '';
-		expect(text).toMatch(/From past seasons, short-range model data/);
-		expect(text).toMatch(/since Nov 1 2021/);
+		expect(text).toMatch(/Nov–Apr since Nov 1 2021/);
 		const row = getByText('GFS, first 2 days').closest('tr')!;
 		expect([...row.querySelectorAll('td')].map((td) => td.textContent?.trim())).toEqual([
 			'47% low',
@@ -257,7 +256,7 @@ describe('track record', () => {
 			'684'
 		]);
 		expect(getByText('GFS, from day 3').closest('tr')?.textContent).toMatch(/about right/);
-		expect(text).toMatch(/is scored next to the app's own/);
+		expect(text).toMatch(/water a day · on trial/);
 	});
 	it('folds past winters away once live scores are ready', () => {
 		const { container } = render(TrackRecord, {
@@ -268,7 +267,7 @@ describe('track record', () => {
 		expect(details?.querySelector('summary')?.textContent).toBe(
 			'Past winters (short-range model data)'
 		);
-		expect(details?.textContent).toMatch(/The app's snow totals use a consensus corrected/);
+		expect(details?.textContent).toMatch(/water a day · used in the totals/);
 		expect(container.textContent).not.toMatch(/^Past winters$/m);
 	});
 	it('says nothing of past winters before calibration', () => {
@@ -288,7 +287,6 @@ describe('track record', () => {
 		expect(getByText('ECMWF').closest('tr')?.querySelector('.best')).toBeTruthy();
 		const row = getByText('Consensus (temperature-based depth) · the app’s totals');
 		expect(row.closest('tr')?.classList.contains('hl')).toBe(true);
-		expect(container.textContent).toMatch(/temperature-based depth is closer/);
 	});
 	it('scores precipitation against the gauge and says which days the depth left out', () => {
 		const data = {
@@ -323,7 +321,7 @@ describe('track record', () => {
 			'30'
 		]);
 		expect(container.textContent?.replace(/\s+/g, ' ')).toMatch(
-			/3 days with no snowpack or above freezing all day are left out/
+			/3 days left out: no snowpack, or above freezing/
 		);
 	});
 
@@ -444,7 +442,7 @@ describe('confidence tab', () => {
 		expect(getByText('Each model, day by day')).toBeTruthy();
 		expect(container.querySelectorAll('circle.dot').length).toBeGreaterThan(0);
 		await unfold(container, 'Chance of at least…');
-		expect(getByText('The share of ensemble members with at least that much.')).toBeTruthy();
+		expect(container.querySelector('.ladder .bar')).toBeTruthy();
 		await unfold(container, 'How the forecast has moved');
 		expect(container.textContent).toMatch(/Up 5\.9 in since 1 run ago/);
 		await unfold(container, 'Track record here');

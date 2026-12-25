@@ -26,7 +26,6 @@
 			.filter((d): d is string => !!d)
 			.sort()[0] ?? null
 	);
-	const runs = $derived(Math.max(0, ...rows.map((r) => r.n_run)));
 	const year = (d: string) => d.slice(0, 4);
 	const wnum = (mm: number | null) => c.water(mm)?.toFixed(c.waterDigits) ?? '–';
 	const pct = (v: number | null) => (v === null ? '–' : `${Math.round(v * 100)}%`);
@@ -35,12 +34,9 @@
 
 {#if heading}<h3>Past winters</h3>{/if}
 <p class="muted small">
-	From past seasons, short-range model data: each model's first hours{runs
-		? ' (and lately its day-ahead runs)'
-		: ''} against what {data.station_name ?? 'the station'} measured, November to April{first
+	{data.station_name ?? 'Snow station'} · Nov–Apr{first
 		? ` since ${monthDay(first)} ${year(first)}`
-		: ''}. It shows how much each model's amounts run high or low here, not how well it does days
-	ahead.
+		: ''}
 </p>
 <div class="table-wrap" use:hscroll>
 	<table class="data past">
@@ -69,17 +65,11 @@
 	</table>
 </div>
 <p class="faint small key">
-	{c.waterUnit} of water a day, rain and snow alike, on days either side had any. A model's first two
-	days and its longer range are learnt separately where they're different models (HRRR for GFS in the
-	US, HRDPS for GEM).
-	{#if data.calibration === 'apply'}
-		The app's snow totals use a consensus corrected by these: each model scaled to take out how high
-		or low it runs (by at most 0.6–1.6 times), the closer ones given more say.
-	{:else if data.calibration === 'score'}
-		A consensus corrected by these (each model scaled to take out how high or low it runs, the
-		closer ones given more say) is scored next to the app's own; the app's totals switch to it once
-		it has been closer.
-	{/if}
+	{c.waterUnit} of water a day{data.calibration === 'apply'
+		? ' · used in the totals'
+		: data.calibration === 'score'
+			? ' · on trial'
+			: ''}
 </p>
 
 <style>
