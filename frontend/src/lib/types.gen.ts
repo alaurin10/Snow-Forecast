@@ -1142,6 +1142,7 @@ export interface OverviewRow {
 	powder_dates?: string[];
 	region: string;
 	run_id?: number | null;
+	sky?: OverviewSky | null;
 	snow_depth_cm?: number | null;
 }
 /**
@@ -1176,6 +1177,45 @@ export interface OverviewPeriod {
 	ptype?: string;
 	rain_mm?: number | null;
 	snow_cm: number | null;
+}
+/**
+ * The next days' weather at mid-mountain, for the sky on pages about no one location.
+ *
+ * This interface was referenced by `ApiTypes`'s JSON-Schema
+ * via the `definition` "OverviewSky".
+ */
+export interface OverviewSky {
+	hours: SkyHours;
+	now: string;
+	sun: SunDay[];
+}
+/**
+ * The hourly values (named as in HourlyOut) the sky behind the pages is drawn from: the
+ * app's lib/sky.ts.
+ *
+ * This interface was referenced by `ApiTypes`'s JSON-Schema
+ * via the `definition` "SkyHours".
+ */
+export interface SkyHours {
+	cloud: (number | null)[];
+	gust_kmh: (number | null)[];
+	is_day: (number | null)[];
+	rain_mm: (number | null)[];
+	snow_cm: (number | null)[];
+	t: string[];
+	wcode: (number | null)[];
+	wdir: (number | null)[];
+	wind_kmh: (number | null)[];
+}
+/**
+ * This interface was referenced by `ApiTypes`'s JSON-Schema
+ * via the `definition` "SunDay".
+ */
+export interface SunDay {
+	date: string;
+	daylight_s: number | null;
+	sunrise: string | null;
+	sunset: string | null;
 }
 /**
  * Plan a day: every location on one date.
@@ -1957,16 +1997,6 @@ export interface SpotPeak {
 	bearing?: string | null;
 	km: number;
 	name: string;
-}
-/**
- * This interface was referenced by `ApiTypes`'s JSON-Schema
- * via the `definition` "SunDay".
- */
-export interface SunDay {
-	date: string;
-	daylight_s: number | null;
-	sunrise: string | null;
-	sunset: string | null;
 }
 /**
  * The Status page: per-source health, runs, usage and data age.

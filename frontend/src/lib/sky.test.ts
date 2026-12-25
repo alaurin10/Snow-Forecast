@@ -10,6 +10,7 @@ import {
 	sceneIcon,
 	skyLabel,
 	skyOf,
+	skySource,
 	sunAt,
 	weatherAt,
 	WEATHERS,
@@ -167,16 +168,21 @@ describe('pickScene', () => {
 });
 
 describe('skyOf and the clock', () => {
-	const snap = (h: HourlyOut): Snapshot =>
-		({
-			now: '2026-11-04T14:00-07:00',
-			sun,
-			bands: [{ hourly: h }, { hourly: h }, { hourly: h }]
-		}) as unknown as Snapshot;
-	const h = hours({ cloud: [0, 50, 95] });
+	// As the overview sends the first location's.
+	const s = { now: '2026-11-04T14:00-07:00', sun, hours: hours({ cloud: [0, 50, 95] }) };
+
+	it('reads a forecast at mid-mountain', () => {
+		const snap = (n: number) =>
+			({
+				now: s.now,
+				sun,
+				bands: [hours(), s.hours, hours()].slice(0, n).map((hourly) => ({ hourly }))
+			}) as unknown as Snapshot;
+		expect(skySource(snap(3))).toEqual(s);
+		expect(skySource(snap(0))).toBeNull();
+	});
 
 	it('follows the clock through the hours, never before the forecast’s now', () => {
-		const s = snap(h);
 		expect(skyOf(s).weather).toBe('clear');
 		expect(skyOf(s, at('15:10')).weather).toBe('partly');
 		expect(skyOf(s, at('16:30'))).toMatchObject({ weather: 'overcast', phase: 'golden' });
@@ -185,7 +191,6 @@ describe('skyOf and the clock', () => {
 	});
 
 	it('knows when the clock has run past the data', () => {
-		const s = snap(h);
 		expect(pastData(s, at('16:30'))).toBe(false);
 		expect(pastData(s, at('17:00'))).toBe(true);
 	});

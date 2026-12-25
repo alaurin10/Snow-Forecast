@@ -4876,6 +4876,17 @@
           ],
           "default": null
         },
+        "sky": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OverviewSky"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "snow_depth_cm": {
           "anyOf": [
             {
@@ -4896,6 +4907,30 @@
         "country"
       ],
       "title": "OverviewRow",
+      "type": "object"
+    },
+    "OverviewSky": {
+      "description": "The next days' weather at mid-mountain, for the sky on pages about no one location.",
+      "properties": {
+        "hours": {
+          "$ref": "#/$defs/SkyHours"
+        },
+        "now": {
+          "type": "string"
+        },
+        "sun": {
+          "items": {
+            "$ref": "#/$defs/SunDay"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "now",
+        "sun",
+        "hours"
+      ],
+      "title": "OverviewSky",
       "type": "object"
     },
     "PeriodOut": {
@@ -6940,6 +6975,134 @@
         "vis_min_m"
       ],
       "title": "SkyDay",
+      "type": "object"
+    },
+    "SkyHours": {
+      "description": "The hourly values (named as in HourlyOut) the sky behind the pages is drawn from: the\napp's lib/sky.ts.",
+      "properties": {
+        "cloud": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        "gust_kmh": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        "is_day": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        "rain_mm": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        "snow_cm": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        "t": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "wcode": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        "wdir": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        "wind_kmh": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "t",
+        "snow_cm",
+        "rain_mm",
+        "wcode",
+        "wind_kmh",
+        "gust_kmh",
+        "wdir",
+        "cloud",
+        "is_day"
+      ],
+      "title": "SkyHours",
       "type": "object"
     },
     "SkyOut": {

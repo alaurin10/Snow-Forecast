@@ -212,6 +212,64 @@ test('the phone conditions pill is an icon, the same width whatever it shows', a
 	}
 });
 
+test.describe('a visit', () => {
+	// What is asked for is counted, which a service worker's own asking would blur.
+	test.use({ serviceWorkers: 'block', viewport: { width: 412, height: 560 } });
+
+	test('asks only for what it shows', async ({ page, context }, info) => {
+		test.skip(info.project.name !== 'phone', 'a finger on the list');
+		const asked: string[] = [];
+		page.on('request', (r) => {
+			const at = new URL(r.url()).pathname.match(/^\/api\/locations\/(.+)/);
+			if (at) asked.push(at[1]);
+		});
+		await page.goto('/');
+		await loaded(page);
+
+		// A swipe up the list, from one row past the next: none of them is fetched. The sky's
+		// weather came with the list.
+		const row = page.getByRole('link', { name: /^Whistler/ });
+		const box = (await row.boundingBox())!;
+		const cdp = await context.newCDPSession(page);
+		const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', dy = 0) =>
+			cdp.send('Input.dispatchTouchEvent', {
+				type,
+				touchPoints: type === 'touchEnd' ? [] : [{ x: 200, y: box.y + 30 - dy }]
+			});
+		// Sent together, so they come as quickly as a finger's on a busy machine too.
+		await Promise.all([
+			touch('touchStart'),
+			...[1, 2, 3, 4, 5, 6].map((i) => touch('touchMove', i * 20)),
+			touch('touchEnd')
+		]);
+		await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(40);
+		await page.waitForTimeout(250);
+		expect(asked).toEqual([]);
+
+		// The trend and the scorecard wait for Confidence, and say so until they are in.
+		await row.click();
+		await expect(page.getByRole('tab', { name: 'Forecast' })).toBeVisible();
+		await expect.poll(() => [...asked].sort()).toEqual(['whistler', 'whistler/nearby']);
+		let release: () => void = () => {};
+		const held = new Promise<void>((r) => (release = r));
+		await page.route(/\/(trend|verification)$/, async (route) => {
+			await held;
+			await route.continue();
+		});
+		await page.getByRole('tab', { name: 'Confidence' }).click();
+		const folds = page.locator('.fold');
+		const waiting = folds.filter({ hasText: 'Loading…' });
+		await expect(waiting).toHaveCount(2);
+		const before = await folds.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().top));
+		release();
+		await expect(waiting).toHaveCount(0);
+		expect(await folds.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().top))).toEqual(
+			before
+		);
+		expect(asked.slice(2).sort()).toEqual(['whistler/trend', 'whistler/verification']);
+	});
+});
+
 test.describe('a newer forecast', () => {
 	// The answers are changed on their way, which a service worker would hide.
 	test.use({ serviceWorkers: 'block' });

@@ -7,7 +7,7 @@ import { getOverview } from './api';
 import { weekTotal } from './daybars';
 import { friendlyError } from './errors';
 import { stormCycles } from './stormcycles';
-import type { OverviewRow } from './types.gen';
+import type { OverviewRow, OverviewSky } from './types.gen';
 import { visibleInterval } from './visibleInterval';
 
 /** How often the rows are asked for while the app is in view. */
@@ -75,6 +75,8 @@ class Forecasts {
 	/** Null until the first answer. Replaced only when something in it changed, so a check
 	 *  that finds nothing new redraws nothing. */
 	rows = $state.raw<OverviewRow[] | null>(null);
+	/** The first location's next days, for the sky on pages that aren't about one. */
+	readonly sky: OverviewSky | null = $derived(this.rows?.find((r) => r.sky)?.sky ?? null);
 	/** Why there are no rows, once asking has failed. */
 	error = $state<string | null>(null);
 	/** The rows came from the copy saved on this device: the server is out of reach or slow. */

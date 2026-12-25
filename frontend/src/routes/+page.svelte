@@ -4,7 +4,7 @@
 <script lang="ts">
 	import ErrorNote from '../lib/components/ErrorNote.svelte';
 	import { resolve } from '$app/paths';
-	import { getSnapshot } from '../lib/api';
+	import { ahead } from '../lib/ahead';
 	import { forecasts } from '../lib/forecasts.svelte';
 	import { skyState } from '../lib/skystate.svelte';
 	import { prefs } from '../lib/prefs.svelte';
@@ -97,9 +97,6 @@
 	const dayLabels = $derived(list.find((x) => x.days.length)?.days ?? []);
 	const barH = (cm: number, tall: number) =>
 		cm > 0.1 ? Math.max(3, Math.round((cm / barMax) * tall)) : 0;
-	// A location's forecast starts loading when its row is pointed at or touched, so the
-	// page is there by the time the tap lands.
-	const prefetch = (r: OverviewRow) => void (r.name && getSnapshot(r.id).catch(() => {}));
 	// A storm, and a day picked from it, open in popups over the overview.
 	let openStorm = $state<StormCycle | null>(null);
 	let openDay = $state<{ id: string; name: string; date: string } | null>(null);
@@ -259,8 +256,7 @@
 							class="lrow"
 							href={r.name ? href(r.id) : undefined}
 							style:--row={Math.min(row, 8)}
-							onpointerenter={() => prefetch(r)}
-							ontouchstart={() => prefetch(r)}
+							use:ahead={r.name ? r.id : null}
 						>
 							<span class="lname">
 								<strong

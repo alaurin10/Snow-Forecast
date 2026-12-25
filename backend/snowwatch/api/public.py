@@ -46,11 +46,13 @@ from snowwatch.api.models import (
     NearbyReport,
     OverviewPeriod,
     OverviewRow,
+    OverviewSky,
     PlanDate,
     PlanOut,
     PlanRow,
     RunOut,
     ShadowOut,
+    SkyHours,
     SourceRow,
     StatusOut,
     TrendOut,
@@ -301,6 +303,21 @@ def _outlook(item: LocationSummary | OverviewRow, mid: BandOut) -> None:
         item.d11_16_p90_cm = w.ens.p90 if w.ens else None
 
 
+# The overview's hours for the sky. The app asks for a newer overview every few minutes, so
+# this is how long the sky keeps up on a phone with no connection.
+SKY_HOURS = 72
+
+
+def _overview_sky(snap: Snapshot) -> OverviewSky:
+    """What the sky is drawn from, at mid-mountain, with each day's sunrise and sunset up to
+    the day after the last hour."""
+    h = snap.bands[1].hourly
+    hours = SkyHours.model_validate({k: getattr(h, k)[:SKY_HOURS] for k in SkyHours.model_fields})
+    last = date.fromisoformat(hours.t[-1][:10]) + timedelta(days=1)
+    sun = [d for d in snap.sun if d.date <= last.isoformat()]
+    return OverviewSky(now=snap.now, sun=sun, hours=hours)
+
+
 def _model_runs_out(conn: sqlite3.Connection, cfg: ForecastConfig) -> list[ModelRunOut]:
     """Each model in use (either country's set) with its latest run, if the watcher has
     seen one."""
@@ -483,7 +500,7 @@ def make_router() -> APIRouter:
         def build() -> list[OverviewRow]:
             snaps = latest_snapshots(conn)
             avy = avalanche_views(conn)
-            rows = []
+            rows: list[OverviewRow] = []
             for loc in service.list_locations(conn):
                 row = OverviewRow(
                     id=loc.id,
@@ -505,6 +522,8 @@ def make_router() -> APIRouter:
                     row.next5_p90_cm = w5.ens.p90 if w5.ens else None
                     row.d6_10_cm = w10.snow_cm
                     _outlook(row, mid)
+                    if not any(r.sky for r in rows):
+                        row.sky = _overview_sky(snap)
                     row.alerts = [a.event or "Alert" for a in snap.alerts]
                     row.snow_depth_cm = snap.snotel.depth_cm if snap.snotel else None
                     row.periods = [

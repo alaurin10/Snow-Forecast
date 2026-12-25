@@ -18,7 +18,7 @@ from snowwatch.api.admin import (
 from snowwatch.api.auth import Me
 from snowwatch.avalanche import AvalancheView
 from snowwatch.avalanche_zones import ZonesOut
-from snowwatch.doc import CloudsOut, DayOut, Flag, RoseOut, Snapshot
+from snowwatch.doc import CloudsOut, DayOut, Flag, RoseOut, Snapshot, SunDay
 from snowwatch.locations.resolve import ResolveIn, ResolveOut
 from snowwatch.maps.point import PointOut
 from snowwatch.maps.sat import SatOut
@@ -84,6 +84,29 @@ class BestDay(BaseModel):
     score: int
 
 
+class SkyHours(BaseModel):
+    """The hourly values (named as in HourlyOut) the sky behind the pages is drawn from: the
+    app's lib/sky.ts."""
+
+    t: list[str]
+    snow_cm: list[float | None]
+    rain_mm: list[float | None]
+    wcode: list[float | None]
+    wind_kmh: list[float | None]
+    gust_kmh: list[float | None]
+    wdir: list[float | None]
+    cloud: list[float | None]
+    is_day: list[float | None]
+
+
+class OverviewSky(BaseModel):
+    """The next days' weather at mid-mountain, for the sky on pages about no one location."""
+
+    now: str
+    sun: list[SunDay]
+    hours: SkyHours
+
+
 class OverviewRow(BaseModel):
     """One location on the Overview and Calendar pages (mid band)."""
 
@@ -113,6 +136,7 @@ class OverviewRow(BaseModel):
     flags: list[Flag] = []  # most important first; avalanche danger added when served
     lat: float | None = None  # mid band, for the map
     lon: float | None = None
+    sky: OverviewSky | None = None  # on the first location with a forecast
 
 
 class WidgetBand(BaseModel):

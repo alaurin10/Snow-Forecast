@@ -47,6 +47,7 @@
 		/** The elevation chosen on the page. */
 		band: BandOut;
 		trend: TrendOut | null;
+		trendLoad?: LoadState;
 		scores: VerificationOut | null;
 		scoresLoad?: LoadState;
 		units: UnitSystem;
@@ -61,6 +62,7 @@
 		snap,
 		band,
 		trend,
+		trendLoad = 'ready',
 		scores,
 		scoresLoad = 'ready',
 		units,
@@ -135,6 +137,8 @@
 			: 'No ensemble data in this run';
 	});
 	const trendSummary = $derived.by(() => {
+		if (trendLoad === 'loading') return 'Loading…';
+		if (trendLoad === 'error') return 'Couldn’t load the past runs';
 		if (!moved) return 'Shows once there are two or more runs';
 		const from = since(moved.since);
 		if (moved.direction === 'steady') return `Holding steady since ${from}`;
@@ -295,7 +299,13 @@
 				>
 				{#if open.trend}
 					<div class="fbody">
-						{#if (trend?.runs.length ?? 0) < 2}
+						{#if trendLoad === 'loading'}
+							<p class="muted small" aria-live="polite">Loading the past runs…</p>
+						{:else if trendLoad === 'error'}
+							<p class="muted small" role="alert">
+								Couldn’t load the past runs. Try again in a moment.
+							</p>
+						{:else if (trend?.runs.length ?? 0) < 2}
 							<p class="muted small">
 								Each run’s forecast is kept, so this shows how it moves once there are two or more.
 							</p>

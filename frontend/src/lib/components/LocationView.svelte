@@ -55,7 +55,7 @@
 	import { viewport } from '../viewport.svelte';
 	import { sections, SECTION_NAMES, type Section } from '../sections.svelte';
 	import { skyState } from '../skystate.svelte';
-	import { hourIndex, sceneIcon } from '../sky';
+	import { hourIndex, sceneIcon, skySource } from '../sky';
 	import { luminance, skyPaint } from '../skypaint';
 	import { colorMode } from '../mode.svelte';
 	import Popup from './Popup.svelte';
@@ -135,6 +135,7 @@
 	let graded = $state(true);
 
 	let avyLoad = $state<LoadState>('loading');
+	let trendLoad = $state<LoadState>('loading');
 	let scoresLoad = $state<LoadState>('loading');
 	let nearbyLoad = $state<LoadState>('loading');
 	$effect(() => {
@@ -154,59 +155,85 @@
 		});
 	});
 
-	// The rest of the page's data, loaded beside the forecast and again with each newer one.
-	// What's shown stays until the answer is in, and stays if it fails. Answers that arrive
-	// after the page is gone are dropped.
+	// The rest of the page's data, loaded beside the forecast and again with each newer one
+	// (`also`: and when this changes), once it's wanted (`when`). What's shown stays until the
+	// answer is in, and stays if it fails; with nothing to show, a failure is tried again
+	// with the next check of the forecasts. Answers that arrive after the page is gone, or
+	// after a later ask, are dropped.
 	const made = $derived(snap.generated_at);
 	function beside<T>(
 		loader: () => Load<T> | undefined,
 		show: (v: T) => void,
-		state: (s: LoadState) => void = () => {},
-		also: () => unknown = () => {}
+		state: (s: LoadState) => void,
+		{ also, when }: { also?: () => unknown; when?: () => boolean } = {}
 	) {
 		let have = false;
-		$effect(() => {
-			void made;
-			also();
-			const load = untrack(loader);
+		let failed = false;
+		let turn = 0;
+		const ask = () => {
+			const load = loader();
 			if (!load) return state('ready');
-			let live = true;
-			untrack(() => load(have)).then(
+			const mine = ++turn;
+			failed = false;
+			load(have).then(
 				(v) => {
-					if (!live) return;
+					if (mine !== turn) return;
 					have = true;
 					show(v);
 					state('ready');
 				},
-				() => live && !have && state('error')
+				() => {
+					if (mine !== turn || have) return;
+					failed = true;
+					state('error');
+				}
 			);
-			return () => (live = false);
+		};
+		$effect(() => {
+			void made;
+			also?.();
+			if (when && !when()) return;
+			untrack(ask);
+			return () => turn++;
+		});
+		$effect(() => {
+			void forecasts.checks;
+			if (failed) untrack(ask);
 		});
 	}
 	// Stations report every hour, between forecasts too.
 	let halfHours = $state(0);
 	$effect(() => visibleInterval(() => halfHours++, 30 * 60_000));
+	// The trend and the scorecard show only on Confidence, which most visits never open: they
+	// load once it's opened, or its tab is pointed at.
+	let confidence = $state(false);
+	$effect(() => {
+		if (sections.tab === 'confidence') confidence = true;
+	});
 	beside(
 		() => loadTrend,
-		(t) => (trend = t)
+		(t) => (trend = t),
+		(l) => (trendLoad = l),
+		{ when: () => confidence }
 	);
 	beside(
 		() => loadVerification,
 		(v) => (scores = v),
-		(l) => (scoresLoad = l)
+		(l) => (scoresLoad = l),
+		{ when: () => confidence }
 	);
 	beside(
 		() => loadNearby,
 		(n) => (nearby = n),
 		(l) => (nearbyLoad = l),
-		() => halfHours
+		{ also: () => halfHours }
 	);
 	// A rating is hidden once it expires, so it's looked at again with every check.
 	beside(
 		() => loadAvalanche,
 		(v) => (avy = v),
 		(l) => (avyLoad = l),
-		() => forecasts.checks
+		{ also: () => forecasts.checks }
 	);
 
 	// Webcams where the owner added some (on the Manage page), where recent field reports
@@ -235,7 +262,7 @@
 		sections.id = id;
 		sections.list = tabs;
 		// Once the clock runs past the forecast's hours, quietly fetch a newer one.
-		skyState.set('page', snap, () =>
+		skyState.open(skySource(snap), () =>
 			(refresh?.() ?? Promise.reject(new Error('no refresh')))
 				.then((s) => (snap = s))
 				.catch(() => {})
@@ -244,7 +271,7 @@
 	$effect(() => () => {
 		sections.id = null;
 		sections.list = [];
-		skyState.set('page', null);
+		skyState.open(null);
 	});
 	const tab = $derived(sections.tab);
 	// Switching section (keys 1–5) from further down: back up to the tabs, so the new
@@ -822,6 +849,7 @@
 					role="tab"
 					aria-selected={tab === t}
 					title={phone ? undefined : `${SECTION_NAMES[t]} (${i + 1})`}
+					onpointerenter={() => (confidence ||= t === 'confidence')}
 					onclick={() => (sections.tab = t)}>{SECTION_NAMES[t]}</button
 				>
 			{/each}
@@ -966,7 +994,16 @@
 				{/if}
 			</div>
 		{:else if tab === 'confidence'}
-			<ConfidenceTab {snap} {band} {trend} {scores} {scoresLoad} {units} history={!spot} />
+			<ConfidenceTab
+				{snap}
+				{band}
+				{trend}
+				{trendLoad}
+				{scores}
+				{scoresLoad}
+				{units}
+				history={!spot}
+			/>
 		{:else if tab === 'backcountry'}
 			<BackcountryTab {snap} {avy} {units} {avyLoad} {graded} {nearby} {nearbyLoad} />
 		{:else if tab === 'webcams'}

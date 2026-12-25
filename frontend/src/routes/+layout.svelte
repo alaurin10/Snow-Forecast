@@ -30,8 +30,10 @@
 	import { colorMode, saveSkyDark } from '../lib/mode.svelte';
 	import { snowNum } from '../lib/units';
 	import { WEEK_DAYS, weekTotal } from '../lib/daybars';
-	import { getHealth, getSnapshot, type Health } from '../lib/api';
+	import { ahead } from '../lib/ahead';
+	import { getHealth, type Health } from '../lib/api';
 	import { forecasts } from '../lib/forecasts.svelte';
+	import { visibleInterval } from '../lib/visibleInterval';
 	import { rise } from '../lib/motion';
 	import { glide } from '../lib/glide';
 	import Sky from '../lib/components/Sky.svelte';
@@ -55,7 +57,7 @@
 	});
 	const dark = $derived(colorMode.dark);
 	// The sky's clock: every minute, so an open tab goes from day to dusk to night.
-	$effect(() => skyState.watch());
+	$effect(() => untrack(() => skyState.watch()));
 	// Night or not, for the next start (app.html), from a real forecast only.
 	$effect(() => {
 		if (skyState.home || skyState.page) saveSkyDark(darkPhase(skyState.live.phase));
@@ -87,11 +89,11 @@
 				.then((h) => (health = h))
 				.catch(() => {});
 		check();
-		const timer = setInterval(check, 10 * 60 * 1000);
+		const stop = visibleInterval(check, 10 * 60_000);
 		return () => {
 			window.removeEventListener('online', on);
 			window.removeEventListener('offline', off);
-			clearInterval(timer);
+			stop();
 		};
 	});
 
@@ -103,23 +105,8 @@
 		untrack(() => void forecasts.load());
 	});
 	// The first one's weather is the sky on pages that aren't about one location.
-	const first = $derived(rows.find((r) => r.run_id != null)?.id);
 	$effect(() => {
-		const id = first;
-		if (!id) return;
-		// Once the clock runs past its hours, the sky asks for a newer forecast.
-		const load = (fresh: boolean) =>
-			getSnapshot(id, { fresh })
-				.then((s) => skyState.set('home', s, () => load(true)))
-				.catch(() => {});
-		// The map covers the sky (only its night or day counts, and the last one is
-		// remembered): there it waits until the map's own files are in.
-		untrack(() => {
-			if (!page.url.pathname.startsWith('/map')) load(false);
-			else if (typeof requestIdleCallback === 'function')
-				requestIdleCallback(() => load(false), { timeout: 5000 });
-			else setTimeout(() => load(false), 3000);
-		});
+		skyState.home = forecasts.sky;
 	});
 
 	const path = $derived(page.url.pathname);
@@ -190,16 +177,6 @@
 		window.addEventListener('scroll', on, { passive: true });
 		return () => window.removeEventListener('scroll', on);
 	});
-
-	// A location's forecast starts loading when it's pointed at a moment, so it's there by
-	// the time the click lands (the page then uses the same copy); a pointer passing down
-	// the rail doesn't fetch every one it crosses.
-	let prefetchTimer: ReturnType<typeof setTimeout> | undefined;
-	const prefetch = (id: string, wait = 100) => {
-		clearTimeout(prefetchTimer);
-		prefetchTimer = setTimeout(() => void getSnapshot(id).catch(() => {}), wait);
-	};
-	const unprefetch = () => clearTimeout(prefetchTimer);
 
 	function onkey(e: KeyboardEvent) {
 		if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -301,9 +278,7 @@
 								class="loc"
 								href={resolve('/location/[id]', { id: r.id })}
 								aria-current={open ? 'page' : undefined}
-								onpointerenter={() => prefetch(r.id)}
-								onpointerleave={unprefetch}
-								onfocus={() => prefetch(r.id, 0)}
+								use:ahead={r.id}
 							>
 								<span class="lname">{r.name}</span>
 								<span class="ltot num" class:zero={!week}

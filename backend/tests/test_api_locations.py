@@ -200,6 +200,17 @@ def test_overview_rows(client: TestClient) -> None:
     assert sunshine["run_id"] is None and sunshine["periods"] == []
 
 
+def test_overview_carries_the_sky(client: TestClient) -> None:
+    """The first location with a forecast has the hours the sky is drawn from."""
+    rows = client.get("/api/overview").json()
+    assert [r["id"] for r in rows if r["sky"]] == ["crystal"]
+    sky, snap = rows[0]["sky"], client.get("/api/locations/crystal").json()
+    hours = snap["bands"][1]["hourly"]
+    assert len(sky["hours"]["t"]) == public.SKY_HOURS and sky["now"] == snap["now"]
+    assert all(v == hours[k][: public.SKY_HOURS] for k, v in sky["hours"].items())
+    assert sky["sun"][0] == snap["sun"][0] and sky["sun"][-1]["date"] > sky["hours"]["t"][-1][:10]
+
+
 def test_map_wind_has_every_window(client: TestClient) -> None:
     out = client.get("/api/map/wind").json()
     assert out["min_snow_cm"] == 2 and out["min_wind_kmh"] == 15
