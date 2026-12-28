@@ -22,13 +22,30 @@ cd "$REPO_DIR"
 # and then every VM on it freezes. So the VM keeps to a budget it can see: past it, all
 # build cache and dangling images go, every run (every 5 minutes), not only on deploys.
 disk_budget_gb=""
+RESERVE_FILE="${RESERVE_FILE:-/var/disk-reserve}"
 if [ -r .env ]; then
   disk_budget_gb=$(sed -n 's/^DISK_BUDGET_GB=\([0-9]*\).*/\1/p' .env | tail -n1)
 fi
 docker_used_gb() {
   local root
   root=$(docker info -f '{{.DockerRootDir}}' 2>/dev/null) || root=/
-  df -P -BG "$root" | awk 'NR==2 {print $3+0}'
+  # The reserve file (docs/deploy-notes-home.md, "The hard limit") counts as used in df,
+  # but holds no real data.
+  local reserve=0
+  [ -f "$RESERVE_FILE" ] && reserve=$(($(stat -c %s "$RESERVE_FILE") / 1073741824))
+  df -P -BG "$root" | awk -v r="$reserve" 'NR==2 {print $3-r}'
+}
+# What was just deleted only goes back to the thin pool once it's trimmed. Waiting for
+# Debian's weekly trim filled the pool again on 24 Dec 2026, with the VM itself half empty.
+# Only with a disk budget set; needs root, or sudo without a password.
+trim_disk() {
+  [ "${disk_budget_gb:-0}" -gt 0 ] || return 0
+  local root mount as=()
+  root=$(docker info -f '{{.DockerRootDir}}' 2>/dev/null) || root=/
+  mount=$(df --output=target "$root" 2>/dev/null | tail -n1) || mount=/
+  [ "$(id -u)" -eq 0 ] || as=(sudo -n)
+  PATH="$PATH:/usr/sbin:/sbin" "${as[@]}" fstrim "${mount:-/}" >/dev/null 2>&1 ||
+    echo "$(date -u +%FT%TZ) disk: couldn't trim ${mount:-/}; the hourly fstrim.timer has to" >&2
 }
 disk_guard() {
   [ "${disk_budget_gb:-0}" -gt 0 ] || return 0
@@ -38,6 +55,7 @@ disk_guard() {
   echo "$(date -u +%FT%TZ) disk: ${used} GB used, budget ${disk_budget_gb} GB; clearing build cache" >&2
   docker builder prune -af >/dev/null || true
   docker image prune -f >/dev/null || true
+  trim_disk
   used=$(docker_used_gb) || return 0
   if [ "$used" -gt "$disk_budget_gb" ]; then
     echo "$(date -u +%FT%TZ) disk: still ${used} GB used, over the ${disk_budget_gb} GB budget;" \
@@ -72,5 +90,6 @@ docker image prune -f >/dev/null
 # froze both VMs. -a: unused cache, not only dangling entries. A day's worth keeps
 # same-day rebuilds fast.
 docker builder prune -af --filter until=24h >/dev/null
+trim_disk
 disk_guard
 echo "$(date -u +%FT%TZ) deployed $remote_sha"
