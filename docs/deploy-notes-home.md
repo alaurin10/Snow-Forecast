@@ -33,7 +33,8 @@ what is specific to this machine.
    16.8 GB of build cache); on 5 Dec 2026 the pool did, and froze both VMs (see below).
    `docker builder prune -af` clears all build cache at once (without `-a`, only
    dangling entries go).
-2. **Code:** the repository is private, so the VM uses a read-only deploy key:
+2. **Code:** the VM clones over SSH with a read-only deploy key, so it works whether the
+   repository is public or private:
    ```bash
    ssh-keygen -t ed25519 -f ~/.ssh/snowwatch_deploy -N "" -C "snowwatch deploy"
    ```
