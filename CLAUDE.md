@@ -27,6 +27,16 @@ CI runs every test on every PR, split over several machines. Don't repeat that h
   that already loads the page rather than load it again, run it on one screen size unless
   the layout differs, and never let a test reach the network.
 
+## Server access
+
+- **`ssh docker-host`** is the Docker VM that runs the site; **`ssh pve`** is the Proxmox
+  host under it. Both names work only from Andrew's Mac, on the home network.
+- **Looking around is fine:** status, logs, disk use, config.
+- **Ask before changing anything** on either one, unless the user's request names that step.
+- **Always ask before** deleting data, resizing disks, or stopping or rebooting a VM.
+- Read "The disk pool" in `docs/deploy-notes-home.md` before anything that writes a lot to
+  disk: if the pool fills, both VMs freeze.
+
 ## Design rules
 
 - **Nothing jumps.** Rows, columns, headers, key rows, readouts and cards keep the same
