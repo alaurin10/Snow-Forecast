@@ -24,7 +24,7 @@ what is specific to this machine.
    memory covers the frontend build next to the other stacks plus the server. Tick
    **Discard** and **SSD emulation** on its disk (and on Home Assistant's), so space
    freed inside a VM goes back to the pool. **The 60 GB is not real space:** both VMs'
-   disks sit on one thin pool of about 66 GB, so the limit that matters is the
+   disks sit on one thin pool of about 69 GB, so the limit that matters is the
    Docker VM's budget of 30 GB used ([The disk pool](#the-disk-pool), below), not its
    `df -h /`. That covers about 24 GB in steady use: the self-hosted server's 12 GB (its
    10 GB cache, `OPEN_METEO_CACHE_SIZE=10GB`, reserved in full when it starts, plus
@@ -89,8 +89,8 @@ the VMs were given more disk than the pool holds:
 |---|---|
 | The SSD | 128 GB (118 GB in the volume group) |
 | Proxmox itself: `root` (also storage `local`) and `swap` | 40 GB + 8 GB |
-| The pool `pve/data` | 66 GB (54 GB until 5 Dec 2026, then +12 GB) |
-| Left in the volume group, the emergency reserve | ~2.7 GB |
+| The pool `pve/data` | 68.7 GB (54 GB until 5 Dec 2026, 66 GB until 27 Dec 2026) |
+| Left in the volume group, the emergency reserve | None (used on 27 Dec 2026) |
 | Home Assistant's disk, as the VM sees it | 64 GB (~19 GB written) |
 | The Docker VM's disk, as the VM sees it | 60 GB (~24–28 GB written) |
 
@@ -99,19 +99,28 @@ free, right up to the moment the pool runs out. Then every VM that writes to it
 **pauses on an I/O error** (`qmpstatus: io-error`), can't be shut down, and
 Home Assistant takes the tunnel (and the site) down with it.
 
-**The budget:** the pool alerts at 80% (53 GB). Home Assistant's ~19 GB plus the
-Docker VM's 30 GB (`DISK_BUDGET_GB`) is 49 GB (74%), so the Docker VM clears its
+**The budget:** the pool alerts at 80% (55 GB). Home Assistant's ~19 GB plus the
+Docker VM's 30 GB (`DISK_BUDGET_GB`) is 49 GB (71%), so the Docker VM clears its
 cache before the alert fires, with room for Home Assistant to grow a little and
 for the trim to lag. Keep Home Assistant's backups off the box (or few of them),
 since they are written to its disk. If Home Assistant passes ~23 GB, lower
 `DISK_BUDGET_GB` by as much.
 
+**It happened again on 24 Dec 2026**, because the guards below had been written down but
+not set up: no budget in `.env`, the trim still weekly, no `pool-watch`. The Docker VM
+had 27 GB of files but held 48.6 GB of the pool, mostly deleted and never trimmed.
+
 ### The guards
 
+- **Docker VM, the hard limit:** a 15 GB file, `/var/disk-reserve`, that is reserved but
+  never written, so it takes nothing from the pool. Whatever goes wrong with the
+  others, the VM can't touch more than ~45 GB: with Home Assistant's ~19 GB, 64 GB of
+  the pool's 68.7. A runaway build then fails inside the VM instead of freezing both.
 - **Docker VM, `DISK_BUDGET_GB=30` in `.env`:** every 5 minutes `deploy/deploy.sh`
   checks the disk used by Docker's filesystem. Past the budget it clears all build
   cache and dangling images, and logs a warning to `journalctl -u snowwatch-deploy`
-  if that wasn't enough. Every deploy also keeps only a day of build cache.
+  if that wasn't enough. Every deploy also keeps only a day of build cache. Both
+  trim the disk right after (as root, or with passwordless sudo).
 - **Docker VM, hourly trim:** what the VM deletes only goes back to the pool once
   it's trimmed (with **Discard** on the disk). Debian trims weekly by default; a
   week of build cache is what filled the pool. Hourly is cheap (ext4 skips what's
@@ -122,7 +131,8 @@ since they are written to its disk. If Home Assistant passes ~23 GB, lower
   what's wrong, or a plain ping when all is well. A missing ping (the mini PC or the
   home internet down) alerts too.
 - **Proxmox host, LVM auto-extend:** past 90% the pool grows on its own by 4%
-  (~2.6 GB), out of the volume group's reserve. It buys time once, if everything
+  (~2.7 GB), out of the volume group's reserve. There is none left since 27 Dec 2026, so
+  this does nothing until the volume group has free space again. It buys time once, if everything
   above failed; `vgs` showing `VFree` near 0 means it has been used.
 
 ### Setting up the guards
@@ -138,6 +148,15 @@ sudo mkdir -p /etc/systemd/system/fstrim.timer.d && printf '[Timer]\nOnCalendar=
 ```bash
 sudo systemctl daemon-reload && sudo systemctl restart fstrim.timer && systemctl list-timers fstrim.timer
 ```
+
+Then the hard limit. Trim first, so the reserve covers space the pool already has back:
+
+```bash
+sudo fstrim -av && sudo fallocate -l 15G /var/disk-reserve && sudo chmod 600 /var/disk-reserve && df -h /
+```
+
+`df` now counts those 15 GB as used; `deploy.sh` leaves them out of the budget. Never
+copy or write to the file. In an emergency inside the VM, deleting it gives the 15 GB back.
 
 On Healthchecks.io, create a check "Proxmox disk pool": period 5 minutes, grace
 10 minutes. Then in the Proxmox host's shell (node → Shell), copy the files from
@@ -187,7 +206,8 @@ rest of the line) and restart the VM.
 `lvs` on the host shows `pve/data` at 100% with a `D` in its attributes, and
 `qm status <id> --verbose` shows `qmpstatus: io-error`. What fixed it on 5 Dec 2026:
 
-1. **Buy room at once** from the volume group's reserve: `vgs` shows `VFree`;
+1. **Buy room at once** from the volume group's reserve (none left since 27 Dec 2026: go
+   to step 2): `vgs` shows `VFree`;
    `lvextend -L +<n>G pve/data` (or `-l +100%FREE`). Each paused VM then carries on with
    `qm resume <id>`.
 2. **Or move Home Assistant's disk** to the host's own disk (storage `local`; it

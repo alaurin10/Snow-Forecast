@@ -114,7 +114,8 @@ Keep that checkout free of local edits (it only fast-forwards). Watch it with
 `journalctl -u snowwatch-deploy -f`.
 
 Each run also prunes Docker's build cache to the last day. With `DISK_BUDGET_GB` in
-`.env`, it clears all of it whenever Docker's disk passes that many GB used. Set it on a
+`.env`, it clears all of it whenever Docker's disk passes that many GB used, and trims
+the disk after clearing (as root, or with passwordless sudo). Set it on a
 VM whose disk is thin-provisioned (Proxmox `local-lvm`, for example) on a pool shared
 with other VMs: the VM's own `df` can't show the pool filling, and a full pool freezes
 every VM on it. [`deploy-notes-home.md`](deploy-notes-home.md), "The disk pool", has the
