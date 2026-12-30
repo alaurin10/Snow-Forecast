@@ -1,6 +1,10 @@
 // Which way the service worker answers a GET (src/service-worker.ts), kept here as a pure
 // function so it can be tested.
 
+/** The ski map's features (runs, routes, huts …), as the server serves them. `v`: a new
+ *  address, so no browser draws a copy it kept from when it was sent to be kept an hour. */
+export const SKI_DATA = '/api/osm/ski.geojson?v=2';
+
 /** Owner endpoints: they depend on who is signed in, so never cached. */
 export const PRIVATE = ['/api/me', '/api/auth/', '/api/admin/', '/api/push/'];
 /** The health check says how the server is now: an old answer is worse than none.

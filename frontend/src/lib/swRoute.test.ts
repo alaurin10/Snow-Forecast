@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { route, spotsToDrop } from './swRoute';
+import { route, SKI_DATA, spotsToDrop } from './swRoute';
 
 const O = 'https://snow.example';
 const at = (path: string, opts: Partial<Parameters<typeof route>[2]> = {}) =>
@@ -28,7 +28,7 @@ describe('route', () => {
 		expect(at('/api/health')).toBe('network');
 		expect(at('/api/admin/locations')).toBe('network');
 		expect(at('/api/map/point?lat=1&lon=2')).toBe('network');
-		expect(at('/api/osm/ski.geojson')).toBe('network-then-saved');
+		expect(at(SKI_DATA)).toBe('network-then-saved');
 	});
 	it('leaves files named by content to the browser cache', () => {
 		for (const u of [

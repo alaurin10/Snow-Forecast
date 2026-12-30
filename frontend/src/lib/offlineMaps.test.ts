@@ -8,6 +8,7 @@ import {
 	sharedUrls,
 	tileRange
 } from './offlineMaps';
+import { SKI_DATA } from './swRoute';
 
 describe('offline map areas', () => {
 	it('finds the same tile as the map for Alpental', () => {
@@ -59,7 +60,7 @@ describe('offline map areas', () => {
 
 	it('saves the ski runs and the label fonts the map uses', () => {
 		const u = sharedUrls('');
-		expect(u).toContain('/api/osm/ski.geojson');
+		expect(u).toContain(SKI_DATA);
 		expect(u).toContain('/api/glyphs/Open%20Sans%20Semibold/0-255.pbf');
 		expect(u).toContain('/api/glyphs/Noto%20Sans%20Regular/8192-8447.pbf');
 	});
