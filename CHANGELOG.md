@@ -8,6 +8,10 @@ Notable changes to Snow Watch. The format follows
 
 ### Added
 
+- **Unofficial runs at Crystal Mountain on the map.** The 133 named chutes, faces and lines
+  from a public CalTopo map, in pink from zoom 12 with their names from 13.5. Tap one for
+  its profile: distance, drop and steepness. **Unofficial** in Layers switches them on and
+  off. `map.caltopo_maps` lists the maps to read.
 - **Overview, Calendar and the map's pins at the elevation you pick.** They were always at
   mid-mountain. A button over Overview's totals, and at the top of the Calendar, steps
   through Base, Mid and Summit for the whole app, with nothing to load and nothing moving.

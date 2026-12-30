@@ -10,7 +10,7 @@ import {
 	reportColor,
 	reportsGeojson
 } from './features';
-import { hereItems, skiLines, type Hit } from './here';
+import { hereItems, skiLines, tapTargets, type Hit } from './here';
 
 describe('snow depth and ages', () => {
 	it('colours depth from bare to deep', () => {
@@ -187,5 +187,30 @@ describe('what a tap landed on', () => {
 		expect(bowl.name).toBe('Glacier Bowl');
 		expect(bowl.line).toBeUndefined();
 		expect(bowl.osm).toBeUndefined();
+	});
+
+	it('an unofficial run links to its CalTopo map, and several are told apart by name', () => {
+		const hit = (name: string, map = 'G1KCA0P'): Hit => ({
+			layer: 'unofficial',
+			properties: { kind: 'unofficial', name, osm: `c${name}`, map },
+			geometry: {
+				type: 'LineString',
+				coordinates: [
+					[0, 0],
+					[0, 1]
+				]
+			}
+		});
+		const here = hereItems([hit('Pinball Chute'), hit('Brain Damage', '../x')], 'metric', null);
+		expect(here[0]).toMatchObject({
+			type: 'route',
+			kind: 'Unofficial run',
+			link: 'https://caltopo.com/m/G1KCA0P',
+			source: 'CalTopo'
+		});
+		expect(here[1].link).toBeUndefined();
+		const chips = (h: typeof here) => tapTargets({ here: h, spot: true }).map((t) => t.chip);
+		expect(chips(here)).toEqual(['Pinball Chute', 'Brain Damage', 'This spot']);
+		expect(chips(here.slice(0, 1))).toEqual(['Unofficial run', 'This spot']);
 	});
 });

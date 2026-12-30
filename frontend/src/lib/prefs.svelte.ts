@@ -99,6 +99,7 @@ export const MAP_OVERLAYS: readonly MapOverlay[] = [
 /** Things drawn on top that can each be on or off. */
 export type MapFeature =
 	| 'runs'
+	| 'unofficial'
 	| 'peaks'
 	| 'contours'
 	| 'zones'
@@ -111,6 +112,7 @@ export type MapFeature =
 	| 'clouds3d';
 export const MAP_FEATURES: readonly MapFeature[] = [
 	'runs',
+	'unofficial',
 	'peaks',
 	'contours',
 	'zones',
@@ -124,11 +126,16 @@ export const MAP_FEATURES: readonly MapFeature[] = [
 	'clouds3d'
 ] as const;
 /** Features added later that are on for everyone once, like the ones before them. */
-const NEW_FEATURES: readonly MapFeature[] = ['places', 'glaciers', 'names'];
+const NEW_FEATURES: readonly MapFeature[] = ['places', 'glaciers', 'names', 'unofficial'];
 /** The features version each of those arrived in: a browser that saw an older one gets
  *  only what came after it, so a feature switched off stays off. */
-const ADDED_IN: Partial<Record<MapFeature, number>> = { places: 2, glaciers: 2, names: 3 };
-const FEATURES_VERSION = '3';
+const ADDED_IN: Partial<Record<MapFeature, number>> = {
+	places: 2,
+	glaciers: 2,
+	names: 3,
+	unofficial: 4
+};
+const FEATURES_VERSION = '4';
 export type MapShade = 'off' | 'light' | 'strong';
 /** The base map: Esri/OpenTopoMap topo, Esri's undated imagery, or recent satellite views. */
 export type MapBase = 'topo' | 'satellite' | 'recent';
@@ -184,8 +191,8 @@ function loadFeatures(): Set<MapFeature> {
 	const got = new Set(
 		v.split(',').filter((f): f is MapFeature => (MAP_FEATURES as readonly string[]).includes(f))
 	);
-	// Huts, trailheads, passes, glaciers, cliffs and names arrived later: on once for
-	// everyone.
+	// Huts, trailheads, passes, glaciers, cliffs, names and unofficial runs arrived later:
+	// on once for everyone.
 	const seen = Number(read('sw.mapFeaturesV') ?? '1') || 1;
 	if (String(seen) !== FEATURES_VERSION) {
 		for (const f of NEW_FEATURES) if ((ADDED_IN[f] ?? 0) > seen) got.add(f);

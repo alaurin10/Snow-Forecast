@@ -229,6 +229,9 @@ map:
   sat_max_nodata: 0.03   # and misses at most this much of it (off its swath)
   sat_keep: 3            # whole scenes kept per location (the map steps through them)
   sat_wide_km: 36        # a 30 m view this far round each location (72 km square); 0: off
+  # Unofficial runs: public CalTopo maps, by the id in their link (caltopo.com/m/…), read
+  # weekly. G1KCA0P: Crystal Mountain. []: none.
+  caltopo_maps: [G1KCA0P]
   # Weather stations, hourly: the ski areas' and avalanche centers' own and those near a
   # ski area or a location (NOAA, about 1,000 small requests), western Canada's
   # (Environment Canada, about 200) and the snow stations' temperature, precipitation and

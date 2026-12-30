@@ -25,8 +25,10 @@ export interface HereItem {
 	line?: LngLat[];
 	/** …and its OpenStreetMap id, to find the whole of it. */
 	osm?: string;
-	/** The feature on openstreetmap.org, when its id is known. */
+	/** The feature on openstreetmap.org, when its id is known, or its CalTopo map. */
 	link?: string;
+	/** Whose map a run is from, when it isn't OpenStreetMap's. */
+	source?: string;
 	/** The ATES file it came from. */
 	file?: string;
 	/** A glacier's type as mapped ("valley", "cirque"…). */
@@ -157,6 +159,20 @@ export function hereItems(hits: Hit[], units: UnitSystem, lines: SkiLines | null
 				},
 				`r:${id || name}`
 			);
+		} else if (h.layer === 'unofficial') {
+			const map = str(p.map);
+			add(
+				{
+					type: 'route',
+					kind: 'Unofficial run',
+					name,
+					line: (id && lines?.get(id)) || rendered(h.geometry),
+					osm: id,
+					link: /^[A-Za-z0-9]+$/.test(map) ? `https://caltopo.com/m/${map}` : undefined,
+					source: 'CalTopo'
+				},
+				`r:${id || name}`
+			);
 		} else if (h.layer === 'glaciers') {
 			add(
 				{
@@ -190,7 +206,15 @@ export function hereItems(hits: Hit[], units: UnitSystem, lines: SkiLines | null
 }
 
 /** The layers a tap is checked against for map features. */
-export const HERE_LAYERS = ['places', 'runs', 'routes', 'glaciers', 'ates-fill', 'ates-line'];
+export const HERE_LAYERS = [
+	'places',
+	'runs',
+	'routes',
+	'unofficial',
+	'glaciers',
+	'ates-fill',
+	'ates-line'
+];
 
 /** One thing the map panel can show for a tap. */
 export type Target =
@@ -248,7 +272,12 @@ export function tapTargets(
 	const feature = (types: HereType[]): Target[] =>
 		here
 			.filter((i) => types.includes(i.type))
-			.map((item) => ({ kind: 'feature', chip: item.kind, item }));
+			.map((item, _, all) => ({
+				kind: 'feature',
+				// Unofficial runs start side by side, several to a tap: by name.
+				chip: item.source && all.length > 1 ? item.name : item.kind,
+				item
+			}));
 	const zone: Target[] = o.zone ? [{ kind: 'zone', chip: 'Zone', zone: o.zone }] : [];
 	const spot: Target[] = o.spot ? [SPOT] : [];
 	const areas = feature(['glacier', 'ates']);

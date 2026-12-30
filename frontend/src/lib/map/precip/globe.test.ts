@@ -25,6 +25,7 @@ const style = (full: boolean) =>
 		units: 'imperial',
 		base: 'topo',
 		runs: true,
+		unofficial: true,
 		peaks: true,
 		places: true,
 		glaciers: true,

@@ -196,6 +196,12 @@
 			name: 'Ski runs and routes',
 			about: 'Ski runs and routes, from zoom 11.'
 		},
+		{
+			id: 'unofficial',
+			label: 'Unofficial',
+			name: 'Unofficial runs',
+			about: 'Unofficial runs (CalTopo), from zoom 12.'
+		},
 		{ id: 'peaks', label: 'Peaks', about: 'Named peaks.' },
 		{
 			id: 'places',
@@ -462,7 +468,7 @@
 					</button>
 				</div>
 			</div>
-			<!-- Four across: with ATES and Names both offered, eleven in three rows, so the
+			<!-- Four across: with ATES and Names both offered, twelve in three rows, so the
 			     sheet still fits a 375 x 667 phone beside three rows of Weather. -->
 			<div class="mp-tiles" style:--cols="4" role="group" aria-label="Show on the map">
 				{#each FEATURES as f (f.id)}

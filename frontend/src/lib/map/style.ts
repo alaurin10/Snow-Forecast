@@ -197,6 +197,8 @@ export const SKI_LAYERS = [
 	'lift-labels',
 	'route-labels'
 ];
+/** Unofficial runs (snowwatch/caltopo.py). */
+export const UNOFFICIAL_LAYERS = ['unofficial-casing', 'unofficial', 'unofficial-labels'];
 export const PEAK_LAYERS = ['peak-labels-all', 'peak-labels'];
 /** The peaks' dot: an SDF image, coloured by the layer (see peakDot). */
 export const PEAK_DOT = 'peak-dot';
@@ -272,6 +274,7 @@ export interface StyleOptions {
 	units: UnitSystem;
 	base: MapBase;
 	runs: boolean;
+	unofficial: boolean;
 	peaks: boolean;
 	/** Huts, trailheads and passes. */
 	places: boolean;
@@ -659,7 +662,9 @@ export function mapStyle(o: StyleOptions): StyleSpecification {
 	if (full) layers.push(...glacierLayers(o.dark, o.glaciers));
 	// Named peaks everywhere (beneath the saved areas' own, which win where both have one).
 	if (full) layers.push(allPeaksLayer(o.dark, o.units, o.peaks));
-	layers.push(...skiLayers(o.dark, o.units, full && o.runs, !full || o.peaks));
+	layers.push(
+		...skiLayers(o.dark, o.units, full && o.runs, full && o.unofficial, !full || o.peaks)
+	);
 	if (full) layers.push(...placeLayers(o.dark, o.units, o.places));
 	return {
 		version: 8,
@@ -724,6 +729,10 @@ export function contourLayers(dark: boolean, units: UnitSystem, on: boolean): La
 
 // ---- Runs, lifts and peaks (vector, so names follow the runs and stay upright) -----
 const RUN = ['==', ['get', 'kind'], 'run'] as unknown as ExpressionSpecification;
+const UNOFFICIAL = ['==', ['get', 'kind'], 'unofficial'] as unknown as ExpressionSpecification;
+/** Dozens lie side by side round one resort: a zoom later than the mapped runs. */
+const UNOFFICIAL_ZOOM = PISTE_ZOOM + 1;
+const UNOFFICIAL_COLOR = '#d81b87';
 const runColor: ExpressionSpecification = [
 	'match',
 	['get', 'difficulty'],
@@ -790,9 +799,11 @@ export function skiLayers(
 	dark: boolean,
 	units: UnitSystem,
 	runs: boolean,
+	unofficial: boolean,
 	peaks: boolean
 ): LayerSpecification[] {
 	const v = vis(runs);
+	const uv = vis(unofficial);
 	const pv = vis(peaks);
 	// Zoom may only feed a top-level interpolate, so the casing gets its own stops.
 	const lineWidth = (add: number): ExpressionSpecification => [
@@ -862,6 +873,44 @@ export function skiLayers(
 				'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.2, 15, 2.6],
 				'line-dasharray': [1, 2]
 			}
+		},
+		{
+			id: 'unofficial-casing',
+			type: 'line',
+			source: 'ski',
+			minzoom: UNOFFICIAL_ZOOM,
+			filter: UNOFFICIAL,
+			layout: { visibility: uv, 'line-cap': 'round', 'line-join': 'round' },
+			paint: { 'line-color': halo(dark), 'line-width': lineWidth(1.4) }
+		},
+		{
+			id: 'unofficial',
+			type: 'line',
+			source: 'ski',
+			minzoom: UNOFFICIAL_ZOOM,
+			filter: UNOFFICIAL,
+			layout: { visibility: uv, 'line-cap': 'round', 'line-join': 'round' },
+			paint: { 'line-color': UNOFFICIAL_COLOR, 'line-width': lineWidth(-0.2) }
+		},
+		{
+			// Beneath the mapped runs' names, which win where both want the room.
+			id: 'unofficial-labels',
+			type: 'symbol',
+			source: 'ski',
+			minzoom: 13.5,
+			filter: UNOFFICIAL,
+			layout: {
+				visibility: uv,
+				'symbol-placement': 'line',
+				'text-field': NAME,
+				'text-font': FONT,
+				'text-size': ['interpolate', ['linear'], ['zoom'], 13, 10.5, 17, 14],
+				'text-pitch-alignment': 'viewport',
+				'symbol-spacing': 280,
+				'text-max-angle': 40,
+				'text-offset': [0, -0.9]
+			},
+			paint: { 'text-color': '#a8126a', ...LABEL_PAINT }
 		},
 		{
 			id: 'run-labels',

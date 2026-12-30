@@ -154,6 +154,7 @@
 		SAT_PLACE_NAME_LAYERS,
 		sky,
 		SKI_LAYERS,
+		UNOFFICIAL_LAYERS,
 		SUN_MIN_ZOOM,
 		weatherOpacity,
 		opacityAt,
@@ -392,6 +393,7 @@
 	/** Either kind of imagery: place names and contours go over it. */
 	const imagery = $derived(satellite || recent);
 	const runsOn = $derived(radar && prefs.mapFeatures.has('runs'));
+	const unofficialOn = $derived(radar && prefs.mapFeatures.has('unofficial'));
 	const peaksOn = $derived(!radar || prefs.mapFeatures.has('peaks'));
 	const placesOn = $derived(radar && prefs.mapFeatures.has('places'));
 	const glaciersOn = $derived(radar && prefs.mapFeatures.has('glaciers'));
@@ -610,6 +612,7 @@
 
 	$effect(() => {
 		const runs = runsOn;
+		const unofficial = unofficialOn;
 		const peaks = peaksOn;
 		const places = placesOn;
 		const glaciers = glaciersOn;
@@ -619,6 +622,7 @@
 				if (map!.getLayer(id)) map!.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
 		};
 		show(SKI_LAYERS, runs);
+		show(UNOFFICIAL_LAYERS, unofficial);
 		show(PEAK_LAYERS, peaks);
 		show(PLACE_LAYERS, places);
 		show(GLACIER_LAYERS, glaciers);
@@ -632,6 +636,7 @@
 		map.setLayoutProperty('peak-labels', 'text-field', peakLabel(u));
 		map.setPaintProperty('peak-labels', 'text-halo-color', halo(d));
 		map.setPaintProperty('run-casing', 'line-color', halo(d));
+		map.setPaintProperty('unofficial-casing', 'line-color', halo(d));
 		map.setPaintProperty('peak-labels', 'text-color', peakText(d));
 		map.setPaintProperty('peak-labels', 'icon-color', peakColor(d));
 		map.setPaintProperty('peak-labels', 'icon-halo-color', halo(d));
@@ -1204,11 +1209,11 @@
 		// The whole run turned out to be an outline (the tap only saw part of it).
 		const [a, b] = [line[0], line[line.length - 1]];
 		if (item.kind !== 'Route' && line.length > 3 && a[0] === b[0] && a[1] === b[1]) {
-			showLine(item.name, `${item.kind} · OpenStreetMap`, [], false);
+			showLine(item.name, `${item.kind} · ${item.source ?? 'OpenStreetMap'}`, [], false);
 			gpxError = 'This run is mapped as its outline, so it has no profile.';
 			return;
 		}
-		showLine(item.name, `${item.kind} · OpenStreetMap`, line, false);
+		showLine(item.name, `${item.kind} · ${item.source ?? 'OpenStreetMap'}`, line, false);
 	}
 
 	// ---- Taps: what's under one, as the map panel's targets ---------------------------
@@ -3430,6 +3435,7 @@
 					units,
 					base: prefs.mapBase,
 					runs: prefs.mapFeatures.has('runs'),
+					unofficial: prefs.mapFeatures.has('unofficial'),
 					peaks: prefs.mapFeatures.has('peaks'),
 					places: prefs.mapFeatures.has('places'),
 					glaciers: prefs.mapFeatures.has('glaciers'),

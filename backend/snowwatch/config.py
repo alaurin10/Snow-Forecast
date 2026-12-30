@@ -108,6 +108,9 @@ class MapConfig(BaseModel):
     sat_max_nodata: float = Field(0.03, ge=0, lt=1)
     sat_keep: int = Field(3, ge=1, le=10)
     sat_wide_km: float = Field(36.0, ge=0, le=60)
+    # Public CalTopo maps whose named lines are drawn as unofficial runs, by the id in
+    # their link (snowwatch/caltopo.py), read weekly.
+    caltopo_maps: list[Annotated[str, Field(pattern=r"^[A-Za-z0-9]{4,12}$")]] = []
     # Weather stations (snowwatch/wx/), hourly: from NOAA's public API the ski areas' and
     # avalanche centers' own and those near a ski area or a location (about 1,000 requests),
     # from Environment Canada western Canada's (about 200), and the snow stations' hours.

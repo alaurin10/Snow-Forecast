@@ -177,6 +177,11 @@ class Settings(BaseSettings):
         return self.data_dir / "osm" / "ski.geojson"
 
     @property
+    def caltopo_path(self) -> Path:
+        """Unofficial runs for the map (see snowwatch/caltopo.py)."""
+        return self.data_dir / "caltopo" / "lines.geojson"
+
+    @property
     def osm_labels_path(self) -> Path:
         """Rivers, creeks and lakes named over imagery (see snowwatch/osmlabels.py)."""
         return self.data_dir / "osm" / "labels.geojson"

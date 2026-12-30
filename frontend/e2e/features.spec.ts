@@ -20,10 +20,8 @@ test('stations, field reports and ATES are offered and remembered', async ({ pag
 		await tile.click();
 		await expect(tile).toHaveAttribute('aria-pressed', 'true');
 	}
-	await expect(sheet.getByRole('button', { name: 'Huts, trailheads, passes' })).toHaveAttribute(
-		'aria-pressed',
-		'true'
-	);
+	for (const name of ['Huts, trailheads, passes', 'Unofficial runs'])
+		await expect(sheet.getByRole('button', { name })).toHaveAttribute('aria-pressed', 'true');
 	await sheet.getByRole('button', { name: 'Close' }).click();
 	await page.reload({ waitUntil: 'networkidle' });
 	const features = await page.evaluate(() => localStorage.getItem('sw.mapFeatures'));

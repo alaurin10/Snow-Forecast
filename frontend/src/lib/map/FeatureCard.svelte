@@ -4,7 +4,7 @@
   difficulty and a Profile button; an ATES rating with the file it came from; a glacier
   with what the terrain says of it (its top and toe, the way it flows, how steep, how
   long, its whole area) and the forecast snow at its top and its toe. Links to
-  OpenStreetMap, and a glacier's Wikipedia article, when they're known.
+  OpenStreetMap (or CalTopo), and a glacier's Wikipedia article, when they're known.
 -->
 <script lang="ts">
 	import type { UnitSystem } from '../units';
@@ -238,7 +238,7 @@
 			{#if icy}
 				Crevasses aren't mapped.
 			{/if}
-			From OpenStreetMap.
+			From {item.source ?? 'OpenStreetMap'}.
 			{#if item.wiki && safeHref(item.wiki)}
 				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
 				<a href={safeHref(item.wiki)} target="_blank" rel="noopener noreferrer">Wikipedia ↗</a>
@@ -246,7 +246,7 @@
 			{#if item.link && safeHref(item.link)}
 				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
 				<a href={safeHref(item.link)} target="_blank" rel="noopener noreferrer">
-					See it on OpenStreetMap ↗
+					See it on {item.source ?? 'OpenStreetMap'} ↗
 				</a>
 			{/if}
 		{/if}
