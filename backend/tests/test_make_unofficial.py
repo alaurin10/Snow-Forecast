@@ -5,13 +5,24 @@ from __future__ import annotations
 import math
 import sys
 
+import numpy as np
 import pytest
 
 from snowwatch.settings import REPO_ROOT
 
 sys.path.insert(0, str(REPO_ROOT / "backend" / "scripts"))
-from make_unofficial import alike, clean_name, is_mapped, length, read, smooth, tidy
-from unofficial_maps import WHISTLER
+from make_unofficial import (
+    alike,
+    clean_name,
+    from_top,
+    is_mapped,
+    length,
+    name_at,
+    read,
+    smooth,
+    tidy,
+)
+from unofficial_maps import MAPS, WHISTLER
 
 ROAD = [(-200.0, 0.0), (200.0, 0.0)]  # a runout, east to west
 
@@ -73,7 +84,7 @@ def test_a_run_openstreetmap_has_is_known_by_name_or_by_its_line() -> None:
     assert not is_mapped("Adagio", line, pieces[:1])
 
 
-def test_reads_whistlers_runs_and_pins_and_not_its_signs_or_roads() -> None:
+def test_reads_whistlers_runs_and_not_its_pins_signs_or_roads() -> None:
     def shape(title: str, folder: str, kind: str = "LineString", **style: str) -> dict:
         at = [-122.9, 50.1] if kind == "Point" else [[-122.9, 50.1], [-122.9, 50.09]]
         props = {"title": title, "folderId": folder, "pattern": "M-5 8 L0 -2", **style}
@@ -95,12 +106,62 @@ def test_reads_whistlers_runs_and_pins_and_not_its_signs_or_roads() -> None:
         shape("Fence", "r", pattern="M-4 0L4 0"),
         shape("Flat Cliffs", "x"),
         shape("Coop's Couloir", "r", "Point"),
-        shape("Heli Spot", "r", "Point"),
     ]
     got = read(WHISTLER, "4151G2K", {"result": {"state": {"features": folders + data}}})
     assert [(p["kind"], p["name"], p.get("type", "")) for p, _ in got] == [
         ("unofficial", "Krakatoa", ""),
         ("unofficial", "Cheakamus", "backcountry"),
         ("unofficial", "Flute Main", ""),
-        ("unofficial-spot", "Coop's Couloir", ""),
     ]
+
+
+def test_a_tour_is_cut_to_its_way_down() -> None:
+    def height(x: np.ndarray, y: np.ndarray) -> np.ndarray:
+        return 1000 - np.abs(y)  # a ridge along y = 0
+
+    # Up 200 m from the south, over, and down 600 m to the north.
+    out = from_top(height, [(0.0, -200.0), (0.0, 600.0)])
+    assert out[0][1] == pytest.approx(0, abs=8) and out[-1] == (0.0, 600.0)
+    # Down only: as it was.
+    down = [(0.0, 0.0), (0.0, 600.0)]
+    assert from_top(height, down) == down
+    # Down and out the other side of a valley: to its floor.
+    valley = from_top(lambda x, y: np.abs(y), [(0.0, -300.0), (0.0, 100.0)])
+    assert valley[-1][1] == pytest.approx(0, abs=8)
+
+
+def test_takes_only_what_was_chosen_from_a_map_and_only_near_the_pass() -> None:
+    def shape(title: str, lon: float = -121.45) -> dict:
+        at = [[lon, 47.46], [lon, 47.45]]
+        geometry = {"type": "LineString", "coordinates": at}
+        return {"id": title + str(lon), "properties": {"title": title}, "geometry": geometry}
+
+    def names(map_id: str, *shapes: dict) -> list[tuple[str, str, str]]:
+        data = {"result": {"state": {"features": [*shapes]}}}
+        got = [p for p, _ in read(MAPS[map_id], map_id, data)]
+        return [(p["name"], p.get("aka", ""), p["type"]) for p in got]
+
+    assert names("4APDE", shape("Oyster Couloir"), shape("Holy Diver")) == [
+        ("Oyster Couloir", "", "backcountry")
+    ]
+    assert names(
+        "UV93K",
+        shape("The Biznatch Couloir"),
+        shape("Rebecca's trees"),
+        shape("Commonwealth Approach"),
+        shape("Mt. Daniel"),
+        shape("Hayden's Hallway", -121.0),
+    ) == [
+        ("The Biznatch Couloir", "Cupcake Couloir", "backcountry"),
+        ("Rebecca's Trees", "", "backcountry"),
+    ]
+
+
+def test_a_name_goes_where_a_run_is_straight_and_has_room() -> None:
+    straight = [(0.0, 400.0), (0.0, 0.0)]
+    assert name_at(straight, []) == 0.5
+    # Another run alongside its lower half: higher up.
+    assert name_at(straight, [[(12.0, 230.0), (12.0, 0.0)]]) < 0.4
+    # A sharp bend at the middle: off to one side of it.
+    bent = [(0.0, 200.0), (0.0, 0.0), (200.0, 0.0)]
+    assert abs(name_at(bent, []) - 0.5) > 0.1

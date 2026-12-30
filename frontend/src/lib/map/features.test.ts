@@ -218,14 +218,10 @@ describe('what a tap landed on', () => {
 			detail: 'advanced',
 			aka: 'The K'
 		});
-		// Out of bounds, and a named spot.
+		// Out of bounds.
 		const out = hit('Banana Chute');
 		out.properties.type = 'backcountry';
-		const spot = { ...hit("Coop's Couloir", '4151G2K'), layer: 'unofficial-spots' };
-		expect(hereItems([out, spot], 'metric', null)).toMatchObject([
-			{ type: 'place', kind: 'Spot', link: 'https://caltopo.com/m/4151G2K', source: 'CalTopo' },
-			{ type: 'route', kind: 'Backcountry run' }
-		]);
+		expect(hereItems([out], 'metric', null)[0].kind).toBe('Backcountry run');
 		const chips = (h: typeof here) => tapTargets({ here: h, spot: true }).map((t) => t.chip);
 		expect(chips(here)).toEqual(['Pinball Chute', 'Brain Damage', 'This spot']);
 		expect(chips(here.slice(0, 1))).toEqual(['Unofficial run', 'This spot']);

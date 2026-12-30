@@ -33,7 +33,7 @@ SLOPE = 33.0  # a gully less steep than this is a stream bed on the way out
 FLAT = 28.0  # the pitch is over
 FAN = 45.0  # metres shown past the chute, where it opens out
 SHORTEST = 110.0
-ASIDE = 8.0  # how far a line is moved into its gully
+ASIDE = 8.0  # how far a line is moved into its gully at most
 
 
 def along(line: list[Pt], step: float = STEP) -> tuple[Array, Array, Array]:
@@ -67,12 +67,12 @@ def smoothed(values: Array, weights: Array, reach: float) -> Array:
     return (k @ values) / (k.sum(axis=1) + 1e-9)
 
 
-def into_gully(height: Height, line: list[Pt]) -> list[Pt]:
-    """The line moved sideways, by 8 m at most, to where the ground has its walls either side;
-    unmoved where there's no gully."""
+def into_gully(height: Height, line: list[Pt], aside: float = ASIDE) -> list[Pt]:
+    """The line moved sideways, by `aside` metres at most, to where the ground has its walls
+    either side; unmoved where there's no gully."""
     _, x, y = along(line)
     _, ax, ay = ground(height, x, y)
-    offsets = np.arange(-ASIDE, ASIDE + 1, 2.0)
+    offsets = np.arange(-aside, aside + 1, 2.0)
     depth = np.array([walls(height, x + ax * o, y + ay * o, ax, ay) for o in offsets])
     depth -= 0.03 * np.abs(offsets)[:, None]  # no further than it has to
     best = depth.argmax(axis=0)

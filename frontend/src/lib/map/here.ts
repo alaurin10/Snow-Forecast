@@ -188,11 +188,6 @@ export function hereItems(hits: Hit[], units: UnitSystem, lines: SkiLines | null
 				},
 				`r:${id || name}`
 			);
-		} else if (h.layer === 'unofficial-spots') {
-			add(
-				{ type: 'place', kind: 'Spot', name, link: caltopoLink(p.map), source: 'CalTopo' },
-				`p:${id ?? name}`
-			);
 		} else if (h.layer === 'glaciers') {
 			add(
 				{
@@ -230,7 +225,6 @@ export const HERE_LAYERS = [
 	'places',
 	'runs',
 	'routes',
-	'unofficial-spots',
 	'unofficial',
 	'glaciers',
 	'ates-fill',

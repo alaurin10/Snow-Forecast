@@ -358,7 +358,6 @@ def test_api_serves_ski_map_and_glyphs(settings: Settings, monkeypatch: Any) -> 
     assert {f["properties"]["kind"] for f in r.json()["features"]} == {
         "unofficial",
         "unofficial-name",
-        "unofficial-spot",
     }
 
     monkeypatch.setattr(
