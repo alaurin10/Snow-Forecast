@@ -11,6 +11,9 @@
 # location that isn't here gets its stations by rule: on the mountain is within 3 km and
 # within its base's and summit's heights.
 #
+# The names are the locations' ids, as in their page's address. Three have two: the seed
+# location's, and the one the home installation's has.
+#
 # Read with forecast.yaml when the worker and the API start: restart them after a change.
 
 crystal:
@@ -18,15 +21,17 @@ crystal:
   nearby: ["642:WA:SNTL", CHP55] # Morse Lake, Chinook Pass
   wind: [CMT69] # the summit
 
-snoqualmie:
+snoqualmie: &snoqualmie
   mountain: [ALP44, ALP31, SNO30] # Alpental's middle and base, the pass
   nearby: ["672:WA:SNTL", ESS38] # Olallie Meadows, East Shed
   wind: [ALP55, SNO38] # Alpental's summit ices up; Dodge Ridge
+snoqualmie-pass: *snoqualmie
 
-rainy:
+rainy: &rainy
   mountain: ["711:WA:SNTL"] # Rainy Pass, at the trailhead
   nearby: [WAP55, "975:WA:SNTL"] # Washington Pass, Swamp Creek
   wind: [WAP67] # above Washington Pass
+maple-pass: *rainy
 
 # Nothing on the mountain sends hourly snow. Roundhouse's daily record comes days late, if
 # at all.
@@ -37,8 +42,9 @@ whistler:
 revelstoke:
   nearby: ["2A06P:BC:ASWS", "1176755"] # Mount Revelstoke, the airport
 
-sunshine:
+sunshine: &sunshine
   mountain: [SUNQ1] # the village
+banff-sunshine-village: *sunshine
 
 # Raymer has a depth sensor too, but it reads 5 m for most hours: only its wind is used.
 jackson-hole-mountain-resort:
