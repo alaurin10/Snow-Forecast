@@ -632,7 +632,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return respcache.send(
             request,
             body,
-            cache_control="public, max-age=3600",
+            # Asked about each time (a 304 when it's the same): kept for an hour, new runs
+            # stayed off the map for that long after an update.
+            cache_control="public, no-cache",
             media_type="application/geo+json",
         )
 

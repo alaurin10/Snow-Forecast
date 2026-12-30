@@ -89,10 +89,15 @@ def test_api_serves_them_with_the_ski_map(settings: Settings) -> None:
     api = TestClient(create_app(settings))
     settings.osm_path.parent.mkdir(parents=True)
     settings.osm_path.write_text('{"type":"FeatureCollection","features":[]}')
-    assert api.get("/api/osm/ski.geojson").json()["features"] == []
+    first = api.get("/api/osm/ski.geojson")
+    assert first.json()["features"] == []
+    # Browsers ask again each time, so new runs show on the next load.
+    assert first.headers["cache-control"] == "public, no-cache"
+    same = {"If-None-Match": first.headers["etag"]}
+    assert api.get("/api/osm/ski.geojson", headers=same).status_code == 304
     # The lines arrive after the ski map was first served.
     caltopo.refresh(settings.caltopo_path, ["G1KCA0P"], client(MAP))
-    got = api.get("/api/osm/ski.geojson").json()
+    got = api.get("/api/osm/ski.geojson", headers=same).json()
     assert [f["properties"]["name"] for f in got["features"]] == ["Faith's Left"]
     settings.caltopo_path.write_text("broken")
     assert caltopo.with_lines(b"{}", settings.caltopo_path) == b"{}"
