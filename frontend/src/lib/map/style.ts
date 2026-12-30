@@ -199,7 +199,13 @@ export const SKI_LAYERS = [
 	'route-labels'
 ];
 /** Unofficial runs (config/unofficial-runs.geojson). */
-export const UNOFFICIAL_LAYERS = ['unofficial-casing', 'unofficial', 'unofficial-labels'];
+export const UNOFFICIAL_LAYERS = [
+	'unofficial-casing',
+	'unofficial',
+	'unofficial-spots',
+	'unofficial-labels',
+	'unofficial-spot-labels'
+];
 export const PEAK_LAYERS = ['peak-labels-all', 'peak-labels'];
 /** The peaks' dot: an SDF image, coloured by the layer (see peakDot). */
 export const PEAK_DOT = 'peak-dot';
@@ -730,6 +736,11 @@ export function contourLayers(dark: boolean, units: UnitSystem, on: boolean): La
 // ---- Runs, lifts and peaks (vector, so names follow the runs and stay upright) -----
 const RUN = ['==', ['get', 'kind'], 'run'] as unknown as ExpressionSpecification;
 const UNOFFICIAL = ['==', ['get', 'kind'], 'unofficial'] as unknown as ExpressionSpecification;
+const UNOFFICIAL_SPOT = [
+	'==',
+	['get', 'kind'],
+	'unofficial-spot'
+] as unknown as ExpressionSpecification;
 /** Dozens lie side by side round one resort: a zoom later than the mapped runs. */
 const UNOFFICIAL_ZOOM = PISTE_ZOOM + 1;
 /** The mapped runs. While the unofficial ones are on, those drawn whole among them (`twin`,
@@ -902,7 +913,33 @@ export function skiLayers(
 			minzoom: UNOFFICIAL_ZOOM,
 			filter: UNOFFICIAL,
 			layout: { visibility: uv, 'line-cap': 'round', 'line-join': 'round' },
-			paint: { 'line-color': unofficialColor('#d81b87'), 'line-width': lineWidth(-0.2) }
+			paint: {
+				'line-color': unofficialColor('#d81b87'),
+				'line-width': lineWidth(-0.2),
+				// Out of bounds dashed, like the mapped touring runs.
+				'line-dasharray': [
+					'match',
+					['get', 'type'],
+					'backcountry',
+					['literal', [2, 1.5]],
+					['literal', [1, 0]]
+				] as unknown as number[]
+			}
+		},
+		{
+			// Named spots too small for a line: a cliff, a roll, a short chute.
+			id: 'unofficial-spots',
+			type: 'circle',
+			source: 'ski',
+			minzoom: 14.5,
+			filter: UNOFFICIAL_SPOT,
+			layout: { visibility: uv },
+			paint: {
+				'circle-radius': ['interpolate', ['linear'], ['zoom'], 14.5, 2, 17, 4.5],
+				'circle-color': '#d81b87',
+				'circle-stroke-width': 1.2,
+				'circle-stroke-color': '#ffffff'
+			}
 		},
 		{
 			// Beneath the mapped runs' names, which win where both want the room.
@@ -920,10 +957,28 @@ export function skiLayers(
 				'text-font': FONT,
 				'text-size': ['interpolate', ['linear'], ['zoom'], 13, 10.5, 17, 14],
 				'text-pitch-alignment': 'viewport',
-				'text-max-angle': 50,
+				'text-max-angle': 75,
 				'text-offset': [0, -0.9]
 			},
 			paint: { 'text-color': unofficialColor('#a8126a'), ...LABEL_PAINT }
+		},
+		{
+			id: 'unofficial-spot-labels',
+			type: 'symbol',
+			source: 'ski',
+			minzoom: 15,
+			filter: UNOFFICIAL_SPOT,
+			layout: {
+				visibility: uv,
+				'text-field': NAME,
+				'text-font': FONT,
+				'text-size': ['interpolate', ['linear'], ['zoom'], 15, 10.5, 17, 13],
+				'text-variable-anchor': ['top', 'bottom', 'left', 'right'],
+				'text-radial-offset': 0.5,
+				'text-justify': 'auto',
+				'text-max-width': 8
+			},
+			paint: { 'text-color': '#a8126a', ...LABEL_PAINT }
 		},
 		{
 			id: 'run-labels',

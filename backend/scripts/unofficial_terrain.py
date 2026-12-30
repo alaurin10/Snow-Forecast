@@ -15,7 +15,7 @@ import io
 import math
 import urllib.request
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
+from functools import cache
 
 import numpy as np
 from PIL import Image
@@ -121,6 +121,7 @@ def _pixel(lon: Array, lat: Array) -> tuple[Array, Array]:
     return (lon + 180) / 360 * n, (1 - np.arcsinh(np.tan(np.radians(lat))) / math.pi) / 2 * n
 
 
+@cache
 def _tile(key: tuple[int, int]) -> Array:
     url = TILES.format(z=ZOOM, x=key[0], y=key[1])
     req = urllib.request.Request(url, headers={"User-Agent": "snowwatch"})
@@ -140,27 +141,37 @@ def _blur(a: Array, r: int) -> Array:
     return a
 
 
-def lidar(
-    west: float, south: float, east: float, north: float, to_lonlat: Callable[..., tuple]
-) -> Height:
-    """The heights over a box, smoothed over about 8 m."""
-    (x0, x1), (y0, y1) = (
-        np.floor(np.sort(v) / SIZE).astype(int)
-        for v in _pixel(np.array([west, east]), np.array([south, north]))
-    )
-    keys = [(x, y) for y in range(y0, y1 + 1) for x in range(x0, x1 + 1)]
-    with ThreadPoolExecutor(8) as ex:
-        tiles = dict(zip(keys, ex.map(_tile, keys), strict=True))
-    rows = [np.hstack([tiles[x, y] for x in range(x0, x1 + 1)]) for y in range(y0, y1 + 1)]
-    z = _blur(np.vstack(rows), 2)
+@cache
+def _smooth_tile(key: tuple[int, int]) -> Array:
+    """A tile smoothed, with its neighbours' edges."""
+    x, y = key
+    around = {(i, j): _tile((x + i, y + j)) for i in (-1, 0, 1) for j in (-1, 0, 1)}
+    e = 4
+    rows = []
+    for j, down in ((-1, slice(-e, None)), (0, slice(None)), (1, slice(0, e))):
+        across = ((-1, slice(-e, None)), (0, slice(None)), (1, slice(0, e)))
+        rows.append(np.hstack([around[i, j][down, side] for i, side in across]))
+    return _blur(np.vstack(rows), 2)[e:-e, e:-e]
+
+
+def lidar(to_lonlat: Callable[..., tuple[Array, Array]]) -> Height:
+    """Heights by place, smoothed over about 8 m."""
 
     def height(x: Array, y: Array) -> Array:
         px, py = _pixel(*to_lonlat(np.asarray(x, float), np.asarray(y, float)))
-        px, py = px - x0 * SIZE - 0.5, py - y0 * SIZE - 0.5
-        i = np.clip(np.floor(px).astype(int), 0, z.shape[1] - 2)
-        j = np.clip(np.floor(py).astype(int), 0, z.shape[0] - 2)
+        px, py = px - 0.5, py - 0.5
+        i, j = np.floor(px).astype(int), np.floor(py).astype(int)
         u, v = px - i, py - j
-        top = z[j, i] * (1 - u) + z[j, i + 1] * u
-        return top * (1 - v) + (z[j + 1, i] * (1 - u) + z[j + 1, i + 1] * u) * v
+
+        def at(di: int, dj: int) -> Array:
+            a, b = i + di, j + dj
+            out = np.empty(a.shape)
+            for key in {(int(p), int(q)) for p, q in zip(a // SIZE, b // SIZE, strict=True)}:
+                here = (a // SIZE == key[0]) & (b // SIZE == key[1])
+                out[here] = _smooth_tile(key)[b[here] % SIZE, a[here] % SIZE]
+            return out
+
+        top = at(0, 0) * (1 - u) + at(1, 0) * u
+        return top * (1 - v) + (at(0, 1) * (1 - u) + at(1, 1) * u) * v
 
     return height

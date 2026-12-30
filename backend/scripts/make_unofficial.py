@@ -1,8 +1,8 @@
 """Make config/unofficial-runs.geojson: named lines people ski that no trail map shows,
 which the API adds to the ski map's file (snowwatch/unofficial.py) and the map draws in pink.
 
-From public CalTopo maps (G1KCA0P: Crystal Mountain), as the JSON their own page reads.
-Every named line is kept, without who drew it, and tidied to read well on the map rather
+From public CalTopo maps (unofficial_maps.py), as the JSON their own page reads. Every named
+run is kept, without who drew it, and tidied to read well on the map rather
 than to match the original (`tidy`): one way down where several laps were drawn, no second
 line along a run that's already there, ends that meet the run they come out on, and chutes
 in their gullies, stopping where they open out (unofficial_terrain.py). The app
@@ -12,10 +12,9 @@ the ski map's file as the app serves it (OpenStreetMap's runs, to tidy against):
     curl -sSLo G1KCA0P.json https://caltopo.com/api/v1/map/G1KCA0P/since/0
     curl -sSLo ski.geojson https://<the site>/api/osm/ski.geojson
     uv run python scripts/make_unofficial.py ../config/unofficial-runs.geojson ski.geojson \
-        G1KCA0P.json
+        G1KCA0P.json 4151G2K.json
 
-Each file is named for its map's id. Give every map's file: the output is made anew. Runs
-OpenStreetMap has too go in SAME below, found by drawing the two over each other.
+Each file is named for its map's id. Give every map's file: the output is made anew.
 """
 
 from __future__ import annotations
@@ -24,10 +23,14 @@ import json
 import math
 import re
 import sys
+from collections.abc import Iterator
+from difflib import SequenceMatcher
 from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+from unofficial_maps import MAPS, Source
 from unofficial_terrain import chute_end, into_gully, lidar
 
 from snowwatch.osm import simplify
@@ -35,66 +38,9 @@ from snowwatch.osm import simplify
 TOLERANCE = 0.00002  # degrees, about 2 m: chutes are narrow
 FINE = 0.000005  # about half a metre: as written, with its corners rounded
 
-# Runs OpenStreetMap has too, by our name and its name, compared line by line on 30 Dec 2026.
-SAME = {
-    "Appliance Store": "Appliance Store",
-    "Boxcar": "Boxcar",
-    "Brain Damage": "Brain Damage",
-    "Chairline Left": "Chairline Left",
-    "Chairline Right": "Chairline Right",
-    "Damn Fine Forest": "Damn Fine Forest",
-    "Divider Chute": "Divider Chute",
-    "Frisco": "Frisco",
-    "Hourglass": "Hourglass",
-    "K2": "K2",
-    # OpenStreetMap's Last Scream is another line, 70 m west; this one is its Elevator Shaft.
-    "Last Scream": "Elevator Shaft",
-    "Lower Niagara's Chute": "Niagaras",
-    "Neanderthal Rocks": "Neanderthal",
-    "OO Left": "Double Ought's Left",
-    "OO Right": "Double Ought's Right",
-    "Powder 8s": "Powder 8s",
-    "Powder Bowl Lower Field": "Lower Field",
-    "Powder Bowl Upper Field": "Upper Field",
-    "Rabbit Ears": "Rabbit Ears",
-    "Screaming Baby": "Screaming Babies",
-    "SE King Right Upper Field": "SE Right",
-    "Summit Chute": "Summit Chute",
-    "The Doors": "The Doors",
-    "Threeway Exit Chute": "Three Way Exit Chute",
-    "Throne Chute A": "Hamburger",
-    "Watch Out For Livestock": "Watch Out for Livestock",
-}
-
-
-# Lines drawn as several laps, climbs back up and all: the corners (of the simplified line)
-# that make one way down, chosen by their heights and OpenStreetMap's line where it has one.
-LAPS = {
-    "Crystal Myth": [*range(0, 7)],
-    "Joe's Badass Shoulder": [*range(12, 17), 9, 10, 11],
-    "Little AK": [*range(0, 7)],
-    "OO Right": [*range(0, 3), *range(14, 25)],
-    "Omas and Opas": [*range(0, 11)],
-    "Pinball Face": [0, 1, 2],
-    "Queen Elbow": [0, 1, 2, *range(4, 10)],
-    "SE Right Lower Field": [*range(0, 3), *range(14, 25)],
-    "Snag Chute": [*range(7, 14), 3, 4],
-    "The Doors": [*range(0, 6), *range(23, 27)],
-}
-
-# Not chutes, though some of their ground is steep: drawn to the end, as is anything longer
-# than this (metres).
-WHOLE = {
-    "Boxcar",
-    "Damn Fine Forest",
-    "Elizabeth Lake (Run)",
-    "SE Right Lower Field",
-    "Sparkle Trees",
-    "The Doors",
-}
+# Metres. Anything longer isn't a chute.
 LONG = 600.0
-
-# Metres. A line this near another, for this long from either end, is the same track there.
+# A line this near another, for this long from either end, is the same track there.
 BESIDE = 12.0
 SHARED = 15.0
 # An end this near a run stops short of it by accident; one this far past it overshot.
@@ -193,6 +139,57 @@ def crossings(line: Line, lines: list[Line]) -> list[float]:
     return out
 
 
+def nearby(line: Line, lines: list[Line], margin: float = 60.0) -> list[Line]:
+    """The lines that come anywhere near this one, by their boxes: the rest can't matter."""
+    x0, y0 = (min(p[i] for p in line) - margin for i in (0, 1))
+    x1, y1 = (max(p[i] for p in line) + margin for i in (0, 1))
+    return [
+        o
+        for o in lines
+        if min(p[0] for p in o) <= x1
+        and max(p[0] for p in o) >= x0
+        and min(p[1] for p in o) <= y1
+        and max(p[1] for p in o) >= y0
+    ]
+
+
+def points(line: Line, step: float = 8.0) -> Line:
+    """Points along a line, at most `step` metres apart."""
+    out = [line[0]]
+    for a, b in pairwise(line):
+        n = max(1, math.ceil(math.dist(a, b) / step))
+        out += [
+            (a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n) for i in range(1, n + 1)
+        ]
+    return out
+
+
+def share_along(line: Line, other: Line, within: float) -> float:
+    """The share of a line that lies this near another."""
+    at = points(line)
+    return sum(nearest(p, [other])[0] <= within for p in at) / len(at)
+
+
+def alike(a: str, b: str) -> bool:
+    """The same name, near enough: "The Bushwhip" and "Bushwip (closed)"."""
+    x, y = (
+        re.sub(r"[^a-z0-9]", "", re.sub(r"\(.*?\)|\bthe\b|\bmount\b", "", n.lower())).rstrip("s")
+        for n in (a, b)
+    )
+    return bool(x and y) and SequenceMatcher(None, x, y).ratio() > 0.8
+
+
+def is_mapped(name: str, line: Line, mapped: list[tuple[str, Line]]) -> bool:
+    """Whether OpenStreetMap has this run: one by a like name within 80 m, or runs it lies
+    along by whatever name (it may have it in pieces)."""
+    near = [(other, run) for other, run in mapped if nearby(line, [run], 80)]
+    at = points(line, 20)
+    if any(alike(name, n) and min(nearest(p, [run])[0] for p in at) < 80 for n, run in near):
+        return True
+    on = sum(nearest(p, [run for _, run in near])[0] <= 15 for p in at)
+    return on > 0.7 * len(at)
+
+
 def tidy_end(
     line: Line, mapped: list[Line], ours: list[Line], join: float = SHORT, spare: float = 0.4
 ) -> Line:
@@ -237,43 +234,65 @@ def tidy(
     in the open, wherever that is."""
     out: dict[str, Line] = {}
     for key in sorted(lines, key=lambda k: (k not in first, -length(lines[k]))):
-        done = list(out.values())
-        line = tidy_end(lines[key], mapped, done, 0 if key in chutes else SHORT)
+        near = nearby(lines[key], mapped)
+        done = nearby(lines[key], list(out.values()))
+        line = tidy_end(lines[key], near, done, 0 if key in chutes else SHORT)
         # The way in can be most of a chute's line: a traverse along the ridge with its
         # neighbours. Tops stay apart unless they all but touch.
-        line = tidy_end(line[::-1], mapped, done, BESIDE, 0.6)[::-1]
+        line = tidy_end(line[::-1], near, done, BESIDE, 0.6)[::-1]
         out[key] = smooth(line)
     return out
 
 
+def read(
+    source: Source, map_id: str, data: dict[str, Any]
+) -> Iterator[tuple[dict[str, Any], list[list[float]]]]:
+    """A map's runs, and its pins if they're wanted: each one's properties and its points."""
+    features = data["result"]["state"]["features"]
+    folder = {f["id"]: (f.get("properties") or {}).get("title") for f in features}
+    for f in features:
+        p, geometry = f.get("properties") or {}, f.get("geometry") or {}
+        name, aka = clean_name(p.get("title") or "")
+        name = source.rename.get(name, name)
+        kind = geometry.get("type")
+        where = folder.get(p.get("folderId"))
+        if not name or (source.folders is not None and where not in source.folders):
+            continue
+        if source.skip and source.skip.search(name):
+            continue
+        props = {"kind": "unofficial", "name": name, **({"aka": aka} if aka else {})}
+        # Where OpenStreetMap's runs have their id: finds the whole line again.
+        props |= {"osm": f"c{f['id']}", "map": map_id}
+        if source.folders and source.folders[where] and name not in source.in_bounds:
+            props["type"] = source.folders[where]
+        if kind == "Point" and source.spots:
+            if not (source.spot_skip and source.spot_skip.search(name)):
+                yield props | {"kind": "unofficial-spot"}, [geometry["coordinates"][:2]]
+        elif kind == "LineString" and len(geometry["coordinates"]) > 1:
+            if not (p.get("pattern") or "").startswith(source.pattern):
+                continue
+            if source.colours is not None and p.get("stroke") not in source.colours:
+                continue
+            line = [[round(c[0], 6), round(c[1], 6)] for c in geometry["coordinates"]]
+            line = simplify(line, TOLERANCE)
+            if name in source.laps:
+                line = [line[i] for i in source.laps[name]]
+            if name in source.same:
+                props["same"] = source.same[name]
+            yield props, line
+
+
 def to_features(map_id: str, data: dict[str, Any], ski: dict[str, Any]) -> list[dict[str, Any]]:
-    """The named lines in one map, tidied, by name."""
+    """The runs in one map, tidied, by name, then its spots."""
+    source = MAPS.get(map_id, Source())
     props: dict[str, dict[str, Any]] = {}
     raw: dict[str, list[list[float]]] = {}
-    for f in data["result"]["state"]["features"]:
-        geometry = f.get("geometry") or {}
-        name, aka = clean_name((f.get("properties") or {}).get("title") or "")
-        if geometry.get("type") != "LineString" or not name:
-            continue
-        line = [[round(c[0], 6), round(c[1], 6)] for c in geometry["coordinates"]]
-        if len(line) < 2:
-            continue
-        line = simplify(line, TOLERANCE)
-        # Where OpenStreetMap's runs have their id: finds the whole line again.
-        key = f"c{f['id']}"
-        raw[key] = [line[i] for i in LAPS[name]] if name in LAPS else line
-        props[key] = {
-            "kind": "unofficial",
-            "name": name,
-            **({"aka": aka} if aka else {}),
-            "osm": key,
-            "map": map_id,
-            **({"same": SAME[name]} if name in SAME else {}),
-        }
+    for p, line in read(source, map_id, data):
+        props[p["osm"]], raw[p["osm"]] = p, line
     if not raw:
         return []
 
-    # In metres round the map's middle.
+    # In metres round the map's first line.
     lon0, lat0 = next(iter(raw.values()))[0]
     ky = 111_200.0
     kx = ky * math.cos(math.radians(lat0))
@@ -281,47 +300,88 @@ def to_features(map_id: str, data: dict[str, Any], ski: dict[str, Any]) -> list[
     def metres(line: list[list[float]]) -> Line:
         return [((x - lon0) * kx, (y - lat0) * ky) for x, y in line]
 
-    lines = {k: metres(line) for k, line in raw.items()}
-    # OpenStreetMap's runs nearby: not an outline round a bowl, nor one drawn whole here.
-    mapped = []
-    for f in ski["features"]:
-        p, g = f["properties"], f["geometry"]
-        if p["kind"] != "run" or p.get("twin") or g["coordinates"][0] == g["coordinates"][-1]:
-            continue
-        line = metres(g["coordinates"])
-        if any(math.hypot(*q) < 10_000 for q in line):
-            mapped.append(line)
-
     def lonlat(x: Any, y: Any) -> tuple[Any, Any]:
         return x / kx + lon0, y / ky + lat0
 
-    xs, ys = zip(*(q for line in lines.values() for q in line), strict=True)
-    height = lidar(*lonlat(min(xs) - 50, min(ys) - 50), *lonlat(max(xs) + 50, max(ys) + 50), lonlat)
+    spots = {k: metres(raw[k])[0] for k, p in props.items() if p["kind"] == "unofficial-spot"}
+    lines = {k: metres(line) for k, line in raw.items() if k not in spots}
+    # OpenStreetMap's runs nearby, but those drawn whole here.
+    drawn = set(source.same.values())
+    runs: list[tuple[str, Line]] = []
+    for f in ski["features"]:
+        p, g = f["properties"], f["geometry"]
+        if p["kind"] != "run" or p.get("twin") or p["name"] in drawn:
+            continue
+        line = metres(g["coordinates"])
+        if any(math.hypot(*q) < 25_000 for q in line):
+            runs.append((p["name"], line))
+    if source.new_only:
+        for k in list(lines):
+            name = props[k]["name"]
+            if name not in source.distinct and is_mapped(name, lines[k], runs):
+                del lines[k]
+    # The same run drawn twice; and pins on a run by their name.
+    for k in sorted(lines, key=lambda k: length(lines[k])) if source.new_only else []:
+        twin = [o for o in lines if o != k and props[o]["name"] == props[k]["name"]]
+        if any(share_along(lines[k], lines[o], 25) > 0.6 for o in twin):
+            del lines[k]
+    for k in [k for k in lines if length(lines[k]) < source.shortest]:
+        middle = cut(lines.pop(k), 0, length(metres(raw[k])) / 2)[-1]
+        spots[k] = middle
+        props[k]["kind"] = "unofficial-spot"
+    named = runs + [(props[k]["name"], line) for k, line in lines.items()]
+    spots = {
+        k: at
+        for k, at in spots.items()
+        if not any(alike(props[k]["name"], n) and nearest(at, [run])[0] < 300 for n, run in named)
+    }
+
+    height = lidar(lonlat)
     chutes = set()
     for k, line in lines.items():
-        if props[k]["name"] in WHOLE or length(line) > LONG:
+        # Drawn from the top, whichever way it came.
+        ends = height(*(np.array(v) for v in zip(line[0], line[-1], strict=True)))
+        if ends[1] > ends[0] + 3:
+            lines[k] = line = line[::-1]
+        name = props[k]["name"]
+        whole = name in source.whole or (source.whole_words and source.whole_words.search(name))
+        if props[k].get("type") == "backcountry" and source.backcountry_chutes:
+            whole = not source.backcountry_chutes.search(name)
+        if whole or length(line) > LONG:
             continue
         lines[k] = into_gully(height, line)
         end = chute_end(height, lines[k])
         if end is not None and end < length(lines[k]):
             lines[k] = cut(lines[k], 0, end)
             chutes.add(k)
+    # An outline round a bowl is no run to meet.
+    mapped = [line for _, line in runs if line[0] != line[-1]]
     same = {k for k, p in props.items() if "same" in p}
     done = tidy(lines, mapped, same, frozenset(chutes))
-    out = [
-        {
-            "type": "Feature",
-            "geometry": {
-                "type": "LineString",
-                "coordinates": simplify(
-                    [[round(x / kx + lon0, 6), round(y / ky + lat0, 6)] for x, y in line], FINE
-                ),
-            },
-            "properties": props[k],
-        }
-        for k, line in done.items()
-    ]
-    return sorted(out, key=lambda f: (f["properties"]["name"], f["properties"]["osm"]))
+    # Runs by one name side by side have it on the longest.
+    for k, line in done.items():
+        others = (o for o in done if o != k and props[o]["name"] == props[k]["name"])
+        if any(
+            (length(done[o]), o) > (length(line), k) and nearby(line, [done[o]], 1000)
+            for o in others
+        ):
+            props[k]["quiet"] = True
+
+    def feature(k: str, kind: str, coordinates: Any) -> dict[str, Any]:
+        shape = {"type": kind, "coordinates": coordinates}
+        return {"type": "Feature", "geometry": shape, "properties": props[k]}
+
+    def written(line: Line) -> list[list[float]]:
+        return [[round(v, 6) for v in lonlat(*p)] for p in line]
+
+    out = [feature(k, "LineString", simplify(written(line), FINE)) for k, line in done.items()]
+    out += [feature(k, "Point", written([at])[0]) for k, at in spots.items()]
+
+    def order(f: dict[str, Any]) -> tuple[str, str, str]:
+        p = f["properties"]
+        return p["kind"], p["name"], p["osm"]
+
+    return sorted(out, key=order)
 
 
 def main(target: str, ski: str, *sources: str) -> None:
@@ -334,7 +394,8 @@ def main(target: str, ski: str, *sources: str) -> None:
     # A line each, so a change to one run reads as one in git.
     rows = ",\n".join(json.dumps(f, separators=(",", ":")) for f in features)
     Path(target).write_text(f'{{"type":"FeatureCollection","features":[\n{rows}\n]}}\n')
-    print(f"{len(features)} runs")
+    spots = sum(f["geometry"]["type"] == "Point" for f in features)
+    print(f"{len(features) - spots} runs, {spots} spots")
 
 
 if __name__ == "__main__":

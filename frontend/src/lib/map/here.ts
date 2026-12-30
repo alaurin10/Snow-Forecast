@@ -97,6 +97,11 @@ export function osmLink(id: string | undefined): string | undefined {
 	return m ? `https://www.openstreetmap.org/${OSM_TYPES[m[1]]}/${m[2]}` : undefined;
 }
 
+/** A CalTopo map by its id, for whoever drew the runs on it. */
+function caltopoLink(map: unknown): string | undefined {
+	return /^[A-Za-z0-9]+$/.test(str(map)) ? `https://caltopo.com/m/${str(map)}` : undefined;
+}
+
 /** OpenStreetMap's "en:Title" wikipedia tag → the article. */
 export function wikiLink(tag: string): string | undefined {
 	const m = /^([a-z]{2,3}(?:-[a-z]+)?):(.+)$/.exec(tag.trim());
@@ -162,22 +167,31 @@ export function hereItems(hits: Hit[], units: UnitSystem, lines: SkiLines | null
 				`r:${id || name}`
 			);
 		} else if (h.layer === 'unofficial') {
-			const map = str(p.map);
 			// A mapped run too, drawn whole (snowwatch/unofficial.py).
 			const diff = DIFFICULTY[str(p.difficulty)];
 			add(
 				{
 					type: 'route',
-					kind: 'difficulty' in p ? 'Run' : 'Unofficial run',
+					kind:
+						'difficulty' in p
+							? 'Run'
+							: p.type === 'backcountry'
+								? 'Backcountry run'
+								: 'Unofficial run',
 					name,
 					detail: diff ?? '',
 					line: (id && lines?.get(id)) || rendered(h.geometry),
 					osm: id,
-					link: /^[A-Za-z0-9]+$/.test(map) ? `https://caltopo.com/m/${map}` : undefined,
+					link: caltopoLink(p.map),
 					aka: str(p.aka) || undefined,
 					source: 'CalTopo'
 				},
 				`r:${id || name}`
+			);
+		} else if (h.layer === 'unofficial-spots') {
+			add(
+				{ type: 'place', kind: 'Spot', name, link: caltopoLink(p.map), source: 'CalTopo' },
+				`p:${id ?? name}`
 			);
 		} else if (h.layer === 'glaciers') {
 			add(
@@ -216,6 +230,7 @@ export const HERE_LAYERS = [
 	'places',
 	'runs',
 	'routes',
+	'unofficial-spots',
 	'unofficial',
 	'glaciers',
 	'ates-fill',

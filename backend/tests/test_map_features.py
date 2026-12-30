@@ -278,6 +278,7 @@ def test_api_serves_reports_gzipped(client: TestClient, settings: Settings) -> N
     assert {f["properties"]["kind"] for f in r.json()["features"]} == {
         "unofficial",
         "unofficial-name",
+        "unofficial-spot",
     }
 
 

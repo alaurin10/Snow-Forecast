@@ -88,8 +88,8 @@
 		},
 		{
 			name: 'CalTopo',
-			href: 'https://caltopo.com/m/G1KCA0P',
-			what: 'Unofficial runs at Crystal Mountain, from a public map',
+			href: 'https://caltopo.com/',
+			what: 'Unofficial runs at Crystal Mountain and Whistler, from public maps',
 			terms: 'The map’s authors’'
 		},
 		{
