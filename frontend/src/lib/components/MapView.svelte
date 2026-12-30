@@ -242,7 +242,14 @@
 		zoneName,
 		zonesGeojson
 	} from '../map/avalanche';
-	import { addZones, setAbove, setZones, ZONES_FADED_ZOOM } from '../map/layers/avalanche';
+	import {
+		addZones,
+		EXTREME_STRIPES,
+		extremeStripes,
+		setAbove,
+		setZones,
+		ZONES_FADED_ZOOM
+	} from '../map/layers/avalanche';
 	import { nearestSpot, recentSpec, satSummary, satViews, type RecentSpec } from '../map/sat';
 	import { setRecent, setRecentDates } from '../map/layers/sat';
 	import { useOwnLabels } from '../map/layers/labels';
@@ -3673,6 +3680,8 @@
 					map?.addImage(PEAK_DOT, peakDot(), { sdf: true, pixelRatio: 2 });
 				if (e.id === WIND_ARROW && !map?.hasImage(WIND_ARROW))
 					map?.addImage(WIND_ARROW, windArrow(), { sdf: true, pixelRatio: 2 });
+				if (e.id === EXTREME_STRIPES && !map?.hasImage(EXTREME_STRIPES))
+					map?.addImage(EXTREME_STRIPES, extremeStripes(), { pixelRatio: 2 });
 			});
 			map.on('load', () => {
 				if (cancelled) return;
@@ -5463,5 +5472,9 @@
 	}
 	:global(.snowpin .d5) {
 		border-color: var(--d5);
+		/* Black alone is lost on a dark map: a red edge, as the danger chip has. */
+		box-shadow:
+			0 0 0 2px var(--d4),
+			0 1px 4px 2px rgb(0 0 0 / 0.35);
 	}
 </style>

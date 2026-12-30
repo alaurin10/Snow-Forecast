@@ -297,6 +297,7 @@
 	}
 	.lvl.dark {
 		color: #fff;
+		box-shadow: inset 0 0 0 1px var(--d4);
 	}
 	.seg {
 		display: flex;
