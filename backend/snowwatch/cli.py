@@ -343,32 +343,27 @@ def cmd_map(args: argparse.Namespace, settings: Settings) -> int:
 
 def cmd_ski_map(args: argparse.Namespace, settings: Settings) -> int:
     """Fetch the map's ski runs, lifts and peaks, and the rivers, creeks and lakes named
-    over imagery, from OpenStreetMap now, and the unofficial runs from CalTopo."""
+    over imagery, from OpenStreetMap now."""
     import httpx
 
-    from snowwatch import caltopo, osm, osmlabels
+    from snowwatch import osm, osmlabels
 
-    maps = get_forecast_config().map.caltopo_maps
     conn = connect(settings.database)
     points = [(b.lat, b.lon) for loc in service.list_locations(conn) for b in loc.bands[:1]]
     headers = {"User-Agent": settings.user_agent}
     with httpx.Client(headers=headers, follow_redirects=True) as client:
-        lines = caltopo.refresh(settings.caltopo_path, maps, client, force=True)
         wrote = osm.refresh(settings.osm_path, points, client, force=True)
         wrote_labels = osmlabels.refresh(settings.osm_labels_path, points, client, force=True)
-    files = [(settings.osm_path, wrote), (settings.osm_labels_path, wrote_labels)]
-    if maps:
-        files.append((settings.caltopo_path, lines))
-    for path, ok in files:
+    for path, ok in ((settings.osm_path, wrote), (settings.osm_labels_path, wrote_labels)):
         if not ok:
-            print(f"no new {path.name}: the fetch failed (see the warnings above)")
+            print(f"no new {path.name}: every Overpass server failed (see the warnings above)")
             continue
         kinds: dict[str, int] = {}
         for f in json.loads(path.read_text())["features"]:
             k = f["properties"]["kind"]
             kinds[k] = kinds.get(k, 0) + 1
         print(f"wrote {path}: " + ", ".join(f"{n} {k}s" for k, n in sorted(kinds.items())))
-    return 0 if all(ok for _, ok in files) else 1
+    return 0 if wrote and wrote_labels else 1
 
 
 def cmd_rebuild(args: argparse.Namespace, settings: Settings) -> int:

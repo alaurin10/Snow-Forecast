@@ -23,12 +23,12 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from snowwatch import (
     __version__,
-    caltopo,
     cpc,
     longrange,
     observations,
     overlays,
     spots,
+    unofficial,
     webcams,
 )
 from snowwatch.api import respcache
@@ -621,18 +621,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/osm/ski.geojson")
     def ski_map(request: Request) -> Response:
         """Ski runs, lifts, peaks, huts, trailheads, passes, cliffs, glaciers and ski routes
-        around the locations, and the unofficial runs (refreshed weekly by the worker, see
-        snowwatch/osm.py and snowwatch/caltopo.py)."""
-        ski, lines = settings.osm_path, settings.caltopo_path
+        around the locations (refreshed weekly by the worker, see snowwatch/osm.py), and the
+        unofficial runs (see snowwatch/unofficial.py)."""
+        ski, extra = settings.osm_path, settings.config_dir / "unofficial-runs.geojson"
+
+        def make() -> bytes:
+            fc = unofficial.add(json.loads(ski.read_bytes()), json.loads(extra.read_bytes()))
+            return json.dumps(fc, separators=(",", ":")).encode()
+
         try:
-            made_from = (ski.stat().st_mtime, lines.stat().st_mtime if lines.exists() else None)
-            body = keep("ski", made_from, lambda: caltopo.with_lines(ski.read_bytes(), lines))
+            body = keep("ski", (ski.stat().st_mtime, extra.stat().st_mtime), make)
         except OSError as e:  # missing, or replaced between the stat and the read
             raise HTTPException(503, "ski map data not fetched yet") from e
         return respcache.send(
             request,
             body,
-            cache_control="public, max-age=3600",
+            # Asked about each time (a 304 when it's the same): kept for an hour, new runs
+            # stayed off the map for that long after an update.
+            cache_control="public, no-cache",
             media_type="application/geo+json",
         )
 

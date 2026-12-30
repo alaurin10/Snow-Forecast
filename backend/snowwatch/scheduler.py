@@ -520,16 +520,15 @@ class Worker:
 
     def ski_map(self) -> None:
         """Ski runs, lifts and peaks, and the rivers, creeks and lakes named over imagery,
-        from OpenStreetMap, and the unofficial runs from CalTopo: weekly, or when locations
-        change. Each file is kept if its fetch fails."""
-        from snowwatch import caltopo, osm, osmlabels
+        from OpenStreetMap: weekly, or when locations change. Each file is kept if its
+        fetch fails."""
+        from snowwatch import osm, osmlabels
 
         try:
             conn = connect(self.settings.database)
             points = [(b.lat, b.lon) for loc in list_locations(conn) for b in loc.bands[:1]]
             headers = {"User-Agent": self.settings.user_agent}
             with httpx.Client(headers=headers, follow_redirects=True) as client:
-                caltopo.refresh(self.settings.caltopo_path, self.cfg.map.caltopo_maps, client)
                 osm.refresh(self.settings.osm_path, points, client)
                 osmlabels.refresh(self.settings.osm_labels_path, points, client)
         except Exception:
