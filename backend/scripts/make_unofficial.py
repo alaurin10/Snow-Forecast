@@ -63,7 +63,7 @@ def clean_name(title: str) -> tuple[str, str]:
     Chute" and "Billy Goat Chute" (apostrophes were lost on the way into CalTopo, and both
     are too long to write along a chute). A name pasted twice over is said once."""
     name = " ".join(title.replace("_", "'").split())
-    if twice := re.fullmatch(r"(.{4,}?) ?\1", name):
+    if twice := re.fullmatch(r"(.{8,}?) ?\1", name):
         name = twice[1]
     aka = re.fullmatch(r"(.+?) \(aka (.+)\)", name)
     return (aka[1], aka[2]) if aka else (name, "")

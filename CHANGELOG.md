@@ -28,6 +28,10 @@ Notable changes to Snow Watch. The format follows
   Cowlitz Chimneys' couloirs, and the long ways down the mountain (Fuhrer Finger, Muir
   Snowfield, Nisqually Chutes, Interglacier), named from zoom 12. Next to Crystal: Bullion
   Basin, Cement Basin and Basin Lake.
+- **Backcountry runs at Mount Baker and Shuksan.** 115 more: off the ski area on Mount Herman,
+  Table Mountain and Shuksan Arm (Rampzilla, Corner Pocket, Hemispheres), round Ptarmigan
+  Ridge, Barometer and Slate Mountains, Shuksan's faces and glaciers, and the volcano's ways
+  down (Coleman Deming, Easton, Squak and Boulder Glaciers).
 - **Overview, Calendar and the map's pins at the elevation you pick.** They were always at
   mid-mountain. A button over Overview's totals, and at the top of the Calendar, steps
   through Base, Mid and Summit for the whole app, with nothing to load and nothing moving.

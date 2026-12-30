@@ -33,6 +33,7 @@ def test_names() -> None:
         "Billy Goat Chute",
     )
     assert clean_name("Main Goat ChuteMain Goat Chute") == ("Main Goat Chute", "")
+    assert clean_name("Hush Hush") == ("Hush Hush", "")
     assert clean_name("Leaning Tree Chute (Niagaras)") == ("Leaning Tree Chute (Niagaras)", "")
 
 
