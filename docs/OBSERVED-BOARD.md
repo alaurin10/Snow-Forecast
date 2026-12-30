@@ -10,7 +10,7 @@ I can get an idea of what conditions will be like at a resort or backcountry sit
 
 1. **Measured only.** Every number is a station's own reading, at its own height. Nothing
    is adjusted to another place or height, and nothing is a model's estimate.
-2. **On the mountain means on the mountain.** The stations of the seeded locations are
+2. **On the mountain means on the mountain.** The stations of the locations we know are
    listed by hand in `config/observed-stations.yaml`. For any other location a station is
    on the mountain within 3 km of it and between 100 m below its base and 100 m above its
    summit, if it's a ski area's, an avalanche center's or a snow station. The rest are
