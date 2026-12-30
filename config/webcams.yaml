@@ -1,5 +1,6 @@
 # Webcams for the home installation's locations, gathered from each resort's webcam
-# page, the National Park Service, WSDOT and ODOT (18–19 Nov 2026).
+# page, the National Park Service, WSDOT and ODOT (18–19 Nov 2026; Jackson Hole and Big
+# Sky 30 Dec 2026).
 #
 # The worker applies this file by itself: merge a change and, once the server has
 # updated, each location whose entry changed gets these webcams (replacing its own) and
@@ -297,3 +298,76 @@ timberline:
   - name: US 26 Government Camp Maint.
     url: https://www.tripcheck.com/DynamicReports/Report/RoadConditionDetail/?RW=200
     image_url: https://tripcheck.com/RoadCams/cams/US26%20at%20Govn%20Camp%20Maint_pid1899.JPG
+
+jackson-hole-mountain-resort:
+  # Twelve of the resort's seventeen (the most a location takes). Left out: the base of the
+  # Teton lift, Teewinot, the tram line, Stilson, and Mountain View, stuck since 27 Dec 2026.
+  - name: Raymer Snow Stake (live)
+    url: https://www.jacksonhole.com/live-mountain-cams
+    image_url: https://cams.jacksonhole.com/webcam/raymersnowstake.jpg
+    video_url: https://camstreamer.com/embed/kT31I312wJm8LyVsY4E1uC1gTXzpGUTJvLkZGqGq
+  - name: Summit 360°
+    url: https://www.jacksonhole.com/live-mountain-cams
+    image_url: https://backend.roundshot.com/cams/81592a0cc1631500d6afefe900c304f0/medium
+    video_url: https://jacksonhole.roundshot.com/summit/
+  - name: Rendezvous Lodge 360°
+    url: https://www.jacksonhole.com/live-mountain-cams
+    image_url: https://backend.roundshot.com/cams/6f7dc91857e22fe329e8bdeef5ee5750/medium
+    video_url: https://jacksonhole.roundshot.com/rendezvous-lodge/
+  - name: Cody Bowl
+    url: https://www.jacksonhole.com/live-mountain-cams
+    image_url: https://cams.jacksonhole.com/webcam/codybowl.jpg
+  - name: Sublette Base
+    url: https://www.jacksonhole.com/live-mountain-cams
+    image_url: https://cams.jacksonhole.com/webcam/guncam.jpg
+  - name: Thunder Chair
+    url: https://www.jacksonhole.com/live-mountain-cams
+    image_url: https://cams.jacksonhole.com/webcam/tower2.jpg
+  - name: Summit of the Teton Lift
+    url: https://www.jacksonhole.com/live-mountain-cams
+    image_url: https://cams.jacksonhole.com/webcam/teton_lift_summit.jpg
+  - name: Casper Chair
+    url: https://www.jacksonhole.com/live-mountain-cams
+    image_url: https://cams.jacksonhole.com/webcam/casperchair.jpg
+  - name: Après Vous
+    url: https://www.jacksonhole.com/live-mountain-cams
+    image_url: https://cams.jacksonhole.com/webcam/AV-base.jpg
+  - name: Solitude Station
+    url: https://www.jacksonhole.com/live-mountain-cams
+    image_url: https://cams.jacksonhole.com/webcam/solitudestation.jpg
+  - name: Base of Bridger Gondola
+    url: https://www.jacksonhole.com/live-mountain-cams
+    image_url: https://cams.jacksonhole.com/webcam/gondi_bottom.jpg
+  - name: Tram Station
+    url: https://www.jacksonhole.com/live-mountain-cams
+    image_url: https://cams.jacksonhole.com/webcam/trambase.jpg
+
+big-sky-resort:
+  # The live ones stream on YouTube through CamStreamer, as Snoqualmie's do. Cascade and
+  # Andesite are Prism cameras: a new picture every five minutes at the same address.
+  - name: Headwaters Snow Stake (live)
+    url: https://www.bigskyresort.com/current-conditions/webcams
+    image_url: https://i.ytimg.com/vi/TsG0Utw13bs/hqdefault_live.jpg
+    video_url: https://camstreamer.com/embed/79477d2888e3958
+  - name: Andesite Snow Stake (live)
+    url: https://www.bigskyresort.com/current-conditions/webcams
+    image_url: https://i.ytimg.com/vi/usL8La5W0Fw/hqdefault_live.jpg
+    video_url: https://camstreamer.com/embed/d769e9f2b4ef400
+  - name: Lone Peak Tram (live)
+    url: https://www.bigskyresort.com/current-conditions/webcams
+    image_url: https://i.ytimg.com/vi/6iW7bdSavUo/hqdefault_live.jpg
+    video_url: https://camstreamer.com/embed/hcsmYlCWjirEU86zfXwaFGyX7w6GL3xJ3M3TkbZf
+  - name: Everett's 8800 (live)
+    url: https://www.bigskyresort.com/current-conditions/webcams
+    image_url: https://i.ytimg.com/vi/dMr-Jt_K3Cc/hqdefault_live.jpg
+    video_url: https://camstreamer.com/embed/dmy0fkeL3LXtkQnzlK5Td1QrVGSt08aM8IVVmE08
+  - name: Lone Mountain from Andesite
+    url: https://www.bigskyresort.com/current-conditions/webcams
+    image_url: https://storage.googleapis.com/prism-cam-00090/720.jpg
+  - name: Lone Mountain from Cascade
+    url: https://www.bigskyresort.com/current-conditions/webcams
+    image_url: https://storage.googleapis.com/prism-cam-00092/720.jpg
+  - name: Golf Course (live)
+    url: https://www.bigskyresort.com/current-conditions/webcams
+    image_url: https://i.ytimg.com/vi/jbp_LHziu3E/hqdefault_live.jpg
+    video_url: https://camstreamer.com/embed/bvRmCc5qmXcMEJ02xMlIAL4cg3291Tfj0pzIp9tW

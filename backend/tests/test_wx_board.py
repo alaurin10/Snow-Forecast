@@ -151,9 +151,16 @@ def test_a_listed_station_without_snow_yet_is_still_a_row(tmp_path: Path) -> Non
 
 def test_every_seed_location_lists_its_stations(cfg: ForecastConfig) -> None:
     seeds = yaml.safe_load((REPO_ROOT / "config" / "seed-locations.yaml").read_text())
-    assert set(cfg.observed_stations) == {x["id"] for x in seeds}
+    assert set(cfg.observed_stations) >= {x["id"] for x in seeds}
     crystal = cfg.observed_stations["crystal"]
     assert crystal.mountain == ["GRN62", "CCB59", "CMT46"] and crystal.wind == ["CMT69"]
+    # The home installation's names for three of them.
+    for seed, home in (
+        ("snoqualmie", "snoqualmie-pass"),
+        ("rainy", "maple-pass"),
+        ("sunshine", "banff-sunshine-village"),
+    ):
+        assert cfg.observed_stations[home] == cfg.observed_stations[seed]
 
 
 def test_five_days_on_the_places_clock(tmp_path: Path) -> None:

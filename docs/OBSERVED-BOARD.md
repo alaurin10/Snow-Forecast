@@ -10,7 +10,7 @@ I can get an idea of what conditions will be like at a resort or backcountry sit
 
 1. **Measured only.** Every number is a station's own reading, at its own height. Nothing
    is adjusted to another place or height, and nothing is a model's estimate.
-2. **On the mountain means on the mountain.** The stations of the seeded locations are
+2. **On the mountain means on the mountain.** The stations of the locations we know are
    listed by hand in `config/observed-stations.yaml`. For any other location a station is
    on the mountain within 3 km of it and between 100 m below its base and 100 m above its
    summit, if it's a ski area's, an avalanche center's or a snow station. The rest are
@@ -50,6 +50,8 @@ I can get an idea of what conditions will be like at a resort or backcountry sit
 | Sunshine | the village, 2,213 m | none | none |
 | Revelstoke | none | Mount Revelstoke 1,850 m (8.1 km), across the valley; the airport (3.2 km) | none |
 | Whistler | none: Roundhouse's daily record had 1 of the last 10 days | Callaghan Creek (13.9 km) and Valley | none |
+| Jackson Hole | Rendezvous Bowl 2,936 m, mid-mountain 2,507 m, base 2,015 m | Phillips Bench (10.8 km), Teton Pass (14.8 km) | the summit, 3,148 m, else Raymer |
+| Big Sky | Lone Mountain 2,688 m, Andesite 2,697 m | the Yellowstone Club's Timber Station (5.4 km) and base (3.9 km) | Timber Station, 2,865 m, else Andesite |
 
 ## How a reading becomes a number (`backend/snowwatch/wx/newsnow.py`)
 
