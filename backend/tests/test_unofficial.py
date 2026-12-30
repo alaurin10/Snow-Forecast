@@ -21,16 +21,26 @@ def test_api_serves_the_unofficial_runs_with_the_ski_map(settings: Settings) -> 
     first, *rest = r.json()["features"]
     runs = [f for f in rest if f["properties"]["kind"] == "unofficial"]
     assert first["properties"]["kind"] == "hut"
-    assert len(runs) == 133
-    names = {f["properties"]["name"] for f in runs}
-    assert {"Pinball Chute", "Faith's Left", "Main Goat Chute"} <= names
-    # Each has a whole line at Crystal, and an id of its own to find it by.
-    assert len({f["properties"]["osm"] for f in runs}) == len(runs)
-    for f in runs:
-        assert set(f["properties"]) - {"aka"} == {"kind", "name", "osm", "map"}
-        line = f["geometry"]["coordinates"]
-        assert len(line) >= 2
-        assert all(-121.52 < x < -121.46 and 46.89 < y < 46.98 for x, y in line)
+    spots = [f for f in rest if f["properties"]["kind"] == "unofficial-spot"]
+    # Each has a whole line at its own resort, and an id of its own to find it by.
+    places = {
+        "G1KCA0P": (133, (-121.52, 46.89, -121.46, 46.98), {"Pinball Chute", "Faith's Left"}),
+        "4151G2K": (152, (-123.0, 49.98, -122.72, 50.14), {"Krakatoa", "Banana Chute"}),
+    }
+    assert len({f["properties"]["osm"] for f in runs + spots}) == len(runs + spots)
+    for where, (count, (west, south, east, north), some) in places.items():
+        here = [f for f in runs if f["properties"]["map"] == where]
+        assert len(here) == count
+        assert some <= {f["properties"]["name"] for f in here}
+        for f in here:
+            assert set(f["properties"]) - {"aka", "type"} == {"kind", "name", "osm", "map"}
+            line = f["geometry"]["coordinates"]
+            assert len(line) >= 2
+            assert all(west < x < east and south < y < north for x, y in line)
+    assert "Coop's Couloir" in {f["properties"]["name"] for f in spots}
+    # Runs by one name side by side (Cowboy Ridge's four) are named once.
+    named = [f["properties"]["name"] for f in rest if f["properties"]["kind"] == "unofficial-name"]
+    assert named.count("Cowboy Ridge") == 1
     # Browsers ask again each time, so new runs show on the next load.
     assert r.headers["cache-control"] == "public, no-cache"
     same = {"If-None-Match": r.headers["etag"]}

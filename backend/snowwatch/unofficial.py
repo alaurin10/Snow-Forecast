@@ -1,5 +1,5 @@
-"""Unofficial runs (config/unofficial-runs.geojson, made by scripts/make_unofficial.py) for
-the Map page, beside OpenStreetMap's.
+"""Unofficial runs and named spots (config/unofficial-runs.geojson, made by
+scripts/make_unofficial.py) for the Map page, beside OpenStreetMap's runs.
 
 Some runs are in both: OpenStreetMap often has a short stroke where the other line follows
 the whole run. Those say so (`same`: the name OpenStreetMap has it by), and are shown once:
@@ -78,7 +78,7 @@ def add(ski: dict[str, Any], unofficial: dict[str, Any]) -> dict[str, Any]:
     names: list[dict[str, Any]] = []
     for f in unofficial["features"]:
         p = dict(f["properties"])
-        same = p.pop("same", None)
+        same, quiet = p.pop("same", None), p.pop("quiet", False)
         twins = [t for t in mapped.get(same, []) if _near(f["geometry"], t["geometry"])]
         for t in twins:
             t["properties"]["twin"] = True
@@ -87,6 +87,9 @@ def add(ski: dict[str, Any], unofficial: dict[str, Any]) -> dict[str, Any]:
                 p["aka"] = p["name"]
             p |= {"name": same, "difficulty": twins[0]["properties"].get("difficulty", "")}
         ski["features"].append({**f, "properties": p})
+        # Spots are named where they are; runs by one name side by side, on one of them.
+        if quiet or p["kind"] != "unofficial":
+            continue
         name = {k: p[k] for k in ("name", "difficulty") if k in p} | {"kind": "unofficial-name"}
         for line in name_lines(f["geometry"]["coordinates"]):
             shape = {"type": "LineString", "coordinates": line}

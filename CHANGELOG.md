@@ -15,6 +15,10 @@ Notable changes to Snow Watch. The format follows
   difficulty colour. The app keeps its own copy (`config/unofficial-runs.geojson`),
   tidied to read well: one way down each, named once, ending at the run it comes out on;
   chutes lie in their gullies and stop where the lidar shows them open out.
+- **Unofficial runs at Whistler Blackcomb, in bounds and out.** 152 more that OpenStreetMap
+  doesn't have, tidied the same way: 52 in the resort (Krakatoa, Molly's Reach, Corner
+  Pocket), and 100 in the backcountry beyond it along the Spearhead, dashed. And 149 named
+  spots, as dots with their names close in: cliffs, rolls and chutes too small for a line.
 - **Overview, Calendar and the map's pins at the elevation you pick.** They were always at
   mid-mountain. A button over Overview's totals, and at the top of the Calendar, steps
   through Base, Mid and Summit for the whole app, with nothing to load and nothing moving.

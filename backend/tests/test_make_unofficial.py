@@ -10,7 +10,8 @@ import pytest
 from snowwatch.settings import REPO_ROOT
 
 sys.path.insert(0, str(REPO_ROOT / "backend" / "scripts"))
-from make_unofficial import clean_name, length, smooth, tidy
+from make_unofficial import alike, clean_name, is_mapped, length, read, smooth, tidy
+from unofficial_maps import WHISTLER
 
 ROAD = [(-200.0, 0.0), (200.0, 0.0)]  # a runout, east to west
 
@@ -52,3 +53,54 @@ def test_corners_are_rounded_and_the_ends_stay() -> None:
     assert (0.0, 0.0) not in out
     assert min(math.dist(p, (0.0, 0.0)) for p in out) < 15
     assert smooth(line[:2])[0] == line[0] and smooth(line[:2])[-1] == line[1]
+
+
+def test_like_names() -> None:
+    assert alike("Bushwhip", "Bushwip (CLOSED FOR 2027)")
+    assert alike("Seppo's", "Seppos")
+    assert not alike("Ruby Chute", "Ruby Bowl")
+    assert not alike("", "")
+
+
+def test_a_run_openstreetmap_has_is_known_by_name_or_by_its_line() -> None:
+    line = [(0.0, 300.0), (0.0, 0.0)]
+    beside = [(40.0, 300.0), (40.0, 0.0)]
+    assert is_mapped("Adagio", line, [("Adagios", beside)])
+    assert not is_mapped("Adagio", line, [("Glissando", beside)])
+    # In two pieces, by another name.
+    pieces = [("Upper", [(5.0, 300.0), (5.0, 150.0)]), ("Lower", [(5.0, 150.0), (5.0, 0.0)])]
+    assert is_mapped("Adagio", line, pieces)
+    assert not is_mapped("Adagio", line, pieces[:1])
+
+
+def test_reads_whistlers_runs_and_pins_and_not_its_signs_or_roads() -> None:
+    def shape(title: str, folder: str, kind: str = "LineString", **style: str) -> dict:
+        at = [-122.9, 50.1] if kind == "Point" else [[-122.9, 50.1], [-122.9, 50.09]]
+        props = {"title": title, "folderId": folder, "pattern": "M-5 8 L0 -2", **style}
+        shape = {"type": kind, "coordinates": at}
+        return {"id": title, "properties": {"stroke": "#000000", **props}, "geometry": shape}
+
+    folders = [
+        {"id": i, "properties": {"class": "Folder", "title": t}}
+        for i, t in (("r", "Resort Runs"), ("s", "Spearhead Lines"), ("x", "Khybers"))
+    ]
+    data = [
+        shape("Krakatoa", "r", stroke="#FF0000"),
+        shape("Chekamus", "s"),
+        shape("Flute Main", "s"),
+        shape("Die Hard Sign Line", "r"),
+        shape("High Road", "r"),
+        shape("Some Hike", "r"),
+        shape("Goat Path", "r", stroke="#0000FF"),  # a traverse
+        shape("Fence", "r", pattern="M-4 0L4 0"),
+        shape("Flat Cliffs", "x"),
+        shape("Coop's Couloir", "r", "Point"),
+        shape("Heli Spot", "r", "Point"),
+    ]
+    got = read(WHISTLER, "4151G2K", {"result": {"state": {"features": folders + data}}})
+    assert [(p["kind"], p["name"], p.get("type", "")) for p, _ in got] == [
+        ("unofficial", "Krakatoa", ""),
+        ("unofficial", "Cheakamus", "backcountry"),
+        ("unofficial", "Flute Main", ""),
+        ("unofficial-spot", "Coop's Couloir", ""),
+    ]
