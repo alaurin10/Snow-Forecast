@@ -26,14 +26,15 @@ def test_api_serves_the_unofficial_runs_with_the_ski_map(settings: Settings) -> 
         "G1KCA0P": (133, (-121.52, 46.89, -121.46, 46.98), {"Pinball Chute", "Faith's Left"}),
         "4151G2K": (159, (-123.0, 49.98, -122.72, 50.14), {"Krakatoa", "Banana Chute"}),
     }
-    # Baker and Shuksan, Stevens Pass, Snoqualmie Pass, and Rainier with the backcountry by
-    # Crystal: each from several maps.
+    # Baker and Shuksan, the North Cascades, Stevens Pass, Snoqualmie Pass, and Rainier with
+    # the backcountry by Crystal: each from several maps.
     known = set(places)
     for f in runs:
         if f["properties"]["map"] not in known:
-            y = f["geometry"]["coordinates"][0][1]
+            x, y = f["geometry"]["coordinates"][0]
             areas = ((48, "baker"), (47.6, "stevens"), (47.2, "pass"), (0, "rainier"))
-            f["properties"]["map"] = next(area for south, area in areas if y > south)
+            area = next(area for south, area in areas if y > south)
+            f["properties"]["map"] = "cascades" if area == "baker" and x > -121.4 else area
     box = (-121.53, 47.35, -121.27, 47.53)
     places["pass"] = (84, box, {"Hayden's Hallway", "Oyster Couloir", "Holy Diver"})
     box = (-121.82, 46.74, -121.42, 46.97)
@@ -42,6 +43,8 @@ def test_api_serves_the_unofficial_runs_with_the_ski_map(settings: Settings) -> 
     places["baker"] = (115, box, {"Hush Hush", "Coleman Headwall", "Stoneman Couloir"})
     box = (-121.12, 47.71, -120.77, 47.86)
     places["stevens"] = (68, box, {"Highlands Bowl", "Lichtenslot", "Fleur-de-Lis"})
+    box = (-121.28, 48.40, -120.58, 48.76)
+    places["cascades"] = (27, box, {"Birthday Tour", "Spire Gully", "Quien Sabe Glacier"})
     assert len({f["properties"]["osm"] for f in runs}) == len(runs)
     for where, (count, (west, south, east, north), some) in places.items():
         here = [f for f in runs if f["properties"]["map"] == where]

@@ -89,7 +89,7 @@
 		{
 			name: 'CalTopo',
 			href: 'https://caltopo.com/',
-			what: 'Unofficial runs at Crystal Mountain, Whistler, Snoqualmie Pass, Stevens Pass, Mount Rainier and Mount Baker, from public maps',
+			what: 'Unofficial runs at Crystal Mountain, Whistler, Snoqualmie Pass, Stevens Pass, Mount Rainier, Mount Baker and the North Cascades, from public maps',
 			terms: 'The map’s authors’'
 		},
 		{

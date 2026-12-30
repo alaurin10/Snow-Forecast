@@ -40,6 +40,9 @@ Notable changes to Snow Watch. The format follows
 - **Backcountry runs round Stevens Pass.** 68 more: Highlands Bowl and Big Chief Mountain,
   Josephine and Susan Jane, Skyline Ridge and Tye Peak, Yodelin, Lake Valhalla and
   Lichtenberg, Tunnel Creek, Jim Hill, Arrowhead and Dirtyface.
+- **Backcountry runs in the North Cascades.** 27 of the big ones: round Washington and Rainy
+  Passes (Birthday Tour, Spire Gully, Whistler Couloir, Silver Star Glacier), Cascade Pass
+  (Sahale Arm, Quien Sabe Glacier, Eldorado) and Ruby Mountain.
 - **Overview, Calendar and the map's pins at the elevation you pick.** They were always at
   mid-mountain. A button over Overview's totals, and at the top of the Calendar, steps
   through Base, Mid and Summit for the whole app, with nothing to load and nothing moving.
