@@ -8,6 +8,10 @@ Notable changes to Snow Watch. The format follows
 
 ### Added
 
+- **Webcams and stations for Jackson Hole and Big Sky.** Twelve cameras at Jackson Hole (the
+  Raymer snow stake live, the summit and Rendezvous Lodge all round) and seven at Big Sky
+  (two snow stakes, the tram and Everett's live). The Observed tab has each mountain's own
+  stations: Rendezvous Bowl, mid-mountain and the base; Lone Mountain and Andesite.
 - **Unofficial runs at Crystal Mountain on the map.** The 133 named chutes, faces and lines
   from a public CalTopo map, in pink from zoom 12 with their names from 13.5. Tap one for
   its profile: distance, drop and steepness. **Unofficial** in Layers switches them on and

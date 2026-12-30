@@ -50,6 +50,8 @@ I can get an idea of what conditions will be like at a resort or backcountry sit
 | Sunshine | the village, 2,213 m | none | none |
 | Revelstoke | none | Mount Revelstoke 1,850 m (8.1 km), across the valley; the airport (3.2 km) | none |
 | Whistler | none: Roundhouse's daily record had 1 of the last 10 days | Callaghan Creek (13.9 km) and Valley | none |
+| Jackson Hole | Rendezvous Bowl 2,936 m, mid-mountain 2,507 m, base 2,015 m | Phillips Bench (10.8 km), Teton Pass (14.8 km) | the summit, 3,148 m, else Raymer |
+| Big Sky | Lone Mountain 2,688 m, Andesite 2,697 m | the Yellowstone Club's Timber Station (5.4 km) and base (3.9 km) | Timber Station, 2,865 m, else Andesite |
 
 ## How a reading becomes a number (`backend/snowwatch/wx/newsnow.py`)
 

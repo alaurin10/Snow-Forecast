@@ -39,3 +39,14 @@ revelstoke:
 
 sunshine:
   mountain: [SUNQ1] # the village
+
+# Raymer has a depth sensor too, but it reads 5 m for most hours: only its wind is used.
+jackson-hole-mountain-resort:
+  mountain: [JHRV, JHMWY, JHB] # Rendezvous Bowl, mid-mountain, base (since 30 Dec 2026)
+  nearby: ["689:WY:SNTL", M12WY] # Phillips Bench, Teton Pass
+  wind: [JHS, JHR] # the summit; Raymer
+
+big-sky-resort:
+  mountain: ["590:MT:SNTL", YCAND] # Lone Mountain, Andesite (since 28 Dec 2026)
+  nearby: [YCTIM, YCBAS] # the Yellowstone Club's Timber Station and base
+  wind: [YCTIM, YCAND] # nothing on Lone Peak is shared with NOAA
