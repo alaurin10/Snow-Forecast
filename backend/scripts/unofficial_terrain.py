@@ -1,0 +1,166 @@
+"""Where a chute is, by the ground: for make_unofficial.py.
+
+Many chutes were drawn from the ridge to the valley floor, though they are only chutes at the
+top: below, they open onto the same smooth slope as their neighbours, and a dozen lines ran
+down it side by side. On lidar terrain the difference is plain. In a chute the ground is
+steeper than loose snow and scree lie at (about 38°), or has walls either side; on the slope
+below it is even, 33 to 36°, and flat across.
+
+Heights are Mapterhorn's (USGS 3DEP lidar here), 1.6 m a pixel, fetched as needed.
+"""
+
+from __future__ import annotations
+
+import io
+import math
+import urllib.request
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+
+import numpy as np
+from PIL import Image
+
+Array = np.ndarray
+Pt = tuple[float, float]
+# Heights (m) at points in metres, east and north.
+Height = Callable[[Array, Array], Array]
+
+STEP = 5.0  # metres along a line
+WALL = 14.0  # how far either side the walls are looked for
+WALLED = 1.3  # metres higher there, on average: a gully
+STEEP = 38.0  # degrees: more than the slopes below lie at
+SLOPE = 33.0  # a gully less steep than this is a stream bed on the way out
+FLAT = 28.0  # the pitch is over
+FAN = 45.0  # metres shown past the chute, where it opens out
+SHORTEST = 110.0
+ASIDE = 8.0  # how far a line is moved into its gully
+
+
+def along(line: list[Pt], step: float = STEP) -> tuple[Array, Array, Array]:
+    """Distances and points every `step` metres, the end included."""
+    p = np.array(line, float)
+    d = np.r_[0.0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]
+    t = np.linspace(0, d[-1], max(2, round(d[-1] / step) + 1))
+    return t, np.interp(t, d, p[:, 0]), np.interp(t, d, p[:, 1])
+
+
+def ground(height: Height, x: Array, y: Array) -> tuple[Array, Array, Array]:
+    """The slope in degrees, and the unit vector across it, at each point."""
+    r = 6.0
+    gx = (height(x + r, y) - height(x - r, y)) / (2 * r)
+    gy = (height(x, y + r) - height(x, y - r)) / (2 * r)
+    g = np.hypot(gx, gy) + 1e-9
+    return np.degrees(np.arctan(g)), -gy / g, gx / g
+
+
+def walls(height: Height, x: Array, y: Array, ax: Array, ay: Array) -> Array:
+    """How much higher the ground is either side, on average, across the slope."""
+    w = WALL
+    sides = height(x + ax * w, y + ay * w) + height(x - ax * w, y - ay * w)
+    return sides / 2 - height(x, y)
+
+
+def smoothed(values: Array, weights: Array, reach: float) -> Array:
+    """A weighted running mean, `reach` metres (one standard deviation) along the line."""
+    i = np.arange(len(values))[:, None] * STEP
+    k = np.exp(-(((i - i.T) / reach) ** 2) / 2) * weights
+    return (k @ values) / (k.sum(axis=1) + 1e-9)
+
+
+def into_gully(height: Height, line: list[Pt]) -> list[Pt]:
+    """The line moved sideways, by 8 m at most, to where the ground has its walls either side;
+    unmoved where there's no gully."""
+    _, x, y = along(line)
+    _, ax, ay = ground(height, x, y)
+    offsets = np.arange(-ASIDE, ASIDE + 1, 2.0)
+    depth = np.array([walls(height, x + ax * o, y + ay * o, ax, ay) for o in offsets])
+    depth -= 0.03 * np.abs(offsets)[:, None]  # no further than it has to
+    best = depth.argmax(axis=0)
+    deep = depth[best, np.arange(len(x))]
+    weight = np.clip(deep - WALLED, 0, 2)
+    # Points with no gully hold the line where it is, lightly.
+    move = smoothed(np.where(weight > 0, offsets[best], 0.0), weight + 0.3, 25.0)
+    # The way across turns with every bump: as smooth as the move itself.
+    even = np.ones(len(x))
+    dx, dy = (smoothed(v * move, even, 15.0) for v in (ax, ay))
+    return [(float(a), float(b)) for a, b in zip(x + dx, y + dy, strict=True)]
+
+
+def chute_end(height: Height, line: list[Pt]) -> float | None:
+    """How far down the line its chute has opened out; None if it isn't one."""
+    t, x, y = along(line)
+    slope, ax, ay = ground(height, x, y)
+    slope = smoothed(slope, np.ones(len(t)), 5.0)
+    depth = np.max(
+        [walls(height, x + ax * o, y + ay * o, ax, ay) for o in np.arange(-8, 9, 4.0)], axis=0
+    )
+    depth = smoothed(depth, np.ones(len(t)), 5.0)
+    chute = (slope >= STEEP) | ((depth >= WALLED) & (slope >= SLOPE))
+    if chute.sum() * STEP < 15:
+        return None
+    # A second steep step after a long gap is another feature, further down.
+    at = np.flatnonzero(chute)
+    breaks = np.flatnonzero(np.diff(at) * STEP > 90)
+    last = at[breaks[0]] if len(breaks) else at[-1]
+    end = t[last] + FAN
+    flat = np.flatnonzero((slope < FLAT) & (np.arange(len(t)) > last))
+    if len(flat):
+        end = min(end, t[flat[0]])
+    return float(max(end, SHORTEST))
+
+
+# ---- Mapterhorn's tiles ---------------------------------------------------------------
+
+ZOOM = 15
+SIZE = 512
+TILES = "https://tiles.mapterhorn.com/{z}/{x}/{y}.webp"
+
+
+def _pixel(lon: Array, lat: Array) -> tuple[Array, Array]:
+    n = 2**ZOOM * SIZE
+    return (lon + 180) / 360 * n, (1 - np.arcsinh(np.tan(np.radians(lat))) / math.pi) / 2 * n
+
+
+def _tile(key: tuple[int, int]) -> Array:
+    url = TILES.format(z=ZOOM, x=key[0], y=key[1])
+    req = urllib.request.Request(url, headers={"User-Agent": "snowwatch"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        a = np.asarray(Image.open(io.BytesIO(r.read())).convert("RGB")).astype(float)
+    return a[..., 0] * 256 + a[..., 1] + a[..., 2] / 256 - 32768
+
+
+def _blur(a: Array, r: int) -> Array:
+    """A running mean of 2r+1 pixels each way."""
+    for axis in (0, 1):
+        pad = [(r + 1, r) if i == axis else (0, 0) for i in (0, 1)]
+        c = np.cumsum(np.pad(a, pad, mode="edge"), axis=axis)
+        n = c.shape[axis]
+        hi, lo = np.arange(2 * r + 1, n), np.arange(n - 2 * r - 1)
+        a = (np.take(c, hi, axis) - np.take(c, lo, axis)) / (2 * r + 1)
+    return a
+
+
+def lidar(
+    west: float, south: float, east: float, north: float, to_lonlat: Callable[..., tuple]
+) -> Height:
+    """The heights over a box, smoothed over about 8 m."""
+    (x0, x1), (y0, y1) = (
+        np.floor(np.sort(v) / SIZE).astype(int)
+        for v in _pixel(np.array([west, east]), np.array([south, north]))
+    )
+    keys = [(x, y) for y in range(y0, y1 + 1) for x in range(x0, x1 + 1)]
+    with ThreadPoolExecutor(8) as ex:
+        tiles = dict(zip(keys, ex.map(_tile, keys), strict=True))
+    rows = [np.hstack([tiles[x, y] for x in range(x0, x1 + 1)]) for y in range(y0, y1 + 1)]
+    z = _blur(np.vstack(rows), 2)
+
+    def height(x: Array, y: Array) -> Array:
+        px, py = _pixel(*to_lonlat(np.asarray(x, float), np.asarray(y, float)))
+        px, py = px - x0 * SIZE - 0.5, py - y0 * SIZE - 0.5
+        i = np.clip(np.floor(px).astype(int), 0, z.shape[1] - 2)
+        j = np.clip(np.floor(py).astype(int), 0, z.shape[0] - 2)
+        u, v = px - i, py - j
+        top = z[j, i] * (1 - u) + z[j, i + 1] * u
+        return top * (1 - v) + (z[j + 1, i] * (1 - u) + z[j + 1, i + 1] * u) * v
+
+    return height

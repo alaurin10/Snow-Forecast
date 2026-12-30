@@ -4,7 +4,8 @@ which the API adds to the ski map's file (snowwatch/unofficial.py) and the map d
 From public CalTopo maps (G1KCA0P: Crystal Mountain), as the JSON their own page reads.
 Every named line is kept, without who drew it, and tidied to read well on the map rather
 than to match the original (`tidy`): one way down where several laps were drawn, no second
-line along a run that's already there, and ends that meet the run they come out on. The app
+line along a run that's already there, ends that meet the run they come out on, and chutes
+in their gullies, stopping where they open out (unofficial_terrain.py). The app
 never asks CalTopo: run this by hand to take a map's changes, or to add another map, with
 the ski map's file as the app serves it (OpenStreetMap's runs, to tidy against):
 
@@ -26,6 +27,8 @@ import sys
 from itertools import pairwise
 from pathlib import Path
 from typing import Any
+
+from unofficial_terrain import chute_end, into_gully, lidar
 
 from snowwatch.osm import simplify
 
@@ -78,6 +81,18 @@ LAPS = {
     "Snag Chute": [*range(7, 14), 3, 4],
     "The Doors": [*range(0, 6), *range(23, 27)],
 }
+
+# Not chutes, though some of their ground is steep: drawn to the end, as is anything longer
+# than this (metres).
+WHOLE = {
+    "Boxcar",
+    "Damn Fine Forest",
+    "Elizabeth Lake (Run)",
+    "SE Right Lower Field",
+    "Sparkle Trees",
+    "The Doors",
+}
+LONG = 600.0
 
 # Metres. A line this near another, for this long from either end, is the same track there.
 BESIDE = 12.0
@@ -178,11 +193,14 @@ def crossings(line: Line, lines: list[Line]) -> list[float]:
     return out
 
 
-def tidy_end(line: Line, mapped: list[Line], ours: list[Line]) -> Line:
+def tidy_end(
+    line: Line, mapped: list[Line], ours: list[Line], join: float = SHORT, spare: float = 0.4
+) -> Line:
     """A line whose far end meets the run it comes out on: the stretch along that run goes,
-    or what's past it, or the gap before it is closed. At least 60% of the line stays."""
+    or what's past it, or the gap before it is closed (`join`: gaps up to this). No more than
+    the `spare` share of the line goes."""
     whole = length(line)
-    room = 0.4 * whole
+    room = spare * whole
     every = mapped + ours
     past = [
         x
@@ -205,17 +223,26 @@ def tidy_end(line: Line, mapped: list[Line], ours: list[Line]) -> Line:
         ahead = cut(line, 0, whole - shared + min(shared, MERGE))[-1]
         return [*cut(line, 0, whole - shared), nearest(ahead, every)[1]]
     gap, to = nearest(line[-1], every)
-    return [*line, to] if 0.5 < gap <= SHORT and turn(line[-2], line[-1], to) <= 60 else line
+    return [*line, to] if 0.5 < gap <= join and turn(line[-2], line[-1], to) <= 60 else line
 
 
-def tidy(lines: dict[str, Line], mapped: list[Line], first: set[str]) -> dict[str, Line]:
+def tidy(
+    lines: dict[str, Line],
+    mapped: list[Line],
+    first: set[str],
+    chutes: frozenset[str] = frozenset(),
+) -> dict[str, Line]:
     """Every line tidied against the mapped runs and those before it: runs OpenStreetMap has
-    too (`first`), then the longest, since the short ones branch off the long."""
+    too (`first`), then the longest, since the short ones branch off the long. `chutes` end
+    in the open, wherever that is."""
     out: dict[str, Line] = {}
     for key in sorted(lines, key=lambda k: (k not in first, -length(lines[k]))):
         done = list(out.values())
-        line = tidy_end(lines[key], mapped, done)
-        out[key] = smooth(tidy_end(line[::-1], mapped, done)[::-1])
+        line = tidy_end(lines[key], mapped, done, 0 if key in chutes else SHORT)
+        # The way in can be most of a chute's line: a traverse along the ridge with its
+        # neighbours. Tops stay apart unless they all but touch.
+        line = tidy_end(line[::-1], mapped, done, BESIDE, 0.6)[::-1]
+        out[key] = smooth(line)
     return out
 
 
@@ -264,7 +291,23 @@ def to_features(map_id: str, data: dict[str, Any], ski: dict[str, Any]) -> list[
         line = metres(g["coordinates"])
         if any(math.hypot(*q) < 10_000 for q in line):
             mapped.append(line)
-    done = tidy(lines, mapped, {k for k, p in props.items() if "same" in p})
+
+    def lonlat(x: Any, y: Any) -> tuple[Any, Any]:
+        return x / kx + lon0, y / ky + lat0
+
+    xs, ys = zip(*(q for line in lines.values() for q in line), strict=True)
+    height = lidar(*lonlat(min(xs) - 50, min(ys) - 50), *lonlat(max(xs) + 50, max(ys) + 50), lonlat)
+    chutes = set()
+    for k, line in lines.items():
+        if props[k]["name"] in WHOLE or length(line) > LONG:
+            continue
+        lines[k] = into_gully(height, line)
+        end = chute_end(height, lines[k])
+        if end is not None and end < length(lines[k]):
+            lines[k] = cut(lines[k], 0, end)
+            chutes.add(k)
+    same = {k for k, p in props.items() if "same" in p}
+    done = tidy(lines, mapped, same, frozenset(chutes))
     out = [
         {
             "type": "Feature",

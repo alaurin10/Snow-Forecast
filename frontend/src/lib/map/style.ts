@@ -910,18 +910,16 @@ export function skiLayers(
 			type: 'symbol',
 			source: 'ski',
 			minzoom: 13.5,
-			filter: UNOFFICIAL,
+			filter: ['==', ['get', 'kind'], 'unofficial-name'],
 			layout: {
 				visibility: uv,
-				// Once each, at the middle: repeated along dozens of short lines side by side,
-				// the names hid the runs. Close in, where the middle can be off the screen, along
-				// the line.
-				'symbol-placement': ['step', ['zoom'], 'line-center', 16, 'line'],
+				// Once each, at the middle of lines made for the names (snowwatch/unofficial.py):
+				// repeated along dozens of short runs side by side, they hid the runs.
+				'symbol-placement': 'line-center',
 				'text-field': NAME,
 				'text-font': FONT,
 				'text-size': ['interpolate', ['linear'], ['zoom'], 13, 10.5, 17, 14],
 				'text-pitch-alignment': 'viewport',
-				'symbol-spacing': 700,
 				'text-max-angle': 50,
 				'text-offset': [0, -0.9]
 			},
