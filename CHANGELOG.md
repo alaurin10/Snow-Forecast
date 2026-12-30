@@ -37,6 +37,9 @@ Notable changes to Snow Watch. The format follows
   Table Mountain and Shuksan Arm (Rampzilla, Corner Pocket, Hemispheres), round Ptarmigan
   Ridge, Barometer and Slate Mountains, Shuksan's faces and glaciers, and the volcano's ways
   down (Coleman Deming, Easton, Squak and Boulder Glaciers).
+- **Backcountry runs round Stevens Pass.** 68 more: Highlands Bowl and Big Chief Mountain,
+  Josephine and Susan Jane, Skyline Ridge and Tye Peak, Yodelin, Lake Valhalla and
+  Lichtenberg, Tunnel Creek, Jim Hill, Arrowhead and Dirtyface.
 - **Overview, Calendar and the map's pins at the elevation you pick.** They were always at
   mid-mountain. A button over Overview's totals, and at the top of the Calendar, steps
   through Base, Mid and Summit for the whole app, with nothing to load and nothing moving.
