@@ -3,9 +3,10 @@ the Map page, beside OpenStreetMap's.
 
 Some runs are in both: OpenStreetMap often has a short stroke where the other line follows
 the whole run. Those say so (`same`: the name OpenStreetMap has it by), and are shown once:
-the whole line takes the mapped run's name and difficulty, and the mapped one is marked
-`twin`, which the map leaves out while unofficial runs are on. Matched each time, by name
-and place, so a run OpenStreetMap drops or renames just goes back to being unofficial.
+the whole line takes the mapped run's name and difficulty (its own name goes in `aka`), and
+the mapped one is marked `twin`, which the map leaves out while unofficial runs are on.
+Matched each time, by name and place, so a run OpenStreetMap drops or renames just goes back
+to being unofficial.
 """
 
 from __future__ import annotations
@@ -49,6 +50,8 @@ def add(ski: dict[str, Any], unofficial: dict[str, Any]) -> dict[str, Any]:
         for t in twins:
             t["properties"]["twin"] = True
         if twins:
+            if p["name"].casefold() != same.casefold():
+                p["aka"] = p["name"]
             p |= {"name": same, "difficulty": twins[0]["properties"].get("difficulty", "")}
         ski["features"].append({**f, "properties": p})
     return ski

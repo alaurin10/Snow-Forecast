@@ -12,7 +12,8 @@ Notable changes to Snow Watch. The format follows
   from a public CalTopo map, in pink from zoom 12 with their names from 13.5. Tap one for
   its profile: distance, drop and steepness. **Unofficial** in Layers switches them on and
   off. A run OpenStreetMap has too shows once: the whole line, with its official name and
-  difficulty colour. The app keeps its own copy (`config/unofficial-runs.geojson`).
+  difficulty colour. The app keeps its own copy (`config/unofficial-runs.geojson`),
+  tidied to read well: one way down each, named once, ending at the run it comes out on.
 - **Overview, Calendar and the map's pins at the elevation you pick.** They were always at
   mid-mountain. A button over Overview's totals, and at the top of the Calendar, steps
   through Base, Mid and Summit for the whole app, with nothing to load and nothing moving.

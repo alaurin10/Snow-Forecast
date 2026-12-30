@@ -913,13 +913,16 @@ export function skiLayers(
 			filter: UNOFFICIAL,
 			layout: {
 				visibility: uv,
-				'symbol-placement': 'line',
+				// Once each, at the middle: repeated along dozens of short lines side by side,
+				// the names hid the runs. Close in, where the middle can be off the screen, along
+				// the line.
+				'symbol-placement': ['step', ['zoom'], 'line-center', 16, 'line'],
 				'text-field': NAME,
 				'text-font': FONT,
 				'text-size': ['interpolate', ['linear'], ['zoom'], 13, 10.5, 17, 14],
 				'text-pitch-alignment': 'viewport',
-				'symbol-spacing': 280,
-				'text-max-angle': 40,
+				'symbol-spacing': 700,
+				'text-max-angle': 50,
 				'text-offset': [0, -0.9]
 			},
 			paint: { 'text-color': unofficialColor('#a8126a'), ...LABEL_PAINT }
@@ -939,7 +942,7 @@ export function skiLayers(
 				// Face the viewer when tilted, so names on steep runs stay readable.
 				'text-pitch-alignment': 'viewport',
 				'text-letter-spacing': 0.02,
-				'symbol-spacing': 280,
+				'symbol-spacing': 450,
 				'text-max-angle': 35,
 				// Beside the run rather than on it, so a dark line doesn't swallow the name.
 				'text-offset': [0, -0.9]

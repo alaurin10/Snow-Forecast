@@ -25,7 +25,7 @@ def test_api_serves_the_unofficial_runs_with_the_ski_map(settings: Settings) -> 
     # Each has a whole line at Crystal, and an id of its own to find it by.
     assert len({f["properties"]["osm"] for f in runs}) == len(runs)
     for f in runs:
-        assert set(f["properties"]) == {"kind", "name", "osm", "map"}
+        assert set(f["properties"]) - {"aka"} == {"kind", "name", "osm", "map"}
         line = f["geometry"]["coordinates"]
         assert len(line) >= 2
         assert all(-121.52 < x < -121.46 and 46.89 < y < 46.98 for x, y in line)
@@ -66,6 +66,7 @@ def test_a_run_in_both_is_shown_once_by_its_mapped_name_and_grade() -> None:
     assert [f["properties"].get("twin", False) for f in out[:4]] == [True, False, False, False]
     baby, k2, bowl = (f["properties"] for f in out[4:])
     assert (baby["name"], baby["difficulty"]) == ("Screaming Babies", "expert")
+    assert baby["aka"] == "Screaming Baby"
     # Not mapped (a lift isn't a run), or not the same: as they were.
     assert k2 == {"kind": "unofficial", "name": "K2"}
     assert bowl == {"kind": "unofficial", "name": "Bowl"}

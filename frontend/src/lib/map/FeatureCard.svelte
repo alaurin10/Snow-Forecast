@@ -168,6 +168,12 @@
 					<dd title={item.detail}>{item.detail}</dd>
 				</div>
 			{/if}
+			{#if item.aka}
+				<div>
+					<dt>Also</dt>
+					<dd title={item.aka}>{item.aka}</dd>
+				</div>
+			{/if}
 			{#if item.ele != null}
 				<div>
 					<dt>Elevation</dt>
