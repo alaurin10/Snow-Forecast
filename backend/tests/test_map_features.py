@@ -275,7 +275,10 @@ def test_api_serves_reports_gzipped(client: TestClient, settings: Settings) -> N
     settings.osm_path.write_text('{"type":"FeatureCollection","features":[]}')
     r = client.get("/api/osm/ski.geojson", headers={"Accept-Encoding": "gzip"})
     assert r.status_code == 200 and r.headers["content-encoding"] == "gzip"
-    assert {f["properties"]["kind"] for f in r.json()["features"]} == {"unofficial"}
+    assert {f["properties"]["kind"] for f in r.json()["features"]} == {
+        "unofficial",
+        "unofficial-name",
+    }
 
 
 def test_nearby_lists_close_reports(

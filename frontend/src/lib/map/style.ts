@@ -910,16 +910,17 @@ export function skiLayers(
 			type: 'symbol',
 			source: 'ski',
 			minzoom: 13.5,
-			filter: UNOFFICIAL,
+			filter: ['==', ['get', 'kind'], 'unofficial-name'],
 			layout: {
 				visibility: uv,
-				'symbol-placement': 'line',
+				// Once each, at the middle of lines made for the names (snowwatch/unofficial.py):
+				// repeated along dozens of short runs side by side, they hid the runs.
+				'symbol-placement': 'line-center',
 				'text-field': NAME,
 				'text-font': FONT,
 				'text-size': ['interpolate', ['linear'], ['zoom'], 13, 10.5, 17, 14],
 				'text-pitch-alignment': 'viewport',
-				'symbol-spacing': 280,
-				'text-max-angle': 40,
+				'text-max-angle': 50,
 				'text-offset': [0, -0.9]
 			},
 			paint: { 'text-color': unofficialColor('#a8126a'), ...LABEL_PAINT }
@@ -939,7 +940,7 @@ export function skiLayers(
 				// Face the viewer when tilted, so names on steep runs stay readable.
 				'text-pitch-alignment': 'viewport',
 				'text-letter-spacing': 0.02,
-				'symbol-spacing': 280,
+				'symbol-spacing': 450,
 				'text-max-angle': 35,
 				// Beside the run rather than on it, so a dark line doesn't swallow the name.
 				'text-offset': [0, -0.9]

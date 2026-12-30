@@ -355,7 +355,10 @@ def test_api_serves_ski_map_and_glyphs(settings: Settings, monkeypatch: Any) -> 
     settings.osm_path.write_text('{"type":"FeatureCollection","features":[]}')
     r = client.get("/api/osm/ski.geojson")
     assert r.status_code == 200
-    assert {f["properties"]["kind"] for f in r.json()["features"]} == {"unofficial"}
+    assert {f["properties"]["kind"] for f in r.json()["features"]} == {
+        "unofficial",
+        "unofficial-name",
+    }
 
     monkeypatch.setattr(
         tiles, "glyphs", lambda cache, stack, rng: b"pbf" if stack == "Open Sans Semibold" else None

@@ -27,6 +27,8 @@ export interface HereItem {
 	osm?: string;
 	/** The feature on openstreetmap.org, when its id is known, or its CalTopo map. */
 	link?: string;
+	/** A run's other name. */
+	aka?: string;
 	/** Whose map a run is from, when it isn't OpenStreetMap's. */
 	source?: string;
 	/** The ATES file it came from. */
@@ -172,6 +174,7 @@ export function hereItems(hits: Hit[], units: UnitSystem, lines: SkiLines | null
 					line: (id && lines?.get(id)) || rendered(h.geometry),
 					osm: id,
 					link: /^[A-Za-z0-9]+$/.test(map) ? `https://caltopo.com/m/${map}` : undefined,
+					aka: str(p.aka) || undefined,
 					source: 'CalTopo'
 				},
 				`r:${id || name}`
