@@ -26,16 +26,19 @@ def test_api_serves_the_unofficial_runs_with_the_ski_map(settings: Settings) -> 
         "G1KCA0P": (133, (-121.52, 46.89, -121.46, 46.98), {"Pinball Chute", "Faith's Left"}),
         "4151G2K": (159, (-123.0, 49.98, -122.72, 50.14), {"Krakatoa", "Banana Chute"}),
     }
-    # Round Snoqualmie Pass, and Rainier with the backcountry by Crystal: from several maps.
+    # Baker and Shuksan, Snoqualmie Pass, and Rainier with the backcountry by Crystal: each
+    # from several maps.
     known = set(places)
     for f in runs:
         if f["properties"]["map"] not in known:
-            north = f["geometry"]["coordinates"][0][1] > 47.2
-            f["properties"]["map"] = "pass" if north else "rainier"
+            y = f["geometry"]["coordinates"][0][1]
+            f["properties"]["map"] = "baker" if y > 48 else "pass" if y > 47.2 else "rainier"
     box = (-121.53, 47.35, -121.27, 47.53)
     places["pass"] = (84, box, {"Hayden's Hallway", "Oyster Couloir", "Holy Diver"})
     box = (-121.82, 46.74, -121.42, 46.97)
     places["rainier"] = (46, box, {"Fuhrer Finger", "Haight-Ashbury", "Cement Basin"})
+    box = (-121.88, 48.72, -121.53, 48.91)
+    places["baker"] = (115, box, {"Hush Hush", "Coleman Headwall", "Stoneman Couloir"})
     assert len({f["properties"]["osm"] for f in runs}) == len(runs)
     for where, (count, (west, south, east, north), some) in places.items():
         here = [f for f in runs if f["properties"]["map"] == where]
