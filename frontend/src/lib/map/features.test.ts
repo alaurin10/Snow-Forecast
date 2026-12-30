@@ -209,6 +209,10 @@ describe('what a tap landed on', () => {
 			source: 'CalTopo'
 		});
 		expect(here[1].link).toBeUndefined();
+		// One that's a mapped run too: by its grade.
+		const both = hit('K2');
+		both.properties.difficulty = 'advanced';
+		expect(hereItems([both], 'metric', null)[0]).toMatchObject({ kind: 'Run', detail: 'advanced' });
 		const chips = (h: typeof here) => tapTargets({ here: h, spot: true }).map((t) => t.chip);
 		expect(chips(here)).toEqual(['Pinball Chute', 'Brain Damage', 'This spot']);
 		expect(chips(here.slice(0, 1))).toEqual(['Unofficial run', 'This spot']);

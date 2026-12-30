@@ -161,11 +161,14 @@ export function hereItems(hits: Hit[], units: UnitSystem, lines: SkiLines | null
 			);
 		} else if (h.layer === 'unofficial') {
 			const map = str(p.map);
+			// A mapped run too, drawn whole (snowwatch/unofficial.py).
+			const diff = DIFFICULTY[str(p.difficulty)];
 			add(
 				{
 					type: 'route',
-					kind: 'Unofficial run',
+					kind: 'difficulty' in p ? 'Run' : 'Unofficial run',
 					name,
+					detail: diff ?? '',
 					line: (id && lines?.get(id)) || rendered(h.geometry),
 					osm: id,
 					link: /^[A-Za-z0-9]+$/.test(map) ? `https://caltopo.com/m/${map}` : undefined,

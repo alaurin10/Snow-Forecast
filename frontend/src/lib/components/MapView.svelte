@@ -153,6 +153,7 @@
 		SAT_NAME_LAYERS,
 		SAT_PLACE_NAME_LAYERS,
 		sky,
+		runFilter,
 		SKI_LAYERS,
 		UNOFFICIAL_LAYERS,
 		SUN_MIN_ZOOM,
@@ -623,6 +624,9 @@
 		};
 		show(SKI_LAYERS, runs);
 		show(UNOFFICIAL_LAYERS, unofficial);
+		map.setFilter('run-casing', runFilter(unofficial));
+		map.setFilter('runs', runFilter(unofficial));
+		map.setFilter('run-labels', runFilter(unofficial, true));
 		show(PEAK_LAYERS, peaks);
 		show(PLACE_LAYERS, places);
 		show(GLACIER_LAYERS, glaciers);

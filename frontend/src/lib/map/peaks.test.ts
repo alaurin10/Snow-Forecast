@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { featureFilter } from '@maplibre/maplibre-gl-style-spec';
 import type { FilterSpecification } from 'maplibre-gl';
-import { mapStyle, PEAK_LAYERS } from './style';
+import { mapStyle, PEAK_LAYERS, runFilter } from './style';
 
 const style = (peaks: boolean, full = true) =>
 	mapStyle({
@@ -54,5 +54,19 @@ describe('peaks everywhere', () => {
 		expect(at(13, peak(40))).toBe(true);
 		expect(at(13, peak(1, { class: 'saddle' }))).toBe(false);
 		expect(at(13, { type: 1, properties: { class: 'peak', rank: 1 } } as never)).toBe(false);
+	});
+});
+
+describe('a run both mapped and unofficial', () => {
+	it('shows once: the mapped one steps aside only while the unofficial runs are on', () => {
+		const shown = (on: boolean, props: object) =>
+			featureFilter(runFilter(on, true) as FilterSpecification, 'filter').filter({ zoom: 14 }, {
+				type: 2,
+				properties: { kind: 'run', name: 'K2', ...props }
+			} as never);
+		expect(shown(true, { twin: true })).toBe(false);
+		expect(shown(false, { twin: true })).toBe(true);
+		expect(shown(true, {})).toBe(true);
+		expect(shown(true, { name: '' })).toBe(false);
 	});
 });

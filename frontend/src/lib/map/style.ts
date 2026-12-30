@@ -732,7 +732,16 @@ const RUN = ['==', ['get', 'kind'], 'run'] as unknown as ExpressionSpecification
 const UNOFFICIAL = ['==', ['get', 'kind'], 'unofficial'] as unknown as ExpressionSpecification;
 /** Dozens lie side by side round one resort: a zoom later than the mapped runs. */
 const UNOFFICIAL_ZOOM = PISTE_ZOOM + 1;
-const UNOFFICIAL_COLOR = '#d81b87';
+/** The mapped runs. While the unofficial ones are on, those drawn whole among them (`twin`,
+ *  snowwatch/unofficial.py) are left out, so a run shows once. */
+export function runFilter(unofficial: boolean, named = false): ExpressionSpecification {
+	return [
+		'all',
+		RUN,
+		...(unofficial ? [['!=', ['get', 'twin'], true]] : []),
+		...(named ? [['!=', ['get', 'name'], '']] : [])
+	] as unknown as ExpressionSpecification;
+}
 const runColor: ExpressionSpecification = [
 	'match',
 	['get', 'difficulty'],
@@ -748,6 +757,9 @@ const runColor: ExpressionSpecification = [
 	'#e8862a',
 	['match', ['get', 'type'], ['skitour', 'backcountry'], '#7b3fb0', '#5b6b7a']
 ];
+/** Unofficial runs in pink; those that are mapped runs too, in their difficulty's colour. */
+const unofficialColor = (pink: string) =>
+	['case', ['has', 'difficulty'], runColor, pink] as unknown as ExpressionSpecification;
 const FONT = ['Open Sans Semibold'];
 // Run and lift names keep a white outline in both themes: the difficulty colours
 // (black runs especially) are only readable on a light edge.
@@ -823,7 +835,7 @@ export function skiLayers(
 			type: 'line',
 			source: 'ski',
 			minzoom: PISTE_ZOOM,
-			filter: RUN,
+			filter: runFilter(unofficial),
 			layout: { visibility: v, 'line-cap': 'round', 'line-join': 'round' },
 			paint: { 'line-color': halo(dark), 'line-width': lineWidth(2) }
 		},
@@ -832,7 +844,7 @@ export function skiLayers(
 			type: 'line',
 			source: 'ski',
 			minzoom: PISTE_ZOOM,
-			filter: RUN,
+			filter: runFilter(unofficial),
 			layout: { visibility: v, 'line-cap': 'round', 'line-join': 'round' },
 			paint: {
 				'line-color': runColor,
@@ -890,7 +902,7 @@ export function skiLayers(
 			minzoom: UNOFFICIAL_ZOOM,
 			filter: UNOFFICIAL,
 			layout: { visibility: uv, 'line-cap': 'round', 'line-join': 'round' },
-			paint: { 'line-color': UNOFFICIAL_COLOR, 'line-width': lineWidth(-0.2) }
+			paint: { 'line-color': unofficialColor('#d81b87'), 'line-width': lineWidth(-0.2) }
 		},
 		{
 			// Beneath the mapped runs' names, which win where both want the room.
@@ -910,14 +922,14 @@ export function skiLayers(
 				'text-max-angle': 40,
 				'text-offset': [0, -0.9]
 			},
-			paint: { 'text-color': '#a8126a', ...LABEL_PAINT }
+			paint: { 'text-color': unofficialColor('#a8126a'), ...LABEL_PAINT }
 		},
 		{
 			id: 'run-labels',
 			type: 'symbol',
 			source: 'ski',
 			minzoom: 13,
-			filter: ['all', RUN, ['!=', ['get', 'name'], '']],
+			filter: runFilter(unofficial, true),
 			layout: {
 				visibility: v,
 				'symbol-placement': 'line',

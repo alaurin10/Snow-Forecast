@@ -28,6 +28,7 @@ from snowwatch import (
     observations,
     overlays,
     spots,
+    unofficial,
     webcams,
 )
 from snowwatch.api import respcache
@@ -621,16 +622,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def ski_map(request: Request) -> Response:
         """Ski runs, lifts, peaks, huts, trailheads, passes, cliffs, glaciers and ski routes
         around the locations (refreshed weekly by the worker, see snowwatch/osm.py), and the
-        unofficial runs (config/unofficial-runs.geojson)."""
-        ski, unofficial = settings.osm_path, settings.config_dir / "unofficial-runs.geojson"
+        unofficial runs (see snowwatch/unofficial.py)."""
+        ski, extra = settings.osm_path, settings.config_dir / "unofficial-runs.geojson"
 
         def make() -> bytes:
-            fc = json.loads(ski.read_bytes())
-            fc["features"] += json.loads(unofficial.read_bytes())["features"]
+            fc = unofficial.add(json.loads(ski.read_bytes()), json.loads(extra.read_bytes()))
             return json.dumps(fc, separators=(",", ":")).encode()
 
         try:
-            body = keep("ski", (ski.stat().st_mtime, unofficial.stat().st_mtime), make)
+            body = keep("ski", (ski.stat().st_mtime, extra.stat().st_mtime), make)
         except OSError as e:  # missing, or replaced between the stat and the read
             raise HTTPException(503, "ski map data not fetched yet") from e
         return respcache.send(
