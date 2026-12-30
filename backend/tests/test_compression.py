@@ -63,7 +63,8 @@ def test_answers_already_compressed_are_not_compressed_again(settings: Settings)
     with client.stream("GET", "/api/osm/ski.geojson", headers={"Accept-Encoding": "gzip"}) as r:
         assert r.headers["content-encoding"] == "gzip"
         raw = b"".join(r.iter_raw())
-    assert json.loads(gzip.decompress(raw)) == runs
+    # The unofficial runs come after the file's own.
+    assert json.loads(gzip.decompress(raw))["features"][:300] == runs["features"]
 
 
 def test_frames_as_numbers_and_the_wide_radar_are_served(settings: Settings) -> None:

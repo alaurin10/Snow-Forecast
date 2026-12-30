@@ -23,7 +23,6 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from snowwatch import (
     __version__,
-    caltopo,
     cpc,
     longrange,
     observations,
@@ -621,12 +620,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/osm/ski.geojson")
     def ski_map(request: Request) -> Response:
         """Ski runs, lifts, peaks, huts, trailheads, passes, cliffs, glaciers and ski routes
-        around the locations, and the unofficial runs (refreshed weekly by the worker, see
-        snowwatch/osm.py and snowwatch/caltopo.py)."""
-        ski, lines = settings.osm_path, settings.caltopo_path
+        around the locations (refreshed weekly by the worker, see snowwatch/osm.py), and the
+        unofficial runs (config/unofficial-runs.geojson)."""
+        ski, unofficial = settings.osm_path, settings.config_dir / "unofficial-runs.geojson"
+
+        def make() -> bytes:
+            fc = json.loads(ski.read_bytes())
+            fc["features"] += json.loads(unofficial.read_bytes())["features"]
+            return json.dumps(fc, separators=(",", ":")).encode()
+
         try:
-            made_from = (ski.stat().st_mtime, lines.stat().st_mtime if lines.exists() else None)
-            body = keep("ski", made_from, lambda: caltopo.with_lines(ski.read_bytes(), lines))
+            body = keep("ski", (ski.stat().st_mtime, unofficial.stat().st_mtime), make)
         except OSError as e:  # missing, or replaced between the stat and the read
             raise HTTPException(503, "ski map data not fetched yet") from e
         return respcache.send(

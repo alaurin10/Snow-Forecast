@@ -197,7 +197,7 @@ export const SKI_LAYERS = [
 	'lift-labels',
 	'route-labels'
 ];
-/** Unofficial runs (snowwatch/caltopo.py). */
+/** Unofficial runs (config/unofficial-runs.geojson). */
 export const UNOFFICIAL_LAYERS = ['unofficial-casing', 'unofficial', 'unofficial-labels'];
 export const PEAK_LAYERS = ['peak-labels-all', 'peak-labels'];
 /** The peaks' dot: an SDF image, coloured by the layer (see peakDot). */

@@ -24,7 +24,7 @@ running a public or commercial installation.
 | [avalanche.org](https://avalanche.org/) | US avalanche forecasts | Each center's terms; shown as published, with a link |
 | [Avalanche Canada](https://avalanche.ca/) | Canadian avalanche forecasts | Avalanche Canada's terms; shown as published, with a link |
 | [OpenStreetMap](https://www.openstreetmap.org/copyright) via Overpass | Ski runs, lifts, peaks | © OpenStreetMap contributors, ODbL |
-| [CalTopo](https://caltopo.com/), public maps listed in `map.caltopo_maps` | Unofficial runs on the map, fetched by the server and not kept in this repository | Each map's authors'; no licence stated |
+| [CalTopo](https://caltopo.com/m/G1KCA0P), public map G1KCA0P | Unofficial runs at Crystal Mountain (`config/unofficial-runs.geojson`) | Its authors'; no licence stated, titled "Crystal FATMAP Rip". Not covered by this repository's licence |
 | [OpenSkiMap](https://openskimap.org/) | The ski-area list for Manage | © OpenStreetMap contributors, ODbL |
 | [OpenTopoMap](https://opentopomap.org/) | Topographic base map (cached by the server) | CC-BY-SA; tile use policy applies |
 | [Esri](https://www.esri.com/) | Topographic and satellite base maps (cached by the server) | Esri terms of use |
