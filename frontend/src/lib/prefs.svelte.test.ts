@@ -56,7 +56,9 @@ describe('prefs', () => {
 	it('saves map features as a list', async () => {
 		const { prefs } = await import('./prefs.svelte');
 		prefs.setMapFeature('contours', false);
-		expect(localStorage.getItem('sw.mapFeatures')).toBe('runs,peaks,places,glaciers,names');
+		expect(localStorage.getItem('sw.mapFeatures')).toBe(
+			'runs,peaks,places,glaciers,names,unofficial'
+		);
 		expect(prefs.mapFeatures.has('contours')).toBe(false);
 	});
 
@@ -74,7 +76,14 @@ describe('prefs', () => {
 	it('switches features added later on once, then remembers the choice', async () => {
 		localStorage.setItem('sw.mapFeatures', 'runs,zones');
 		let { prefs } = await import('./prefs.svelte');
-		expect([...prefs.mapFeatures]).toEqual(['runs', 'zones', 'places', 'glaciers', 'names']);
+		expect([...prefs.mapFeatures]).toEqual([
+			'runs',
+			'zones',
+			'places',
+			'glaciers',
+			'names',
+			'unofficial'
+		]);
 		prefs.setMapFeature('glaciers', false);
 		vi.resetModules();
 		({ prefs } = await import('./prefs.svelte'));
@@ -84,9 +93,9 @@ describe('prefs', () => {
 
 	it('a browser on the last version gets only the newest feature, not ones it turned off', async () => {
 		localStorage.setItem('sw.mapFeatures', 'runs,peaks');
-		localStorage.setItem('sw.mapFeaturesV', '2');
+		localStorage.setItem('sw.mapFeaturesV', '3');
 		const { prefs } = await import('./prefs.svelte');
-		expect([...prefs.mapFeatures]).toEqual(['runs', 'peaks', 'names']);
+		expect([...prefs.mapFeatures]).toEqual(['runs', 'peaks', 'unofficial']);
 	});
 
 	it('keeps working when storage is blocked', async () => {

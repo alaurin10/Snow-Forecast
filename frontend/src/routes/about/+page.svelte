@@ -87,6 +87,12 @@
 			terms: '© OpenStreetMap contributors, ODbL'
 		},
 		{
+			name: 'CalTopo',
+			href: 'https://caltopo.com/m/G1KCA0P',
+			what: 'Unofficial runs at Crystal Mountain, from a public map',
+			terms: 'The map’s authors’'
+		},
+		{
 			name: 'OpenTopoMap',
 			href: 'https://opentopomap.org/',
 			what: 'Topographic base map',

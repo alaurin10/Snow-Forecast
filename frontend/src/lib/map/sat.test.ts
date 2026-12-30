@@ -193,6 +193,7 @@ describe('what the base draws', () => {
 			units: 'metric',
 			base: 'recent',
 			runs: true,
+			unofficial: true,
 			peaks: true,
 			places: true,
 			glaciers: true,

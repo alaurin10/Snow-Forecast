@@ -89,6 +89,7 @@ backend/snowwatch/
   Canada's field reports) nwac_obs.py (NWAC's observations page, read in headless
   Chromium) overlays.py (the owner's ATES files)
   precip.py (re-exports maps/) tiles.py osm.py (runs, huts, glaciers, routes …)
+  caltopo.py (unofficial runs)
   lookups.py push.py verify.py calibrate.py (each model's history and skill at a
   location's snow station)
 frontend/src/
