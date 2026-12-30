@@ -8,6 +8,8 @@
 // for offline use outside Esri's own apps, so offline the map uses OpenTopoMap at every
 // zoom and satellite isn't available.
 
+import { SKI_DATA } from './swRoute';
+
 export const OFFLINE_CACHE = 'offline-maps-v1';
 const KEY = 'offlineMaps';
 /** Half-width of a saved area: about 16 x 16 km around the location. */
@@ -117,7 +119,7 @@ export function legacyDemUrls(lat: number, lon: number): string[] {
 export function sharedUrls(origin: string): string[] {
 	const fonts = ['Open Sans Semibold', 'Noto Sans Regular'];
 	return [
-		`${origin}/api/osm/ski.geojson`,
+		`${origin}${SKI_DATA}`,
 		// Latin, accented letters (French names in Canada) and punctuation (– ’ …).
 		...fonts.flatMap((f) =>
 			['0-255', '256-511', '8192-8447'].map(

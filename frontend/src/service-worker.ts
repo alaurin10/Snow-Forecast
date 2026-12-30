@@ -176,8 +176,10 @@ async function networkThenSaved(request: Request): Promise<Response> {
 	try {
 		return await fetch(request);
 	} catch {
-		const saved = await caches.match(request.url, { cacheName: OFFLINE, ignoreVary: true });
-		return saved ?? new Response(null, { status: 504 });
+		const saved = (ignoreSearch: boolean) =>
+			caches.match(request.url, { cacheName: OFFLINE, ignoreVary: true, ignoreSearch });
+		// An area saved before the file's address changed (SKI_DATA) has it by the old one.
+		return (await saved(false)) ?? (await saved(true)) ?? new Response(null, { status: 504 });
 	}
 }
 

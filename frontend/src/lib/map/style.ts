@@ -12,6 +12,7 @@ import type { MapBase, MapOverlay, MapShade } from '../prefs.svelte';
 import { AWS_DEM, MAX_ZOOM } from './terrain/dem';
 import { ANALYSIS_ZOOM } from './terrain/analysis';
 import { dusk } from './terrain/shade';
+import { SKI_DATA } from '../swRoute';
 import { BIG_PARKS, PLACES_MAX_ZOOM, PLACES_TILES } from './placeTiles';
 
 /** From here in, OpenTopoMap's detail (contours, trails, peaks, lifts) takes over. */
@@ -255,8 +256,7 @@ export const PRECIP_BEFORE = SAT_LABEL_LAYERS[0];
 export const ELEVATION_ATTRIBUTION =
 	'Elevation © <a href="https://mapterhorn.com/attribution/">Mapterhorn</a> (USGS 3DEP, NRCan HRDEM, Copernicus and others)';
 
-/** The ski map's features (runs, routes, huts …), as the server serves them. */
-export const SKI_DATA = '/api/osm/ski.geojson';
+export { SKI_DATA };
 /** Rivers, creeks and lakes round the locations, named over imagery. */
 export const OSM_LABELS = '/api/osm/labels.geojson';
 /** GeoJSON sources are cut into tiles to this zoom (MapLibre's default is 18) and
