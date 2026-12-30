@@ -12,10 +12,10 @@ the ski map's file as the app serves it (OpenStreetMap's runs, to tidy against):
     curl -sSLo G1KCA0P.json https://caltopo.com/api/v1/map/G1KCA0P/since/0
     curl -sSLo ski.geojson https://<the site>/api/osm/ski.geojson
     uv run python scripts/make_unofficial.py ../config/unofficial-runs.geojson ski.geojson \
-        G1KCA0P.json 4151G2K.json 5D8D.json N44A.json 4APDE.json J4AD.json 1C95.json UV93K.json
+        G1KCA0P.json 4151G2K.json 5D8D.json …
 
-Each file is named for its map's id. Give every map's file, in this order: the output is made
-anew, and where two maps have a run the first keeps it.
+Each file is named for its map's id. Give every map's file, in the order of MAPS: the output is
+made anew, and where two maps have a run the first keeps it.
 """
 
 from __future__ import annotations
@@ -305,7 +305,7 @@ def read(
     for f in features:
         p, geometry = f.get("properties") or {}, f.get("geometry") or {}
         name, aka = clean_name(p.get("title") or "")
-        name = source.rename.get(name, name)
+        name = source.rename.get(f["id"]) or source.rename.get(name, name)
         kind = geometry.get("type")
         where = folder.get(p.get("folderId"))
         if not name or (source.folders is not None and where not in source.folders):

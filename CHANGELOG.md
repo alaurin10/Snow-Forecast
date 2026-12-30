@@ -23,6 +23,11 @@ Notable changes to Snow Watch. The format follows
   dashed: over Snow Lake (Hayden's Hallway, Cache Couloir), on Roosevelt, Kaleetan, Wright and
   Snoqualmie Mountain, and across at Kendall, Lundin and Gold Creek. Each is from whichever of
   six public CalTopo maps drew it with most care.
+- **Backcountry runs at Mount Rainier, and next to Crystal.** 46 more: the bowls and ribs round
+  Paradise (Edith Bowl, Haight-Ashbury, Mazama Bowl), the Fly and the Zipper on Lane Peak, the
+  Cowlitz Chimneys' couloirs, and the long ways down the mountain (Fuhrer Finger, Muir
+  Snowfield, Nisqually Chutes, Interglacier), named from zoom 12. Next to Crystal: Bullion
+  Basin, Cement Basin and Basin Lake.
 - **Overview, Calendar and the map's pins at the elevation you pick.** They were always at
   mid-mountain. A button over Overview's totals, and at the top of the Calendar, steps
   through Base, Mid and Summit for the whole app, with nothing to load and nothing moving.

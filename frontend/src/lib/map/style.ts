@@ -199,7 +199,12 @@ export const SKI_LAYERS = [
 	'route-labels'
 ];
 /** Unofficial runs (config/unofficial-runs.geojson). */
-export const UNOFFICIAL_LAYERS = ['unofficial-casing', 'unofficial', 'unofficial-labels'];
+export const UNOFFICIAL_LAYERS = [
+	'unofficial-casing',
+	'unofficial',
+	'unofficial-long-labels',
+	'unofficial-labels'
+];
 export const PEAK_LAYERS = ['peak-labels-all', 'peak-labels'];
 /** The peaks' dot: an SDF image, coloured by the layer (see peakDot). */
 export const PEAK_DOT = 'peak-dot';
@@ -914,6 +919,27 @@ export function skiLayers(
 					['literal', [1, 0]]
 				] as unknown as number[]
 			}
+		},
+		{
+			// Those down a whole mountain (Rainier's): named zoomed out too, and again along the
+			// way, so one is on the screen close in.
+			id: 'unofficial-long-labels',
+			type: 'symbol',
+			source: 'ski',
+			minzoom: UNOFFICIAL_ZOOM,
+			filter: ['all', UNOFFICIAL, ['has', 'long']],
+			layout: {
+				visibility: uv,
+				'symbol-placement': 'line',
+				'text-field': NAME,
+				'text-font': FONT,
+				'text-size': ['interpolate', ['linear'], ['zoom'], 13, 11, 17, 14],
+				'text-pitch-alignment': 'viewport',
+				'symbol-spacing': 250,
+				'text-max-angle': 75,
+				'text-offset': [0, -0.9]
+			},
+			paint: { 'text-color': unofficialColor('#a8126a'), ...LABEL_PAINT }
 		},
 		{
 			// Beneath the mapped runs' names, which win where both want the room.
