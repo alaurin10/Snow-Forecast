@@ -47,6 +47,7 @@ class Source:
     colours: frozenset[str] | None = None
     # Lines that aren't runs, by a word in the name.
     skip: re.Pattern[str] | None = None
+    # By the name as drawn, or by the line's id where two have the same.
     rename: dict[str, str] = field(default_factory=dict)
     # Leave out what OpenStreetMap has already, by a like name nearby or along the same line;
     # but for these, which only sound alike.
@@ -189,7 +190,7 @@ WHISTLER = Source(
 COULOIRS = re.compile(r"chute|couloir|hallway|gash", re.I)
 
 
-def alpental(*only: str, **more: Any) -> Source:
+def backcountry(*only: str, **more: Any) -> Source:
     return Source(
         only=frozenset(only),
         sort="backcountry",
@@ -206,7 +207,7 @@ MAPS = {
     "G1KCA0P": CRYSTAL,
     "4151G2K": WHISTLER,
     # "Snoqualmie Pass"
-    "5D8D": alpental(
+    "5D8D": backcountry(
         "Cache Couloir",
         "Circus Couloir",
         "Lundin South Slope",
@@ -218,18 +219,18 @@ MAPS = {
         "Snow Lake Divide North Shot",
     ),
     # "Snoqualmie Pass Ski Tours"
-    "N44A": alpental(
+    "N44A": backcountry(
         "Gem Creek",
         "Roosevelt East Face",
         "Roosevelt SE Chute",
         rename={"Roosevelt E Face": "Roosevelt East Face"},
     ),
     # "Alpental Backcountry"
-    "4APDE": alpental("Bryant Col NE Shoulder", "Oyster Couloir", "Patrick's Run"),
+    "4APDE": backcountry("Bryant Col NE Shoulder", "Oyster Couloir", "Patrick's Run"),
     # "Central Cascades: Alpental Skis"
-    "J4AD": alpental("Phantom Trees"),
+    "J4AD": backcountry("Phantom Trees"),
     # "Snoqualmie Pass", an earlier run list by the author of the next
-    "1C95": alpental("Cocaine Couloir"),
+    "1C95": backcountry("Cocaine Couloir"),
     # "Snoqualmie Pass Run List": the rest of the pass
     "UV93K": Source(
         box=(-121.53, 47.36, -121.27, 47.53),
@@ -277,4 +278,58 @@ MAPS = {
             "The Biznatch Couloir": "Cupcake Couloir",
         },
     ),
+    # Mount Rainier: Paradise and the Tatoosh, the Cowlitz Chimneys, and the long ways down
+    # the mountain. Mostly "Crystal and Paradise ski touring map", which has the backcountry
+    # next to Crystal Mountain too (Bullion Basin, Basin Lake, Sheep Lake).
+    # "Mount Rainier: Zipper & Fly Couloir Skis"
+    "HM87": backcountry("The Fly", "The Zipper"),
+    "P8V8": Source(
+        sort="backcountry",
+        new_only=True,
+        backcountry_chutes=COULOIRS,
+        aside=20.0,
+        beside=30.0,
+        from_top=True,
+        # Dog Leg Couloir is Crystal's Dogleg.
+        skip=re.compile(r"approach|^(the (fly|zipper) couloir|dog leg couloir)$", re.I),
+        rename={
+            "AV 1": "Alta Vista",
+            "GG East": "Golden Gate East",
+            "GG West": "Golden Gate West",
+            "Main Slide path": "Main Slide Path",
+            "Rock n Roll": "Rock 'n' Roll",
+            "Shane's straightline": "Shane's Straightline",
+            "Smaller Slide path": "Smaller Slide Path",
+        },
+    ),
+    # "Mount Rainier East Side Skiing"
+    "4VF1": backcountry(
+        "Banshee Couloir",
+        "Cowlitz Main Couloir",
+        "Cowlitz South Couloir 1",
+        "Cowlitz South Couloir 2",
+        "Sarvant Glacier",
+        rename={"Banshee Couloir to Sarvant Glacier": "Banshee Couloir"},
+    ),
+    # "Mount Rainier: Fuhrer Finger Ski"
+    "5V29": backcountry("Fuhrer Finger", rename={"Descent (PowerProject GPX)": "Fuhrer Finger"}),
+    # "Rainier Routes"
+    "0TK5": backcountry("Muir Snowfield"),
+    # "Mount Rainier"
+    "N21P": backcountry("Nisqually Chutes"),
+    # "Mount Rainier Paradise Touring"
+    "PCLQ": backcountry("Paradise Glacier", rename={"Paradise Glacier Ascent": "Paradise Glacier"}),
+    # "Cascades Trip"
+    "27GU": backcountry(
+        "Emmons Glacier",
+        "Interglacier",
+        "Van Trump",
+        laps={"Van Trump": [*range(2, 27)]},  # not the traverse in from the Wilson Glacier
+        rename={
+            "1eb0f3f4-4ab0-4508-8941-b7043cedbe8f": "Interglacier",
+            "Emmons": "Emmons Glacier",
+        },
+    ),
+    # "WA Backcountry ski map"
+    "78KU": backcountry("Devil's Dip", "Fryingpan Creek Couloir"),
 }

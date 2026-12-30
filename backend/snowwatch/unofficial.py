@@ -23,7 +23,9 @@ NEAR_M = 200.0
 # and how often a very long one has its name again.
 NAME_M = 230.0
 NAME_MOST_M = 420.0
-NAME_EVERY_M = 800.0
+NAME_EVERY_M = 1200.0
+# Down a whole mountain: the map names these along the run itself, zoomed out too.
+LONG_M = 2500.0
 
 
 def _points(geometry: dict[str, Any]) -> Iterator[tuple[float, float]]:
@@ -40,6 +42,11 @@ def _near(a: dict[str, Any], b: dict[str, Any]) -> bool:
         for x, y in _points(a)
         for u, v in _points(b)
     )
+
+
+def _length(line: list[list[float]]) -> float:
+    k = math.cos(math.radians(line[0][1]))
+    return sum(math.hypot((b[0] - a[0]) * k, b[1] - a[1]) for a, b in pairwise(line)) * 111_200
 
 
 def name_lines(line: list[list[float]], share: float = 0.5) -> list[list[list[float]]]:
@@ -112,8 +119,10 @@ def add(ski: dict[str, Any], unofficial: dict[str, Any]) -> dict[str, Any]:
             if p["name"].casefold() != same.casefold():
                 p["aka"] = p["name"]
             p |= {"name": same, "difficulty": twins[0]["properties"].get("difficulty", "")}
+        if _length(f["geometry"]["coordinates"]) > LONG_M:
+            p["long"] = True
         ski["features"].append({**f, "properties": p})
-        if quiet:  # runs by one name side by side have it on one of them
+        if quiet or "long" in p:  # runs by one name side by side have it on one of them
             continue
         name = {k: p[k] for k in ("name", "difficulty") if k in p} | {"kind": "unofficial-name"}
         for line in name_lines(f["geometry"]["coordinates"], share):

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import io
 import math
+import urllib.error
 import urllib.request
 from collections.abc import Callable
 from functools import cache
@@ -112,6 +113,7 @@ def chute_end(height: Height, line: list[Pt]) -> float | None:
 # ---- Mapterhorn's tiles ---------------------------------------------------------------
 
 ZOOM = 15
+COARSEST = 12
 SIZE = 512
 TILES = "https://tiles.mapterhorn.com/{z}/{x}/{y}.webp"
 
@@ -122,11 +124,21 @@ def _pixel(lon: Array, lat: Array) -> tuple[Array, Array]:
 
 
 @cache
-def _tile(key: tuple[int, int]) -> Array:
-    url = TILES.format(z=ZOOM, x=key[0], y=key[1])
+def _tile(key: tuple[int, int], zoom: int = ZOOM) -> Array:
+    """A tile's heights; where there's no lidar (round Rainier, in part), the next zoom out's."""
+    url = TILES.format(z=zoom, x=key[0], y=key[1])
     req = urllib.request.Request(url, headers={"User-Agent": "snowwatch"})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        a = np.asarray(Image.open(io.BytesIO(r.read())).convert("RGB")).astype(float)
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            a = np.asarray(Image.open(io.BytesIO(r.read())).convert("RGB")).astype(float)
+    except urllib.error.HTTPError as e:
+        if e.code != 404 or zoom <= COARSEST:
+            raise
+        half = SIZE // 2
+        x, y = (k % 2 * half for k in key)
+        part = _tile((key[0] // 2, key[1] // 2), zoom - 1)[y : y + half, x : x + half]
+        image = Image.fromarray(part.astype(np.float32))
+        return np.asarray(image.resize((SIZE, SIZE), Image.Resampling.BICUBIC)).astype(float)
     return a[..., 0] * 256 + a[..., 1] + a[..., 2] / 256 - 32768
 
 

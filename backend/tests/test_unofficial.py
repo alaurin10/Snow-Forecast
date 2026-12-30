@@ -26,20 +26,23 @@ def test_api_serves_the_unofficial_runs_with_the_ski_map(settings: Settings) -> 
         "G1KCA0P": (133, (-121.52, 46.89, -121.46, 46.98), {"Pinball Chute", "Faith's Left"}),
         "4151G2K": (159, (-123.0, 49.98, -122.72, 50.14), {"Krakatoa", "Banana Chute"}),
     }
-    # Round Snoqualmie Pass, from several maps.
+    # Round Snoqualmie Pass, and Rainier with the backcountry by Crystal: from several maps.
     known = set(places)
     for f in runs:
         if f["properties"]["map"] not in known:
-            f["properties"]["map"] = "pass"
+            north = f["geometry"]["coordinates"][0][1] > 47.2
+            f["properties"]["map"] = "pass" if north else "rainier"
     box = (-121.53, 47.35, -121.27, 47.53)
     places["pass"] = (84, box, {"Hayden's Hallway", "Oyster Couloir", "Holy Diver"})
+    box = (-121.82, 46.74, -121.42, 46.97)
+    places["rainier"] = (46, box, {"Fuhrer Finger", "Haight-Ashbury", "Cement Basin"})
     assert len({f["properties"]["osm"] for f in runs}) == len(runs)
     for where, (count, (west, south, east, north), some) in places.items():
         here = [f for f in runs if f["properties"]["map"] == where]
         assert len(here) == count
         assert some <= {f["properties"]["name"] for f in here}
         for f in here:
-            assert set(f["properties"]) - {"aka", "type"} == {"kind", "name", "osm", "map"}
+            assert set(f["properties"]) - {"aka", "type", "long"} == {"kind", "name", "osm", "map"}
             line = f["geometry"]["coordinates"]
             assert len(line) >= 2
             assert all(west < x < east and south < y < north for x, y in line)
@@ -105,4 +108,4 @@ def test_a_name_lies_beside_its_run_and_overhangs_a_short_one_evenly() -> None:
     assert metres(*unofficial.name_lines(down(500))) == pytest.approx((0, 500), abs=1)
     assert metres(*unofficial.name_lines(down(500), 0.3)) == pytest.approx((-60, 360), abs=1)
     # A very long one has it again.
-    assert len(unofficial.name_lines(down(1700))) == 2
+    assert len(unofficial.name_lines(down(2600))) == 2
