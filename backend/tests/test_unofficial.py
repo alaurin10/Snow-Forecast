@@ -27,6 +27,13 @@ def test_api_serves_the_unofficial_runs_with_the_ski_map(settings: Settings) -> 
         "G1KCA0P": (133, (-121.52, 46.89, -121.46, 46.98), {"Pinball Chute", "Faith's Left"}),
         "4151G2K": (152, (-123.0, 49.98, -122.72, 50.14), {"Krakatoa", "Banana Chute"}),
     }
+    # Round Snoqualmie Pass, from several maps.
+    known = set(places)
+    for f in runs + spots:
+        if f["properties"]["map"] not in known:
+            f["properties"]["map"] = "pass"
+    box = (-121.53, 47.35, -121.27, 47.53)
+    places["pass"] = (84, box, {"Hayden's Hallway", "Oyster Couloir", "Holy Diver"})
     assert len({f["properties"]["osm"] for f in runs + spots}) == len(runs + spots)
     for where, (count, (west, south, east, north), some) in places.items():
         here = [f for f in runs if f["properties"]["map"] == where]

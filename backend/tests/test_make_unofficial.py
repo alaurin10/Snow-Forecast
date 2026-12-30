@@ -5,13 +5,23 @@ from __future__ import annotations
 import math
 import sys
 
+import numpy as np
 import pytest
 
 from snowwatch.settings import REPO_ROOT
 
 sys.path.insert(0, str(REPO_ROOT / "backend" / "scripts"))
-from make_unofficial import alike, clean_name, is_mapped, length, read, smooth, tidy
-from unofficial_maps import WHISTLER
+from make_unofficial import (
+    alike,
+    clean_name,
+    from_top,
+    is_mapped,
+    length,
+    read,
+    smooth,
+    tidy,
+)
+from unofficial_maps import MAPS, WHISTLER
 
 ROAD = [(-200.0, 0.0), (200.0, 0.0)]  # a runout, east to west
 
@@ -103,4 +113,46 @@ def test_reads_whistlers_runs_and_pins_and_not_its_signs_or_roads() -> None:
         ("unofficial", "Cheakamus", "backcountry"),
         ("unofficial", "Flute Main", ""),
         ("unofficial-spot", "Coop's Couloir", ""),
+    ]
+
+
+def test_a_tour_is_cut_to_its_way_down() -> None:
+    def height(x: np.ndarray, y: np.ndarray) -> np.ndarray:
+        return 1000 - np.abs(y)  # a ridge along y = 0
+
+    # Up 200 m from the south, over, and down 600 m to the north.
+    out = from_top(height, [(0.0, -200.0), (0.0, 600.0)])
+    assert out[0][1] == pytest.approx(0, abs=8) and out[-1] == (0.0, 600.0)
+    # Down only: as it was.
+    down = [(0.0, 0.0), (0.0, 600.0)]
+    assert from_top(height, down) == down
+    # Down and out the other side of a valley: to its floor.
+    valley = from_top(lambda x, y: np.abs(y), [(0.0, -300.0), (0.0, 100.0)])
+    assert valley[-1][1] == pytest.approx(0, abs=8)
+
+
+def test_takes_only_what_was_chosen_from_a_map_and_only_near_the_pass() -> None:
+    def shape(title: str, lon: float = -121.45) -> dict:
+        at = [[lon, 47.46], [lon, 47.45]]
+        geometry = {"type": "LineString", "coordinates": at}
+        return {"id": title + str(lon), "properties": {"title": title}, "geometry": geometry}
+
+    def names(map_id: str, *shapes: dict) -> list[tuple[str, str, str]]:
+        data = {"result": {"state": {"features": [*shapes]}}}
+        got = [p for p, _ in read(MAPS[map_id], map_id, data)]
+        return [(p["name"], p.get("aka", ""), p["type"]) for p in got]
+
+    assert names("4APDE", shape("Oyster Couloir"), shape("Holy Diver")) == [
+        ("Oyster Couloir", "", "backcountry")
+    ]
+    assert names(
+        "UV93K",
+        shape("The Biznatch Couloir"),
+        shape("Rebecca's trees"),
+        shape("Commonwealth Approach"),
+        shape("Mt. Daniel"),
+        shape("Hayden's Hallway", -121.0),
+    ) == [
+        ("The Biznatch Couloir", "Cupcake Couloir", "backcountry"),
+        ("Rebecca's Trees", "", "backcountry"),
     ]

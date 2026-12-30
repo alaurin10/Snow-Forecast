@@ -26,6 +26,7 @@ running a public or commercial installation.
 | [OpenStreetMap](https://www.openstreetmap.org/copyright) via Overpass | Ski runs, lifts, peaks | © OpenStreetMap contributors, ODbL |
 | [CalTopo](https://caltopo.com/m/G1KCA0P), public map G1KCA0P | Unofficial runs at Crystal Mountain (`config/unofficial-runs.geojson`) | Its authors'; no licence stated, titled "Crystal FATMAP Rip". Not covered by this repository's licence |
 | [CalTopo](https://caltopo.com/m/4151G2K), public map 4151G2K | Unofficial runs and spots at Whistler Blackcomb and along the Spearhead (`config/unofficial-runs.geojson`) | Its authors'; no licence stated. Not covered by this repository's licence |
+| CalTopo, public maps [UV93K](https://caltopo.com/m/UV93K), [5D8D](https://caltopo.com/m/5D8D), [N44A](https://caltopo.com/m/N44A), [4APDE](https://caltopo.com/m/4APDE), [J4AD](https://caltopo.com/m/J4AD) and [1C95](https://caltopo.com/m/1C95) | Unofficial runs round Alpental and Snoqualmie Pass (`config/unofficial-runs.geojson`) | Their authors'; no licence stated. Not covered by this repository's licence |
 | [OpenSkiMap](https://openskimap.org/) | The ski-area list for Manage | © OpenStreetMap contributors, ODbL |
 | [OpenTopoMap](https://opentopomap.org/) | Topographic base map (cached by the server) | CC-BY-SA; tile use policy applies |
 | [Esri](https://www.esri.com/) | Topographic and satellite base maps (cached by the server) | Esri terms of use |

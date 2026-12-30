@@ -19,6 +19,10 @@ Notable changes to Snow Watch. The format follows
   doesn't have, tidied the same way: 52 in the resort (Krakatoa, Molly's Reach, Corner
   Pocket), and 100 in the backcountry beyond it along the Spearhead, dashed. And 149 named
   spots, as dots with their names close in: cliffs, rolls and chutes too small for a line.
+- **Backcountry runs round Alpental and Snoqualmie Pass.** 84 that OpenStreetMap doesn't have,
+  dashed: over Snow Lake (Hayden's Hallway, Cache Couloir), on Roosevelt, Kaleetan, Wright and
+  Snoqualmie Mountain, and across at Kendall, Lundin and Gold Creek. Each is from whichever of
+  six public CalTopo maps drew it with most care.
 - **Overview, Calendar and the map's pins at the elevation you pick.** They were always at
   mid-mountain. A button over Overview's totals, and at the top of the Calendar, steps
   through Base, Mid and Summit for the whole app, with nothing to load and nothing moving.

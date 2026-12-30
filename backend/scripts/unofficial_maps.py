@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from typing import Any
 
 
 @dataclass(frozen=True)
@@ -23,6 +24,20 @@ class Source:
     # Out of bounds the way down matters, so only what's called a chute ends like one.
     backcountry_chutes: re.Pattern[str] | None = None
 
+    # Only these lines, where a map is taken for a few; and only those that start in this box
+    # (west, south, east, north).
+    only: frozenset[str] | None = None
+    box: tuple[float, float, float, float] | None = None
+    # What sort they all are, where folders don't say; and other names for some.
+    sort: str = ""
+    aka: dict[str, str] = field(default_factory=dict)
+    # How far a chute's line may be moved into its gully (metres): more where the lines were
+    # drawn with a few long strokes.
+    aside: float = 8.0
+    # How near another run is the same track (metres): the same goes.
+    beside: float = 12.0
+    # Drawn as a tour, up and over: only the way down from the highest point is the run.
+    from_top: bool = False
     # The folders that hold runs, and what sort: "" in bounds, or "backcountry". None: all.
     folders: dict[str, str] | None = None
     # In bounds, whatever folder they're in.
@@ -40,6 +55,7 @@ class Source:
     # Pins with a name are drawn as spots; so are lines shorter than this (metres).
     spots: bool = False
     spot_skip: re.Pattern[str] | None = None
+    spot_only: frozenset[str] | None = None
     shortest: float = 0.0
 
 
@@ -184,4 +200,122 @@ WHISTLER = Source(
     shortest=70.0,
 )
 
-MAPS = {"G1KCA0P": CRYSTAL, "4151G2K": WHISTLER}
+# Alpental, Source Lake and Snow Lake, and the backcountry round Snoqualmie Pass. Several
+# maps have the same classics; each run is from the one that drew it with most care, found by
+# laying them all over the lidar. OpenStreetMap has the ski area, and Slot, Snot and Crooked
+# Couloirs, the Phantom, Bryant Couloir, Pineapple Pass and Chair Peak's north face.
+COULOIRS = re.compile(r"chute|couloir|hallway|gash", re.I)
+
+
+def alpental(*only: str, **more: Any) -> Source:
+    return Source(
+        only=frozenset(only),
+        sort="backcountry",
+        new_only=True,
+        backcountry_chutes=COULOIRS,
+        aside=20.0,
+        beside=30.0,
+        from_top=True,
+        **more,
+    )
+
+
+MAPS = {
+    "G1KCA0P": CRYSTAL,
+    "4151G2K": WHISTLER,
+    # "Snoqualmie Pass"
+    "5D8D": alpental(
+        "Cache Couloir",
+        "Circus Couloir",
+        "Lundin South Slope",
+        "Melakwa Point West Face",
+        "Pineapple Pass South Face",
+        "Point 5700 South Face",
+        "Snoqualmie East Peak South Face",
+        "Snoqualmie North Slope",
+        "Snow Lake Divide North Shot",
+    ),
+    # "Snoqualmie Pass Ski Tours"
+    "N44A": alpental(
+        "Gem Creek",
+        "Roosevelt East Face",
+        "Roosevelt SE Chute",
+        rename={"Roosevelt E Face": "Roosevelt East Face"},
+    ),
+    # "Alpental Backcountry"
+    "4APDE": alpental("Bryant Col NE Shoulder", "Oyster Couloir", "Patrick's Run"),
+    # "Central Cascades: Alpental Skis"
+    "J4AD": alpental("Phantom Trees"),
+    # "Snoqualmie Pass", an earlier run list by the author of the next
+    "1C95": alpental("Cocaine Couloir"),
+    # "Snoqualmie Pass Run List": the rest of the pass
+    "UV93K": Source(
+        box=(-121.53, 47.36, -121.27, 47.53),
+        # On from the foot of Snoqualmie's North Slope, which it comes down first.
+        laps={"Middle Fork": [*range(7, 15)]},
+        sort="backcountry",
+        new_only=True,
+        backcountry_chutes=COULOIRS,
+        aside=20.0,
+        beside=30.0,
+        from_top=True,
+        skip=re.compile(
+            r"\b(access|appr?oa?ch|appraoch|ascent|circumnavigation|connect|return|route|traverse|up)\b"
+            r"|\?|cat walk|^(down|shr .*|cave ridge var|lower cave ridge|cave ridge"
+            r"|upper commonwealth|kendall path|big snow.*|overcoat.*|mt\. daniel|jolly mt\."
+            r"|sasse .*|keechelus ridge|oster couloir"
+            # On the runs OpenStreetMap has, by other names.
+            r"|chair pk basin|lower draft dodger|upper draft dodger ridge|magnolia couloir"
+            r"|pineapple basin|phantom slide|no fog|unicorn)$",
+            re.I,
+        ),
+        rename={
+            "Chair Col direct Norh Slope": "Chair Col North Slope",
+            "Henry's Glades 1": "Henry's Glades I",
+            "Humback Mountain East FAce": "Humpback Mountain East Face",
+            "KK 2 Lower Kendall Lake": "Lower Kendall Lake",
+            # It runs southwest; the author's earlier map has it as "KS SW Shot 2".
+            "KS East": "Kendall Stump SW Shot",
+            "KS SE Shot": "Kendall Stump SE Shot",
+            "Kendall Trees main": "Kendall Trees",
+            "Lake Liilian": "Lake Lillian",
+            "Lundin SE Shoulder glades": "Lundin SE Shoulder Glades",
+            "Middel Fork": "Middle Fork",
+            "Not so Super Steep": "Not So Super Steep",
+            "Old Growth skiing": "Old Growth",
+            "Rebecca's trees": "Rebecca's Trees",
+            "Redder Glades (Lundin-Red Bowl)": "Redder Glades",
+            "Rib Var North Slope": "North Slope Rib",
+            "Sptizer's Hidden Couloir": "Spitzer's Hidden Couloir",
+            "SudWest Face": "Southwest Face",
+            "Wright's First Flight (South Face)": "Wright's First Flight",
+            "Big Cliff (be careful)": "Big Cliff",
+            "Kendall Couloirs/Adventure Zone": "Kendall Adventure Zone",
+            "Nash' Gate": "Nash Gate",
+            "Rebecc'a Bowl": "Rebecca's Bowl",
+            "Source Lk. Fan": "Source Lake Fan",
+        },
+        aka={
+            "Avalanche Mountain SW Face": "Thunder Peak SW Face",
+            "The Biznatch Couloir": "Cupcake Couloir",
+        },
+        spots=True,
+        spot_only=frozenset(
+            {
+                "Big Cliff",
+                "Kendall Adventure Zone",
+                "Kendall Stump",
+                "Nash Gate",
+                "Rebecca's Bowl",
+                "Roaring Ridge",
+                "Shannon's Bowl",
+                "Snake Dance Gate",
+                "Snow Lake Divide",
+                "Source Lake Fan",
+                "The Cleaver",
+                "The Great Wall",
+                "X-Mas Bowl",
+            }
+        ),
+    ),
+}
