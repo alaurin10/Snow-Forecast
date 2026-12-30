@@ -50,6 +50,9 @@ MERGE = 35.0
 PAST = 60.0
 PAST_MAPPED = 140.0
 STEP = 3.0
+# Half the stretch a name is written along, and the room it likes beside it.
+NAME_HALF = 60.0
+NAME_ROOM = 35.0
 
 Pt = tuple[float, float]
 Line = list[Pt]
@@ -180,6 +183,30 @@ def alike(a: str, b: str) -> bool:
     return bool(x and y) and SequenceMatcher(None, x, y).ratio() > 0.8
 
 
+def name_at(line: Line, others: list[Line]) -> float:
+    """How far along a run (0 to 1) its name reads best: where the run is straight, with room
+    beside it, and near the middle."""
+    whole = length(line)
+    n = max(2, round(whole / 12))
+    at = [cut(line, 0, whole * i / n)[-1] if i else line[0] for i in range(n + 1)]
+    bends = [0.0, *(turn(a, b, c) for a, b, c in zip(at, at[1:], at[2:], strict=False)), 0.0]
+    room = (
+        [min(nearest(p, others)[0], NAME_ROOM) / NAME_ROOM for p in at] if others else [1] * len(at)
+    )
+    near = max(1, round(min(NAME_HALF, whole / 2) / whole * n))
+
+    def cost(share: float) -> float:
+        i = round(share * n)
+        part = slice(max(0, i - near), i + near + 1)
+        crowded = 1 - sum(room[part]) / len(room[part])
+        return sum(bends[part]) / 60 + 2.5 * crowded + 3 * abs(share - 0.5)
+
+    # A short one's name covers all of it, wherever it's centred.
+    reach = 0.32 if whole > 4 * NAME_HALF else 0.15
+    shares = [round(0.5 + reach * i / 8, 3) for i in range(-8, 9)]
+    return min(shares, key=lambda x: (round(cost(x), 2), abs(x - 0.5)))
+
+
 def from_top(height: Height, line: Line) -> Line:
     """The way down of a line drawn as a tour (its top first): from its highest point, on the
     longer side of it, and no further than its lowest if it climbs out again."""
@@ -272,7 +299,7 @@ def tidy(
 def read(
     source: Source, map_id: str, data: dict[str, Any]
 ) -> Iterator[tuple[dict[str, Any], list[list[float]]]]:
-    """A map's runs, and its pins if they're wanted: each one's properties and its points."""
+    """A map's runs: each one's properties and its line."""
     features = data["result"]["state"]["features"]
     folder = {f["id"]: (f.get("properties") or {}).get("title") for f in features}
     for f in features:
@@ -299,11 +326,7 @@ def read(
             props["type"] = source.folders[where]
         elif source.sort:
             props["type"] = source.sort
-        if kind == "Point" and source.spots:
-            wanted = source.spot_only is None or name in source.spot_only
-            if wanted and not (source.spot_skip and source.spot_skip.search(name)):
-                yield props | {"kind": "unofficial-spot"}, [geometry["coordinates"][:2]]
-        elif kind == "LineString" and len(geometry["coordinates"]) > 1:
+        if kind == "LineString" and len(geometry["coordinates"]) > 1:
             if source.only is not None and name not in source.only:
                 continue
             if not (p.get("pattern") or "").startswith(source.pattern):
@@ -322,7 +345,7 @@ def read(
 def to_features(
     map_id: str, data: dict[str, Any], ski: dict[str, Any], before: Sequence[dict[str, Any]] = ()
 ) -> list[dict[str, Any]]:
-    """The runs in one map, tidied, by name, then its spots. Those taken from other maps
+    """The runs in one map, tidied, by name. Those taken from other maps
     `before` it count as mapped: the first to have a run keeps it."""
     source = MAPS.get(map_id, Source())
     props: dict[str, dict[str, Any]] = {}
@@ -346,8 +369,7 @@ def to_features(
     def lonlat(x: Any, y: Any) -> tuple[Any, Any]:
         return x / kx + lon0, y / ky + lat0
 
-    spots = {k: metres(raw[k])[0] for k, p in props.items() if p["kind"] == "unofficial-spot"}
-    lines = {k: metres(line) for k, line in raw.items() if k not in spots}
+    lines = {k: metres(line) for k, line in raw.items()}
     # OpenStreetMap's runs nearby, but those drawn whole here.
     drawn = set(source.same.values())
     runs: list[tuple[str, Line]] = []
@@ -368,21 +390,12 @@ def to_features(
             name = props[k]["name"]
             if name not in source.distinct and is_mapped(name, lines[k], runs):
                 del lines[k]
-    # The same run drawn twice; and pins on a run by their name.
+    # The same run drawn twice.
     for k in sorted(lines, key=lambda k: length(lines[k])) if source.new_only else []:
         twin = [o for o in lines if o != k and props[o]["name"] == props[k]["name"]]
         if any(share_along(lines[k], lines[o], 25) > 0.6 for o in twin):
             del lines[k]
-    for k in [k for k in lines if length(lines[k]) < source.shortest]:
-        middle = cut(lines.pop(k), 0, length(metres(raw[k])) / 2)[-1]
-        spots[k] = middle
-        props[k]["kind"] = "unofficial-spot"
-    named = runs + [(props[k]["name"], line) for k, line in lines.items()]
-    spots = {
-        k: at
-        for k, at in spots.items()
-        if not any(alike(props[k]["name"], n) and nearest(at, [run])[0] < 300 for n, run in named)
-    }
+    lines = {k: line for k, line in lines.items() if length(line) >= source.shortest}
 
     height = lidar(lonlat)
     chutes = set()
@@ -417,6 +430,13 @@ def to_features(
         ):
             props[k]["quiet"] = True
 
+    # Where along each its name reads best, if not at the middle.
+    other_runs = [line for _, line in runs]
+    for k, line in done.items():
+        rest = [o for n, o in done.items() if n != k]
+        if (at := name_at(line, nearby(line, other_runs + rest))) != 0.5:
+            props[k]["at"] = at
+
     def feature(k: str, kind: str, coordinates: Any) -> dict[str, Any]:
         shape = {"type": kind, "coordinates": coordinates}
         return {"type": "Feature", "geometry": shape, "properties": props[k]}
@@ -425,7 +445,6 @@ def to_features(
         return [[round(v, 6) for v in lonlat(*p)] for p in line]
 
     out = [feature(k, "LineString", simplify(written(line), FINE)) for k, line in done.items()]
-    out += [feature(k, "Point", written([at])[0]) for k, at in spots.items()]
 
     def order(f: dict[str, Any]) -> tuple[str, str, str]:
         p = f["properties"]
@@ -444,8 +463,7 @@ def main(target: str, ski: str, *sources: str) -> None:
     # A line each, so a change to one run reads as one in git.
     rows = ",\n".join(json.dumps(f, separators=(",", ":")) for f in features)
     Path(target).write_text(f'{{"type":"FeatureCollection","features":[\n{rows}\n]}}\n')
-    spots = sum(f["geometry"]["type"] == "Point" for f in features)
-    print(f"{len(features) - spots} runs, {spots} spots")
+    print(f"{len(features)} runs")
 
 
 if __name__ == "__main__":

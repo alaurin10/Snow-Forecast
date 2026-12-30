@@ -45,17 +45,14 @@ class Source:
     # Only lines in this pattern (as it starts) and these colours are runs. None: any.
     pattern: str = ""
     colours: frozenset[str] | None = None
-    # Lines and pins that aren't runs or features, by a word in the name.
+    # Lines that aren't runs, by a word in the name.
     skip: re.Pattern[str] | None = None
     rename: dict[str, str] = field(default_factory=dict)
     # Leave out what OpenStreetMap has already, by a like name nearby or along the same line;
     # but for these, which only sound alike.
     new_only: bool = False
     distinct: frozenset[str] = frozenset()
-    # Pins with a name are drawn as spots; so are lines shorter than this (metres).
-    spots: bool = False
-    spot_skip: re.Pattern[str] | None = None
-    spot_only: frozenset[str] | None = None
+    # Lines shorter than this are left out (metres).
     shortest: float = 0.0
 
 
@@ -128,9 +125,7 @@ WHISTLER = Source(
             "Flute Main 2",
             "Lesser Flute Roll",
             "North Chute",
-            "Shoulder Rocks",
             "Stuie's Chute",
-            "Stuie's Rocks",
         }
     ),
     pattern="M-5 8 L0",
@@ -184,20 +179,7 @@ WHISTLER = Source(
     backcountry_chutes=re.compile(
         r"chute|couloir|shaft|hourglass|austrian magic|angel's gown|stairmaster|foon alley", re.I
     ),
-    spots=True,
-    # Buildings, roads, start and work sites, notes to self, jumps' parts and summits.
-    spot_skip=re.compile(
-        r"heli|no!|creek|maybe|gun|^g\d$|^rock \d$|triplex|office|booth|first aid|\bhut\b|inn$"
-        r"|inn?ukshuk|shack|factory|plot|\bwx\b|\bblue (road|uplift|velvet)|road|trail|track"
-        r"|crossing|tower|twr|start|corner$|flats|gate|loop|reservoir|resevoir|cat lake"
-        r"|summit|midway|midstation|appox|approach|granville|windrow|pillow|cornice (east|west)"
-        r"|\balt\b|^(id|low|high|lower|long|hard|dirty|hit lap|clc|bk|kgb|ky|mons)( .*)?$"
-        r"|feltcher|vail virgin|sign ?line|rhapsody bowl|camel back|little whistler|flute low"
-        r"|infrequent performer|haole|oakley|joker|mumbling|sunbowl|north chute|hollywood"
-        r"|headwall high|women's|upper franz|^cc$",
-        re.I,
-    ),
-    shortest=70.0,
+    shortest=50.0,
 )
 
 # Alpental, Source Lake and Snow Lake, and the backcountry round Snoqualmie Pass. Several
@@ -289,33 +271,10 @@ MAPS = {
             "Sptizer's Hidden Couloir": "Spitzer's Hidden Couloir",
             "SudWest Face": "Southwest Face",
             "Wright's First Flight (South Face)": "Wright's First Flight",
-            "Big Cliff (be careful)": "Big Cliff",
-            "Kendall Couloirs/Adventure Zone": "Kendall Adventure Zone",
-            "Nash' Gate": "Nash Gate",
-            "Rebecc'a Bowl": "Rebecca's Bowl",
-            "Source Lk. Fan": "Source Lake Fan",
         },
         aka={
             "Avalanche Mountain SW Face": "Thunder Peak SW Face",
             "The Biznatch Couloir": "Cupcake Couloir",
         },
-        spots=True,
-        spot_only=frozenset(
-            {
-                "Big Cliff",
-                "Kendall Adventure Zone",
-                "Kendall Stump",
-                "Nash Gate",
-                "Rebecca's Bowl",
-                "Roaring Ridge",
-                "Shannon's Bowl",
-                "Snake Dance Gate",
-                "Snow Lake Divide",
-                "Source Lake Fan",
-                "The Cleaver",
-                "The Great Wall",
-                "X-Mas Bowl",
-            }
-        ),
     ),
 }

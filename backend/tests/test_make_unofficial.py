@@ -17,6 +17,7 @@ from make_unofficial import (
     from_top,
     is_mapped,
     length,
+    name_at,
     read,
     smooth,
     tidy,
@@ -83,7 +84,7 @@ def test_a_run_openstreetmap_has_is_known_by_name_or_by_its_line() -> None:
     assert not is_mapped("Adagio", line, pieces[:1])
 
 
-def test_reads_whistlers_runs_and_pins_and_not_its_signs_or_roads() -> None:
+def test_reads_whistlers_runs_and_not_its_pins_signs_or_roads() -> None:
     def shape(title: str, folder: str, kind: str = "LineString", **style: str) -> dict:
         at = [-122.9, 50.1] if kind == "Point" else [[-122.9, 50.1], [-122.9, 50.09]]
         props = {"title": title, "folderId": folder, "pattern": "M-5 8 L0 -2", **style}
@@ -105,14 +106,12 @@ def test_reads_whistlers_runs_and_pins_and_not_its_signs_or_roads() -> None:
         shape("Fence", "r", pattern="M-4 0L4 0"),
         shape("Flat Cliffs", "x"),
         shape("Coop's Couloir", "r", "Point"),
-        shape("Heli Spot", "r", "Point"),
     ]
     got = read(WHISTLER, "4151G2K", {"result": {"state": {"features": folders + data}}})
     assert [(p["kind"], p["name"], p.get("type", "")) for p, _ in got] == [
         ("unofficial", "Krakatoa", ""),
         ("unofficial", "Cheakamus", "backcountry"),
         ("unofficial", "Flute Main", ""),
-        ("unofficial-spot", "Coop's Couloir", ""),
     ]
 
 
@@ -156,3 +155,13 @@ def test_takes_only_what_was_chosen_from_a_map_and_only_near_the_pass() -> None:
         ("The Biznatch Couloir", "Cupcake Couloir", "backcountry"),
         ("Rebecca's Trees", "", "backcountry"),
     ]
+
+
+def test_a_name_goes_where_a_run_is_straight_and_has_room() -> None:
+    straight = [(0.0, 400.0), (0.0, 0.0)]
+    assert name_at(straight, []) == 0.5
+    # Another run alongside its lower half: higher up.
+    assert name_at(straight, [[(12.0, 230.0), (12.0, 0.0)]]) < 0.4
+    # A sharp bend at the middle: off to one side of it.
+    bent = [(0.0, 200.0), (0.0, 0.0), (200.0, 0.0)]
+    assert abs(name_at(bent, []) - 0.5) > 0.1

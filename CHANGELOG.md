@@ -14,11 +14,11 @@ Notable changes to Snow Watch. The format follows
   off. A run OpenStreetMap has too shows once: the whole line, with its official name and
   difficulty colour. The app keeps its own copy (`config/unofficial-runs.geojson`),
   tidied to read well: one way down each, named once, ending at the run it comes out on;
-  chutes lie in their gullies and stop where the lidar shows them open out.
-- **Unofficial runs at Whistler Blackcomb, in bounds and out.** 152 more that OpenStreetMap
-  doesn't have, tidied the same way: 52 in the resort (Krakatoa, Molly's Reach, Corner
-  Pocket), and 100 in the backcountry beyond it along the Spearhead, dashed. And 149 named
-  spots, as dots with their names close in: cliffs, rolls and chutes too small for a line.
+  chutes lie in their gullies and stop where the lidar shows them open out. Each
+  name lies beside its run, where the run is straightest and has most room.
+- **Unofficial runs at Whistler Blackcomb, in bounds and out.** 159 more that OpenStreetMap
+  doesn't have, tidied the same way: 59 in the resort (Krakatoa, Molly's Reach, Corner
+  Pocket), and 100 in the backcountry beyond it along the Spearhead, dashed.
 - **Backcountry runs round Alpental and Snoqualmie Pass.** 84 that OpenStreetMap doesn't have,
   dashed: over Snow Lake (Hayden's Hallway, Cache Couloir), on Roosevelt, Kaleetan, Wright and
   Snoqualmie Mountain, and across at Kendall, Lundin and Gold Creek. Each is from whichever of

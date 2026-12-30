@@ -21,20 +21,19 @@ def test_api_serves_the_unofficial_runs_with_the_ski_map(settings: Settings) -> 
     first, *rest = r.json()["features"]
     runs = [f for f in rest if f["properties"]["kind"] == "unofficial"]
     assert first["properties"]["kind"] == "hut"
-    spots = [f for f in rest if f["properties"]["kind"] == "unofficial-spot"]
     # Each has a whole line at its own resort, and an id of its own to find it by.
     places = {
         "G1KCA0P": (133, (-121.52, 46.89, -121.46, 46.98), {"Pinball Chute", "Faith's Left"}),
-        "4151G2K": (152, (-123.0, 49.98, -122.72, 50.14), {"Krakatoa", "Banana Chute"}),
+        "4151G2K": (159, (-123.0, 49.98, -122.72, 50.14), {"Krakatoa", "Banana Chute"}),
     }
     # Round Snoqualmie Pass, from several maps.
     known = set(places)
-    for f in runs + spots:
+    for f in runs:
         if f["properties"]["map"] not in known:
             f["properties"]["map"] = "pass"
     box = (-121.53, 47.35, -121.27, 47.53)
     places["pass"] = (84, box, {"Hayden's Hallway", "Oyster Couloir", "Holy Diver"})
-    assert len({f["properties"]["osm"] for f in runs + spots}) == len(runs + spots)
+    assert len({f["properties"]["osm"] for f in runs}) == len(runs)
     for where, (count, (west, south, east, north), some) in places.items():
         here = [f for f in runs if f["properties"]["map"] == where]
         assert len(here) == count
@@ -44,7 +43,6 @@ def test_api_serves_the_unofficial_runs_with_the_ski_map(settings: Settings) -> 
             line = f["geometry"]["coordinates"]
             assert len(line) >= 2
             assert all(west < x < east and south < y < north for x, y in line)
-    assert "Coop's Couloir" in {f["properties"]["name"] for f in spots}
     # Runs by one name side by side (Cowboy Ridge's four) are named once.
     named = [f["properties"]["name"] for f in rest if f["properties"]["kind"] == "unofficial-name"]
     assert named.count("Cowboy Ridge") == 1
@@ -93,14 +91,18 @@ def test_a_run_in_both_is_shown_once_by_its_mapped_name_and_grade() -> None:
     assert ours[0]["properties"]["same"] == "Screaming Babies"  # the file's own, untouched
 
 
-def test_a_short_chutes_name_has_room_below_it() -> None:
-    chute = [[-121.5, 46.93], [-121.5, 46.929]]  # 111 m, south
-    ((top, bottom, end),) = unofficial.name_lines(chute)
-    assert [top, bottom] == chute
-    assert end[0] == -121.5
-    assert (top[1] - end[1]) * 111_200 == pytest.approx(unofficial.NAME_M, abs=1)
-    # A long one is written along as it is; a very long one in pieces that meet.
-    long = [[-121.5, 46.93 - i / 1000] for i in range(5)]
-    assert unofficial.name_lines(long) == [long]
-    first, second = unofficial.name_lines([[-121.5, 46.93 - i / 1000] for i in range(16)])
-    assert first[-1] == second[0]
+def test_a_name_lies_beside_its_run_and_overhangs_a_short_one_evenly() -> None:
+    def metres(line: list[list[float]]) -> tuple[float, float]:
+        return tuple((46.93 - p[1]) * 111_200 for p in (line[0], line[-1]))
+
+    def down(m: float) -> list[list[float]]:
+        return [[-121.5, 46.93], [-121.5, 46.93 - m / 111_200]]
+
+    # 110 m: 60 m past each end.
+    (short,) = unofficial.name_lines(down(110))
+    assert metres(short) == pytest.approx((-60, 170), abs=1)
+    # Longer than any name: within the run, about its middle, or about the point given.
+    assert metres(*unofficial.name_lines(down(500))) == pytest.approx((0, 500), abs=1)
+    assert metres(*unofficial.name_lines(down(500), 0.3)) == pytest.approx((-60, 360), abs=1)
+    # A very long one has it again.
+    assert len(unofficial.name_lines(down(1700))) == 2
